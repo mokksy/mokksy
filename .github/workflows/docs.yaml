@@ -6,6 +6,8 @@ on:
       - created
   push:
     branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
   # Allow running this workflow manually from the Actions tab
   workflow_dispatch:
 
@@ -14,9 +16,33 @@ env:
   JVM_DISTRIBUTION: temurin
 
 jobs:
+  verify-docs:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up JDK ${{ env.JVM_VERSION }}
+        uses: actions/setup-java@v5
+        with:
+          java-version: ${{ env.JVM_VERSION }}
+          distribution: ${{ env.JVM_DISTRIBUTION }}
+
+      - name: 🐘Setup Gradle
+        uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
+        with:
+          cache-provider: basic
+
+      - name: Generate Dokka Site
+        run: make knit apidocs
+
   deploy:
+    if: github.event_name != 'pull_request'
 
     permissions:
+      contents: read
       pages: write      # to deploy to Pages
       id-token: write   # to verify the deployment originates from an appropriate source
 
@@ -36,17 +62,14 @@ jobs:
         with:
           java-version: ${{ env.JVM_VERSION }}
           distribution: ${{ env.JVM_DISTRIBUTION }}
-          cache: gradle
 
       - name: 🐘Setup Gradle
-        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
         with:
           cache-provider: basic
 
       - name: Generate Dokka Site
-        run: |-
-          make clean
-          make knit apidocs
+        run: make knit apidocs
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5

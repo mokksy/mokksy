@@ -35,6 +35,9 @@ sourceSets {
 dependencies {
     dokka(project(":a2a-client"))
     dokka(project(":ai-mocks-a2a-models"))
+    dokka(project(":mokksy-client"))
+    dokka(project(":mokksy-client-kotlin"))
+    dokka(project(":mokksy-server"))
 
     testImplementation(project(":a2a-client"))
 
@@ -111,9 +114,10 @@ knit {
 }
 
 dokka {
-    moduleName.set("AI-Mocks")
+    moduleName.set("Mokksy")
 
     pluginsConfiguration.html {
+        homepageLink = "https://mokksy.github.io/mokksy/"
         footerMessage = "Copyright © 2025-2026 Konstantin Pavlov"
     }
 

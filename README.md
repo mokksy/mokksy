@@ -8,7 +8,7 @@
 ![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/mokksy/mokksy?utm_source=oss&utm_medium=github&utm_campaign=mokksy%2Fmokksy&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)
 
 [![Documentation](https://img.shields.io/badge/docs-website-blue)](https://mokksy.dev/)
-[![API Reference](https://img.shields.io/badge/api-reference-blue)](https://mokksy.dev/apidocs/)
+[![API Reference](https://img.shields.io/badge/api-reference-blue)](https://mokksy.github.io/mokksy/)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mokksy/mokksy)
 
 ![Kotlin API](https://img.shields.io/badge/Kotlin-2.4-%237F52FF.svg?logo=kotlin&logoColor=white)

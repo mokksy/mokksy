@@ -53,20 +53,10 @@ jobs:
       # Configure Gradle for optimal use in GitHub Actions, including caching of downloaded dependencies.
       # See: https://github.com/gradle/actions/blob/main/setup-gradle/README.md
       - name: 🐘Setup Gradle
-        uses: gradle/actions/setup-gradle@263d8fe18eb54ae581bcdc2e263c5a49173958a3
+        uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
         with:
           add-job-summary-as-pr-comment: on-failure # Valid values are 'never' (default), 'always', and 'on-failure'
           cache-provider: basic
-          cache-overwrite-existing: true
-          # Cache downloaded JDKs in addition to the default directories.
-          gradle-home-cache-includes: |
-            caches
-            notifications
-            jdks
-          # Exclude the local build-cache and keyrings from the directories cached.
-          gradle-home-cache-excludes: |
-            caches/build-cache-1
-            caches/keyrings
 
       # same build as binaries.yml; mokksy-server packs binaries/ into its jar
       - name: 🦀 Build Rust server (release)
@@ -164,7 +154,9 @@ jobs:
           distribution: ${{ env.JVM_DISTRIBUTION }}
 
       - name: 🐘Setup Gradle
-        uses: gradle/actions/setup-gradle@263d8fe18eb54ae581bcdc2e263c5a49173958a3
+        uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
+        with:
+          cache-provider: basic
 
       - name: 🪡🧶Knit
         run: make knit
@@ -187,6 +179,7 @@ jobs:
       # Generates and submits a dependency graph, enabling Dependabot Alerts for all project dependencies.
       # See: https://github.com/gradle/actions/blob/main/dependency-submission/README.md
       - name: Generate and submit dependency graph
-        uses: gradle/actions/dependency-submission@263d8fe18eb54ae581bcdc2e263c5a49173958a3
+        uses: gradle/actions/dependency-submission@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
         with:
+          cache-provider: basic
           build-root-directory: jvm

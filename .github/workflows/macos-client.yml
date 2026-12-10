@@ -14,6 +14,8 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
-      - uses: gradle/actions/setup-gradle@263d8fe18eb54ae581bcdc2e263c5a49173958a3
+      - uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
+        with:
+          cache-provider: basic
       - working-directory: jvm
         run: ./gradlew :mokksy-client-kotlin:macosArm64Test
