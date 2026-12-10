@@ -45,5 +45,5 @@ tasks.test {
     testLogging.showStandardStreams = true
     dependsOn("cargoBuild")
     // re-run tests when the Rust binary changes
-    inputs.file(rootDir.resolve("../rust/target/debug/mokksy")).optional()
+    inputs.file(providers.environmentVariable("MOKKSY_BIN").orElse(rootDir.resolve("../rust/target/debug/mokksy").path))
 }

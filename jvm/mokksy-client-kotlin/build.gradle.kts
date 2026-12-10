@@ -74,7 +74,7 @@ kotlin {
 tasks.named<Test>("jvmTest") {
     dependsOn(":mokksy-client:cargoBuild")
     // re-run tests when the Rust binary changes
-    inputs.file(rootDir.resolve("../rust/target/debug/mokksy")).optional()
+    inputs.file(providers.environmentVariable("MOKKSY_BIN").orElse(rootDir.resolve("../rust/target/debug/mokksy").path))
 }
 
 // Native tests cannot launch a process, so the build runs a server for them.

@@ -61,5 +61,5 @@ tasks.test {
     useJUnitPlatform()
     testLogging.showStandardStreams = true
     dependsOn(":mokksy-client:cargoBuild")
-    inputs.file(rootDir.resolve("../rust/target/debug/mokksy")).optional()
+    inputs.file(providers.environmentVariable("MOKKSY_BIN").orElse(rootDir.resolve("../rust/target/debug/mokksy").path))
 }

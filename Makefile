@@ -89,7 +89,17 @@ rust-deny:
 rust-verify: rust-lint rust-test
 
 .PHONY: all
-all: clean format lint rust-fmt rust-verify build integration-test knit apidocs
+all: clean format lint rust-fmt ci knit apidocs
+
+# Same checks as the build job in .github/workflows/build.yml.
+# Gradle gets a release binary and no debug one exists, as on a fresh runner.
+# needs: cargo-llvm-cov, cargo-deny (see rust-coverage, rust-deny)
+.PHONY: ci
+ci:
+	@cd rust && cargo build --release --locked -p mokksy
+	@rm -f rust/target/debug/mokksy
+	MOKKSY_BIN=$(CURDIR)/rust/target/release/mokksy $(GRADLE) clean checkKotlinAbi build publishToMavenLocal koverXmlReport koverLog
+	@$(MAKE) rust-lint rust-deny rust-coverage ts-test
 
 .PHONY: pom
 pom:
