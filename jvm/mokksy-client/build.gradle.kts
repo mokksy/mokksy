@@ -9,6 +9,9 @@ java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
 
 // Builds the Rust server that tests talk to over HTTP.
 tasks.register<Exec>("cargoBuild") {
+    // MOKKSY_BIN supplies a prebuilt server
+    val prebuilt = providers.environmentVariable("MOKKSY_BIN")
+    onlyIf { !prebuilt.isPresent }
     workingDir = rootDir.resolve("../rust")
     // An IDE started from the desktop does not get the shell's PATH, so also look where cargo is usually installed.
     val path = System.getenv("PATH").orEmpty()

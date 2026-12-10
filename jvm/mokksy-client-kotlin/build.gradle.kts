@@ -99,14 +99,17 @@ abstract class MokksyTestServer : BuildService<MokksyTestServer.Params>, AutoClo
     }
 }
 
+val nativeTestBinary =
+    providers.environmentVariable("MOKKSY_BIN").map(::File).orElse(rootDir.resolve("../rust/target/debug/mokksy"))
+
 val mokksyTestServer =
     gradle.sharedServices.registerIfAbsent("mokksyTestServer", MokksyTestServer::class) {
-        parameters.binary.set(rootDir.resolve("../rust/target/debug/mokksy"))
+        parameters.binary.fileProvider(nativeTestBinary)
     }
 
 tasks.withType<KotlinNativeTest>().configureEach {
     dependsOn(":mokksy-client:cargoBuild")
-    inputs.file(rootDir.resolve("../rust/target/debug/mokksy"))
+    inputs.file(nativeTestBinary)
     usesService(mokksyTestServer)
     val server = mokksyTestServer
     doFirst { (this as KotlinNativeTest).environment("MOKKSY_URL", server.get().url) }

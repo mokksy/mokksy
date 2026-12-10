@@ -68,12 +68,28 @@ jobs:
             caches/build-cache-1
             caches/keyrings
 
+      # same build as binaries.yml; mokksy-server packs binaries/ into its jar
+      - name: 🦀 Build Rust server (release)
+        working-directory: rust
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release --locked -p mokksy --target x86_64-unknown-linux-musl
+          install -D target/x86_64-unknown-linux-musl/release/mokksy ../jvm/mokksy-server/binaries/linux-x86_64/mokksy
+
       - name: Build with Gradle
         working-directory: jvm
+        env:
+          MOKKSY_BIN: ${{ github.workspace }}/jvm/mokksy-server/binaries/linux-x86_64/mokksy
         run: |
           ./gradlew \
             -Dorg.gradle.maven.repo.local=.m2-local \
             clean checkKotlinAbi build publishToMavenLocal koverXmlReport koverLog
+
+      # runs outside the repository, so the jar's own copy is used
+      - name: Smoke test the packaged binary
+        run: |
+          jar=$(ls "$PWD"/jvm/mokksy-server/build/libs/*.jar | grep -vE -- '-(sources|javadoc)\.jar')
+          cd "$RUNNER_TEMP" && java -jar "$jar" --version
 
       - name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -105,7 +121,7 @@ jobs:
         uses: codacy/codacy-coverage-reporter-action@v1.3.0
         with:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
-          coverage-reports: "/home/runner/work/ai-mocks/ai-mocks/jvm/build/reports/kover/report.xml"
+          coverage-reports: jvm/build/reports/kover/report.xml
 
       - name: Upload coverage reports to Codecov
         if: ${{ !cancelled() }}
