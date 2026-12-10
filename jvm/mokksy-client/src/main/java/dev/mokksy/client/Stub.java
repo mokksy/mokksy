@@ -1,0 +1,121 @@
+package dev.mokksy.client;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Base fluent builder for an HTTP stub. Subclasses add provider-specific matchers and a terminal
+ * {@code reply*} that calls {@link #send}. {@code jsonPath} is a JSON pointer extended with {@code *}
+ * and {@code [key=value]} filters, e.g. {@code /messages/[role=user]/content}.
+ */
+public abstract class Stub<S extends Stub<S>> {
+  private final MokksyServer server;
+  private final String method;
+  private final String path;
+  private final List<String> matchers = new ArrayList<>();
+  private final List<String> headers = new ArrayList<>();
+  private boolean once;
+  private Duration delay = Duration.ZERO;
+
+  protected Stub(MokksyServer server, String path) {
+    this(server, "POST", path);
+  }
+
+  protected Stub(MokksyServer server, String method, String path) {
+    this.method = method;
+    this.server = server;
+    this.path = path;
+  }
+
+  @SuppressWarnings("unchecked")
+  protected final S self() {
+    return (S) this;
+  }
+
+  /** Quotes {@code s} as a JSON string literal. */
+  protected static String json(String s) {
+    return Json.str(s);
+  }
+
+  /** JSON array of string literals. */
+  protected static String json(java.util.List<String> values) {
+    return values.stream().map(Json::str).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+  }
+
+  /** JSON array of number rows, e.g. embedding vectors. */
+  protected static String json(float[][] rows) {
+    return java.util.Arrays.stream(rows)
+        .map(v -> java.util.stream.IntStream.range(0, v.length).mapToObj(i -> String.valueOf(v[i]))
+            .collect(java.util.stream.Collectors.joining(",", "[", "]")))
+        .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+  }
+
+  /** Requires the value at {@code jsonPath} to equal the given JSON literal (e.g. {@code "\"gpt-4o\""}, {@code "0.5"}). */
+  public S matchEquals(String jsonPath, String jsonLiteral) {
+    matchers.add("{\"path\":" + Json.str(jsonPath) + ",\"equals\":" + jsonLiteral + "}");
+    return self();
+  }
+
+  /** Requires the number at {@code jsonPath} to be within 1e-6 of {@code value} (clients that send 32-bit floats). */
+  public S matchNear(String jsonPath, double value) {
+    matchers.add("{\"path\":" + Json.str(jsonPath) + ",\"near\":" + value + "}");
+    return self();
+  }
+
+  /** Requires the (stringified) value at {@code jsonPath} to contain {@code text}. */
+  public S matchContains(String jsonPath, String text) {
+    matchers.add("{\"path\":" + Json.str(jsonPath) + ",\"contains\":" + Json.str(text) + "}");
+    return self();
+  }
+
+  /**
+   * Requires a request header with exactly this value; the name is case-insensitive.
+   *
+   * <pre>{@code
+   * mokksy.openai().chat().header("authorization", "Bearer team-a").replyText("Hi");
+   * }</pre>
+   */
+  public S header(String name, String value) {
+    headers.add(Json.str(name) + ":" + Json.str(value));
+    return self();
+  }
+
+  /** Requires the whole request body (as JSON text) to contain {@code text}. */
+  public S bodyContains(String text) {
+    return matchContains("", text);
+  }
+
+  /** Serves a single request, then removes the stub. */
+  public S once() {
+    this.once = true;
+    return self();
+  }
+
+  public S delay(Duration delay) {
+    this.delay = delay;
+    return self();
+  }
+
+  /** Replies with a raw HTTP response (error simulation). */
+  public RegisteredStub replyError(int status, String body, String contentType) {
+    return raw(status, body, contentType, java.util.Map.of());
+  }
+
+  final RegisteredStub raw(int status, String body, String contentType, java.util.Map<String, String> headers) {
+    var responseHeaders = new com.google.gson.JsonObject();
+    headers.forEach(responseHeaders::addProperty);
+    return send("raw", "\"status\":" + status + ",\"body\":" + Json.str(body) + ",\"contentType\":" + Json.str(contentType)
+        + ",\"headers\":" + responseHeaders);
+  }
+
+  /** Registers the stub; {@code fieldsJson} are extra members of the {@code respond} object. */
+  protected final RegisteredStub send(String kind, String fieldsJson) {
+    var id = server.register("{\"method\":" + Json.str(method) + ",\"path\":" + Json.str(path)
+        + ",\"headers\":{" + String.join(",", headers) + "}"
+        + ",\"match\":[" + String.join(",", matchers) + "],\"once\":" + once
+        + ",\"respond\":{\"kind\":" + Json.str(kind) + ",\"delayMs\":" + delay.toMillis()
+        + (fieldsJson.isEmpty() ? "" : "," + fieldsJson) + "}}");
+    return new RegisteredStub(server, id);
+  }
+}

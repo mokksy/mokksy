@@ -18,9 +18,7 @@ development purposes.
 
 - Specialized mock server implementations built on top of Mokksy
 - Currently supports:
-  - OpenAI API (`ai-mocks-openai`)
-  - Anthropic API (`ai-mocks-anthropic`)
-  - Google Gemini (`ai-mocks-gemini`)
+  - OpenAI, Anthropic, Google Gemini (Gen AI SDK), Ollama, MCP and A2A, as provider crates under `rust/crates`
 - Allows developers to mock LLM API responses for testing and development
 
 ### Key Features
@@ -33,16 +31,15 @@ development purposes.
 
 ### Project Structure
 
-- `ai-mocks-a2a-client`: Agent2Agent (A2A) client. Used for testing
-- `ai-mocks-a2a`: Agent2Agent (A2A) protocol mocks
-- `ai-mocks-a2a-models`: Agent2Agent (A2A) protocol models. Copy
-  of [A2A specification](ai-mocks-a2a-models/a2a-specification-0.3.0.md)
-- `ai-mocks-core`: Core functionality shared across AI-Mocks implementations
-- `ai-mocks-openai`: OpenAI API mock implementation
-- `ai-mocks-anthropic`: Anthropic API mock implementation
-- `ai-mocks-gemini`: Google Gemini/GenAI API mock implementation
-- `ai-mocks-ollama`: Ollama API mock implementation
-- `mokksy`: The underlying mock HTTP server
+- `jvm/`: Gradle build (wrapper, `build-logic` convention plugins, JVM and Kotlin Multiplatform modules)
+- `rust/`: Cargo workspace with the `mokksy` binary (admin API at `/__mokksy/*`) and provider crates
+- `jvm/mokksy-client`, `jvm/mokksy-client-kotlin`: control clients that register stubs
+- `typescript/mokksy`: TypeScript server launcher and client; `typescript/examples`: conformance tests with the official SDKs
+- `jvm/mokksy-server`: Java launcher for the embedded server process
+- `jvm/conformance`: conformance tests
+- `jvm/a2a-client`: Agent2Agent (A2A) client used by tests
+- `jvm/ai-mocks-a2a-models`: Agent2Agent (A2A) 1.0.0 protocol models
+  ([specification](https://a2a-protocol.org/latest/specification/))
 
 ## Development Guidelines
 
@@ -123,7 +120,7 @@ To generate documentation locally:
 
 1. Generate API documentation with Dokka:
    ```shell
-   ./gradlew :docs:dokkaGenerate
+   cd jvm && ./gradlew :docs:dokkaGenerate
    ```
    This will generate API documentation in `docs/public/apidocs/`.
 
@@ -207,7 +204,7 @@ For detailed usage instructions and examples, refer to:
 ### Building the Project
 
 ```shell
-gradle build
+cd jvm && ./gradlew build
 ```
 
 or using Make:

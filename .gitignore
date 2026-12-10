@@ -176,3 +176,17 @@ gradle-app.setting
 /debug_*.*
 
 *.local.json
+.mcp.json
+
+.codegraph/
+.claude
+.junie
+
+# per-platform binaries staged by the release workflow
+jvm/mokksy-server/binaries/
+
+# output of Eclipse-based IDEs (VS Code Java)
+jvm/*/bin/
+
+# local release script with credentials
+/publish.sh

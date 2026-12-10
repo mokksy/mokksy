@@ -1,0 +1,9 @@
+{
+  "name": "@mokksy/mokksy",
+  "version": "2.0.0-SNAPSHOT",
+  "description": "Start the Mokksy mock server and register stubs from tests",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "engines": { "node": ">=24" },
+  "license": "Elastic-2.0"
+}

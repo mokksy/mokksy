@@ -1,0 +1,71 @@
+package dev.mokksy.client.kt.a2a
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+internal class PushConfigAndCardTest : AbstractTest() {
+    @Test
+    suspend fun `Should create push notification config`() {
+        a2aServer.createTaskPushNotificationConfig() responds {
+            result {
+                taskId = "tid_1"
+                id = "cfg_1"
+                url = "https://example.com/hook"
+            }
+        }
+
+        val reply =
+            client.createTaskPushNotificationConfig(
+                dev.mokksy.aimocks.a2a.model.TaskPushNotificationConfig("tid_1", "https://example.com/hook"),
+            )
+
+        reply.result?.id shouldBe "cfg_1"
+    }
+
+    @Test
+    suspend fun `Should get push notification config`() {
+        a2aServer.getTaskPushNotificationConfig() responds {
+            result {
+                taskId = "tid_1"
+                id = "cfg_1"
+                url = "https://example.com/hook"
+                token = "secret"
+            }
+        }
+
+        client.getTaskPushNotificationConfig("tid_1", "cfg_1").result?.token shouldBe "secret"
+    }
+
+    @Test
+    suspend fun `Should serve the agent card`() {
+        a2aServer.agentCard() responds {
+            card {
+                name = "Joker"
+                description = "Tells jokes"
+                url = a2aServer.baseUrl()
+                streaming = true
+                skill("joke", "Joke", "Tells a joke", "fun")
+            }
+        }
+
+        val card = client.getAgentCard()
+
+        card.name shouldBe "Joker"
+        card.supportedInterfaces.single().protocolBinding shouldBe "JSONRPC"
+        card.capabilities.streaming shouldBe true
+        card.skills.single().id shouldBe "joke"
+    }
+
+    @Test
+    suspend fun `Should serve the extended agent card`() {
+        a2aServer.getExtendedAgentCard() responds {
+            card {
+                name = "Joker Pro"
+                description = "Extended"
+                url = a2aServer.baseUrl()
+            }
+        }
+
+        client.getExtendedAgentCard().result?.name shouldBe "Joker Pro"
+    }
+}

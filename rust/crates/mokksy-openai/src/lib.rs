@@ -1,0 +1,161 @@
+//! OpenAI Chat Completions wire format.
+use mokksy_core::registry::{
+    check_keys, chunks_of, model_of, now, str_of, tool_calls_of, Field, Plan, Registry, ToolCall,
+};
+use serde_json::{json, Value};
+
+const MODERATION_CATEGORIES: [&str; 13] = [
+    "hate",
+    "hate/threatening",
+    "harassment",
+    "harassment/threatening",
+    "illicit",
+    "illicit/violent",
+    "self-harm",
+    "self-harm/intent",
+    "self-harm/instructions",
+    "sexual",
+    "sexual/minors",
+    "violence",
+    "violence/graphic",
+];
+
+/// Rough token estimate: whitespace-separated words across every string leaf.
+fn words_in(v: &Value) -> usize {
+    match v {
+        Value::String(s) => s.split_whitespace().count(),
+        Value::Array(a) => a.iter().map(words_in).sum(),
+        Value::Object(o) => o.values().map(words_in).sum(),
+        _ => 0,
+    }
+}
+
+const EMBEDDINGS_FIELDS: &[(&str, Field)] = &[("embeddings", Field::Array), ("model", Field::Str)];
+const MODERATION_FIELDS: &[(&str, Field)] =
+    &[("flagged", Field::Bool), ("categories", Field::Array), ("model", Field::Str)];
+const RESPONSES_FIELDS: &[(&str, Field)] = &[("text", Field::Str), ("model", Field::Str)];
+const CHAT_FIELDS: &[(&str, Field)] = &[
+    ("text", Field::Str),
+    ("toolCalls", Field::Array),
+    ("finishReason", Field::Str),
+    ("model", Field::Str),
+    ("messageId", Field::Str),
+];
+const CHAT_STREAM_FIELDS: &[(&str, Field)] = &[
+    ("chunks", Field::Array),
+    ("toolCalls", Field::Array),
+    ("finishReason", Field::Str),
+    ("model", Field::Str),
+    ("messageId", Field::Str),
+];
+
+fn completion_id(spec: &Value, id: u64) -> String {
+    str_of(spec, "messageId").map_or_else(|| format!("chatcmpl-{id}"), String::from)
+}
+
+fn finish_reason<'a>(spec: &'a Value, calls: &[ToolCall]) -> &'a str {
+    str_of(spec, "finishReason").unwrap_or(if calls.is_empty() { "stop" } else { "tool_calls" })
+}
+
+fn function_call(call: &ToolCall, arguments: String) -> Value {
+    json!({"id": call.id, "type": "function", "function": {"name": call.name, "arguments": arguments}})
+}
+
+pub fn register(r: &mut Registry) {
+    r.add_checked("openai.embeddings", EMBEDDINGS_FIELDS, |spec, req, _| {
+        let rows = spec.get("embeddings").and_then(Value::as_array).ok_or("openai.embeddings needs `embeddings`")?;
+        let data: Vec<Value> = rows.iter().enumerate().map(|(i, e)| json!({"object": "embedding", "index": i, "embedding": e})).collect();
+        let n = rows.len();
+        let body = json!({"object": "list", "data": data, "model": model_of(spec, req), "usage": {"prompt_tokens": n, "total_tokens": n}});
+        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+    });
+    r.add_checked("openai.moderation", MODERATION_FIELDS, |spec, req, id| {
+        let given = spec.get("categories").and_then(Value::as_array).cloned().unwrap_or_default();
+        for g in &given {
+            check_keys(g, &["name", "score", "inputTypes"], "a moderation category")?;
+            if !str_of(g, "name").is_some_and(|n| MODERATION_CATEGORIES.contains(&n)) {
+                return Err(format!("unknown moderation category in {g}"));
+            }
+        }
+        let find = |c: &str| given.iter().find(|g| str_of(g, "name") == Some(c));
+        let (mut flags, mut scores, mut types) = (json!({}), json!({}), json!({}));
+        for c in MODERATION_CATEGORIES {
+            let g = find(c);
+            flags[c] = json!(g.is_some());
+            scores[c] = g.and_then(|g| g.get("score").cloned()).unwrap_or(json!(0.0));
+            types[c] = g
+                .and_then(|g| g.get("inputTypes").cloned())
+                .unwrap_or_else(|| json!([if c == "violence/graphic" { "image" } else { "text" }]));
+        }
+        let body = json!({"id": format!("modr-{id}"), "model": model_of(spec, req), "results": [{
+            "flagged": spec.get("flagged").and_then(Value::as_bool).unwrap_or(false),
+            "categories": flags, "category_scores": scores, "category_applied_input_types": types}]});
+        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+    });
+    r.add_checked("openai.responses", RESPONSES_FIELDS, |spec, req, id| {
+        let text = str_of(spec, "text").ok_or("openai.responses needs `text`")?;
+        let (input, output) =
+            (words_in(&req["input"]) + words_in(&req["instructions"]), text.split_whitespace().count());
+        let body = json!({
+            "id": format!("resp_{id:x}"), "object": "response", "created_at": now(), "status": "completed",
+            "model": model_of(spec, req), "instructions": req["instructions"], "temperature": req["temperature"],
+            "top_p": req.get("top_p").cloned().unwrap_or(json!(1.0)), "max_output_tokens": req["max_output_tokens"],
+            "parallel_tool_calls": true, "tool_choice": "auto", "tools": [], "truncation": "disabled",
+            "error": null, "incomplete_details": null, "metadata": null,
+            "output": [{"id": format!("msg_{id:x}"), "type": "message", "role": "assistant", "status": "completed",
+                        "content": [{"type": "output_text", "text": text, "annotations": []}]}],
+            "usage": {"input_tokens": input, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+                      "output_tokens": output, "output_tokens_details": {"reasoning_tokens": output / 3},
+                      "total_tokens": input + output}
+        });
+        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+    });
+    r.add_checked("openai.chat", CHAT_FIELDS, |spec, req, id| {
+        let calls = tool_calls_of(spec, "call", id)?;
+        let text = str_of(spec, "text");
+        if text.is_none() && calls.is_empty() {
+            return Err("openai.chat needs `text` or `toolCalls`".into());
+        }
+        let words = text.map_or(0, |t| t.split_whitespace().count());
+        let mut message = json!({"role": "assistant", "content": text, "refusal": null});
+        if !calls.is_empty() {
+            message["tool_calls"] = calls.iter().map(|c| function_call(c, c.arguments.to_string())).collect();
+        }
+        let body = json!({
+            "id": completion_id(spec, id), "object": "chat.completion", "created": now(), "model": model_of(spec, req),
+            "choices": [{"index": 0, "message": message, "finish_reason": finish_reason(spec, &calls)}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": words, "total_tokens": 1 + words}
+        });
+        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+    });
+    r.add_checked("openai.chat.stream", CHAT_STREAM_FIELDS, |spec, req, id| {
+        let calls = tool_calls_of(spec, "call", id)?;
+        let chunks = if spec.get("chunks").is_none() && !calls.is_empty() { Vec::new() } else { chunks_of(spec)? };
+        let model = model_of(spec, req);
+        let chunk = |choices: Value, usage: Option<Value>| {
+            let mut v = json!({"id": completion_id(spec, id), "object": "chat.completion.chunk", "created": now(), "model": model, "choices": choices});
+            if let Some(u) = usage {
+                v["usage"] = u;
+            }
+            (None, v.to_string())
+        };
+        let delta = |d: Value, fin: Value| chunk(json!([{"index": 0, "delta": d, "finish_reason": fin}]), None);
+        let mut f = vec![delta(json!({"role": "assistant", "content": ""}), Value::Null)];
+        f.extend(chunks.iter().map(|c| delta(json!({"content": c}), Value::Null)));
+        // like the real API: first the id and name, then the arguments
+        for (i, call) in calls.iter().enumerate() {
+            let mut start = function_call(call, String::new());
+            start["index"] = json!(i);
+            f.push(delta(json!({"tool_calls": [start]}), Value::Null));
+            let arguments = json!({"index": i, "function": {"arguments": call.arguments.to_string()}});
+            f.push(delta(json!({"tool_calls": [arguments]}), Value::Null));
+        }
+        f.push(delta(json!({}), json!(finish_reason(spec, &calls))));
+        if req.pointer("/stream_options/include_usage") == Some(&Value::Bool(true)) {
+            let n = chunks.len();
+            f.push(chunk(json!([]), Some(json!({"prompt_tokens": 1, "completion_tokens": n, "total_tokens": 1 + n}))));
+        }
+        f.push((None, "[DONE]".into()));
+        Ok(Plan::Sse(f))
+    });
+}

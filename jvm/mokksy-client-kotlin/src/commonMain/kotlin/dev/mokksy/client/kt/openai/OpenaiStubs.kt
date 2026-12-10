@@ -1,0 +1,109 @@
+package dev.mokksy.client.kt.openai
+
+import dev.mokksy.client.kt.ChatStub
+import dev.mokksy.client.kt.MokksyServer
+import dev.mokksy.client.kt.RegisteredStub
+import dev.mokksy.client.kt.Stub
+import dev.mokksy.client.kt.rows
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/** OpenAI endpoints; obtain with [MokksyServer.openai]. */
+public class OpenAi internal constructor(
+    private val server: MokksyServer,
+) {
+    public fun chat(): OpenaiChatStub = OpenaiChatStub(server)
+
+    public fun responses(): ResponsesStub = ResponsesStub(server)
+
+    public fun embeddings(): EmbeddingsStub = EmbeddingsStub(server)
+
+    public fun moderation(): ModerationStub = ModerationStub(server)
+}
+
+/** OpenAI `/v1/chat/completions` stub. */
+public class OpenaiChatStub internal constructor(
+    server: MokksyServer,
+) : ChatStub<OpenaiChatStub>(
+        server,
+        "/v1/chat/completions",
+        "openai.chat",
+        "finishReason",
+        "/messages/[role=system]/content",
+        "/max_completion_tokens",
+    ) {
+    public fun seed(value: Int): OpenaiChatStub = matchValue("/seed", value)
+}
+
+/** OpenAI Responses API stubs (`POST /v1/responses`); input items are matched by substring. */
+public class ResponsesStub internal constructor(
+    server: MokksyServer,
+) : Stub<ResponsesStub>(server, "/v1/responses") {
+    public fun model(value: String): ResponsesStub = matchValue("/model", value)
+
+    public fun temperature(value: Double): ResponsesStub = matchValue("/temperature", value)
+
+    public fun maxOutputTokens(value: Long): ResponsesStub = matchValue("/max_output_tokens", value)
+
+    public fun instructionsContains(text: String): ResponsesStub = matchContains("/instructions", text)
+
+    public fun userMessageContains(text: String): ResponsesStub = inputContains(text)
+
+    /** Any string inside `input` (text, image URL, file id or file name) must contain [text]. */
+    public fun inputContains(text: String): ResponsesStub = matchContains("/input", text)
+
+    public suspend fun replyText(text: String): RegisteredStub {
+        return send("openai.responses") { put("text", text) }
+    }
+}
+
+/** OpenAI `/v1/embeddings` stubs. */
+public class EmbeddingsStub internal constructor(
+    server: MokksyServer,
+) : Stub<EmbeddingsStub>(server, "/v1/embeddings") {
+    public fun model(value: String): EmbeddingsStub = matchValue("/model", value)
+
+    public fun inputContains(text: String): EmbeddingsStub = matchContains("/input", text)
+
+    /** Replies with one embedding vector per row. */
+    public suspend fun replyEmbeddings(vararg vectors: FloatArray): RegisteredStub {
+        return send("openai.embeddings") { put("embeddings", rows(vectors)) }
+    }
+}
+
+/** OpenAI `/v1/moderations` stubs. */
+public class ModerationStub internal constructor(
+    server: MokksyServer,
+) : Stub<ModerationStub>(server, "/v1/moderations") {
+    private val categories = mutableListOf<JsonObject>()
+
+    public fun model(value: String): ModerationStub = matchValue("/model", value)
+
+    public fun inputContains(text: String): ModerationStub = matchContains("/input", text)
+
+    /** Marks a category as triggered with the given score and applied input types (e.g. "text", "image"). */
+    public fun category(
+        name: String,
+        score: Double,
+        vararg inputTypes: String,
+    ): ModerationStub =
+        apply {
+            categories +=
+                buildJsonObject {
+                    put("name", name)
+                    put("score", score)
+                    putJsonArray("inputTypes") { inputTypes.forEach { add(it) } }
+                }
+        }
+
+    public suspend fun replyFlagged(flagged: Boolean): RegisteredStub {
+        return send("openai.moderation") {
+            put("flagged", flagged)
+            put("categories", JsonArray(categories))
+        }
+    }
+}

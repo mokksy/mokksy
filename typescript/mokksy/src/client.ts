@@ -1,0 +1,214 @@
+type Fields = Record<string, unknown>;
+
+/** Registers stubs and reads the request journal of a running `mokksy`. */
+export class MokksyClient {
+  /** Where to point the SDK under test. */
+  readonly baseUrl: string;
+  #root: string;
+  #scope: string | undefined;
+
+  constructor(baseUrl: string, scope?: string) {
+    this.#root = baseUrl.replace(/\/+$/, "");
+    this.#scope = scope;
+    this.baseUrl = scope ? `${this.#root}/__scope/${scope}` : this.#root;
+  }
+
+  /**
+   * A private view of the same server: its stubs answer only requests sent to its `baseUrl`, and its request
+   * log, verifications and `reset` cover only those. Call `reset` on it when done.
+   */
+  scope(): MokksyClient {
+    return new MokksyClient(this.#root, crypto.randomUUID());
+  }
+
+  /** Like the constructor, but fails right away if nothing is listening. */
+  static async connect(baseUrl: string): Promise<MokksyClient> {
+    const client = new MokksyClient(baseUrl);
+    const health = await fetch(`${client.baseUrl}/__mokksy/health`, { signal: AbortSignal.timeout(5000) })
+      .catch((cause) => {
+        throw new Error(`Cannot reach mokksy at ${baseUrl}`, { cause });
+      });
+    if (!health.ok) throw new Error(`Cannot reach mokksy at ${baseUrl}: health check returned ${health.status}`);
+    return client;
+  }
+
+  openaiChat(): ChatStub {
+    return new ChatStub(this, "/v1/chat/completions", {
+      kind: "openai.chat", finishKey: "finishReason",
+      systemPath: "/messages/[role=system]/content", maxTokensPath: "/max_completion_tokens",
+    });
+  }
+
+  anthropicMessages(): ChatStub {
+    return new ChatStub(this, "/v1/messages", {
+      kind: "anthropic.messages", finishKey: "stopReason", systemPath: "/system", maxTokensPath: "/max_tokens",
+    });
+  }
+
+  /** MCP stubs (stateless JSON-RPC; the request `id` is echoed). */
+  mcp(path = "/mcp"): McpStub {
+    return new McpStub(this, path);
+  }
+
+  /** A2A JSON-RPC stubs on `POST <path>`; give each test its own path to share one server. */
+  a2a(path = "/"): A2AStub {
+    return new A2AStub(this, path);
+  }
+
+  /** Serves the agent card at `<prefix>/.well-known/agent-card.json`. */
+  agentCard(card: object, prefix = ""): Promise<string> {
+    return this.register({
+      method: "GET", path: `${prefix}/.well-known/agent-card.json`,
+      respond: { kind: "raw", body: JSON.stringify(card) },
+    });
+  }
+
+  /** Registers a stub in the server's JSON format; returns its id. */
+  async register(stub: object): Promise<string> {
+    const r = await this.#send("POST", "/__mokksy/stubs", stub);
+    if (r.status !== 201) throw new Error(`Stub rejected: ${r.status} ${await r.text()}`);
+    return ((await r.json()) as { id: string }).id;
+  }
+
+  async removeStub(id: string): Promise<boolean> {
+    return (await this.#send("DELETE", `/__mokksy/stubs/${encodeURIComponent(id)}`)).status === 204;
+  }
+
+  /** Clears all stubs and the journal, for every client of this server; on a scope, only its own. */
+  async reset(): Promise<void> {
+    const r = await this.#send("POST", "/__mokksy/reset");
+    if (!r.ok) throw new Error(`Reset failed: ${r.status} ${await r.text()}`);
+  }
+
+  /** All received requests, or only those the stub with `stubId` served. */
+  async requests(stubId?: string): Promise<any[]> {
+    const filter = stubId === undefined ? "" : `?stub=${encodeURIComponent(stubId)}`;
+    return (await this.#send("GET", `/__mokksy/requests${filter}`)).json() as Promise<any[]>;
+  }
+
+  async unmatchedRequests(): Promise<any[]> {
+    return (await this.#send("GET", "/__mokksy/unmatched")).json() as Promise<any[]>;
+  }
+
+  async verifyNoUnexpectedRequests(): Promise<void> {
+    const unmatched = await this.unmatchedRequests();
+    if (unmatched.length) throw new Error(`Unexpected requests: ${JSON.stringify(unmatched)}`);
+  }
+
+  /** Fails if a registered stub has not matched any request since the journal was last cleared. */
+  async verifyNoUnmatchedStubs(): Promise<void> {
+    const r = await this.#send("GET", "/__mokksy/stubs");
+    if (!r.ok) throw new Error(`Cannot list stubs: ${r.status}`);
+    const unmatched = ((await r.json()) as { matchCount: number }[]).filter((s) => s.matchCount === 0);
+    if (unmatched.length) throw new Error(`Unmatched stubs: ${JSON.stringify(unmatched)}`);
+  }
+
+  #send(method: string, path: string, body?: object): Promise<Response> {
+    const url = new URL(this.#root + path);
+    if (this.#scope) url.searchParams.set("scope", this.#scope);
+    return fetch(url, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+  }
+}
+
+/** A `POST` stub under construction; a `reply*` method registers it and returns its id. */
+class Stub {
+  #client: MokksyClient;
+  #path: string;
+  #match: object[] = [];
+  #headers: Record<string, string> = {};
+  #once = false;
+  #delayMs = 0;
+  #chunkDelayMs = 0;
+
+  constructor(client: MokksyClient, path: string) {
+    this.#client = client;
+    this.#path = path;
+  }
+
+  /** `path` is a JSON pointer into the request body, with `*` and `[key=value]` filters. */
+  matchEquals(path: string, equals: unknown): this { this.#match.push({ path, equals }); return this; }
+  matchContains(path: string, contains: string): this { this.#match.push({ path, contains }); return this; }
+  /** Requires a request header with exactly this value; the name is case-insensitive. */
+  header(name: string, value: string): this { this.#headers[name] = value; return this; }
+  delay(ms: number): this { this.#delayMs = ms; return this; }
+  delayBetweenChunks(ms: number): this { this.#chunkDelayMs = ms; return this; }
+  /** Serve a single request, then remove the stub. */
+  once(): this { this.#once = true; return this; }
+
+  replyError(status: number, body: string, contentType = "application/json"): Promise<string> {
+    return this.reply("raw", { status, body, contentType });
+  }
+
+  protected reply(kind: string, fields: Fields): Promise<string> {
+    return this.#client.register({
+      method: "POST", path: this.#path, headers: this.#headers, match: this.#match, once: this.#once,
+      respond: { kind, delayMs: this.#delayMs, chunkDelayMs: this.#chunkDelayMs, ...fields },
+    });
+  }
+}
+
+type ChatApi = { kind: string; finishKey: string; systemPath: string; maxTokensPath: string };
+
+/** OpenAI chat completions or Anthropic messages. */
+export class ChatStub extends Stub {
+  #api: ChatApi;
+  #finish: Fields = {};
+  #toolCalls: object[] = [];
+
+  constructor(client: MokksyClient, path: string, api: ChatApi) {
+    super(client, path);
+    this.#api = api;
+  }
+
+  model(v: string) { return this.matchEquals("/model", v); }
+  temperature(v: number) { return this.matchEquals("/temperature", v); }
+  seed(v: number) { return this.matchEquals("/seed", v); }
+  topP(v: number) { return this.matchEquals("/top_p", v); }
+  maxTokens(v: number) { return this.matchEquals(this.#api.maxTokensPath, v); }
+  userMessageContains(text: string) { return this.matchContains("/messages/[role=user]/content", text); }
+  systemMessageContains(text: string) { return this.matchContains(this.#api.systemPath, text); }
+  finishReason(v: string) { this.#finish = { [this.#api.finishKey]: v }; return this; }
+
+  /** Adds a tool call to the reply; the finish reason follows unless `finishReason` is set. */
+  toolCall(name: string, args: object) { this.#toolCalls.push({ name, arguments: args }); return this; }
+
+  replyText(text: string) { return this.reply(this.#api.kind, { text, ...this.#options() }); }
+  /** Replies with the tool calls and no text. For a stream, use `replyStream([])`. */
+  replyToolCalls() { return this.reply(this.#api.kind, this.#options()); }
+  replyStream(chunks: string[]) { return this.reply(`${this.#api.kind}.stream`, { chunks, ...this.#options() }); }
+
+  #options(): Fields {
+    return { ...this.#finish, ...(this.#toolCalls.length > 0 && { toolCalls: this.#toolCalls }) };
+  }
+}
+
+/** MCP: match a JSON-RPC method and params, supply the `result`. */
+export class McpStub extends Stub {
+  method(v: string) { return this.matchEquals("/method", v); }
+  toolName(v: string) { return this.matchEquals("/params/name", v); }
+  promptName(v: string) { return this.matchEquals("/params/name", v); }
+  resourceUri(v: string) { return this.matchEquals("/params/uri", v); }
+
+  replyResult(result: unknown) { return this.reply("mcp.result", { result }); }
+  replyResultAsSse(result: unknown) { return this.reply("mcp.result.sse", { result }); }
+  replyToolText(text: string) { return this.replyResult({ content: [{ type: "text", text }], isError: false }); }
+  replyRpcError(code: number, message: string) { return this.reply("mcp.error", { code, message }); }
+}
+
+/** A2A 1.0.0 (https://a2a-protocol.org/latest/specification/): match the JSON-RPC method. */
+export class A2AStub extends Stub {
+  #id: Fields = {};
+
+  method(v: string) { return this.matchEquals("/method", v); }
+  /** Pins the response `id`; by default the request id is echoed. */
+  responseId(id: string | number) { this.#id = { id }; return this; }
+
+  replyResult(result: unknown) { return this.reply("a2a.result", { result, ...this.#id }); }
+  replyRpcError(code: number, message: string) { return this.reply("a2a.error", { code, message, ...this.#id }); }
+  /** Streams one SSE event per element. */
+  replyEvents(events: unknown[]) { return this.reply("a2a.stream", { events, ...this.#id }); }
+}

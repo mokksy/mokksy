@@ -1,0 +1,110 @@
+# Mokksy server
+
+Requirements for the `mokksy` binary (`rust/`). Written from the implementation as of 2026-12-10.
+The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.yaml).
+
+## Startup
+
+- **SRV-1** MUST — Listen on `127.0.0.1:8080` by default; `--host` and `--port` override it, and port `0` picks a free port.
+- **SRV-2** MUST — Print `MOKKSY_LISTENING http://<host>:<port>` to stdout once the port is bound.
+- **SRV-3** MUST — Exit with code 1 and a message on stderr when the port cannot be bound.
+- **SRV-4** MUST — With `--exit-on-stdin-eof`, exit when stdin closes.
+- **SRV-5** MUST — With `--version`, print `mokksy <version>` and exit without listening.
+- **SRV-6** MUST — Limit request bodies, stub registrations included, to 2 MiB, or to `MOKKSY_MAX_BODY_BYTES` when set.
+- **SRV-7** MUST — Exit with code 1 when `MOKKSY_MAX_BODY_BYTES` is not a number of bytes.
+
+## Config file
+
+- **SRV-10** MUST — Register the stubs of the YAML file named by `--config`, or else by `MOKKSY_CONFIG`, before the port is bound.
+- **SRV-11** MUST — Fail to start when the `--config` file cannot be read.
+- **SRV-12** MUST — Warn and start without stubs when the `MOKKSY_CONFIG` file does not exist.
+- **SRV-13** MUST — Fail to start on the first invalid stub in the file, naming it.
+- **SRV-14** MUST — Reject a `sse` or `stream` response that has no chunks or sets a `status` other than 200.
+- **SRV-15** MUST — Default a config stub's method to `GET`.
+
+## Stub registration
+
+- **SRV-20** MUST — Answer `POST /__mokksy/stubs` with `201` and the stub `id`.
+- **SRV-21** MUST — Generate an `id` that is not in use when the stub has none.
+- **SRV-22** MUST — Reject an empty `id`, or one used by a registered stub or by a match still in the request journal.
+- **SRV-23** MUST — Reject a non-blank `name` already used by a stub in the same scope.
+- **SRV-24** MUST — Answer `400` with an `error` message for a malformed stub or an unknown top-level field.
+- **SRV-25** MUST — Reject an unknown `respond.kind`.
+- **SRV-26** MUST — Reject a `respond` field that its `kind` does not use, has the wrong type, or is required and missing.
+- **SRV-27** MUST — Reject a matcher whose non-empty `path` does not start with `/`.
+- **SRV-28** MUST — Reject a matcher that has none of `equals`, `contains` and `near`.
+- **SRV-29** MUST — Reject an invalid regular expression, response status, content type or response header at registration.
+- **SRV-30** MUST — Answer `413` to a stub larger than the body limit (SRV-6).
+
+## Matching
+
+- **SRV-40** MUST — Match a stub only when all of its conditions hold.
+- **SRV-41** MUST — Match `path` exactly, or as a regular expression over the whole path when `pathIsRegex` is true.
+- **SRV-42** MUST — Compare `method` and header names without regard to case, and header values exactly.
+- **SRV-43** MUST — Match each `query` and `cookies` entry by exact value.
+- **SRV-44** MUST — Match each `cookiePatterns` entry as a regular expression over the whole cookie value.
+- **SRV-45** MUST — Fail a stub when the request sends a cookie listed in `absentCookies`.
+- **SRV-46** MUST — Require every `bodyContains` string to occur in the raw body.
+- **SRV-47** MUST — Resolve a matcher `path` as slash-separated object keys and zero-based array indices where `*` selects every array element and `[key=value]` selects elements whose string `key` equals `value`. An empty path is the whole body.
+- **SRV-48** MUST — Hold a matcher when any value its path selects satisfies it.
+- **SRV-49** MUST — Compare `equals` numbers by numeric value.
+- **SRV-50** MUST — Apply `contains` to any string or scalar leaf under the selected value.
+- **SRV-51** MUST — Accept a number for `near` within `epsilon`, default `1e-6`.
+- **SRV-52** MUST — Match URL-encoded and multipart bodies by field name; a repeated name becomes an array, and a file part exposes `filename`, `contentType`, `text` and `size`.
+
+## Stub selection
+
+- **SRV-60** MUST — Among matching stubs, prefer in order: the request's scope over shared, more conditions, higher `priority` (default 0), earlier registration.
+- **SRV-61** MUST — Serve a `once` stub to exactly one request, also under concurrency, then remove it.
+- **SRV-62** SHOULD — Log a warning when only registration order decided between stubs that are not `once`.
+- **SRV-63** MUST — Answer `404` when no stub matches.
+- **SRV-64** SHOULD — When at least one condition matched, identify a closest eligible stub by ID, optional name and failed conditions.
+- **SRV-65** MUST — Keep another scope's stubs out of the `404` explanation.
+- **SRV-66** MUST — Keep expected header values out of the `404` response and the log.
+
+## Responses
+
+- **SRV-70** MUST — Wait `delayMs` before returning a buffered response or emitting the first streamed body data.
+- **SRV-71** MUST — Wait `chunkDelayMs` between the chunks of a streamed response, except on `live` streams.
+- **SRV-72** MUST — Add `respond.headers` to the response; `content-type` replaces the default.
+- **SRV-73** MUST — For `raw`, return `status` (default 200), `body` and `contentType` (default `application/json`).
+- **SRV-74** MUST — For `sse`, send each of `frames` as a server-sent event, splitting multi-line data into several `data:` lines.
+- **SRV-75** MUST — For `stream`, play `steps` in order, each after its own `delayMs`: `chunk` sends a frame, `error` sends an `error` event and continues, `abort` drops the connection.
+- **SRV-76** MUST — Frame `stream` and `live` output as `sse` (default), `ndjson` or `raw`.
+
+Provider response formats are specified in [AI-Mocks](ai-mocks.md).
+
+## Admin API
+
+- **SRV-90** MUST — Answer `GET /__mokksy/health` with `200` and `ok`.
+- **SRV-91** MUST — List stubs in registration order with their `matchCount` since the journal was last cleared.
+- **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent or belongs to a different requested scope.
+- **SRV-93** MUST — On `DELETE /__mokksy/stubs`, remove stubs and keep the journal.
+- **SRV-94** MUST — On `DELETE /__mokksy/requests`, clear the journal and match counts and keep the stubs.
+- **SRV-95** MUST — On `POST /__mokksy/reset`, remove stubs and journal entries.
+- **SRV-96** MUST — Journal every mock request, matched or not, including one rejected with `413`. Entries record method, normalized path, headers, raw query, parsed body and the matched stub ID (if any).
+- **SRV-97** MUST — Filter `GET /__mokksy/requests` by `stub`, and return the number of entries in `x-mokksy-count`.
+- **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
+- **SRV-99** MUST — Answer an unknown `/__mokksy/*` URL with `404` without journaling it.
+
+## Scopes
+
+- **SRV-100** MUST — Treat a request to `/__scope/{id}/<path>` as a request for `<path>` in scope `{id}`.
+- **SRV-101** MUST — Match a stub registered with `?scope={id}` only to requests of that scope.
+- **SRV-102** MUST — Match a stub registered without a scope to requests of every scope.
+- **SRV-103** MUST — With `?scope={id}`, limit listing, removal, clearing and reset to that scope.
+
+## Live streams
+
+- **SRV-110** MUST — Hold the connection of a `live` stub open and return its stream id in `x-mokksy-stream-id`.
+- **SRV-111** MUST — List open streams on `GET /__mokksy/streams`, filtered by `scope` and `path`.
+- **SRV-112** MUST — Accept `chunk`, `error`, `close` and `abort` on `POST /__mokksy/streams/{id}/commands`, answering `204`.
+- **SRV-113** MUST — Answer `404` to a command for a stream that is not open.
+- **SRV-114** MUST — Accept the same commands as text messages on the WebSocket `/__mokksy/streams/{id}/ws`.
+
+## Request log
+
+- **SRV-120** MUST — Log each mock request's method, path, outcome and body to stderr.
+- **SRV-121** MUST — Keep headers and query strings out of the log.
+- **SRV-122** MUST — Truncate a logged body after 2000 characters.
+- **SRV-123** SHOULD — Color the log when stderr is a terminal; `NO_COLOR` disables color and `FORCE_COLOR` forces it.
