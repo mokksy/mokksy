@@ -1,0 +1,125 @@
+//! Scopes share a server without seeing each other's stubs or requests.
+use serde_json::{json, Value};
+
+async fn serve() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, mokksy::app()).await.unwrap() });
+    url
+}
+
+/// Registers a stub on `/x` that answers `body`; `query` is e.g. `?scope=a`. Returns its id.
+async fn add(base: &str, query: &str, body: &str, extra: Value) -> String {
+    let mut stub = json!({"path": "/x", "respond": {"kind": "raw", "body": body}});
+    stub.as_object_mut().unwrap().extend(extra.as_object().cloned().unwrap_or_default());
+    let url = format!("{base}/__mokksy/stubs{query}");
+    let r = reqwest::Client::new().post(url).json(&stub).send().await.unwrap();
+    assert_eq!(r.status(), 201);
+    r.json::<Value>().await.unwrap()["id"].as_str().unwrap().to_string()
+}
+
+async fn text(url: String) -> String {
+    reqwest::get(url).await.unwrap().text().await.unwrap()
+}
+
+async fn list(url: String) -> Vec<Value> {
+    reqwest::get(url).await.unwrap().json().await.unwrap()
+}
+
+#[tokio::test]
+async fn identical_stubs_in_two_scopes_do_not_collide() {
+    // [SRV-100, SRV-101]
+    let base = serve().await;
+    add(&base, "?scope=a", "A", json!({"name": "same"})).await;
+    add(&base, "?scope=b", "B", json!({"name": "same"})).await;
+
+    assert_eq!(text(format!("{base}/__scope/a/x")).await, "A");
+    assert_eq!(text(format!("{base}/__scope/b/x")).await, "B");
+    assert_eq!(reqwest::get(format!("{base}/x")).await.unwrap().status(), 404, "scoped stubs are private");
+}
+
+#[tokio::test]
+async fn a_scoped_stub_beats_a_more_specific_shared_one_and_shared_stubs_fill_in() {
+    // [SRV-60, SRV-102]
+    let base = serve().await;
+    add(&base, "", "shared", json!({"method": "GET"})).await;
+
+    assert_eq!(text(format!("{base}/__scope/a/x")).await, "shared");
+    add(&base, "?scope=a", "own", json!({})).await;
+    assert_eq!(text(format!("{base}/__scope/a/x")).await, "own");
+}
+
+#[tokio::test]
+async fn journal_and_reset_are_limited_to_the_scope() {
+    // [SRV-95, SRV-98, SRV-103]
+    let base = serve().await;
+    add(&base, "?scope=a", "A", json!({})).await;
+    add(&base, "?scope=b", "B", json!({})).await;
+    text(format!("{base}/__scope/a/x")).await;
+    text(format!("{base}/__scope/b/typo")).await;
+
+    assert!(list(format!("{base}/__mokksy/unmatched?scope=a")).await.is_empty());
+    assert_eq!(list(format!("{base}/__mokksy/unmatched?scope=b")).await[0]["path"], "/typo");
+    assert_eq!(list(format!("{base}/__mokksy/unmatched")).await.len(), 1, "no scope means everything");
+
+    reqwest::Client::new().post(format!("{base}/__mokksy/reset?scope=b")).send().await.unwrap();
+    assert!(list(format!("{base}/__mokksy/unmatched")).await.is_empty());
+    assert_eq!(list(format!("{base}/__mokksy/stubs")).await.len(), 1);
+    assert_eq!(list(format!("{base}/__mokksy/requests")).await.len(), 1);
+}
+
+#[tokio::test]
+async fn requests_of_one_stub_are_counted_even_after_a_once_stub_is_gone() {
+    let base = serve().await;
+    let first = add(&base, "", "first", json!({"once": true})).await;
+    let rest = add(&base, "", "rest", json!({})).await;
+    for _ in 0..3 {
+        text(format!("{base}/x")).await;
+    }
+
+    for (id, count) in [(first, "1"), (rest, "2")] {
+        let r = reqwest::get(format!("{base}/__mokksy/requests?stub={id}")).await.unwrap();
+        assert_eq!(r.headers()["x-mokksy-count"], count);
+        assert_eq!(r.json::<Vec<Value>>().await.unwrap().len().to_string(), count);
+    }
+}
+
+#[tokio::test]
+async fn live_streams_can_be_found_by_scope_and_path() {
+    // [SRV-111]
+    let base = serve().await;
+    let mut stub = json!({"path": "/live", "respond": {"kind": "live"}});
+    let url = format!("{base}/__mokksy/stubs?scope=a");
+    reqwest::Client::new().post(url).json(&stub).send().await.unwrap();
+    stub["path"] = json!("/other");
+    let open = reqwest::get(format!("{base}/__scope/a/live")).await.unwrap();
+
+    assert_eq!(list(format!("{base}/__mokksy/streams?scope=a&path=%2Flive")).await.len(), 1);
+    assert!(list(format!("{base}/__mokksy/streams?scope=b")).await.is_empty());
+    assert!(list(format!("{base}/__mokksy/streams?path=%2Fother")).await.is_empty());
+    drop(open);
+}
+
+#[tokio::test]
+async fn foreign_delete_is_ignored_and_a_matched_id_stays_reserved_until_history_is_cleared() {
+    // [SRV-22, SRV-92]
+    let base = serve().await;
+    let client = reqwest::Client::new();
+    for once in [false, true] {
+        let id = add(&base, "?scope=a", "A", json!({"id":"same", "once":once})).await;
+        let delete = format!("{base}/__mokksy/stubs/{id}");
+        assert_eq!(client.delete(format!("{delete}?scope=b")).send().await.unwrap().status(), 404);
+        assert_eq!(text(format!("{base}/__scope/a/x")).await, "A");
+        if !once {
+            assert_eq!(client.delete(format!("{delete}?scope=a")).send().await.unwrap().status(), 204);
+        }
+        for scope in ["a", "b"] {
+            let stub = json!({"id":id, "path":"/x", "respond":{"kind":"raw","body":"B"}});
+            assert_eq!(
+                client.post(format!("{base}/__mokksy/stubs?scope={scope}")).json(&stub).send().await.unwrap().status(),
+                400
+            );
+        }
+        client.delete(format!("{base}/__mokksy/requests?scope=a")).send().await.unwrap().error_for_status().unwrap();
+    }
+}

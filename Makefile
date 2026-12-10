@@ -1,57 +1,106 @@
+# the Gradle build lives in jvm/
+GRADLE = ./jvm/gradlew -p jvm
+
 .PHONY: build
 build:
-	./gradlew checkLegacyAbi build && \
-	./gradlew koverHtmlReport koverVerify publishToMavenLocal && \
-	(cd ai-mocks-openai/samples/shadow && mvn test)
+	$(GRADLE) checkKotlinAbi build && \
+	$(GRADLE) koverHtmlReport koverVerify publishToMavenLocal
 
 .PHONY: clean
 clean:
 	@echo "🧽 Cleaning..."
-	@./gradlew clean
+	@$(GRADLE) clean
+	@cd rust && cargo clean
 
 .PHONY: apidump
 apidump:
 	@echo "🪏 API dump..."
-	@./gradlew updateLegacyAbi
+	@$(GRADLE) updateKotlinAbi
 
 .PHONY: test
 test:
-	./gradlew check koverXmlReport koverVerify koverLog
+	$(GRADLE) check koverXmlReport koverVerify koverLog
 
 .PHONY: apidocs
 apidocs:
 	rm -rf docs/public/apidocs && \
-	./gradlew :docs:dokkaGenerate
+	$(GRADLE) :docs:dokkaGenerate
 
 .PHONY: knit
 knit:
 	@echo "🪡🧶 Running Knit..."
-	@rm -rf docs/build
-	@./gradlew knit :docs:test
+	@rm -rf jvm/docs/build
+	@$(GRADLE) knit :docs:test
 	@echo "✅ Knit completed!"
 
 .PHONY: lint
 lint:
-	@./gradlew detekt
+	@$(GRADLE) detekt
 
 # https://docs.openrewrite.org/recipes/maven/bestpractices
 .PHONY: format
 format:
-	@./gradlew detekt --auto-correct
+	@$(GRADLE) detekt --auto-correct
+
+# --- Rust server (rust/) -------------------------------------------------
+
+.PHONY: rust-build
+rust-build:
+	@echo "🦀 Building Rust server..."
+	@cd rust && cargo build --workspace
+
+.PHONY: rust-fmt
+rust-fmt:
+	@cd rust && cargo fmt --all
+
+.PHONY: rust-lint
+rust-lint:
+	@cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
+
+.PHONY: rust-test
+rust-test:
+	@cd rust && cargo test --workspace
+
+# --- Clients, run against the real Rust binary --------------------------------
+
+.PHONY: ts-test
+ts-test: rust-build
+	@cd typescript && npm ci --no-audit --no-fund && MOKKSY_BIN=$(CURDIR)/rust/target/debug/mokksy npm test
+
+.PHONY: jvm-it
+jvm-it:
+	@$(GRADLE) :mokksy-client:test :mokksy-client-kotlin:allTests :conformance:test
+
+# Everything that talks to the Rust server over HTTP: Java, Kotlin and TypeScript clients
+.PHONY: integration-test
+integration-test: rust-build jvm-it ts-test
+
+# needs: rustup component add llvm-tools-preview && cargo install cargo-llvm-cov --locked
+.PHONY: rust-coverage
+rust-coverage:
+	@cd rust && cargo llvm-cov --workspace --lcov --output-path target/lcov.info && cargo llvm-cov report
+
+# needs: cargo install cargo-deny --locked
+.PHONY: rust-deny
+rust-deny:
+	@cd rust && cargo deny check
+
+.PHONY: rust-verify
+rust-verify: rust-lint rust-test
 
 .PHONY: all
-all: format lint build knit apidocs
+all: clean format lint rust-fmt rust-verify build integration-test knit apidocs
 
 .PHONY: pom
 pom:
-	@./gradlew generatePomFileForKotlinMultiplatformPublication
+	@$(GRADLE) generatePomFileForKotlinMultiplatformPublication
 
 .PHONY: publish
 publish:
 	rm -rf ~/.m2/repository/me/kpavlov/aimocks  ~/.m2/repository/me/kpavlov/mokksy
-	./gradlew --rerun-tasks clean build check sourcesJar publishToMavenLocal
+	$(GRADLE) --rerun-tasks clean build check sourcesJar publishToMavenLocal
 	echo "Publishing 📢"
 	## https://vanniktech.github.io/gradle-maven-publish-plugin/central/#configuring-maven-central
-	# ./gradlew publishToMavenCentral \
+	# ./jvm/gradlew -p jvm publishToMavenCentral \
 	# -PmavenCentralUsername="$SONATYPE_USERNAME" \
   # -PmavenCentralPassword="$SONATYPE_PASSWORD"

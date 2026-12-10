@@ -1,0 +1,71 @@
+package dev.mokksy.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class StreamingTest {
+  static MokksyServer mokksy;
+  static final HttpClient http = HttpClient.newHttpClient();
+
+  @BeforeAll
+  static void start() {
+    mokksy = MokksyServer.start();
+  }
+
+  @AfterAll
+  static void stop() {
+    mokksy.close();
+  }
+
+  private static HttpResponse<java.io.InputStream> open(String path) throws Exception {
+    return http.send(HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path))
+        .POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.ofInputStream());
+  }
+
+  @Test
+  void scriptDeliversChunksAndErrorsInOrder() throws Exception {
+    var path = "/script-" + UUID.randomUUID();
+    mokksy.stream(path).replyScript(new StreamScript()
+        .chunk("one")
+        .chunkJson("{\"n\":2}", Duration.ofMillis(30))
+        .error("boom", Duration.ZERO));
+
+    var body = new String(open(path).body().readAllBytes());
+
+    assertThat(body).isEqualTo("data: one\n\ndata: {\"n\":2}\n\nevent: error\ndata: boom\n\n");
+  }
+
+  @Test
+  void scriptAbortBreaksTheConnection() throws Exception {
+    var path = "/abort-" + UUID.randomUUID();
+    mokksy.stream(path).replyScript(new StreamScript().chunk("one").abort(Duration.ZERO));
+
+    var in = open(path).body();
+
+    assertThatThrownBy(in::readAllBytes).isInstanceOf(IOException.class);
+  }
+
+  @Test
+  void liveStreamForwardsWhatTheTestPushes() throws Exception {
+    var path = "/live-" + UUID.randomUUID();
+    mokksy.stream(path).framing(StreamStub.Framing.NDJSON).replyLive();
+    var response = open(path);
+    var live = mokksy.awaitLiveStream(path, Duration.ofSeconds(5));
+
+    live.chunk("{\"n\":1}").chunk("{\"n\":2}");
+    live.close();
+
+    assertThat(new String(response.body().readAllBytes())).isEqualTo("{\"n\":1}\n{\"n\":2}\n");
+  }
+}

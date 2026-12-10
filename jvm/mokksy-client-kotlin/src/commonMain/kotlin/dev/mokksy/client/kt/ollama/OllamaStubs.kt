@@ -1,0 +1,113 @@
+package dev.mokksy.client.kt.ollama
+
+import dev.mokksy.client.kt.MokksyServer
+import dev.mokksy.client.kt.RegisteredStub
+import dev.mokksy.client.kt.Stub
+import dev.mokksy.client.kt.rows
+import dev.mokksy.client.kt.strings
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.put
+import kotlin.time.Duration
+
+/** Ollama endpoints; obtain with [MokksyServer.ollama]. */
+public class Ollama internal constructor(
+    private val server: MokksyServer,
+) {
+    public fun chat(): OllamaChatStub = OllamaChatStub(server)
+
+    public fun generate(): OllamaGenerateStub = OllamaGenerateStub(server)
+
+    public fun embed(): OllamaEmbedStub = OllamaEmbedStub(server)
+}
+
+/**
+ * Shared matchers and replies of the Ollama `/api/chat` and `/api/generate` stubs (streams as NDJSON).
+ * Use [OllamaChatStub], [OllamaGenerateStub] or, for `/api/embed`, [OllamaEmbedStub].
+ */
+@Suppress("UNCHECKED_CAST", "AbstractClassCanBeConcreteClass")
+public abstract class OllamaStub<S : OllamaStub<S>> internal constructor(
+    server: MokksyServer,
+    path: String,
+    private val kind: String,
+) : Stub<S>(server, path) {
+    internal var chunkDelay = Duration.ZERO
+        private set
+
+    public fun model(value: String): S = matchValue("/model", value)
+
+    public fun temperature(value: Double): S = matchValue("/options/temperature", value)
+
+    public fun seed(value: Int): S = matchValue("/options/seed", value)
+
+    public fun topP(value: Double): S = matchValue("/options/top_p", value)
+
+    public fun topK(value: Int): S = matchValue("/options/top_k", value)
+
+    public fun maxTokens(value: Int): S = matchValue("/options/num_predict", value)
+
+    public fun stream(value: Boolean): S = matchEquals("/stream", value.toString())
+
+    public fun delayBetweenChunks(value: Duration): S {
+        chunkDelay = value
+        return this as S
+    }
+
+    internal open fun JsonObjectBuilder.extraFields() = Unit
+
+    public suspend fun replyText(text: String): RegisteredStub {
+        return send(kind) {
+            put("text", text)
+            extraFields()
+        }
+    }
+
+    public suspend fun replyStream(chunks: List<String>): RegisteredStub {
+        return send("$kind.stream") {
+            put("chunks", strings(chunks))
+            extraFields()
+            put("chunkDelayMs", chunkDelay.inWholeMilliseconds)
+        }
+    }
+}
+
+/** Ollama `/api/chat` stub. */
+public class OllamaChatStub internal constructor(
+    server: MokksyServer,
+) : OllamaStub<OllamaChatStub>(server, "/api/chat", "ollama.chat") {
+    private var toolCallsJson: String? = null
+
+    public fun userMessageContains(text: String): OllamaChatStub = matchContains("/messages/[role=user]/content", text)
+
+    public fun systemMessageContains(text: String): OllamaChatStub =
+        matchContains("/messages/[role=system]/content", text)
+
+    /** Raw JSON array of `tool_calls` to attach to the assistant message. */
+    public fun toolCalls(json: String): OllamaChatStub = apply { toolCallsJson = json }
+
+    override fun JsonObjectBuilder.extraFields() {
+        toolCallsJson?.let { put("toolCalls", Json.parseToJsonElement(it)) }
+    }
+}
+
+/** Ollama `/api/generate` stub. */
+public class OllamaGenerateStub internal constructor(
+    server: MokksyServer,
+) : OllamaStub<OllamaGenerateStub>(server, "/api/generate", "ollama.generate") {
+    public fun promptContains(text: String): OllamaGenerateStub = matchContains("/prompt", text)
+
+    public fun systemContains(text: String): OllamaGenerateStub = matchContains("/system", text)
+}
+
+/** Ollama `/api/embed` stub. */
+public class OllamaEmbedStub internal constructor(
+    server: MokksyServer,
+) : Stub<OllamaEmbedStub>(server, "/api/embed") {
+    public fun model(value: String): OllamaEmbedStub = matchValue("/model", value)
+
+    public fun inputContains(text: String): OllamaEmbedStub = matchContains("/input", text)
+
+    public suspend fun replyEmbeddings(vararg vectors: FloatArray): RegisteredStub {
+        return send("ollama.embed") { put("embeddings", rows(vectors)) }
+    }
+}

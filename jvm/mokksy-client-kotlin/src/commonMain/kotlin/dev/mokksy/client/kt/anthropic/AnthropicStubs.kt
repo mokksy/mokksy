@@ -1,0 +1,28 @@
+package dev.mokksy.client.kt.anthropic
+
+import dev.mokksy.client.kt.ChatStub
+import dev.mokksy.client.kt.MokksyServer
+
+/** Anthropic endpoints; obtain with [MokksyServer.anthropic]. */
+public class Anthropic internal constructor(
+    private val server: MokksyServer,
+) {
+    public fun messages(): AnthropicMessagesStub = AnthropicMessagesStub(server)
+}
+
+/** Anthropic `/v1/messages` stub. */
+public class AnthropicMessagesStub internal constructor(
+    server: MokksyServer,
+) : ChatStub<AnthropicMessagesStub>(
+        server,
+        "/v1/messages",
+        "anthropic.messages",
+        "stopReason",
+        "/system",
+        "/max_tokens",
+    ) {
+    public fun topK(value: Long): AnthropicMessagesStub = matchValue("/top_k", value)
+
+    /** Matches `metadata.user_id`. */
+    public fun userId(value: String): AnthropicMessagesStub = matchValue("/metadata/user_id", value)
+}

@@ -1,0 +1,46 @@
+plugins {
+    `java-library`
+    id("publish-convention")
+}
+
+description = "Java client for the Mokksy mock server"
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
+
+// Builds the Rust server that tests talk to over HTTP.
+tasks.register<Exec>("cargoBuild") {
+    workingDir = rootDir.resolve("../rust")
+    // An IDE started from the desktop does not get the shell's PATH, so also look where cargo is usually installed.
+    val path = System.getenv("PATH").orEmpty()
+    val home = System.getProperty("user.home")
+    val dirs = path.split(File.pathSeparator) + listOf("$home/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin")
+    val cargo = dirs.map { File(it, "cargo") }.firstOrNull { it.canExecute() }
+    // cargo needs rustc from the same directory on PATH
+    cargo?.let { environment("PATH", it.parent + File.pathSeparator + path) }
+    commandLine(cargo?.path ?: "cargo", "build", "--workspace")
+}
+
+dependencies {
+    implementation(libs.gson)
+    // the Server interface and the native server that start() launches
+    api(project(":mokksy-server"))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.assertj.core)
+    testImplementation(libs.openai.java)
+    testImplementation(libs.anthropic.java)
+    testImplementation(libs.google.adk)
+    testImplementation(libs.langchain4j.anthropic)
+    testImplementation(libs.junit.jupiter.params)
+    testImplementation(platform(libs.langchain4j.bom))
+    testImplementation(libs.system.stubs)
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // shows the mokksy request log in the console
+    testLogging.showStandardStreams = true
+    dependsOn("cargoBuild")
+    // re-run tests when the Rust binary changes
+    inputs.file(rootDir.resolve("../rust/target/debug/mokksy")).optional()
+}

@@ -1,0 +1,108 @@
+package dev.mokksy.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.models.ChatModel;
+import com.openai.models.chat.completions.ChatCompletionCreateParams;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class JavaClientTest {
+  static MokksyServer mokksy;
+
+  @BeforeAll
+  static void start() {
+    mokksy = MokksyServer.start();
+  }
+
+  @AfterAll
+  static void stop() {
+    mokksy.close();
+  }
+
+  @Test
+  void respondsAndStreamsWithOfficialOpenAiSdk() {
+    var model = "gpt-" + UUID.randomUUID();
+    mokksy.openai().chat().model(model).userMessageContains("sync").replyText("Hello");
+    mokksy.openai().chat().model(model).userMessageContains("stream")
+        .delayBetweenChunks(Duration.ofMillis(5)).replyStream(List.of("a", "b", "c"));
+    var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl() + "/v1").build();
+
+    var sync = client.chat().completions().create(params(model, "sync"));
+    assertThat(sync.choices().get(0).message().content()).contains("Hello");
+
+    var sb = new StringBuilder();
+    try (var s = client.chat().completions().createStreaming(params(model, "stream"))) {
+      s.stream().flatMap(c -> c.choices().stream()).flatMap(c -> c.delta().content().stream()).forEach(sb::append);
+    }
+    assertThat(sb).hasToString("abc");
+    mokksy.verifyNoUnexpectedRequests();
+  }
+
+  @Test
+  void unmatchedStubIsReported() throws Exception {
+    // own server: the check covers every stub registered on it
+    try (var isolated = MokksyServer.start()) {
+      isolated.register("{\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\"}}");
+      org.assertj.core.api.Assertions.assertThatThrownBy(isolated::verifyNoUnmatchedStubs)
+          .isInstanceOf(AssertionError.class)
+          .hasMessageContaining("/ping");
+
+      java.net.http.HttpClient.newHttpClient().send(
+          java.net.http.HttpRequest.newBuilder(java.net.URI.create(isolated.baseUrl() + "/ping")).build(),
+          java.net.http.HttpResponse.BodyHandlers.discarding());
+      isolated.verifyNoUnmatchedStubs();
+    }
+  }
+
+  @Test
+  void unmatchedRequestIsJournaledUntilReset() throws Exception {
+    // own server: reset() and the check cover everything registered on it
+    try (var isolated = MokksyServer.start()) {
+      var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(isolated.baseUrl() + "/v1").maxRetries(0).build();
+      var model = "nobody-registered-" + UUID.randomUUID();
+      org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.chat().completions().create(params(model, "x")))
+          .isInstanceOf(com.openai.errors.NotFoundException.class);
+
+      var journal = new com.fasterxml.jackson.databind.ObjectMapper().readTree(isolated.unmatchedRequests());
+      assertThat(journal).hasSize(1);
+      var body = journal.get(0).at("/body");
+      if (body.isTextual()) body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body.asText());
+      assertThat(body.at("/model").asText()).isEqualTo(model);
+
+      isolated.reset();
+      isolated.verifyNoUnexpectedRequests();
+    }
+  }
+
+  @Test
+  void agentCardDelayAppliesToTheReply() throws Exception {
+    var prefix = "/card-" + UUID.randomUUID();
+    mokksy.agentCard(prefix, "{}", Duration.ofMillis(200));
+    var request = java.net.http.HttpRequest.newBuilder(
+        java.net.URI.create(mokksy.baseUrl() + prefix + "/.well-known/agent-card.json")).build();
+
+    var start = System.nanoTime();
+    var response = java.net.http.HttpClient.newHttpClient()
+        .send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+
+    assertThat(response.body()).isEqualTo("{}");
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(200));
+  }
+
+  @Test
+  void rejectsUnknownResponseKind() {
+    org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            mokksy.register("{\"path\":\"/x\",\"respond\":{\"kind\":\"nope\"}}"))
+        .hasMessageContaining("unknown respond.kind");
+  }
+
+  private static ChatCompletionCreateParams params(String model, String user) {
+    return ChatCompletionCreateParams.builder().model(ChatModel.of(model)).addUserMessage(user).build();
+  }
+}

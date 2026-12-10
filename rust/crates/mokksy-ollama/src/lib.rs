@@ -1,0 +1,101 @@
+//! Ollama wire format: `/api/chat`, `/api/generate` (NDJSON streaming) and `/api/embed`.
+use mokksy_core::registry::{chunks_of, model_of, now, str_of, Field, Plan, Registry};
+use serde_json::{json, Value};
+
+/// RFC 3339 UTC timestamp from epoch seconds (civil-from-days, no date dependency).
+fn rfc3339(secs: u64) -> String {
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + (m <= 2) as i64;
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+fn stats(done: bool) -> Value {
+    if done {
+        json!({"done": true, "done_reason": "stop", "total_duration": 1, "load_duration": 1,
+               "prompt_eval_count": 1, "prompt_eval_duration": 1, "eval_count": 1, "eval_duration": 1})
+    } else {
+        json!({"done": false})
+    }
+}
+
+fn line(spec: &Value, req: &Value, field: (&str, Value), done: bool) -> String {
+    let mut v = json!({"model": model_of(spec, req), "created_at": rfc3339(now())});
+    let (k, content) = field;
+    v[k] = content;
+    v.as_object_mut().unwrap().extend(stats(done).as_object().unwrap().clone());
+    v.to_string()
+}
+
+fn chat_message(spec: &Value, text: &str) -> Value {
+    let mut m = json!({"role": "assistant", "content": text});
+    if let Some(t) = spec.get("toolCalls") {
+        m["tool_calls"] = t.clone();
+    }
+    m
+}
+
+const CHAT_FIELDS: &[(&str, Field)] = &[("text", Field::Str), ("toolCalls", Field::Array), ("model", Field::Str)];
+const CHAT_STREAM_FIELDS: &[(&str, Field)] =
+    &[("chunks", Field::Array), ("toolCalls", Field::Array), ("model", Field::Str)];
+const GENERATE_FIELDS: &[(&str, Field)] = &[("text", Field::Str), ("model", Field::Str)];
+const STREAM_FIELDS: &[(&str, Field)] = &[("chunks", Field::Array), ("model", Field::Str)];
+const EMBED_FIELDS: &[(&str, Field)] = &[("embeddings", Field::Array), ("model", Field::Str)];
+
+pub fn register(r: &mut Registry) {
+    r.add_checked("ollama.chat", CHAT_FIELDS, |spec, req, _| {
+        let text = str_of(spec, "text").ok_or("ollama.chat needs `text`")?;
+        Ok(Plan::Body {
+            status: 200,
+            content_type: "application/json".into(),
+            body: line(spec, req, ("message", chat_message(spec, text)), true),
+        })
+    });
+    r.add_checked("ollama.chat.stream", CHAT_STREAM_FIELDS, |spec, req, _| {
+        let msg = |t: &str| json!({"role": "assistant", "content": t});
+        let mut lines = vec![line(spec, req, ("message", msg("")), false)];
+        lines.extend(chunks_of(spec)?.iter().map(|c| line(spec, req, ("message", msg(c)), false)));
+        if spec.get("toolCalls").is_some() {
+            lines.push(line(spec, req, ("message", chat_message(spec, "")), false));
+        }
+        lines.push(line(spec, req, ("message", msg("")), true));
+        Ok(Plan::Lines(lines))
+    });
+    r.add_checked("ollama.generate", GENERATE_FIELDS, |spec, req, _| {
+        let text = str_of(spec, "text").ok_or("ollama.generate needs `text`")?;
+        Ok(Plan::Body {
+            status: 200,
+            content_type: "application/json".into(),
+            body: line(spec, req, ("response", json!(text)), true),
+        })
+    });
+    r.add_checked("ollama.generate.stream", STREAM_FIELDS, |spec, req, _| {
+        let mut lines = vec![line(spec, req, ("response", json!("")), false)];
+        lines.extend(chunks_of(spec)?.iter().map(|c| line(spec, req, ("response", json!(c)), false)));
+        let mut last: Value = serde_json::from_str(&line(spec, req, ("response", json!("")), true)).unwrap();
+        last["context"] = json!([1, 2, 3]);
+        lines.push(last.to_string());
+        Ok(Plan::Lines(lines))
+    });
+    r.add_checked("ollama.embed", EMBED_FIELDS, |spec, req, _| {
+        let rows = spec.get("embeddings").ok_or("ollama.embed needs `embeddings`")?;
+        let body = json!({"model": model_of(spec, req), "created_at": rfc3339(now()), "embeddings": rows, "total_duration": 1, "load_duration": 1, "prompt_eval_count": 1});
+        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn rfc3339_known_dates() {
+        assert_eq!(super::rfc3339(0), "1970-01-01T00:00:00Z");
+        assert_eq!(super::rfc3339(1_709_210_096), "2024-02-29T12:34:56Z");
+    }
+}

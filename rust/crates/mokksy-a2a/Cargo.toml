@@ -1,0 +1,10 @@
+[package]
+name = "mokksy-a2a"
+description = "Agent2Agent (A2A) JSON-RPC encoders for Mokksy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mokksy-core.workspace = true
+serde_json.workspace = true

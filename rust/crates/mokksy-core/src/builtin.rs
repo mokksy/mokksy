@@ -1,0 +1,64 @@
+//! Provider-neutral encoders: plain HTTP (`raw`) and generic SSE (`sse`).
+use crate::registry::{check_keys, str_of, Field, Frame, Framing, Plan, Registry, Step};
+use serde_json::Value;
+
+pub fn register(r: &mut Registry) {
+    r.add_checked("raw", &[("status", Field::Int), ("body", Field::Any), ("contentType", Field::Str)], |spec, _, _| {
+        let status = spec.get("status").and_then(Value::as_u64).unwrap_or(200);
+        let status = u16::try_from(status).map_err(|_| format!("invalid status {status}"))?;
+        let (default_ct, body) = match spec.get("body") {
+            None | Some(Value::Null) => ("application/json", String::new()),
+            Some(Value::String(s)) => ("application/json", s.clone()),
+            Some(v) => ("application/json", v.to_string()),
+        };
+        let content_type = str_of(spec, "contentType").unwrap_or(default_ct).into();
+        Ok(Plan::Body { status, content_type, body })
+    });
+    r.add_checked("sse", &[("frames", Field::Array)], |spec, _, _| {
+        let frames = spec.get("frames").and_then(Value::as_array).ok_or("sse needs `frames`")?;
+        Ok(Plan::Sse(frames.iter().map(frame_of).collect::<Result<_, _>>()?))
+    });
+    r.add_checked("stream", &[("framing", Field::Str), ("steps", Field::Array)], |spec, _, _| {
+        let framing = framing_of(spec)?;
+        let steps = spec.get("steps").and_then(Value::as_array).ok_or("stream needs `steps`")?;
+        Ok(Plan::Script { framing, steps: steps.iter().map(step_of).collect::<Result<_, _>>()? })
+    });
+    r.add_checked("live", &[("framing", Field::Str)], |spec, _, _| Ok(Plan::Live { framing: framing_of(spec)? }));
+}
+
+/// `{data?, event?}`
+fn frame_of(frame: &Value) -> Result<Frame, String> {
+    check_keys(frame, &["data", "event"], "an sse frame")?;
+    if frame.get("event").is_some_and(|e| !e.is_string() && !e.is_null()) {
+        return Err("sse frame `event` must be a string".into());
+    }
+    Ok((str_of(frame, "event").map(String::from), frame.get("data").map(text_of).unwrap_or_default()))
+}
+
+fn framing_of(spec: &Value) -> Result<Framing, String> {
+    let name = str_of(spec, "framing").unwrap_or("sse");
+    Framing::parse(name).ok_or_else(|| format!("unknown framing '{name}' (sse, ndjson, raw)"))
+}
+
+fn text_of(v: &Value) -> String {
+    v.as_str().map_or_else(|| v.to_string(), String::from)
+}
+
+/// `{chunk, event?, delayMs?}`, `{error, event?, delayMs?}` (event defaults to `error`) or `{abort: true, delayMs?}`.
+fn step_of(step: &Value) -> Result<Step, String> {
+    check_keys(step, &["chunk", "error", "abort", "event", "delayMs"], "a stream step")?;
+    let delay_ms = match step.get("delayMs") {
+        None => 0,
+        Some(v) => v.as_u64().ok_or_else(|| format!("step `delayMs` must be a non-negative integer, got {v}"))?,
+    };
+    let event = |default: Option<&str>| str_of(step, "event").or(default).map(String::from);
+    if let Some(chunk) = step.get("chunk") {
+        Ok(Step::Chunk { delay_ms, frame: (event(None), text_of(chunk)) })
+    } else if let Some(error) = step.get("error") {
+        Ok(Step::Chunk { delay_ms, frame: (event(Some("error")), text_of(error)) })
+    } else if step.get("abort").and_then(Value::as_bool) == Some(true) {
+        Ok(Step::Abort { delay_ms })
+    } else {
+        Err("a stream step needs `chunk`, `error` or `abort: true`".into())
+    }
+}

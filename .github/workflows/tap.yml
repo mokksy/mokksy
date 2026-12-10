@@ -1,0 +1,74 @@
+name: Homebrew tap
+
+# Writes Formula/mokksy.rb from a prerelease's archives. Run before promoting it. See CONTRIBUTING.md.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Prerelease tag, e.g. v1.0.0"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: tap
+
+jobs:
+  tap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Write the formula from the release archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]] || { echo "not a version tag: $TAG"; exit 1; }
+          [ "$(gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true ] \
+            || { echo "$TAG must be a published prerelease"; exit 1; }
+          gh release download "$TAG" -p 'mokksy-*.tar.gz' -p 'mokksy-*.tar.gz.sha256' -D dl
+          (cd dl && sha256sum -c ./*.sha256)
+          # the archive version has no suffix: tag v1.0.0-rc1 holds mokksy-1.0.0-*
+          files=(dl/mokksy-*-linux-x86_64.tar.gz)
+          V=${files[0]#dl/mokksy-}
+          V=${V%-linux-x86_64.tar.gz}
+
+          # <brew os> <platform prefix>
+          section() {
+            printf '  on_%s do\n' "$1"
+            for pair in arm:aarch64 intel:x86_64; do
+              f=mokksy-$V-$2-${pair#*:}.tar.gz
+              sha=$(cut -d' ' -f1 "dl/$f.sha256")
+              printf '    on_%s do\n      url "https://github.com/%s/releases/download/%s/%s"\n      sha256 "%s"\n    end\n' \
+                "${pair%:*}" "$GITHUB_REPOSITORY" "$TAG" "$f" "$sha"
+            done
+            printf '  end\n\n'
+          }
+
+          formula=Formula/mokksy.rb
+          grep -qx '  # Begin stable release' "$formula"
+          grep -qx '  # End stable release' "$formula"
+          {
+            sed -n '1,/^  # Begin stable release$/p' "$formula"
+            printf '  version "%s"\n\n' "${TAG#v}"
+            section macos macos
+            section linux linux
+            sed -n '/^  # End stable release$/,$p' "$formula"
+          } > dl/formula.rb
+          mv dl/formula.rb "$formula"
+          cat "$formula"
+
+      - name: Commit and push
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/mokksy.rb
+          git diff --cached --quiet && exit 0
+          git commit -m "mokksy ${TAG#v}"
+          git pull --rebase && git push

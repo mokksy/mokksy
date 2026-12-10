@@ -1,0 +1,404 @@
+openapi: 3.0.3
+info:
+  title: Mokksy admin API
+  description: |-
+    Control API of `mokksy`. This file is the source of truth;
+    Types and clients are generated from it.
+  version: 1.0.0
+  license:
+    name: Elastic-2.0
+paths:
+  /__mokksy/health:
+    get:
+      operationId: health
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Server is up
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [ok]
+  /__mokksy/stubs:
+    get:
+      operationId: listStubs
+      summary: Registered stubs with how often each one matched
+      description: Counts come from the request journal. A consumed `once` stub is no longer listed.
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "200":
+          description: Stubs in registration order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StubInfo"
+    post:
+      operationId: addStub
+      summary: Register a stub
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Stub"
+      responses:
+        "201":
+          description: Stub registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StubCreated"
+        "400":
+          description: Malformed stub, unknown `respond.kind` or invalid `respond` payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: Stub larger than `MOKKSY_MAX_BODY_BYTES`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: clearStubs
+      summary: Remove all stubs
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "204":
+          description: Stubs removed
+  /__mokksy/stubs/{id}:
+    delete:
+      operationId: removeStub
+      summary: Remove one stub
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Stub removed
+        "404":
+          description: No such stub
+  /__mokksy/requests:
+    get:
+      operationId: listRequests
+      summary: Every request the server received
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/StubId"
+      responses:
+        "200":
+          description: Request journal
+          headers:
+            x-mokksy-count:
+              description: Number of entries returned.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/JournalEntry"
+    delete:
+      operationId: clearRequests
+      summary: Clear the journal and match counts, keeping the stubs
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "204":
+          description: Journal cleared
+  /__mokksy/unmatched:
+    get:
+      operationId: listUnmatched
+      summary: Requests that no stub matched
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "200":
+          description: Unmatched requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/JournalEntry"
+  /__mokksy/reset:
+    post:
+      operationId: reset
+      summary: Remove all stubs and clear the journal
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "204":
+          description: Server reset
+  /__mokksy/streams:
+    get:
+      operationId: listStreams
+      summary: Open live streams
+      description: >
+        Connections held open by `respond.kind: "live"` stubs. The id is also sent to the client in the
+        `x-mokksy-stream-id` response header.
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Path"
+      responses:
+        "200":
+          description: Open streams
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StreamInfo"
+  /__mokksy/streams/{id}/commands:
+    post:
+      operationId: sendStreamCommand
+      summary: Push a chunk, error, close or abort into an open live stream
+      description: >
+        The same command objects are accepted as WebSocket text messages on
+        `GET /__mokksy/streams/{id}/ws` (not part of this document: OpenAPI cannot describe WebSockets).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StreamCommand"
+      responses:
+        "204":
+          description: Command delivered to the open connection
+        "400":
+          description: Malformed command
+        "404":
+          description: No such open stream (never opened, or the client has gone)
+components:
+  parameters:
+    Scope:
+      name: scope
+      in: query
+      description: >
+        Limits the call to one scope. A stub registered with it matches only requests whose path starts with
+        `/__scope/{scope}`. Without it the call covers every scope.
+      schema:
+        type: string
+    StubId:
+      name: stub
+      in: query
+      description: Only the requests this stub served.
+      schema:
+        type: string
+    Path:
+      name: path
+      in: query
+      description: Only streams opened on this request path.
+      schema:
+        type: string
+  schemas:
+    StubInfo:
+      type: object
+      required: [id, path, matchCount]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          nullable: true
+        method:
+          type: string
+          nullable: true
+        path:
+          type: string
+        matchCount:
+          type: integer
+          format: int64
+          minimum: 0
+    StreamInfo:
+      type: object
+      required: [id, path]
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+          description: Request path that opened the stream.
+        stubId:
+          type: string
+          nullable: true
+    StreamCommand:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [chunk, error, close, abort]
+          description: >
+            `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body
+            cleanly; `abort` drops the connection mid-body.
+        data:
+          description: Frame payload; a string is sent as is, anything else as compact JSON.
+        event:
+          type: string
+          nullable: true
+          description: SSE event name.
+    Stub:
+      type: object
+      additionalProperties: false
+      required: [path, respond]
+      properties:
+        id:
+          description: A nonempty ID, unique among registered stubs and retained journal matches.
+          type: string
+          nullable: true
+        method:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+          description: Human-readable label, unique among registered stubs.
+        path:
+          type: string
+        pathIsRegex:
+          type: boolean
+          description: Treat `path` as a regular expression that must match the whole request path.
+        headers:
+          type: object
+          description: Required request headers (case-insensitive name, exact value).
+          additionalProperties:
+            type: string
+        query:
+          type: object
+          description: Required query parameters (exact value).
+          additionalProperties:
+            type: string
+        cookies:
+          type: object
+          description: Required cookies (exact value).
+          additionalProperties:
+            type: string
+        cookiePatterns:
+          type: object
+          description: Required cookies whose whole value matches a regular expression.
+          additionalProperties:
+            type: string
+        absentCookies:
+          type: array
+          description: Cookies the request must not send.
+          items:
+            type: string
+        bodyContains:
+          type: array
+          description: Substrings of the raw request body; all must be present.
+          items:
+            type: string
+        priority:
+          type: integer
+          format: int64
+          description: Breaks ties between equally specific stubs; higher wins. Default 0.
+        match:
+          type: array
+          description: Body matchers; all must hold.
+          items:
+            $ref: "#/components/schemas/Matcher"
+        respond:
+          $ref: "#/components/schemas/Respond"
+        once:
+          type: boolean
+          description: Serve exactly one request, then remove the stub.
+    Matcher:
+      type: object
+      additionalProperties: false
+      description: >
+        `path` is a JSON pointer extended with `*` (any array element) and `[key=value]`
+        (array elements whose `key` equals `value`). It is empty (the whole body) or starts with `/`.
+        At least one of `equals` (not null), `contains` or `near` is required.
+      required: [path]
+      properties:
+        path:
+          type: string
+        equals: {}
+        contains:
+          type: string
+          nullable: true
+        near:
+          type: number
+          format: double
+          nullable: true
+        epsilon:
+          type: number
+          format: double
+          nullable: true
+    Respond:
+      type: object
+      description: >
+        `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject
+        unknown fields and fields of the wrong type.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+        delayMs:
+          type: integer
+          format: int64
+          minimum: 0
+        chunkDelayMs:
+          type: integer
+          format: int64
+          minimum: 0
+        headers:
+          type: object
+          description: Extra response headers; `content-type` replaces the default one.
+          additionalProperties:
+            type: string
+      additionalProperties: {}
+    StubCreated:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    JournalEntry:
+      type: object
+      required: [method, path, headers, body]
+      properties:
+        method:
+          type: string
+        path:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        query:
+          type: string
+          nullable: true
+        body: {}
+        matchedStub:
+          type: string
+          nullable: true
+        scope:
+          type: string
+          nullable: true

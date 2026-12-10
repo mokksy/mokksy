@@ -1,0 +1,1173 @@
+// Klib ABI Dump
+// Targets: [macosArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <dev.mokksy.aimocks:ai-mocks-a2a-models>
+final enum class dev.mokksy.aimocks.a2a.model/Role : kotlin/Enum<dev.mokksy.aimocks.a2a.model/Role> { // dev.mokksy.aimocks.a2a.model/Role|null[0]
+    enum entry AGENT // dev.mokksy.aimocks.a2a.model/Role.AGENT|null[0]
+    enum entry USER // dev.mokksy.aimocks.a2a.model/Role.USER|null[0]
+
+    final val entries // dev.mokksy.aimocks.a2a.model/Role.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<dev.mokksy.aimocks.a2a.model/Role> // dev.mokksy.aimocks.a2a.model/Role.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): dev.mokksy.aimocks.a2a.model/Role // dev.mokksy.aimocks.a2a.model/Role.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<dev.mokksy.aimocks.a2a.model/Role> // dev.mokksy.aimocks.a2a.model/Role.values|values#static(){}[0]
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // dev.mokksy.aimocks.a2a.model/Role.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/Role> // dev.mokksy.aimocks.a2a.model/Role.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // dev.mokksy.aimocks.a2a.model/Role.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
+final enum class dev.mokksy.aimocks.a2a.model/TaskState : kotlin/Enum<dev.mokksy.aimocks.a2a.model/TaskState> { // dev.mokksy.aimocks.a2a.model/TaskState|null[0]
+    enum entry TASK_STATE_AUTH_REQUIRED // dev.mokksy.aimocks.a2a.model/TaskState.TASK_STATE_AUTH_REQUIRED|null[0]
+    enum entry TASK_STATE_CANCELED // dev.mokksy.aimocks.a2a.model/TaskState.TASK_STATE_CANCELED|null[0]
+    enum entry TASK_STATE_COMPLETED // dev.mokksy.aimocks.a2a.model/TaskState.TASK_STATE_COMPLETED|null[0]
+    enum entry TASK_STATE_FAILED // dev.mokksy.aimocks.a2a.model/TaskState.TASK_STATE_FAILED|null[0]
+    enum entry TASK_STATE_INPUT_REQUIRED // dev.mokksy.aimocks.a2a.model/TaskState.TASK_STATE_INPUT_REQUIRED|null[0]
+    enum entry TASK_STATE_REJECTED // dev.mokksy.aimocks.a2a.model/TaskState.TASK_STATE_REJECTED|null[0]
+    enum entry TASK_STATE_SUBMITTED // dev.mokksy.aimocks.a2a.model/TaskState.TASK_STATE_SUBMITTED|null[0]
+    enum entry TASK_STATE_WORKING // dev.mokksy.aimocks.a2a.model/TaskState.TASK_STATE_WORKING|null[0]
+
+    final val entries // dev.mokksy.aimocks.a2a.model/TaskState.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<dev.mokksy.aimocks.a2a.model/TaskState> // dev.mokksy.aimocks.a2a.model/TaskState.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): dev.mokksy.aimocks.a2a.model/TaskState // dev.mokksy.aimocks.a2a.model/TaskState.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<dev.mokksy.aimocks.a2a.model/TaskState> // dev.mokksy.aimocks.a2a.model/TaskState.values|values#static(){}[0]
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // dev.mokksy.aimocks.a2a.model/TaskState.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/TaskState> // dev.mokksy.aimocks.a2a.model/TaskState.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // dev.mokksy.aimocks.a2a.model/TaskState.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
+final class <#A: kotlin/Any?> dev.mokksy.aimocks.a2a.model/JsonRpcRequest { // dev.mokksy.aimocks.a2a.model/JsonRpcRequest|null[0]
+    constructor <init>(kotlin/String, #A? = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String = ...) // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.<init>|<init>(kotlin.String;1:0?;kotlinx.serialization.json.JsonElement?;kotlin.String){}[0]
+
+    final val id // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.id|{}id[0]
+        final fun <get-id>(): kotlinx.serialization.json/JsonElement? // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.id.<get-id>|<get-id>(){}[0]
+    final val jsonrpc // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.jsonrpc|{}jsonrpc[0]
+        final fun <get-jsonrpc>(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.jsonrpc.<get-jsonrpc>|<get-jsonrpc>(){}[0]
+    final val method // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.method|{}method[0]
+        final fun <get-method>(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.method.<get-method>|<get-method>(){}[0]
+    final val params // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.params|{}params[0]
+        final fun <get-params>(): #A? // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.params.<get-params>|<get-params>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.component1|component1(){}[0]
+    final fun component2(): #A? // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.component2|component2(){}[0]
+    final fun component3(): kotlinx.serialization.json/JsonElement? // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.component3|component3(){}[0]
+    final fun component4(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., #A? = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String = ...): dev.mokksy.aimocks.a2a.model/JsonRpcRequest<#A> // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.copy|copy(kotlin.String;1:0?;kotlinx.serialization.json.JsonElement?;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.toString|toString(){}[0]
+
+    final class <#A1: kotlin/Any?> $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/JsonRpcRequest<#A1>> { // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer|null[0]
+        constructor <init>(kotlinx.serialization/KSerializer<#A1>) // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer.<init>|<init>(kotlinx.serialization.KSerializer<1:0>){}[0]
+
+        final val descriptor // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+        final val typeSerial0 // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer.typeSerial0|{}typeSerial0[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/JsonRpcRequest<#A1> // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/JsonRpcRequest<#A1>) // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.JsonRpcRequest<1:0>){}[0]
+        final fun typeParametersSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.$serializer.typeParametersSerializers|typeParametersSerializers(){}[0]
+    }
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.Companion|null[0]
+        final val $cachedDescriptor // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.Companion.$cachedDescriptor|{}$cachedDescriptor[0]
+            final fun <get-$cachedDescriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.Companion.$cachedDescriptor.<get-$cachedDescriptor>|<get-$cachedDescriptor>(){}[0]
+
+        final fun <#A2: kotlin/Any?> serializer(kotlinx.serialization/KSerializer<#A2>): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/JsonRpcRequest<#A2>> // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.Companion.serializer|serializer(kotlinx.serialization.KSerializer<0:0>){0§<kotlin.Any?>}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // dev.mokksy.aimocks.a2a.model/JsonRpcRequest.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
+final class <#A: kotlin/Any?> dev.mokksy.aimocks.a2a.model/JsonRpcResponse { // dev.mokksy.aimocks.a2a.model/JsonRpcResponse|null[0]
+    constructor <init>(#A? = ..., dev.mokksy.aimocks.a2a.model/JsonRpcError? = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String = ...) // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.<init>|<init>(1:0?;dev.mokksy.aimocks.a2a.model.JsonRpcError?;kotlinx.serialization.json.JsonElement?;kotlin.String){}[0]
+
+    final val error // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.error|{}error[0]
+        final fun <get-error>(): dev.mokksy.aimocks.a2a.model/JsonRpcError? // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.error.<get-error>|<get-error>(){}[0]
+    final val id // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.id|{}id[0]
+        final fun <get-id>(): kotlinx.serialization.json/JsonElement? // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.id.<get-id>|<get-id>(){}[0]
+    final val jsonrpc // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.jsonrpc|{}jsonrpc[0]
+        final fun <get-jsonrpc>(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.jsonrpc.<get-jsonrpc>|<get-jsonrpc>(){}[0]
+    final val result // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.result|{}result[0]
+        final fun <get-result>(): #A? // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.result.<get-result>|<get-result>(){}[0]
+
+    final fun component1(): #A? // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.component1|component1(){}[0]
+    final fun component2(): dev.mokksy.aimocks.a2a.model/JsonRpcError? // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.component2|component2(){}[0]
+    final fun component3(): kotlinx.serialization.json/JsonElement? // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.component3|component3(){}[0]
+    final fun component4(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.component4|component4(){}[0]
+    final fun copy(#A? = ..., dev.mokksy.aimocks.a2a.model/JsonRpcError? = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String = ...): dev.mokksy.aimocks.a2a.model/JsonRpcResponse<#A> // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.copy|copy(1:0?;dev.mokksy.aimocks.a2a.model.JsonRpcError?;kotlinx.serialization.json.JsonElement?;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.toString|toString(){}[0]
+
+    final class <#A1: kotlin/Any?> $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/JsonRpcResponse<#A1>> { // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer|null[0]
+        constructor <init>(kotlinx.serialization/KSerializer<#A1>) // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer.<init>|<init>(kotlinx.serialization.KSerializer<1:0>){}[0]
+
+        final val descriptor // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+        final val typeSerial0 // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer.typeSerial0|{}typeSerial0[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/JsonRpcResponse<#A1> // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/JsonRpcResponse<#A1>) // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.JsonRpcResponse<1:0>){}[0]
+        final fun typeParametersSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.$serializer.typeParametersSerializers|typeParametersSerializers(){}[0]
+    }
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.Companion|null[0]
+        final val $cachedDescriptor // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.Companion.$cachedDescriptor|{}$cachedDescriptor[0]
+            final fun <get-$cachedDescriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.Companion.$cachedDescriptor.<get-$cachedDescriptor>|<get-$cachedDescriptor>(){}[0]
+
+        final fun <#A2: kotlin/Any?> serializer(kotlinx.serialization/KSerializer<#A2>): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/JsonRpcResponse<#A2>> // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.Companion.serializer|serializer(kotlinx.serialization.KSerializer<0:0>){0§<kotlin.Any?>}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // dev.mokksy.aimocks.a2a.model/JsonRpcResponse.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/AgentCapabilities { // dev.mokksy.aimocks.a2a.model/AgentCapabilities|null[0]
+    constructor <init>(kotlin/Boolean? = ..., kotlin/Boolean? = ..., kotlin/Boolean? = ...) // dev.mokksy.aimocks.a2a.model/AgentCapabilities.<init>|<init>(kotlin.Boolean?;kotlin.Boolean?;kotlin.Boolean?){}[0]
+
+    final val extendedAgentCard // dev.mokksy.aimocks.a2a.model/AgentCapabilities.extendedAgentCard|{}extendedAgentCard[0]
+        final fun <get-extendedAgentCard>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCapabilities.extendedAgentCard.<get-extendedAgentCard>|<get-extendedAgentCard>(){}[0]
+    final val pushNotifications // dev.mokksy.aimocks.a2a.model/AgentCapabilities.pushNotifications|{}pushNotifications[0]
+        final fun <get-pushNotifications>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCapabilities.pushNotifications.<get-pushNotifications>|<get-pushNotifications>(){}[0]
+    final val streaming // dev.mokksy.aimocks.a2a.model/AgentCapabilities.streaming|{}streaming[0]
+        final fun <get-streaming>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCapabilities.streaming.<get-streaming>|<get-streaming>(){}[0]
+
+    final fun component1(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCapabilities.component1|component1(){}[0]
+    final fun component2(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCapabilities.component2|component2(){}[0]
+    final fun component3(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCapabilities.component3|component3(){}[0]
+    final fun copy(kotlin/Boolean? = ..., kotlin/Boolean? = ..., kotlin/Boolean? = ...): dev.mokksy.aimocks.a2a.model/AgentCapabilities // dev.mokksy.aimocks.a2a.model/AgentCapabilities.copy|copy(kotlin.Boolean?;kotlin.Boolean?;kotlin.Boolean?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/AgentCapabilities.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/AgentCapabilities.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCapabilities.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/AgentCapabilities> { // dev.mokksy.aimocks.a2a.model/AgentCapabilities.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/AgentCapabilities.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/AgentCapabilities.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/AgentCapabilities.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/AgentCapabilities // dev.mokksy.aimocks.a2a.model/AgentCapabilities.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/AgentCapabilities) // dev.mokksy.aimocks.a2a.model/AgentCapabilities.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.AgentCapabilities){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/AgentCapabilities.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/AgentCapabilities> // dev.mokksy.aimocks.a2a.model/AgentCapabilities.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/AgentCard { // dev.mokksy.aimocks.a2a.model/AgentCard|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin.collections/List<dev.mokksy.aimocks.a2a.model/AgentInterface>, dev.mokksy.aimocks.a2a.model/AgentCapabilities, kotlin.collections/List<kotlin/String>, kotlin.collections/List<kotlin/String>, kotlin.collections/List<dev.mokksy.aimocks.a2a.model/AgentSkill>, dev.mokksy.aimocks.a2a.model/AgentProvider? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>? = ...) // dev.mokksy.aimocks.a2a.model/AgentCard.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.AgentInterface>;dev.mokksy.aimocks.a2a.model.AgentCapabilities;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.AgentSkill>;dev.mokksy.aimocks.a2a.model.AgentProvider?;kotlin.String?;kotlin.String?;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonElement>?){}[0]
+
+    final val capabilities // dev.mokksy.aimocks.a2a.model/AgentCard.capabilities|{}capabilities[0]
+        final fun <get-capabilities>(): dev.mokksy.aimocks.a2a.model/AgentCapabilities // dev.mokksy.aimocks.a2a.model/AgentCard.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
+    final val defaultInputModes // dev.mokksy.aimocks.a2a.model/AgentCard.defaultInputModes|{}defaultInputModes[0]
+        final fun <get-defaultInputModes>(): kotlin.collections/List<kotlin/String> // dev.mokksy.aimocks.a2a.model/AgentCard.defaultInputModes.<get-defaultInputModes>|<get-defaultInputModes>(){}[0]
+    final val defaultOutputModes // dev.mokksy.aimocks.a2a.model/AgentCard.defaultOutputModes|{}defaultOutputModes[0]
+        final fun <get-defaultOutputModes>(): kotlin.collections/List<kotlin/String> // dev.mokksy.aimocks.a2a.model/AgentCard.defaultOutputModes.<get-defaultOutputModes>|<get-defaultOutputModes>(){}[0]
+    final val description // dev.mokksy.aimocks.a2a.model/AgentCard.description|{}description[0]
+        final fun <get-description>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCard.description.<get-description>|<get-description>(){}[0]
+    final val documentationUrl // dev.mokksy.aimocks.a2a.model/AgentCard.documentationUrl|{}documentationUrl[0]
+        final fun <get-documentationUrl>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/AgentCard.documentationUrl.<get-documentationUrl>|<get-documentationUrl>(){}[0]
+    final val iconUrl // dev.mokksy.aimocks.a2a.model/AgentCard.iconUrl|{}iconUrl[0]
+        final fun <get-iconUrl>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/AgentCard.iconUrl.<get-iconUrl>|<get-iconUrl>(){}[0]
+    final val name // dev.mokksy.aimocks.a2a.model/AgentCard.name|{}name[0]
+        final fun <get-name>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCard.name.<get-name>|<get-name>(){}[0]
+    final val provider // dev.mokksy.aimocks.a2a.model/AgentCard.provider|{}provider[0]
+        final fun <get-provider>(): dev.mokksy.aimocks.a2a.model/AgentProvider? // dev.mokksy.aimocks.a2a.model/AgentCard.provider.<get-provider>|<get-provider>(){}[0]
+    final val securitySchemes // dev.mokksy.aimocks.a2a.model/AgentCard.securitySchemes|{}securitySchemes[0]
+        final fun <get-securitySchemes>(): kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>? // dev.mokksy.aimocks.a2a.model/AgentCard.securitySchemes.<get-securitySchemes>|<get-securitySchemes>(){}[0]
+    final val skills // dev.mokksy.aimocks.a2a.model/AgentCard.skills|{}skills[0]
+        final fun <get-skills>(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/AgentSkill> // dev.mokksy.aimocks.a2a.model/AgentCard.skills.<get-skills>|<get-skills>(){}[0]
+    final val supportedInterfaces // dev.mokksy.aimocks.a2a.model/AgentCard.supportedInterfaces|{}supportedInterfaces[0]
+        final fun <get-supportedInterfaces>(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/AgentInterface> // dev.mokksy.aimocks.a2a.model/AgentCard.supportedInterfaces.<get-supportedInterfaces>|<get-supportedInterfaces>(){}[0]
+    final val version // dev.mokksy.aimocks.a2a.model/AgentCard.version|{}version[0]
+        final fun <get-version>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCard.version.<get-version>|<get-version>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCard.component1|component1(){}[0]
+    final fun component10(): kotlin/String? // dev.mokksy.aimocks.a2a.model/AgentCard.component10|component10(){}[0]
+    final fun component11(): kotlin/String? // dev.mokksy.aimocks.a2a.model/AgentCard.component11|component11(){}[0]
+    final fun component12(): kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>? // dev.mokksy.aimocks.a2a.model/AgentCard.component12|component12(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCard.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCard.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/AgentInterface> // dev.mokksy.aimocks.a2a.model/AgentCard.component4|component4(){}[0]
+    final fun component5(): dev.mokksy.aimocks.a2a.model/AgentCapabilities // dev.mokksy.aimocks.a2a.model/AgentCard.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/List<kotlin/String> // dev.mokksy.aimocks.a2a.model/AgentCard.component6|component6(){}[0]
+    final fun component7(): kotlin.collections/List<kotlin/String> // dev.mokksy.aimocks.a2a.model/AgentCard.component7|component7(){}[0]
+    final fun component8(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/AgentSkill> // dev.mokksy.aimocks.a2a.model/AgentCard.component8|component8(){}[0]
+    final fun component9(): dev.mokksy.aimocks.a2a.model/AgentProvider? // dev.mokksy.aimocks.a2a.model/AgentCard.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<dev.mokksy.aimocks.a2a.model/AgentInterface> = ..., dev.mokksy.aimocks.a2a.model/AgentCapabilities = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<dev.mokksy.aimocks.a2a.model/AgentSkill> = ..., dev.mokksy.aimocks.a2a.model/AgentProvider? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>? = ...): dev.mokksy.aimocks.a2a.model/AgentCard // dev.mokksy.aimocks.a2a.model/AgentCard.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.AgentInterface>;dev.mokksy.aimocks.a2a.model.AgentCapabilities;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.AgentSkill>;dev.mokksy.aimocks.a2a.model.AgentProvider?;kotlin.String?;kotlin.String?;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonElement>?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/AgentCard.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/AgentCard.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCard.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/AgentCard> { // dev.mokksy.aimocks.a2a.model/AgentCard.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/AgentCard.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/AgentCard.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/AgentCard.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/AgentCard // dev.mokksy.aimocks.a2a.model/AgentCard.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/AgentCard) // dev.mokksy.aimocks.a2a.model/AgentCard.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.AgentCard){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/AgentCard.Companion|null[0]
+        final val $childSerializers // dev.mokksy.aimocks.a2a.model/AgentCard.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/AgentCard> // dev.mokksy.aimocks.a2a.model/AgentCard.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/AgentCardBuilder { // dev.mokksy.aimocks.a2a.model/AgentCardBuilder|null[0]
+    constructor <init>() // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.<init>|<init>(){}[0]
+
+    final val skills // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.skills|{}skills[0]
+        final fun <get-skills>(): kotlin.collections/MutableList<dev.mokksy.aimocks.a2a.model/AgentSkill> // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.skills.<get-skills>|<get-skills>(){}[0]
+
+    final var defaultInputModes // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.defaultInputModes|{}defaultInputModes[0]
+        final fun <get-defaultInputModes>(): kotlin.collections/List<kotlin/String> // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.defaultInputModes.<get-defaultInputModes>|<get-defaultInputModes>(){}[0]
+        final fun <set-defaultInputModes>(kotlin.collections/List<kotlin/String>) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.defaultInputModes.<set-defaultInputModes>|<set-defaultInputModes>(kotlin.collections.List<kotlin.String>){}[0]
+    final var defaultOutputModes // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.defaultOutputModes|{}defaultOutputModes[0]
+        final fun <get-defaultOutputModes>(): kotlin.collections/List<kotlin/String> // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.defaultOutputModes.<get-defaultOutputModes>|<get-defaultOutputModes>(){}[0]
+        final fun <set-defaultOutputModes>(kotlin.collections/List<kotlin/String>) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.defaultOutputModes.<set-defaultOutputModes>|<set-defaultOutputModes>(kotlin.collections.List<kotlin.String>){}[0]
+    final var description // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.description|{}description[0]
+        final fun <get-description>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.description.<get-description>|<get-description>(){}[0]
+        final fun <set-description>(kotlin/String) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.description.<set-description>|<set-description>(kotlin.String){}[0]
+    final var extendedAgentCard // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.extendedAgentCard|{}extendedAgentCard[0]
+        final fun <get-extendedAgentCard>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.extendedAgentCard.<get-extendedAgentCard>|<get-extendedAgentCard>(){}[0]
+        final fun <set-extendedAgentCard>(kotlin/Boolean?) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.extendedAgentCard.<set-extendedAgentCard>|<set-extendedAgentCard>(kotlin.Boolean?){}[0]
+    final var name // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.name|{}name[0]
+        final fun <get-name>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.name.<get-name>|<get-name>(){}[0]
+        final fun <set-name>(kotlin/String) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.name.<set-name>|<set-name>(kotlin.String){}[0]
+    final var pushNotifications // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.pushNotifications|{}pushNotifications[0]
+        final fun <get-pushNotifications>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.pushNotifications.<get-pushNotifications>|<get-pushNotifications>(){}[0]
+        final fun <set-pushNotifications>(kotlin/Boolean?) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.pushNotifications.<set-pushNotifications>|<set-pushNotifications>(kotlin.Boolean?){}[0]
+    final var streaming // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.streaming|{}streaming[0]
+        final fun <get-streaming>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.streaming.<get-streaming>|<get-streaming>(){}[0]
+        final fun <set-streaming>(kotlin/Boolean?) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.streaming.<set-streaming>|<set-streaming>(kotlin.Boolean?){}[0]
+    final var url // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.url|{}url[0]
+        final fun <get-url>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.url.<get-url>|<get-url>(){}[0]
+        final fun <set-url>(kotlin/String) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.url.<set-url>|<set-url>(kotlin.String){}[0]
+    final var version // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.version|{}version[0]
+        final fun <get-version>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.version.<get-version>|<get-version>(){}[0]
+        final fun <set-version>(kotlin/String) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.version.<set-version>|<set-version>(kotlin.String){}[0]
+
+    final fun build(): dev.mokksy.aimocks.a2a.model/AgentCard // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.build|build(){}[0]
+    final fun skill(kotlin/String, kotlin/String, kotlin/String, kotlin/Array<out kotlin/String>...) // dev.mokksy.aimocks.a2a.model/AgentCardBuilder.skill|skill(kotlin.String;kotlin.String;kotlin.String;kotlin.Array<out|kotlin.String>...){}[0]
+}
+
+final class dev.mokksy.aimocks.a2a.model/AgentInterface { // dev.mokksy.aimocks.a2a.model/AgentInterface|null[0]
+    constructor <init>(kotlin/String, kotlin/String = ..., kotlin/String = ..., kotlin/String? = ...) // dev.mokksy.aimocks.a2a.model/AgentInterface.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String?){}[0]
+
+    final val protocolBinding // dev.mokksy.aimocks.a2a.model/AgentInterface.protocolBinding|{}protocolBinding[0]
+        final fun <get-protocolBinding>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentInterface.protocolBinding.<get-protocolBinding>|<get-protocolBinding>(){}[0]
+    final val protocolVersion // dev.mokksy.aimocks.a2a.model/AgentInterface.protocolVersion|{}protocolVersion[0]
+        final fun <get-protocolVersion>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentInterface.protocolVersion.<get-protocolVersion>|<get-protocolVersion>(){}[0]
+    final val tenant // dev.mokksy.aimocks.a2a.model/AgentInterface.tenant|{}tenant[0]
+        final fun <get-tenant>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/AgentInterface.tenant.<get-tenant>|<get-tenant>(){}[0]
+    final val url // dev.mokksy.aimocks.a2a.model/AgentInterface.url|{}url[0]
+        final fun <get-url>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentInterface.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentInterface.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentInterface.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentInterface.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // dev.mokksy.aimocks.a2a.model/AgentInterface.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ...): dev.mokksy.aimocks.a2a.model/AgentInterface // dev.mokksy.aimocks.a2a.model/AgentInterface.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/AgentInterface.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/AgentInterface.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentInterface.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/AgentInterface> { // dev.mokksy.aimocks.a2a.model/AgentInterface.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/AgentInterface.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/AgentInterface.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/AgentInterface.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/AgentInterface // dev.mokksy.aimocks.a2a.model/AgentInterface.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/AgentInterface) // dev.mokksy.aimocks.a2a.model/AgentInterface.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.AgentInterface){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/AgentInterface.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/AgentInterface> // dev.mokksy.aimocks.a2a.model/AgentInterface.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/AgentProvider { // dev.mokksy.aimocks.a2a.model/AgentProvider|null[0]
+    constructor <init>(kotlin/String, kotlin/String) // dev.mokksy.aimocks.a2a.model/AgentProvider.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+    final val organization // dev.mokksy.aimocks.a2a.model/AgentProvider.organization|{}organization[0]
+        final fun <get-organization>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentProvider.organization.<get-organization>|<get-organization>(){}[0]
+    final val url // dev.mokksy.aimocks.a2a.model/AgentProvider.url|{}url[0]
+        final fun <get-url>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentProvider.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentProvider.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentProvider.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ...): dev.mokksy.aimocks.a2a.model/AgentProvider // dev.mokksy.aimocks.a2a.model/AgentProvider.copy|copy(kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/AgentProvider.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/AgentProvider.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentProvider.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/AgentProvider> { // dev.mokksy.aimocks.a2a.model/AgentProvider.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/AgentProvider.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/AgentProvider.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/AgentProvider.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/AgentProvider // dev.mokksy.aimocks.a2a.model/AgentProvider.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/AgentProvider) // dev.mokksy.aimocks.a2a.model/AgentProvider.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.AgentProvider){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/AgentProvider.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/AgentProvider> // dev.mokksy.aimocks.a2a.model/AgentProvider.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/AgentSkill { // dev.mokksy.aimocks.a2a.model/AgentSkill|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String>? = ..., kotlin.collections/List<kotlin/String>? = ..., kotlin.collections/List<kotlin/String>? = ...) // dev.mokksy.aimocks.a2a.model/AgentSkill.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>?;kotlin.collections.List<kotlin.String>?;kotlin.collections.List<kotlin.String>?){}[0]
+
+    final val description // dev.mokksy.aimocks.a2a.model/AgentSkill.description|{}description[0]
+        final fun <get-description>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentSkill.description.<get-description>|<get-description>(){}[0]
+    final val examples // dev.mokksy.aimocks.a2a.model/AgentSkill.examples|{}examples[0]
+        final fun <get-examples>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/AgentSkill.examples.<get-examples>|<get-examples>(){}[0]
+    final val id // dev.mokksy.aimocks.a2a.model/AgentSkill.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentSkill.id.<get-id>|<get-id>(){}[0]
+    final val inputModes // dev.mokksy.aimocks.a2a.model/AgentSkill.inputModes|{}inputModes[0]
+        final fun <get-inputModes>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/AgentSkill.inputModes.<get-inputModes>|<get-inputModes>(){}[0]
+    final val name // dev.mokksy.aimocks.a2a.model/AgentSkill.name|{}name[0]
+        final fun <get-name>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentSkill.name.<get-name>|<get-name>(){}[0]
+    final val outputModes // dev.mokksy.aimocks.a2a.model/AgentSkill.outputModes|{}outputModes[0]
+        final fun <get-outputModes>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/AgentSkill.outputModes.<get-outputModes>|<get-outputModes>(){}[0]
+    final val tags // dev.mokksy.aimocks.a2a.model/AgentSkill.tags|{}tags[0]
+        final fun <get-tags>(): kotlin.collections/List<kotlin/String> // dev.mokksy.aimocks.a2a.model/AgentSkill.tags.<get-tags>|<get-tags>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentSkill.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentSkill.component2|component2(){}[0]
+    final fun component3(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentSkill.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<kotlin/String> // dev.mokksy.aimocks.a2a.model/AgentSkill.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/AgentSkill.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/AgentSkill.component6|component6(){}[0]
+    final fun component7(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/AgentSkill.component7|component7(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String>? = ..., kotlin.collections/List<kotlin/String>? = ..., kotlin.collections/List<kotlin/String>? = ...): dev.mokksy.aimocks.a2a.model/AgentSkill // dev.mokksy.aimocks.a2a.model/AgentSkill.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>?;kotlin.collections.List<kotlin.String>?;kotlin.collections.List<kotlin.String>?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/AgentSkill.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/AgentSkill.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/AgentSkill.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/AgentSkill> { // dev.mokksy.aimocks.a2a.model/AgentSkill.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/AgentSkill.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/AgentSkill.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/AgentSkill.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/AgentSkill // dev.mokksy.aimocks.a2a.model/AgentSkill.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/AgentSkill) // dev.mokksy.aimocks.a2a.model/AgentSkill.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.AgentSkill){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/AgentSkill.Companion|null[0]
+        final val $childSerializers // dev.mokksy.aimocks.a2a.model/AgentSkill.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/AgentSkill> // dev.mokksy.aimocks.a2a.model/AgentSkill.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/Artifact { // dev.mokksy.aimocks.a2a.model/Artifact|null[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Part>, kotlin/String? = ..., kotlin/String? = ..., kotlinx.serialization.json/JsonObject? = ..., kotlin.collections/List<kotlin/String>? = ...) // dev.mokksy.aimocks.a2a.model/Artifact.<init>|<init>(kotlin.String;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.Part>;kotlin.String?;kotlin.String?;kotlinx.serialization.json.JsonObject?;kotlin.collections.List<kotlin.String>?){}[0]
+
+    final val artifactId // dev.mokksy.aimocks.a2a.model/Artifact.artifactId|{}artifactId[0]
+        final fun <get-artifactId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Artifact.artifactId.<get-artifactId>|<get-artifactId>(){}[0]
+    final val description // dev.mokksy.aimocks.a2a.model/Artifact.description|{}description[0]
+        final fun <get-description>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Artifact.description.<get-description>|<get-description>(){}[0]
+    final val extensions // dev.mokksy.aimocks.a2a.model/Artifact.extensions|{}extensions[0]
+        final fun <get-extensions>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/Artifact.extensions.<get-extensions>|<get-extensions>(){}[0]
+    final val metadata // dev.mokksy.aimocks.a2a.model/Artifact.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/Artifact.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val name // dev.mokksy.aimocks.a2a.model/Artifact.name|{}name[0]
+        final fun <get-name>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Artifact.name.<get-name>|<get-name>(){}[0]
+    final val parts // dev.mokksy.aimocks.a2a.model/Artifact.parts|{}parts[0]
+        final fun <get-parts>(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Part> // dev.mokksy.aimocks.a2a.model/Artifact.parts.<get-parts>|<get-parts>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/Artifact.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Part> // dev.mokksy.aimocks.a2a.model/Artifact.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Artifact.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Artifact.component4|component4(){}[0]
+    final fun component5(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/Artifact.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/Artifact.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Part> = ..., kotlin/String? = ..., kotlin/String? = ..., kotlinx.serialization.json/JsonObject? = ..., kotlin.collections/List<kotlin/String>? = ...): dev.mokksy.aimocks.a2a.model/Artifact // dev.mokksy.aimocks.a2a.model/Artifact.copy|copy(kotlin.String;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.Part>;kotlin.String?;kotlin.String?;kotlinx.serialization.json.JsonObject?;kotlin.collections.List<kotlin.String>?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/Artifact.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/Artifact.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/Artifact.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/Artifact> { // dev.mokksy.aimocks.a2a.model/Artifact.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/Artifact.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/Artifact.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/Artifact.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/Artifact // dev.mokksy.aimocks.a2a.model/Artifact.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/Artifact) // dev.mokksy.aimocks.a2a.model/Artifact.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.Artifact){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/Artifact.Companion|null[0]
+        final val $childSerializers // dev.mokksy.aimocks.a2a.model/Artifact.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/Artifact> // dev.mokksy.aimocks.a2a.model/Artifact.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/ArtifactBuilder { // dev.mokksy.aimocks.a2a.model/ArtifactBuilder|null[0]
+    constructor <init>() // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.<init>|<init>(){}[0]
+
+    final val parts // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.parts|{}parts[0]
+        final fun <get-parts>(): kotlin.collections/MutableList<dev.mokksy.aimocks.a2a.model/Part> // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.parts.<get-parts>|<get-parts>(){}[0]
+
+    final var artifactId // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.artifactId|{}artifactId[0]
+        final fun <get-artifactId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.artifactId.<get-artifactId>|<get-artifactId>(){}[0]
+        final fun <set-artifactId>(kotlin/String) // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.artifactId.<set-artifactId>|<set-artifactId>(kotlin.String){}[0]
+    final var description // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.description|{}description[0]
+        final fun <get-description>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.description.<get-description>|<get-description>(){}[0]
+        final fun <set-description>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.description.<set-description>|<set-description>(kotlin.String?){}[0]
+    final var name // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.name|{}name[0]
+        final fun <get-name>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.name.<get-name>|<get-name>(){}[0]
+        final fun <set-name>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.name.<set-name>|<set-name>(kotlin.String?){}[0]
+
+    final fun build(): dev.mokksy.aimocks.a2a.model/Artifact // dev.mokksy.aimocks.a2a.model/ArtifactBuilder.build|build(){}[0]
+}
+
+final class dev.mokksy.aimocks.a2a.model/AuthenticationInfo { // dev.mokksy.aimocks.a2a.model/AuthenticationInfo|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ...) // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.<init>|<init>(kotlin.String;kotlin.String?){}[0]
+
+    final val credentials // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.credentials|{}credentials[0]
+        final fun <get-credentials>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.credentials.<get-credentials>|<get-credentials>(){}[0]
+    final val scheme // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.scheme|{}scheme[0]
+        final fun <get-scheme>(): kotlin/String // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.scheme.<get-scheme>|<get-scheme>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String? = ...): dev.mokksy.aimocks.a2a.model/AuthenticationInfo // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.copy|copy(kotlin.String;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/AuthenticationInfo> { // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/AuthenticationInfo // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/AuthenticationInfo) // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.AuthenticationInfo){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/AuthenticationInfo> // dev.mokksy.aimocks.a2a.model/AuthenticationInfo.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/GetTaskParams { // dev.mokksy.aimocks.a2a.model/GetTaskParams|null[0]
+    constructor <init>(kotlin/String, kotlin/Int? = ..., kotlin/String? = ...) // dev.mokksy.aimocks.a2a.model/GetTaskParams.<init>|<init>(kotlin.String;kotlin.Int?;kotlin.String?){}[0]
+
+    final val historyLength // dev.mokksy.aimocks.a2a.model/GetTaskParams.historyLength|{}historyLength[0]
+        final fun <get-historyLength>(): kotlin/Int? // dev.mokksy.aimocks.a2a.model/GetTaskParams.historyLength.<get-historyLength>|<get-historyLength>(){}[0]
+    final val id // dev.mokksy.aimocks.a2a.model/GetTaskParams.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.mokksy.aimocks.a2a.model/GetTaskParams.id.<get-id>|<get-id>(){}[0]
+    final val tenant // dev.mokksy.aimocks.a2a.model/GetTaskParams.tenant|{}tenant[0]
+        final fun <get-tenant>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/GetTaskParams.tenant.<get-tenant>|<get-tenant>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/GetTaskParams.component1|component1(){}[0]
+    final fun component2(): kotlin/Int? // dev.mokksy.aimocks.a2a.model/GetTaskParams.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // dev.mokksy.aimocks.a2a.model/GetTaskParams.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Int? = ..., kotlin/String? = ...): dev.mokksy.aimocks.a2a.model/GetTaskParams // dev.mokksy.aimocks.a2a.model/GetTaskParams.copy|copy(kotlin.String;kotlin.Int?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/GetTaskParams.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/GetTaskParams.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/GetTaskParams.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/GetTaskParams> { // dev.mokksy.aimocks.a2a.model/GetTaskParams.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/GetTaskParams.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/GetTaskParams.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/GetTaskParams.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/GetTaskParams // dev.mokksy.aimocks.a2a.model/GetTaskParams.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/GetTaskParams) // dev.mokksy.aimocks.a2a.model/GetTaskParams.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.GetTaskParams){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/GetTaskParams.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/GetTaskParams> // dev.mokksy.aimocks.a2a.model/GetTaskParams.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/JsonRpcError { // dev.mokksy.aimocks.a2a.model/JsonRpcError|null[0]
+    constructor <init>(kotlin/Int, kotlin/String, kotlinx.serialization.json/JsonElement? = ...) // dev.mokksy.aimocks.a2a.model/JsonRpcError.<init>|<init>(kotlin.Int;kotlin.String;kotlinx.serialization.json.JsonElement?){}[0]
+
+    final val code // dev.mokksy.aimocks.a2a.model/JsonRpcError.code|{}code[0]
+        final fun <get-code>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/JsonRpcError.code.<get-code>|<get-code>(){}[0]
+    final val data // dev.mokksy.aimocks.a2a.model/JsonRpcError.data|{}data[0]
+        final fun <get-data>(): kotlinx.serialization.json/JsonElement? // dev.mokksy.aimocks.a2a.model/JsonRpcError.data.<get-data>|<get-data>(){}[0]
+    final val message // dev.mokksy.aimocks.a2a.model/JsonRpcError.message|{}message[0]
+        final fun <get-message>(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcError.message.<get-message>|<get-message>(){}[0]
+
+    final fun component1(): kotlin/Int // dev.mokksy.aimocks.a2a.model/JsonRpcError.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcError.component2|component2(){}[0]
+    final fun component3(): kotlinx.serialization.json/JsonElement? // dev.mokksy.aimocks.a2a.model/JsonRpcError.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/String = ..., kotlinx.serialization.json/JsonElement? = ...): dev.mokksy.aimocks.a2a.model/JsonRpcError // dev.mokksy.aimocks.a2a.model/JsonRpcError.copy|copy(kotlin.Int;kotlin.String;kotlinx.serialization.json.JsonElement?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/JsonRpcError.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/JsonRpcError.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/JsonRpcError.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/JsonRpcError> { // dev.mokksy.aimocks.a2a.model/JsonRpcError.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/JsonRpcError.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/JsonRpcError.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/JsonRpcError.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/JsonRpcError // dev.mokksy.aimocks.a2a.model/JsonRpcError.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/JsonRpcError) // dev.mokksy.aimocks.a2a.model/JsonRpcError.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.JsonRpcError){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/JsonRpcError.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/JsonRpcError> // dev.mokksy.aimocks.a2a.model/JsonRpcError.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/Message { // dev.mokksy.aimocks.a2a.model/Message|null[0]
+    constructor <init>(kotlin/String, dev.mokksy.aimocks.a2a.model/Role, kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Part>, kotlin/String? = ..., kotlin/String? = ..., kotlinx.serialization.json/JsonObject? = ..., kotlin.collections/List<kotlin/String>? = ..., kotlin.collections/List<kotlin/String>? = ...) // dev.mokksy.aimocks.a2a.model/Message.<init>|<init>(kotlin.String;dev.mokksy.aimocks.a2a.model.Role;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.Part>;kotlin.String?;kotlin.String?;kotlinx.serialization.json.JsonObject?;kotlin.collections.List<kotlin.String>?;kotlin.collections.List<kotlin.String>?){}[0]
+
+    final val contextId // dev.mokksy.aimocks.a2a.model/Message.contextId|{}contextId[0]
+        final fun <get-contextId>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Message.contextId.<get-contextId>|<get-contextId>(){}[0]
+    final val extensions // dev.mokksy.aimocks.a2a.model/Message.extensions|{}extensions[0]
+        final fun <get-extensions>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/Message.extensions.<get-extensions>|<get-extensions>(){}[0]
+    final val messageId // dev.mokksy.aimocks.a2a.model/Message.messageId|{}messageId[0]
+        final fun <get-messageId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Message.messageId.<get-messageId>|<get-messageId>(){}[0]
+    final val metadata // dev.mokksy.aimocks.a2a.model/Message.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/Message.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val parts // dev.mokksy.aimocks.a2a.model/Message.parts|{}parts[0]
+        final fun <get-parts>(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Part> // dev.mokksy.aimocks.a2a.model/Message.parts.<get-parts>|<get-parts>(){}[0]
+    final val referenceTaskIds // dev.mokksy.aimocks.a2a.model/Message.referenceTaskIds|{}referenceTaskIds[0]
+        final fun <get-referenceTaskIds>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/Message.referenceTaskIds.<get-referenceTaskIds>|<get-referenceTaskIds>(){}[0]
+    final val role // dev.mokksy.aimocks.a2a.model/Message.role|{}role[0]
+        final fun <get-role>(): dev.mokksy.aimocks.a2a.model/Role // dev.mokksy.aimocks.a2a.model/Message.role.<get-role>|<get-role>(){}[0]
+    final val taskId // dev.mokksy.aimocks.a2a.model/Message.taskId|{}taskId[0]
+        final fun <get-taskId>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Message.taskId.<get-taskId>|<get-taskId>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/Message.component1|component1(){}[0]
+    final fun component2(): dev.mokksy.aimocks.a2a.model/Role // dev.mokksy.aimocks.a2a.model/Message.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Part> // dev.mokksy.aimocks.a2a.model/Message.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Message.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Message.component5|component5(){}[0]
+    final fun component6(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/Message.component6|component6(){}[0]
+    final fun component7(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/Message.component7|component7(){}[0]
+    final fun component8(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/Message.component8|component8(){}[0]
+    final fun copy(kotlin/String = ..., dev.mokksy.aimocks.a2a.model/Role = ..., kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Part> = ..., kotlin/String? = ..., kotlin/String? = ..., kotlinx.serialization.json/JsonObject? = ..., kotlin.collections/List<kotlin/String>? = ..., kotlin.collections/List<kotlin/String>? = ...): dev.mokksy.aimocks.a2a.model/Message // dev.mokksy.aimocks.a2a.model/Message.copy|copy(kotlin.String;dev.mokksy.aimocks.a2a.model.Role;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.Part>;kotlin.String?;kotlin.String?;kotlinx.serialization.json.JsonObject?;kotlin.collections.List<kotlin.String>?;kotlin.collections.List<kotlin.String>?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/Message.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/Message.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/Message.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/Message> { // dev.mokksy.aimocks.a2a.model/Message.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/Message.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/Message.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/Message.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/Message // dev.mokksy.aimocks.a2a.model/Message.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/Message) // dev.mokksy.aimocks.a2a.model/Message.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.Message){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/Message.Companion|null[0]
+        final val $childSerializers // dev.mokksy.aimocks.a2a.model/Message.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/Message> // dev.mokksy.aimocks.a2a.model/Message.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/MessageBuilder { // dev.mokksy.aimocks.a2a.model/MessageBuilder|null[0]
+    constructor <init>() // dev.mokksy.aimocks.a2a.model/MessageBuilder.<init>|<init>(){}[0]
+
+    final val parts // dev.mokksy.aimocks.a2a.model/MessageBuilder.parts|{}parts[0]
+        final fun <get-parts>(): kotlin.collections/MutableList<dev.mokksy.aimocks.a2a.model/Part> // dev.mokksy.aimocks.a2a.model/MessageBuilder.parts.<get-parts>|<get-parts>(){}[0]
+
+    final var contextId // dev.mokksy.aimocks.a2a.model/MessageBuilder.contextId|{}contextId[0]
+        final fun <get-contextId>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/MessageBuilder.contextId.<get-contextId>|<get-contextId>(){}[0]
+        final fun <set-contextId>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/MessageBuilder.contextId.<set-contextId>|<set-contextId>(kotlin.String?){}[0]
+    final var messageId // dev.mokksy.aimocks.a2a.model/MessageBuilder.messageId|{}messageId[0]
+        final fun <get-messageId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/MessageBuilder.messageId.<get-messageId>|<get-messageId>(){}[0]
+        final fun <set-messageId>(kotlin/String) // dev.mokksy.aimocks.a2a.model/MessageBuilder.messageId.<set-messageId>|<set-messageId>(kotlin.String){}[0]
+    final var metadata // dev.mokksy.aimocks.a2a.model/MessageBuilder.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/MessageBuilder.metadata.<get-metadata>|<get-metadata>(){}[0]
+        final fun <set-metadata>(kotlinx.serialization.json/JsonObject?) // dev.mokksy.aimocks.a2a.model/MessageBuilder.metadata.<set-metadata>|<set-metadata>(kotlinx.serialization.json.JsonObject?){}[0]
+    final var role // dev.mokksy.aimocks.a2a.model/MessageBuilder.role|{}role[0]
+        final fun <get-role>(): dev.mokksy.aimocks.a2a.model/Role // dev.mokksy.aimocks.a2a.model/MessageBuilder.role.<get-role>|<get-role>(){}[0]
+        final fun <set-role>(dev.mokksy.aimocks.a2a.model/Role) // dev.mokksy.aimocks.a2a.model/MessageBuilder.role.<set-role>|<set-role>(dev.mokksy.aimocks.a2a.model.Role){}[0]
+    final var taskId // dev.mokksy.aimocks.a2a.model/MessageBuilder.taskId|{}taskId[0]
+        final fun <get-taskId>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/MessageBuilder.taskId.<get-taskId>|<get-taskId>(){}[0]
+        final fun <set-taskId>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/MessageBuilder.taskId.<set-taskId>|<set-taskId>(kotlin.String?){}[0]
+
+    final fun build(): dev.mokksy.aimocks.a2a.model/Message // dev.mokksy.aimocks.a2a.model/MessageBuilder.build|build(){}[0]
+}
+
+final class dev.mokksy.aimocks.a2a.model/Part { // dev.mokksy.aimocks.a2a.model/Part|null[0]
+    constructor <init>(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlinx.serialization.json/JsonObject? = ...) // dev.mokksy.aimocks.a2a.model/Part.<init>|<init>(kotlin.String?;kotlin.String?;kotlin.String?;kotlinx.serialization.json.JsonElement?;kotlin.String?;kotlin.String?;kotlinx.serialization.json.JsonObject?){}[0]
+
+    final val data // dev.mokksy.aimocks.a2a.model/Part.data|{}data[0]
+        final fun <get-data>(): kotlinx.serialization.json/JsonElement? // dev.mokksy.aimocks.a2a.model/Part.data.<get-data>|<get-data>(){}[0]
+    final val filename // dev.mokksy.aimocks.a2a.model/Part.filename|{}filename[0]
+        final fun <get-filename>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.filename.<get-filename>|<get-filename>(){}[0]
+    final val mediaType // dev.mokksy.aimocks.a2a.model/Part.mediaType|{}mediaType[0]
+        final fun <get-mediaType>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.mediaType.<get-mediaType>|<get-mediaType>(){}[0]
+    final val metadata // dev.mokksy.aimocks.a2a.model/Part.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/Part.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val raw // dev.mokksy.aimocks.a2a.model/Part.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.raw.<get-raw>|<get-raw>(){}[0]
+    final val text // dev.mokksy.aimocks.a2a.model/Part.text|{}text[0]
+        final fun <get-text>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.text.<get-text>|<get-text>(){}[0]
+    final val url // dev.mokksy.aimocks.a2a.model/Part.url|{}url[0]
+        final fun <get-url>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.component3|component3(){}[0]
+    final fun component4(): kotlinx.serialization.json/JsonElement? // dev.mokksy.aimocks.a2a.model/Part.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.component5|component5(){}[0]
+    final fun component6(): kotlin/String? // dev.mokksy.aimocks.a2a.model/Part.component6|component6(){}[0]
+    final fun component7(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/Part.component7|component7(){}[0]
+    final fun copy(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlinx.serialization.json/JsonObject? = ...): dev.mokksy.aimocks.a2a.model/Part // dev.mokksy.aimocks.a2a.model/Part.copy|copy(kotlin.String?;kotlin.String?;kotlin.String?;kotlinx.serialization.json.JsonElement?;kotlin.String?;kotlin.String?;kotlinx.serialization.json.JsonObject?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/Part.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/Part.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/Part.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/Part> { // dev.mokksy.aimocks.a2a.model/Part.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/Part.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/Part.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/Part.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/Part // dev.mokksy.aimocks.a2a.model/Part.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/Part) // dev.mokksy.aimocks.a2a.model/Part.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.Part){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/Part.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/Part> // dev.mokksy.aimocks.a2a.model/Part.Companion.serializer|serializer(){}[0]
+        final fun text(kotlin/String): dev.mokksy.aimocks.a2a.model/Part // dev.mokksy.aimocks.a2a.model/Part.Companion.text|text(kotlin.String){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/PartBuilder { // dev.mokksy.aimocks.a2a.model/PartBuilder|null[0]
+    constructor <init>() // dev.mokksy.aimocks.a2a.model/PartBuilder.<init>|<init>(){}[0]
+
+    final var filename // dev.mokksy.aimocks.a2a.model/PartBuilder.filename|{}filename[0]
+        final fun <get-filename>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/PartBuilder.filename.<get-filename>|<get-filename>(){}[0]
+        final fun <set-filename>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/PartBuilder.filename.<set-filename>|<set-filename>(kotlin.String?){}[0]
+    final var mediaType // dev.mokksy.aimocks.a2a.model/PartBuilder.mediaType|{}mediaType[0]
+        final fun <get-mediaType>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/PartBuilder.mediaType.<get-mediaType>|<get-mediaType>(){}[0]
+        final fun <set-mediaType>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/PartBuilder.mediaType.<set-mediaType>|<set-mediaType>(kotlin.String?){}[0]
+    final var text // dev.mokksy.aimocks.a2a.model/PartBuilder.text|{}text[0]
+        final fun <get-text>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/PartBuilder.text.<get-text>|<get-text>(){}[0]
+        final fun <set-text>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/PartBuilder.text.<set-text>|<set-text>(kotlin.String?){}[0]
+    final var url // dev.mokksy.aimocks.a2a.model/PartBuilder.url|{}url[0]
+        final fun <get-url>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/PartBuilder.url.<get-url>|<get-url>(){}[0]
+        final fun <set-url>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/PartBuilder.url.<set-url>|<set-url>(kotlin.String?){}[0]
+
+    final fun build(): dev.mokksy.aimocks.a2a.model/Part // dev.mokksy.aimocks.a2a.model/PartBuilder.build|build(){}[0]
+}
+
+final class dev.mokksy.aimocks.a2a.model/PushConfigBuilder { // dev.mokksy.aimocks.a2a.model/PushConfigBuilder|null[0]
+    constructor <init>() // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.<init>|<init>(){}[0]
+
+    final var id // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.id|{}id[0]
+        final fun <get-id>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.id.<get-id>|<get-id>(){}[0]
+        final fun <set-id>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.id.<set-id>|<set-id>(kotlin.String?){}[0]
+    final var taskId // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.taskId|{}taskId[0]
+        final fun <get-taskId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.taskId.<get-taskId>|<get-taskId>(){}[0]
+        final fun <set-taskId>(kotlin/String) // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.taskId.<set-taskId>|<set-taskId>(kotlin.String){}[0]
+    final var token // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.token|{}token[0]
+        final fun <get-token>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.token.<get-token>|<get-token>(){}[0]
+        final fun <set-token>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.token.<set-token>|<set-token>(kotlin.String?){}[0]
+    final var url // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.url|{}url[0]
+        final fun <get-url>(): kotlin/String // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.url.<get-url>|<get-url>(){}[0]
+        final fun <set-url>(kotlin/String) // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.url.<set-url>|<set-url>(kotlin.String){}[0]
+
+    final fun build(): dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig // dev.mokksy.aimocks.a2a.model/PushConfigBuilder.build|build(){}[0]
+}
+
+final class dev.mokksy.aimocks.a2a.model/PushConfigIdParams { // dev.mokksy.aimocks.a2a.model/PushConfigIdParams|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ...) // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?){}[0]
+
+    final val id // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.id.<get-id>|<get-id>(){}[0]
+    final val taskId // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.taskId|{}taskId[0]
+        final fun <get-taskId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.taskId.<get-taskId>|<get-taskId>(){}[0]
+    final val tenant // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.tenant|{}tenant[0]
+        final fun <get-tenant>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.tenant.<get-tenant>|<get-tenant>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ...): dev.mokksy.aimocks.a2a.model/PushConfigIdParams // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.copy|copy(kotlin.String;kotlin.String;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/PushConfigIdParams> { // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/PushConfigIdParams // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/PushConfigIdParams) // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.PushConfigIdParams){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/PushConfigIdParams> // dev.mokksy.aimocks.a2a.model/PushConfigIdParams.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/SendMessageConfiguration { // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration|null[0]
+    constructor <init>(kotlin.collections/List<kotlin/String>? = ..., kotlin/Int? = ..., kotlin/Boolean? = ..., dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig? = ...) // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.<init>|<init>(kotlin.collections.List<kotlin.String>?;kotlin.Int?;kotlin.Boolean?;dev.mokksy.aimocks.a2a.model.TaskPushNotificationConfig?){}[0]
+
+    final val acceptedOutputModes // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.acceptedOutputModes|{}acceptedOutputModes[0]
+        final fun <get-acceptedOutputModes>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.acceptedOutputModes.<get-acceptedOutputModes>|<get-acceptedOutputModes>(){}[0]
+    final val historyLength // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.historyLength|{}historyLength[0]
+        final fun <get-historyLength>(): kotlin/Int? // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.historyLength.<get-historyLength>|<get-historyLength>(){}[0]
+    final val returnImmediately // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.returnImmediately|{}returnImmediately[0]
+        final fun <get-returnImmediately>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.returnImmediately.<get-returnImmediately>|<get-returnImmediately>(){}[0]
+    final val taskPushNotificationConfig // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.taskPushNotificationConfig|{}taskPushNotificationConfig[0]
+        final fun <get-taskPushNotificationConfig>(): dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig? // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.taskPushNotificationConfig.<get-taskPushNotificationConfig>|<get-taskPushNotificationConfig>(){}[0]
+
+    final fun component1(): kotlin.collections/List<kotlin/String>? // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.component1|component1(){}[0]
+    final fun component2(): kotlin/Int? // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.component2|component2(){}[0]
+    final fun component3(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.component3|component3(){}[0]
+    final fun component4(): dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig? // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.component4|component4(){}[0]
+    final fun copy(kotlin.collections/List<kotlin/String>? = ..., kotlin/Int? = ..., kotlin/Boolean? = ..., dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig? = ...): dev.mokksy.aimocks.a2a.model/SendMessageConfiguration // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.copy|copy(kotlin.collections.List<kotlin.String>?;kotlin.Int?;kotlin.Boolean?;dev.mokksy.aimocks.a2a.model.TaskPushNotificationConfig?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/SendMessageConfiguration> { // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/SendMessageConfiguration // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/SendMessageConfiguration) // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.SendMessageConfiguration){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.Companion|null[0]
+        final val $childSerializers // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/SendMessageConfiguration> // dev.mokksy.aimocks.a2a.model/SendMessageConfiguration.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/SendMessageParams { // dev.mokksy.aimocks.a2a.model/SendMessageParams|null[0]
+    constructor <init>(dev.mokksy.aimocks.a2a.model/Message, dev.mokksy.aimocks.a2a.model/SendMessageConfiguration? = ..., kotlinx.serialization.json/JsonObject? = ..., kotlin/String? = ...) // dev.mokksy.aimocks.a2a.model/SendMessageParams.<init>|<init>(dev.mokksy.aimocks.a2a.model.Message;dev.mokksy.aimocks.a2a.model.SendMessageConfiguration?;kotlinx.serialization.json.JsonObject?;kotlin.String?){}[0]
+
+    final val configuration // dev.mokksy.aimocks.a2a.model/SendMessageParams.configuration|{}configuration[0]
+        final fun <get-configuration>(): dev.mokksy.aimocks.a2a.model/SendMessageConfiguration? // dev.mokksy.aimocks.a2a.model/SendMessageParams.configuration.<get-configuration>|<get-configuration>(){}[0]
+    final val message // dev.mokksy.aimocks.a2a.model/SendMessageParams.message|{}message[0]
+        final fun <get-message>(): dev.mokksy.aimocks.a2a.model/Message // dev.mokksy.aimocks.a2a.model/SendMessageParams.message.<get-message>|<get-message>(){}[0]
+    final val metadata // dev.mokksy.aimocks.a2a.model/SendMessageParams.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/SendMessageParams.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val tenant // dev.mokksy.aimocks.a2a.model/SendMessageParams.tenant|{}tenant[0]
+        final fun <get-tenant>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/SendMessageParams.tenant.<get-tenant>|<get-tenant>(){}[0]
+
+    final fun component1(): dev.mokksy.aimocks.a2a.model/Message // dev.mokksy.aimocks.a2a.model/SendMessageParams.component1|component1(){}[0]
+    final fun component2(): dev.mokksy.aimocks.a2a.model/SendMessageConfiguration? // dev.mokksy.aimocks.a2a.model/SendMessageParams.component2|component2(){}[0]
+    final fun component3(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/SendMessageParams.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // dev.mokksy.aimocks.a2a.model/SendMessageParams.component4|component4(){}[0]
+    final fun copy(dev.mokksy.aimocks.a2a.model/Message = ..., dev.mokksy.aimocks.a2a.model/SendMessageConfiguration? = ..., kotlinx.serialization.json/JsonObject? = ..., kotlin/String? = ...): dev.mokksy.aimocks.a2a.model/SendMessageParams // dev.mokksy.aimocks.a2a.model/SendMessageParams.copy|copy(dev.mokksy.aimocks.a2a.model.Message;dev.mokksy.aimocks.a2a.model.SendMessageConfiguration?;kotlinx.serialization.json.JsonObject?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/SendMessageParams.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/SendMessageParams.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/SendMessageParams.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/SendMessageParams> { // dev.mokksy.aimocks.a2a.model/SendMessageParams.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/SendMessageParams.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/SendMessageParams.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/SendMessageParams.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/SendMessageParams // dev.mokksy.aimocks.a2a.model/SendMessageParams.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/SendMessageParams) // dev.mokksy.aimocks.a2a.model/SendMessageParams.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.SendMessageParams){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/SendMessageParams.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/SendMessageParams> // dev.mokksy.aimocks.a2a.model/SendMessageParams.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/SendMessageResult { // dev.mokksy.aimocks.a2a.model/SendMessageResult|null[0]
+    constructor <init>(dev.mokksy.aimocks.a2a.model/Task? = ..., dev.mokksy.aimocks.a2a.model/Message? = ...) // dev.mokksy.aimocks.a2a.model/SendMessageResult.<init>|<init>(dev.mokksy.aimocks.a2a.model.Task?;dev.mokksy.aimocks.a2a.model.Message?){}[0]
+
+    final val message // dev.mokksy.aimocks.a2a.model/SendMessageResult.message|{}message[0]
+        final fun <get-message>(): dev.mokksy.aimocks.a2a.model/Message? // dev.mokksy.aimocks.a2a.model/SendMessageResult.message.<get-message>|<get-message>(){}[0]
+    final val task // dev.mokksy.aimocks.a2a.model/SendMessageResult.task|{}task[0]
+        final fun <get-task>(): dev.mokksy.aimocks.a2a.model/Task? // dev.mokksy.aimocks.a2a.model/SendMessageResult.task.<get-task>|<get-task>(){}[0]
+
+    final fun component1(): dev.mokksy.aimocks.a2a.model/Task? // dev.mokksy.aimocks.a2a.model/SendMessageResult.component1|component1(){}[0]
+    final fun component2(): dev.mokksy.aimocks.a2a.model/Message? // dev.mokksy.aimocks.a2a.model/SendMessageResult.component2|component2(){}[0]
+    final fun copy(dev.mokksy.aimocks.a2a.model/Task? = ..., dev.mokksy.aimocks.a2a.model/Message? = ...): dev.mokksy.aimocks.a2a.model/SendMessageResult // dev.mokksy.aimocks.a2a.model/SendMessageResult.copy|copy(dev.mokksy.aimocks.a2a.model.Task?;dev.mokksy.aimocks.a2a.model.Message?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/SendMessageResult.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/SendMessageResult.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/SendMessageResult.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/SendMessageResult> { // dev.mokksy.aimocks.a2a.model/SendMessageResult.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/SendMessageResult.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/SendMessageResult.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/SendMessageResult.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/SendMessageResult // dev.mokksy.aimocks.a2a.model/SendMessageResult.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/SendMessageResult) // dev.mokksy.aimocks.a2a.model/SendMessageResult.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.SendMessageResult){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/SendMessageResult.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/SendMessageResult> // dev.mokksy.aimocks.a2a.model/SendMessageResult.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/StatusBuilder { // dev.mokksy.aimocks.a2a.model/StatusBuilder|null[0]
+    constructor <init>() // dev.mokksy.aimocks.a2a.model/StatusBuilder.<init>|<init>(){}[0]
+
+    final var message // dev.mokksy.aimocks.a2a.model/StatusBuilder.message|{}message[0]
+        final fun <get-message>(): dev.mokksy.aimocks.a2a.model/Message? // dev.mokksy.aimocks.a2a.model/StatusBuilder.message.<get-message>|<get-message>(){}[0]
+        final fun <set-message>(dev.mokksy.aimocks.a2a.model/Message?) // dev.mokksy.aimocks.a2a.model/StatusBuilder.message.<set-message>|<set-message>(dev.mokksy.aimocks.a2a.model.Message?){}[0]
+    final var state // dev.mokksy.aimocks.a2a.model/StatusBuilder.state|{}state[0]
+        final fun <get-state>(): dev.mokksy.aimocks.a2a.model/TaskState // dev.mokksy.aimocks.a2a.model/StatusBuilder.state.<get-state>|<get-state>(){}[0]
+        final fun <set-state>(dev.mokksy.aimocks.a2a.model/TaskState) // dev.mokksy.aimocks.a2a.model/StatusBuilder.state.<set-state>|<set-state>(dev.mokksy.aimocks.a2a.model.TaskState){}[0]
+    final var timestamp // dev.mokksy.aimocks.a2a.model/StatusBuilder.timestamp|{}timestamp[0]
+        final fun <get-timestamp>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/StatusBuilder.timestamp.<get-timestamp>|<get-timestamp>(){}[0]
+        final fun <set-timestamp>(kotlin/String?) // dev.mokksy.aimocks.a2a.model/StatusBuilder.timestamp.<set-timestamp>|<set-timestamp>(kotlin.String?){}[0]
+
+    final fun build(): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/StatusBuilder.build|build(){}[0]
+}
+
+final class dev.mokksy.aimocks.a2a.model/StreamResponse { // dev.mokksy.aimocks.a2a.model/StreamResponse|null[0]
+    constructor <init>(dev.mokksy.aimocks.a2a.model/Task? = ..., dev.mokksy.aimocks.a2a.model/Message? = ..., dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent? = ..., dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent? = ...) // dev.mokksy.aimocks.a2a.model/StreamResponse.<init>|<init>(dev.mokksy.aimocks.a2a.model.Task?;dev.mokksy.aimocks.a2a.model.Message?;dev.mokksy.aimocks.a2a.model.TaskStatusUpdateEvent?;dev.mokksy.aimocks.a2a.model.TaskArtifactUpdateEvent?){}[0]
+
+    final val artifactUpdate // dev.mokksy.aimocks.a2a.model/StreamResponse.artifactUpdate|{}artifactUpdate[0]
+        final fun <get-artifactUpdate>(): dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent? // dev.mokksy.aimocks.a2a.model/StreamResponse.artifactUpdate.<get-artifactUpdate>|<get-artifactUpdate>(){}[0]
+    final val message // dev.mokksy.aimocks.a2a.model/StreamResponse.message|{}message[0]
+        final fun <get-message>(): dev.mokksy.aimocks.a2a.model/Message? // dev.mokksy.aimocks.a2a.model/StreamResponse.message.<get-message>|<get-message>(){}[0]
+    final val statusUpdate // dev.mokksy.aimocks.a2a.model/StreamResponse.statusUpdate|{}statusUpdate[0]
+        final fun <get-statusUpdate>(): dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent? // dev.mokksy.aimocks.a2a.model/StreamResponse.statusUpdate.<get-statusUpdate>|<get-statusUpdate>(){}[0]
+    final val task // dev.mokksy.aimocks.a2a.model/StreamResponse.task|{}task[0]
+        final fun <get-task>(): dev.mokksy.aimocks.a2a.model/Task? // dev.mokksy.aimocks.a2a.model/StreamResponse.task.<get-task>|<get-task>(){}[0]
+
+    final fun component1(): dev.mokksy.aimocks.a2a.model/Task? // dev.mokksy.aimocks.a2a.model/StreamResponse.component1|component1(){}[0]
+    final fun component2(): dev.mokksy.aimocks.a2a.model/Message? // dev.mokksy.aimocks.a2a.model/StreamResponse.component2|component2(){}[0]
+    final fun component3(): dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent? // dev.mokksy.aimocks.a2a.model/StreamResponse.component3|component3(){}[0]
+    final fun component4(): dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent? // dev.mokksy.aimocks.a2a.model/StreamResponse.component4|component4(){}[0]
+    final fun copy(dev.mokksy.aimocks.a2a.model/Task? = ..., dev.mokksy.aimocks.a2a.model/Message? = ..., dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent? = ..., dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent? = ...): dev.mokksy.aimocks.a2a.model/StreamResponse // dev.mokksy.aimocks.a2a.model/StreamResponse.copy|copy(dev.mokksy.aimocks.a2a.model.Task?;dev.mokksy.aimocks.a2a.model.Message?;dev.mokksy.aimocks.a2a.model.TaskStatusUpdateEvent?;dev.mokksy.aimocks.a2a.model.TaskArtifactUpdateEvent?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/StreamResponse.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/StreamResponse.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/StreamResponse.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/StreamResponse> { // dev.mokksy.aimocks.a2a.model/StreamResponse.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/StreamResponse.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/StreamResponse.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/StreamResponse.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/StreamResponse // dev.mokksy.aimocks.a2a.model/StreamResponse.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/StreamResponse) // dev.mokksy.aimocks.a2a.model/StreamResponse.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.StreamResponse){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/StreamResponse.Companion|null[0]
+        final fun of(dev.mokksy.aimocks.a2a.model/Message): dev.mokksy.aimocks.a2a.model/StreamResponse // dev.mokksy.aimocks.a2a.model/StreamResponse.Companion.of|of(dev.mokksy.aimocks.a2a.model.Message){}[0]
+        final fun of(dev.mokksy.aimocks.a2a.model/Task): dev.mokksy.aimocks.a2a.model/StreamResponse // dev.mokksy.aimocks.a2a.model/StreamResponse.Companion.of|of(dev.mokksy.aimocks.a2a.model.Task){}[0]
+        final fun of(dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent): dev.mokksy.aimocks.a2a.model/StreamResponse // dev.mokksy.aimocks.a2a.model/StreamResponse.Companion.of|of(dev.mokksy.aimocks.a2a.model.TaskArtifactUpdateEvent){}[0]
+        final fun of(dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent): dev.mokksy.aimocks.a2a.model/StreamResponse // dev.mokksy.aimocks.a2a.model/StreamResponse.Companion.of|of(dev.mokksy.aimocks.a2a.model.TaskStatusUpdateEvent){}[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/StreamResponse> // dev.mokksy.aimocks.a2a.model/StreamResponse.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/Task { // dev.mokksy.aimocks.a2a.model/Task|null[0]
+    constructor <init>(kotlin/String, kotlin/String, dev.mokksy.aimocks.a2a.model/TaskStatus, kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Artifact>? = ..., kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Message>? = ..., kotlinx.serialization.json/JsonObject? = ...) // dev.mokksy.aimocks.a2a.model/Task.<init>|<init>(kotlin.String;kotlin.String;dev.mokksy.aimocks.a2a.model.TaskStatus;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.Artifact>?;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.Message>?;kotlinx.serialization.json.JsonObject?){}[0]
+
+    final val artifacts // dev.mokksy.aimocks.a2a.model/Task.artifacts|{}artifacts[0]
+        final fun <get-artifacts>(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Artifact>? // dev.mokksy.aimocks.a2a.model/Task.artifacts.<get-artifacts>|<get-artifacts>(){}[0]
+    final val contextId // dev.mokksy.aimocks.a2a.model/Task.contextId|{}contextId[0]
+        final fun <get-contextId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Task.contextId.<get-contextId>|<get-contextId>(){}[0]
+    final val history // dev.mokksy.aimocks.a2a.model/Task.history|{}history[0]
+        final fun <get-history>(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Message>? // dev.mokksy.aimocks.a2a.model/Task.history.<get-history>|<get-history>(){}[0]
+    final val id // dev.mokksy.aimocks.a2a.model/Task.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Task.id.<get-id>|<get-id>(){}[0]
+    final val metadata // dev.mokksy.aimocks.a2a.model/Task.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/Task.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val status // dev.mokksy.aimocks.a2a.model/Task.status|{}status[0]
+        final fun <get-status>(): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/Task.status.<get-status>|<get-status>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/Task.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/Task.component2|component2(){}[0]
+    final fun component3(): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/Task.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Artifact>? // dev.mokksy.aimocks.a2a.model/Task.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Message>? // dev.mokksy.aimocks.a2a.model/Task.component5|component5(){}[0]
+    final fun component6(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/Task.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., dev.mokksy.aimocks.a2a.model/TaskStatus = ..., kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Artifact>? = ..., kotlin.collections/List<dev.mokksy.aimocks.a2a.model/Message>? = ..., kotlinx.serialization.json/JsonObject? = ...): dev.mokksy.aimocks.a2a.model/Task // dev.mokksy.aimocks.a2a.model/Task.copy|copy(kotlin.String;kotlin.String;dev.mokksy.aimocks.a2a.model.TaskStatus;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.Artifact>?;kotlin.collections.List<dev.mokksy.aimocks.a2a.model.Message>?;kotlinx.serialization.json.JsonObject?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/Task.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/Task.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/Task.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/Task> { // dev.mokksy.aimocks.a2a.model/Task.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/Task.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/Task.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/Task.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/Task // dev.mokksy.aimocks.a2a.model/Task.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/Task) // dev.mokksy.aimocks.a2a.model/Task.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.Task){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/Task.Companion|null[0]
+        final val $childSerializers // dev.mokksy.aimocks.a2a.model/Task.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/Task> // dev.mokksy.aimocks.a2a.model/Task.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent { // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent|null[0]
+    constructor <init>(kotlin/String, kotlin/String, dev.mokksy.aimocks.a2a.model/Artifact, kotlin/Boolean? = ..., kotlin/Boolean? = ..., kotlinx.serialization.json/JsonObject? = ...) // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.<init>|<init>(kotlin.String;kotlin.String;dev.mokksy.aimocks.a2a.model.Artifact;kotlin.Boolean?;kotlin.Boolean?;kotlinx.serialization.json.JsonObject?){}[0]
+
+    final val append // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.append|{}append[0]
+        final fun <get-append>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.append.<get-append>|<get-append>(){}[0]
+    final val artifact // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.artifact|{}artifact[0]
+        final fun <get-artifact>(): dev.mokksy.aimocks.a2a.model/Artifact // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.artifact.<get-artifact>|<get-artifact>(){}[0]
+    final val contextId // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.contextId|{}contextId[0]
+        final fun <get-contextId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.contextId.<get-contextId>|<get-contextId>(){}[0]
+    final val lastChunk // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.lastChunk|{}lastChunk[0]
+        final fun <get-lastChunk>(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.lastChunk.<get-lastChunk>|<get-lastChunk>(){}[0]
+    final val metadata // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val taskId // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.taskId|{}taskId[0]
+        final fun <get-taskId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.taskId.<get-taskId>|<get-taskId>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.component2|component2(){}[0]
+    final fun component3(): dev.mokksy.aimocks.a2a.model/Artifact // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.component3|component3(){}[0]
+    final fun component4(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean? // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.component5|component5(){}[0]
+    final fun component6(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., dev.mokksy.aimocks.a2a.model/Artifact = ..., kotlin/Boolean? = ..., kotlin/Boolean? = ..., kotlinx.serialization.json/JsonObject? = ...): dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.copy|copy(kotlin.String;kotlin.String;dev.mokksy.aimocks.a2a.model.Artifact;kotlin.Boolean?;kotlin.Boolean?;kotlinx.serialization.json.JsonObject?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent> { // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent) // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.TaskArtifactUpdateEvent){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent> // dev.mokksy.aimocks.a2a.model/TaskArtifactUpdateEvent.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/TaskBuilder { // dev.mokksy.aimocks.a2a.model/TaskBuilder|null[0]
+    constructor <init>() // dev.mokksy.aimocks.a2a.model/TaskBuilder.<init>|<init>(){}[0]
+
+    final val artifacts // dev.mokksy.aimocks.a2a.model/TaskBuilder.artifacts|{}artifacts[0]
+        final fun <get-artifacts>(): kotlin.collections/MutableList<dev.mokksy.aimocks.a2a.model/Artifact> // dev.mokksy.aimocks.a2a.model/TaskBuilder.artifacts.<get-artifacts>|<get-artifacts>(){}[0]
+    final val history // dev.mokksy.aimocks.a2a.model/TaskBuilder.history|{}history[0]
+        final fun <get-history>(): kotlin.collections/MutableList<dev.mokksy.aimocks.a2a.model/Message> // dev.mokksy.aimocks.a2a.model/TaskBuilder.history.<get-history>|<get-history>(){}[0]
+
+    final var contextId // dev.mokksy.aimocks.a2a.model/TaskBuilder.contextId|{}contextId[0]
+        final fun <get-contextId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskBuilder.contextId.<get-contextId>|<get-contextId>(){}[0]
+        final fun <set-contextId>(kotlin/String) // dev.mokksy.aimocks.a2a.model/TaskBuilder.contextId.<set-contextId>|<set-contextId>(kotlin.String){}[0]
+    final var id // dev.mokksy.aimocks.a2a.model/TaskBuilder.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskBuilder.id.<get-id>|<get-id>(){}[0]
+        final fun <set-id>(kotlin/String) // dev.mokksy.aimocks.a2a.model/TaskBuilder.id.<set-id>|<set-id>(kotlin.String){}[0]
+    final var status // dev.mokksy.aimocks.a2a.model/TaskBuilder.status|{}status[0]
+        final fun <get-status>(): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/TaskBuilder.status.<get-status>|<get-status>(){}[0]
+        final fun <set-status>(dev.mokksy.aimocks.a2a.model/TaskStatus) // dev.mokksy.aimocks.a2a.model/TaskBuilder.status.<set-status>|<set-status>(dev.mokksy.aimocks.a2a.model.TaskStatus){}[0]
+
+    final fun build(): dev.mokksy.aimocks.a2a.model/Task // dev.mokksy.aimocks.a2a.model/TaskBuilder.build|build(){}[0]
+    final fun status(kotlin/Function1<dev.mokksy.aimocks.a2a.model/StatusBuilder, kotlin/Unit>) // dev.mokksy.aimocks.a2a.model/TaskBuilder.status|status(kotlin.Function1<dev.mokksy.aimocks.a2a.model.StatusBuilder,kotlin.Unit>){}[0]
+}
+
+final class dev.mokksy.aimocks.a2a.model/TaskIdParams { // dev.mokksy.aimocks.a2a.model/TaskIdParams|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ...) // dev.mokksy.aimocks.a2a.model/TaskIdParams.<init>|<init>(kotlin.String;kotlin.String?){}[0]
+
+    final val id // dev.mokksy.aimocks.a2a.model/TaskIdParams.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskIdParams.id.<get-id>|<get-id>(){}[0]
+    final val tenant // dev.mokksy.aimocks.a2a.model/TaskIdParams.tenant|{}tenant[0]
+        final fun <get-tenant>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskIdParams.tenant.<get-tenant>|<get-tenant>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskIdParams.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskIdParams.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String? = ...): dev.mokksy.aimocks.a2a.model/TaskIdParams // dev.mokksy.aimocks.a2a.model/TaskIdParams.copy|copy(kotlin.String;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/TaskIdParams.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/TaskIdParams.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskIdParams.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/TaskIdParams> { // dev.mokksy.aimocks.a2a.model/TaskIdParams.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/TaskIdParams.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/TaskIdParams.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/TaskIdParams.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/TaskIdParams // dev.mokksy.aimocks.a2a.model/TaskIdParams.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/TaskIdParams) // dev.mokksy.aimocks.a2a.model/TaskIdParams.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.TaskIdParams){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/TaskIdParams.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/TaskIdParams> // dev.mokksy.aimocks.a2a.model/TaskIdParams.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig { // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., dev.mokksy.aimocks.a2a.model/AuthenticationInfo? = ..., kotlin/String? = ...) // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;dev.mokksy.aimocks.a2a.model.AuthenticationInfo?;kotlin.String?){}[0]
+
+    final val authentication // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.authentication|{}authentication[0]
+        final fun <get-authentication>(): dev.mokksy.aimocks.a2a.model/AuthenticationInfo? // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.authentication.<get-authentication>|<get-authentication>(){}[0]
+    final val id // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.id|{}id[0]
+        final fun <get-id>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.id.<get-id>|<get-id>(){}[0]
+    final val taskId // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.taskId|{}taskId[0]
+        final fun <get-taskId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.taskId.<get-taskId>|<get-taskId>(){}[0]
+    final val tenant // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.tenant|{}tenant[0]
+        final fun <get-tenant>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.tenant.<get-tenant>|<get-tenant>(){}[0]
+    final val token // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.token|{}token[0]
+        final fun <get-token>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.token.<get-token>|<get-token>(){}[0]
+    final val url // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.url|{}url[0]
+        final fun <get-url>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.component4|component4(){}[0]
+    final fun component5(): dev.mokksy.aimocks.a2a.model/AuthenticationInfo? // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.component5|component5(){}[0]
+    final fun component6(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., dev.mokksy.aimocks.a2a.model/AuthenticationInfo? = ..., kotlin/String? = ...): dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;dev.mokksy.aimocks.a2a.model.AuthenticationInfo?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig> { // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig) // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.TaskPushNotificationConfig){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig> // dev.mokksy.aimocks.a2a.model/TaskPushNotificationConfig.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/TaskStatus { // dev.mokksy.aimocks.a2a.model/TaskStatus|null[0]
+    constructor <init>(dev.mokksy.aimocks.a2a.model/TaskState, dev.mokksy.aimocks.a2a.model/Message? = ..., kotlin/String? = ...) // dev.mokksy.aimocks.a2a.model/TaskStatus.<init>|<init>(dev.mokksy.aimocks.a2a.model.TaskState;dev.mokksy.aimocks.a2a.model.Message?;kotlin.String?){}[0]
+
+    final val message // dev.mokksy.aimocks.a2a.model/TaskStatus.message|{}message[0]
+        final fun <get-message>(): dev.mokksy.aimocks.a2a.model/Message? // dev.mokksy.aimocks.a2a.model/TaskStatus.message.<get-message>|<get-message>(){}[0]
+    final val state // dev.mokksy.aimocks.a2a.model/TaskStatus.state|{}state[0]
+        final fun <get-state>(): dev.mokksy.aimocks.a2a.model/TaskState // dev.mokksy.aimocks.a2a.model/TaskStatus.state.<get-state>|<get-state>(){}[0]
+    final val timestamp // dev.mokksy.aimocks.a2a.model/TaskStatus.timestamp|{}timestamp[0]
+        final fun <get-timestamp>(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskStatus.timestamp.<get-timestamp>|<get-timestamp>(){}[0]
+
+    final fun component1(): dev.mokksy.aimocks.a2a.model/TaskState // dev.mokksy.aimocks.a2a.model/TaskStatus.component1|component1(){}[0]
+    final fun component2(): dev.mokksy.aimocks.a2a.model/Message? // dev.mokksy.aimocks.a2a.model/TaskStatus.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // dev.mokksy.aimocks.a2a.model/TaskStatus.component3|component3(){}[0]
+    final fun copy(dev.mokksy.aimocks.a2a.model/TaskState = ..., dev.mokksy.aimocks.a2a.model/Message? = ..., kotlin/String? = ...): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/TaskStatus.copy|copy(dev.mokksy.aimocks.a2a.model.TaskState;dev.mokksy.aimocks.a2a.model.Message?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/TaskStatus.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/TaskStatus.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskStatus.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/TaskStatus> { // dev.mokksy.aimocks.a2a.model/TaskStatus.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/TaskStatus.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/TaskStatus.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/TaskStatus.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/TaskStatus.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/TaskStatus) // dev.mokksy.aimocks.a2a.model/TaskStatus.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.TaskStatus){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/TaskStatus.Companion|null[0]
+        final val $childSerializers // dev.mokksy.aimocks.a2a.model/TaskStatus.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/TaskStatus> // dev.mokksy.aimocks.a2a.model/TaskStatus.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent { // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent|null[0]
+    constructor <init>(kotlin/String, kotlin/String, dev.mokksy.aimocks.a2a.model/TaskStatus, kotlinx.serialization.json/JsonObject? = ...) // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.<init>|<init>(kotlin.String;kotlin.String;dev.mokksy.aimocks.a2a.model.TaskStatus;kotlinx.serialization.json.JsonObject?){}[0]
+
+    final val contextId // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.contextId|{}contextId[0]
+        final fun <get-contextId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.contextId.<get-contextId>|<get-contextId>(){}[0]
+    final val metadata // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.metadata|{}metadata[0]
+        final fun <get-metadata>(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.metadata.<get-metadata>|<get-metadata>(){}[0]
+    final val status // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.status|{}status[0]
+        final fun <get-status>(): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.status.<get-status>|<get-status>(){}[0]
+    final val taskId // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.taskId|{}taskId[0]
+        final fun <get-taskId>(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.taskId.<get-taskId>|<get-taskId>(){}[0]
+
+    final fun component1(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.component1|component1(){}[0]
+    final fun component2(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.component2|component2(){}[0]
+    final fun component3(): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.component3|component3(){}[0]
+    final fun component4(): kotlinx.serialization.json/JsonObject? // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., dev.mokksy.aimocks.a2a.model/TaskStatus = ..., kotlinx.serialization.json/JsonObject? = ...): dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.copy|copy(kotlin.String;kotlin.String;dev.mokksy.aimocks.a2a.model.TaskStatus;kotlinx.serialization.json.JsonObject?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent> { // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.$serializer|null[0]
+        final val descriptor // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent) // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;dev.mokksy.aimocks.a2a.model.TaskStatusUpdateEvent){}[0]
+    }
+
+    final object Companion { // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent> // dev.mokksy.aimocks.a2a.model/TaskStatusUpdateEvent.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final object dev.mokksy.aimocks.a2a.model/ErrorCodes { // dev.mokksy.aimocks.a2a.model/ErrorCodes|null[0]
+    final const val CONTENT_TYPE_NOT_SUPPORTED // dev.mokksy.aimocks.a2a.model/ErrorCodes.CONTENT_TYPE_NOT_SUPPORTED|{}CONTENT_TYPE_NOT_SUPPORTED[0]
+        final fun <get-CONTENT_TYPE_NOT_SUPPORTED>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.CONTENT_TYPE_NOT_SUPPORTED.<get-CONTENT_TYPE_NOT_SUPPORTED>|<get-CONTENT_TYPE_NOT_SUPPORTED>(){}[0]
+    final const val EXTENDED_AGENT_CARD_NOT_CONFIGURED // dev.mokksy.aimocks.a2a.model/ErrorCodes.EXTENDED_AGENT_CARD_NOT_CONFIGURED|{}EXTENDED_AGENT_CARD_NOT_CONFIGURED[0]
+        final fun <get-EXTENDED_AGENT_CARD_NOT_CONFIGURED>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.EXTENDED_AGENT_CARD_NOT_CONFIGURED.<get-EXTENDED_AGENT_CARD_NOT_CONFIGURED>|<get-EXTENDED_AGENT_CARD_NOT_CONFIGURED>(){}[0]
+    final const val EXTENSION_SUPPORT_REQUIRED // dev.mokksy.aimocks.a2a.model/ErrorCodes.EXTENSION_SUPPORT_REQUIRED|{}EXTENSION_SUPPORT_REQUIRED[0]
+        final fun <get-EXTENSION_SUPPORT_REQUIRED>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.EXTENSION_SUPPORT_REQUIRED.<get-EXTENSION_SUPPORT_REQUIRED>|<get-EXTENSION_SUPPORT_REQUIRED>(){}[0]
+    final const val INTERNAL_ERROR // dev.mokksy.aimocks.a2a.model/ErrorCodes.INTERNAL_ERROR|{}INTERNAL_ERROR[0]
+        final fun <get-INTERNAL_ERROR>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.INTERNAL_ERROR.<get-INTERNAL_ERROR>|<get-INTERNAL_ERROR>(){}[0]
+    final const val INVALID_AGENT_RESPONSE // dev.mokksy.aimocks.a2a.model/ErrorCodes.INVALID_AGENT_RESPONSE|{}INVALID_AGENT_RESPONSE[0]
+        final fun <get-INVALID_AGENT_RESPONSE>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.INVALID_AGENT_RESPONSE.<get-INVALID_AGENT_RESPONSE>|<get-INVALID_AGENT_RESPONSE>(){}[0]
+    final const val INVALID_PARAMS // dev.mokksy.aimocks.a2a.model/ErrorCodes.INVALID_PARAMS|{}INVALID_PARAMS[0]
+        final fun <get-INVALID_PARAMS>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.INVALID_PARAMS.<get-INVALID_PARAMS>|<get-INVALID_PARAMS>(){}[0]
+    final const val INVALID_REQUEST // dev.mokksy.aimocks.a2a.model/ErrorCodes.INVALID_REQUEST|{}INVALID_REQUEST[0]
+        final fun <get-INVALID_REQUEST>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.INVALID_REQUEST.<get-INVALID_REQUEST>|<get-INVALID_REQUEST>(){}[0]
+    final const val METHOD_NOT_FOUND // dev.mokksy.aimocks.a2a.model/ErrorCodes.METHOD_NOT_FOUND|{}METHOD_NOT_FOUND[0]
+        final fun <get-METHOD_NOT_FOUND>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.METHOD_NOT_FOUND.<get-METHOD_NOT_FOUND>|<get-METHOD_NOT_FOUND>(){}[0]
+    final const val PARSE_ERROR // dev.mokksy.aimocks.a2a.model/ErrorCodes.PARSE_ERROR|{}PARSE_ERROR[0]
+        final fun <get-PARSE_ERROR>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.PARSE_ERROR.<get-PARSE_ERROR>|<get-PARSE_ERROR>(){}[0]
+    final const val PUSH_NOTIFICATION_NOT_SUPPORTED // dev.mokksy.aimocks.a2a.model/ErrorCodes.PUSH_NOTIFICATION_NOT_SUPPORTED|{}PUSH_NOTIFICATION_NOT_SUPPORTED[0]
+        final fun <get-PUSH_NOTIFICATION_NOT_SUPPORTED>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.PUSH_NOTIFICATION_NOT_SUPPORTED.<get-PUSH_NOTIFICATION_NOT_SUPPORTED>|<get-PUSH_NOTIFICATION_NOT_SUPPORTED>(){}[0]
+    final const val TASK_NOT_CANCELABLE // dev.mokksy.aimocks.a2a.model/ErrorCodes.TASK_NOT_CANCELABLE|{}TASK_NOT_CANCELABLE[0]
+        final fun <get-TASK_NOT_CANCELABLE>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.TASK_NOT_CANCELABLE.<get-TASK_NOT_CANCELABLE>|<get-TASK_NOT_CANCELABLE>(){}[0]
+    final const val TASK_NOT_FOUND // dev.mokksy.aimocks.a2a.model/ErrorCodes.TASK_NOT_FOUND|{}TASK_NOT_FOUND[0]
+        final fun <get-TASK_NOT_FOUND>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.TASK_NOT_FOUND.<get-TASK_NOT_FOUND>|<get-TASK_NOT_FOUND>(){}[0]
+    final const val UNSUPPORTED_OPERATION // dev.mokksy.aimocks.a2a.model/ErrorCodes.UNSUPPORTED_OPERATION|{}UNSUPPORTED_OPERATION[0]
+        final fun <get-UNSUPPORTED_OPERATION>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.UNSUPPORTED_OPERATION.<get-UNSUPPORTED_OPERATION>|<get-UNSUPPORTED_OPERATION>(){}[0]
+    final const val VERSION_NOT_SUPPORTED // dev.mokksy.aimocks.a2a.model/ErrorCodes.VERSION_NOT_SUPPORTED|{}VERSION_NOT_SUPPORTED[0]
+        final fun <get-VERSION_NOT_SUPPORTED>(): kotlin/Int // dev.mokksy.aimocks.a2a.model/ErrorCodes.VERSION_NOT_SUPPORTED.<get-VERSION_NOT_SUPPORTED>|<get-VERSION_NOT_SUPPORTED>(){}[0]
+}
+
+final object dev.mokksy.aimocks.a2a.model/Methods { // dev.mokksy.aimocks.a2a.model/Methods|null[0]
+    final const val CANCEL_TASK // dev.mokksy.aimocks.a2a.model/Methods.CANCEL_TASK|{}CANCEL_TASK[0]
+        final fun <get-CANCEL_TASK>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Methods.CANCEL_TASK.<get-CANCEL_TASK>|<get-CANCEL_TASK>(){}[0]
+    final const val CREATE_PUSH_CONFIG // dev.mokksy.aimocks.a2a.model/Methods.CREATE_PUSH_CONFIG|{}CREATE_PUSH_CONFIG[0]
+        final fun <get-CREATE_PUSH_CONFIG>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Methods.CREATE_PUSH_CONFIG.<get-CREATE_PUSH_CONFIG>|<get-CREATE_PUSH_CONFIG>(){}[0]
+    final const val GET_EXTENDED_AGENT_CARD // dev.mokksy.aimocks.a2a.model/Methods.GET_EXTENDED_AGENT_CARD|{}GET_EXTENDED_AGENT_CARD[0]
+        final fun <get-GET_EXTENDED_AGENT_CARD>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Methods.GET_EXTENDED_AGENT_CARD.<get-GET_EXTENDED_AGENT_CARD>|<get-GET_EXTENDED_AGENT_CARD>(){}[0]
+    final const val GET_PUSH_CONFIG // dev.mokksy.aimocks.a2a.model/Methods.GET_PUSH_CONFIG|{}GET_PUSH_CONFIG[0]
+        final fun <get-GET_PUSH_CONFIG>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Methods.GET_PUSH_CONFIG.<get-GET_PUSH_CONFIG>|<get-GET_PUSH_CONFIG>(){}[0]
+    final const val GET_TASK // dev.mokksy.aimocks.a2a.model/Methods.GET_TASK|{}GET_TASK[0]
+        final fun <get-GET_TASK>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Methods.GET_TASK.<get-GET_TASK>|<get-GET_TASK>(){}[0]
+    final const val SEND_MESSAGE // dev.mokksy.aimocks.a2a.model/Methods.SEND_MESSAGE|{}SEND_MESSAGE[0]
+        final fun <get-SEND_MESSAGE>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Methods.SEND_MESSAGE.<get-SEND_MESSAGE>|<get-SEND_MESSAGE>(){}[0]
+    final const val SEND_STREAMING_MESSAGE // dev.mokksy.aimocks.a2a.model/Methods.SEND_STREAMING_MESSAGE|{}SEND_STREAMING_MESSAGE[0]
+        final fun <get-SEND_STREAMING_MESSAGE>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Methods.SEND_STREAMING_MESSAGE.<get-SEND_STREAMING_MESSAGE>|<get-SEND_STREAMING_MESSAGE>(){}[0]
+    final const val SUBSCRIBE_TO_TASK // dev.mokksy.aimocks.a2a.model/Methods.SUBSCRIBE_TO_TASK|{}SUBSCRIBE_TO_TASK[0]
+        final fun <get-SUBSCRIBE_TO_TASK>(): kotlin/String // dev.mokksy.aimocks.a2a.model/Methods.SUBSCRIBE_TO_TASK.<get-SUBSCRIBE_TO_TASK>|<get-SUBSCRIBE_TO_TASK>(){}[0]
+}
+
+final fun dev.mokksy.aimocks.a2a.model/artifact(kotlin/Function1<dev.mokksy.aimocks.a2a.model/ArtifactBuilder, kotlin/Unit>): dev.mokksy.aimocks.a2a.model/Artifact // dev.mokksy.aimocks.a2a.model/artifact|artifact(kotlin.Function1<dev.mokksy.aimocks.a2a.model.ArtifactBuilder,kotlin.Unit>){}[0]
+final fun dev.mokksy.aimocks.a2a.model/message(kotlin/Function1<dev.mokksy.aimocks.a2a.model/MessageBuilder, kotlin/Unit>): dev.mokksy.aimocks.a2a.model/Message // dev.mokksy.aimocks.a2a.model/message|message(kotlin.Function1<dev.mokksy.aimocks.a2a.model.MessageBuilder,kotlin.Unit>){}[0]
+final fun dev.mokksy.aimocks.a2a.model/task(kotlin/Function1<dev.mokksy.aimocks.a2a.model/TaskBuilder, kotlin/Unit>): dev.mokksy.aimocks.a2a.model/Task // dev.mokksy.aimocks.a2a.model/task|task(kotlin.Function1<dev.mokksy.aimocks.a2a.model.TaskBuilder,kotlin.Unit>){}[0]
+final fun dev.mokksy.aimocks.a2a.model/taskStatus(kotlin/Function1<dev.mokksy.aimocks.a2a.model/StatusBuilder, kotlin/Unit>): dev.mokksy.aimocks.a2a.model/TaskStatus // dev.mokksy.aimocks.a2a.model/taskStatus|taskStatus(kotlin.Function1<dev.mokksy.aimocks.a2a.model.StatusBuilder,kotlin.Unit>){}[0]
+final fun dev.mokksy.aimocks.a2a.model/textPart(kotlin/Function1<dev.mokksy.aimocks.a2a.model/PartBuilder, kotlin/Unit>): dev.mokksy.aimocks.a2a.model/Part // dev.mokksy.aimocks.a2a.model/textPart|textPart(kotlin.Function1<dev.mokksy.aimocks.a2a.model.PartBuilder,kotlin.Unit>){}[0]

@@ -1,0 +1,30 @@
+[package]
+name = "mokksy"
+description = "Mokksy standalone HTTP/SSE mock server (axum adapter over mokksy-core)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mokksy-core.workspace = true
+mokksy-client.workspace = true
+mokksy-openai.workspace = true
+mokksy-anthropic.workspace = true
+mokksy-ollama.workspace = true
+mokksy-mcp.workspace = true
+mokksy-genai.workspace = true
+mokksy-a2a.workspace = true
+serde_json.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+axum = { version = "0.8", features = ["ws", "multipart"] }
+tokio = { version = "1", features = ["full"] }
+async-stream = "0.3"
+bytes = "1"
+form_urlencoded = "1"
+serde.workspace = true
+serde_yaml = "0.9"
+
+[dev-dependencies]
+tokio-tungstenite = "0.26"
+futures-util = "0.3"
+tokio = { version = "1", features = ["full"] }

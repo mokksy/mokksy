@@ -1,0 +1,195 @@
+//! Request matching: every condition of a stub must hold; the stub with most conditions wins.
+use crate::model::{Matcher, Request, Stub};
+use serde_json::Value;
+
+/// How well a stub fits a request: the number of conditions met, and a description of each one that is not.
+pub struct Evaluation {
+    pub score: usize,
+    pub failed: Vec<String>,
+}
+
+impl Evaluation {
+    fn check(&mut self, ok: bool, describe: impl FnOnce() -> String) {
+        if ok {
+            self.score += 1;
+        } else {
+            self.failed.push(describe());
+        }
+    }
+}
+
+/// Returns the specificity score if the stub matches, `None` otherwise.
+pub fn score(stub: &Stub, req: &Request) -> Option<usize> {
+    let e = evaluate(stub, req);
+    e.failed.is_empty().then_some(e.score)
+}
+
+/// Checks every condition (no short-circuit), so a miss can be explained.
+pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
+    let mut e = Evaluation { score: 0, failed: Vec::new() };
+    // not scored: `StubStore` ranks scoped stubs above shared ones on its own
+    if let Some(scope) = stub.scope.as_ref().filter(|s| req.scope.as_ref() != Some(s)) {
+        e.failed.push(format!("scope: expected '{scope}'"));
+    }
+    let path_ok = stub.path_regex.as_ref().map_or_else(|| stub.path == req.path, |r| r.is_match(&req.path));
+    e.check(path_ok, || format!("path: expected '{}' but was '{}'", stub.path, req.path));
+    if let Some(m) = &stub.method {
+        e.check(m.eq_ignore_ascii_case(&req.method), || format!("method: expected {m} but was {}", req.method));
+    }
+    for (k, v) in &stub.headers {
+        e.check(req.headers.get(&k.to_ascii_lowercase()) == Some(v), || format!("header: {k} mismatch"));
+    }
+    if !stub.query.is_empty() {
+        let given: Vec<_> = form_urlencoded::parse(req.query.as_deref().unwrap_or("").as_bytes()).collect();
+        for (k, v) in &stub.query {
+            e.check(given.iter().any(|(n, x)| n == k && x == v), || format!("query: {k} = '{v}'"));
+        }
+    }
+    let cookie = |name: &str| {
+        req.headers
+            .get("cookie")?
+            .split(';')
+            .filter_map(|c| c.trim().split_once('='))
+            .find(|c| c.0 == name)
+            .map(|c| c.1)
+    };
+    for (k, v) in &stub.cookies {
+        e.check(cookie(k) == Some(v.as_str()), || format!("cookie: {k} = '{v}'"));
+    }
+    for (k, r) in &stub.cookie_regexes {
+        e.check(cookie(k).is_some_and(|v| r.is_match(v)), || format!("cookie: {k} matches {}", r.as_str()));
+    }
+    for k in &stub.absent_cookies {
+        e.check(cookie(k).is_none(), || format!("cookie: {k} absent"));
+    }
+    for needle in &stub.body_contains {
+        e.check(req.text.contains(needle.as_str()), || format!("body: contains '{needle}'"));
+    }
+    for m in &stub.matchers {
+        e.check(holds(m, &req.body), || {
+            let want = m
+                .equals
+                .as_ref()
+                .map(|v| format!("equals {v}"))
+                .or_else(|| m.contains.as_ref().map(|c| format!("contains '{c}'")))
+                .or_else(|| m.near.map(|n| format!("near {n}")))
+                .unwrap_or_default();
+            format!("body '{}': {want}", m.path)
+        });
+    }
+    e
+}
+
+fn holds(m: &Matcher, body: &Value) -> bool {
+    resolve(&m.path, body).iter().any(|v| {
+        m.equals.as_ref().is_none_or(|e| json_eq(v, e))
+            && m.contains.as_ref().is_none_or(|c| leaf_contains(v, c))
+            && m.near.is_none_or(|n| v.as_f64().is_some_and(|x| (x - n).abs() <= m.epsilon.unwrap_or(1e-6)))
+    })
+}
+
+fn json_eq(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        _ => a == b,
+    }
+}
+
+/// True if any string leaf under `v` (object values, array items) contains `needle`; scalars match by their text.
+fn leaf_contains(v: &Value, needle: &str) -> bool {
+    match v {
+        Value::String(s) => s.contains(needle),
+        Value::Array(a) => a.iter().any(|e| leaf_contains(e, needle)),
+        Value::Object(o) => o.values().any(|e| leaf_contains(e, needle)),
+        Value::Null => false,
+        other => other.to_string().contains(needle),
+    }
+}
+
+pub fn resolve<'a>(path: &str, root: &'a Value) -> Vec<&'a Value> {
+    let mut cur = vec![root];
+    for seg in path.split('/').skip(1) {
+        let mut next = Vec::new();
+        for v in cur {
+            match (seg, v) {
+                ("*", Value::Array(a)) => next.extend(a.iter()),
+                (s, Value::Array(a)) if s.starts_with('[') && s.ends_with(']') => {
+                    if let Some((k, want)) = s[1..s.len() - 1].split_once('=') {
+                        next.extend(a.iter().filter(|e| e.get(k).and_then(Value::as_str) == Some(want)));
+                    }
+                }
+                (s, Value::Object(o)) => next.extend(o.get(s)),
+                (s, Value::Array(a)) => next.extend(s.parse::<usize>().ok().and_then(|i| a.get(i))),
+                _ => {}
+            }
+        }
+        cur = next;
+    }
+    cur
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn http_conditions_are_scored_and_explained() {
+        let mut stub: Stub = serde_json::from_value(json!({
+            "path": "/things/\\d+", "pathIsRegex": true, "query": {"q": "a b"},
+            "cookies": {"id": "1"}, "cookiePatterns": {"session": "sess-.*"}, "absentCookies": ["admin"],
+            "bodyContains": ["hello"], "respond": {}
+        }))
+        .unwrap();
+        stub.compile().unwrap();
+        let mut req = Request {
+            method: "GET".into(),
+            path: "/things/42".into(),
+            headers: [("cookie".to_string(), "id=1; session=sess-9".to_string())].into(),
+            query: Some("q=a+b".into()),
+            body: Value::Null,
+            text: "say hello".into(),
+            scope: None,
+        };
+        assert_eq!(score(&stub, &req), Some(6));
+
+        req.path = "/things/42/x".into();
+        req.headers.insert("cookie".into(), "id=2; admin=y".into());
+        req.query = None;
+        req.text.clear();
+        let e = evaluate(&stub, &req);
+        assert_eq!((e.score, e.failed.len()), (0, 6), "{:?}", e.failed);
+    }
+
+    #[test]
+    fn pointer_with_filter_and_wildcard() {
+        let b = json!({"messages":[{"role":"system","content":"s"},{"role":"user","content":"hello world"}]});
+        let m = |path: &str, c: &str| Matcher {
+            path: path.into(),
+            equals: None,
+            contains: Some(c.into()),
+            near: None,
+            epsilon: None,
+        };
+        assert!(holds(&m("/messages/[role=user]/content", "hello"), &b));
+        assert!(!holds(
+            &m("/messages/[role=user]/content", "s"),
+            &json!({"messages":[{"role":"system","content":"s"}]})
+        ));
+        assert!(holds(&m("/messages/*/content", "s"), &b));
+        // content-part arrays and quotes must not break substring matching
+        let parts = json!({"messages":[{"role":"user","content":[{"type":"text","text":"say \"hi\"\nnow"}]}]});
+        assert!(holds(&m("/messages/[role=user]/content", "say \"hi\"\nnow"), &parts));
+        assert!(holds(&m("", "now"), &parts));
+        let eq = Matcher { path: "/t".into(), equals: Some(json!(0.5)), contains: None, near: None, epsilon: None };
+        assert!(holds(&eq, &json!({"t": 0.5})));
+    }
+
+    #[test]
+    fn near_tolerates_f32_rounding() {
+        let near = |n: f64| Matcher { path: "/t".into(), equals: None, contains: None, near: Some(n), epsilon: None };
+        let body = json!({"t": 0.5559474f32 as f64});
+        assert!(holds(&near(0.5559474303093578), &body));
+        assert!(!holds(&near(0.56), &body));
+    }
+}

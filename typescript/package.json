@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "workspaces": ["mokksy", "examples"],
+  "scripts": {
+    "test": "node --test mokksy/test/*.test.ts examples/*.test.ts"
+  }
+}

@@ -1,0 +1,19 @@
+name: Test macOS ARM64 client
+
+on:
+  workflow_dispatch:
+
+jobs:
+  native-client:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@263d8fe18eb54ae581bcdc2e263c5a49173958a3
+      - working-directory: jvm
+        run: ./gradlew :mokksy-client-kotlin:macosArm64Test

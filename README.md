@@ -1,46 +1,36 @@
-# AI-Mocks
+# Mokksy for AI APIs
 
-[![Maven Central](https://img.shields.io/maven-central/v/dev.mokksy.aimocks/ai-mocks-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/dev.mokksy.aimocks/ai-mocks-core)
-[![Kotlin CI](https://github.com/mokksy/ai-mocks/actions/workflows/gradle.yml/badge.svg?branch=main)](https://github.com/mokksy/ai-mocks/actions/workflows/gradle.yml)
-![GitHub branch status](https://img.shields.io/github/checks-status/mokksy/ai-mocks/main)
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/100bb4b0f6744188b86f38464a48da93)](https://app.codacy.com/gh/mokksy/ai-mocks/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
-[![Codacy Coverage](https://app.codacy.com/project/badge/Coverage/100bb4b0f6744188b86f38464a48da93)](https://app.codacy.com/gh/mokksy/ai-mocks/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage)
-[![codecov](https://codecov.io/github/mokksy/ai-mocks/graph/badge.svg?token=449G80QY5S)](https://codecov.io/github/mokksy/ai-mocks)
-![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/mokksy/ai-mocks?utm_source=oss&utm_medium=github&utm_campaign=mokksy%2Fai-mocks&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)
+[![Build](https://github.com/mokksy/mokksy/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/mokksy/mokksy/actions/workflows/build.yml)
+![GitHub branch status](https://img.shields.io/github/checks-status/mokksy/mokksy/main)
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/100bb4b0f6744188b86f38464a48da93)](https://app.codacy.com/gh/mokksy/mokksy/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
+[![Codacy Coverage](https://app.codacy.com/project/badge/Coverage/100bb4b0f6744188b86f38464a48da93)](https://app.codacy.com/gh/mokksy/mokksy/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage)
+[![codecov](https://codecov.io/github/mokksy/mokksy/graph/badge.svg?token=449G80QY5S)](https://codecov.io/github/mokksy/mokksy)
+![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/mokksy/mokksy?utm_source=oss&utm_medium=github&utm_campaign=mokksy%2Fmokksy&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)
 
 [![Documentation](https://img.shields.io/badge/docs-website-blue)](https://mokksy.dev/)
 [![API Reference](https://img.shields.io/badge/api-reference-blue)](https://mokksy.dev/apidocs/)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mokksy/ai-mocks)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mokksy/mokksy)
 
-![Kotlin API](https://img.shields.io/badge/Kotlin-2.2-%237F52FF.svg?logo=kotlin&logoColor=white)
+![Kotlin API](https://img.shields.io/badge/Kotlin-2.4-%237F52FF.svg?logo=kotlin&logoColor=white)
 ![Java](https://img.shields.io/badge/JVM-17-%23ED8B00.svg)
 
-_AI-Mocks_ are mock LLM (Large Language Model) servers built on [Mokksy](https://github.com/mokksy/mokksy/), a mock server inspired by WireMock, with support for
-response streaming and Server-Side Events (SSE). They are designed to build, test, and mock LLM responses for development purposes.
-
+[Mokksy](https://mokksy.dev/) is a mock server with support for response streaming and Server-Sent Events (SSE).
+This repository mocks LLM and agent APIs with it, for tests and development.
 
 [![Buy me a Coffee](https://cdn.buymeacoffee.com/buttons/default-orange.png)](https://buymeacoffee.com/mailsk)
 
-## Mokksy
+## Supported APIs
 
-**[Mokksy](https://github.com/mokksy/mokksy)** is a mock HTTP server built with [Kotlin](https://kotlinlang.org/)
-and [Ktor](https://ktor.io/). It addresses the limitations of WireMock by supporting true SSE and streaming responses,
-making it extreamly useful for integration testing LLM clients.
-
-# AI-Mocks
-
-**AI-Mocks** is a set of specialized mock server implementations (e.g., mocking OpenAI API) built using Mokksy.
-
-It supports mocking following AI services:
-1. [OpenAI](https://platform.openai.com/docs/api-reference/) - [ai-mocks-openai](https://mokksy.dev/docs/ai-mocks/openai/)
-2. [Anthropic](https://docs.anthropic.com/en/api) - [ai-mocks-anthropic](https://mokksy.dev/docs/ai-mocks/anthropic/)
-3. [Google VertexAI Gemini](https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference) - [ai-mocks-gemini](https://mokksy.dev/docs/ai-mocks/gemini/)
-4. [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md) - [ai-mocks-ollama](https://mokksy.dev/docs/ai-mocks/ollama/)
-5. [Agent-to-Agent (A2A) Protocol](https://a2a-protocol.org/latest/specification/) - [ai-mocks-a2a](https://mokksy.dev/docs/ai-mocks/a2a/)
+Mokksy mocks the following AI services:
+1. [OpenAI](https://platform.openai.com/docs/api-reference/)
+2. [Anthropic](https://docs.anthropic.com/en/api)
+3. [Google Gemini (Gen AI SDK, Vertex AI and Gemini API)](https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference)
+4. [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md)
+5. [Agent-to-Agent (A2A) Protocol](https://a2a-protocol.org/latest/specification/)
 
 ## Feature Support Matrix
 
-| Feature              | OpenAI    | Anthropic | Gemini | Ollama   | A2A                                  |
+| Feature              | OpenAI    | Anthropic | GenAI  | Ollama   | A2A                                  |
 |----------------------|-----------|-----------|--------|----------|--------------------------------------|
 | **Chat Completions** | ✅         | ✅         | ✅      | ✅        | ✅                                    |
 | **Streaming**        | ✅         | ✅         | ✅      | ✅        | ✅                                    |
@@ -49,19 +39,374 @@ It supports mocking following AI services:
 | **Additional APIs**  | Responses | -         | -      | Generate | Full A2A Protocol<br/>(11 endpoints) |
 
 
+## Mokksy server
+
+The mock engine is a single standalone Rust binary, `mokksy`. Tests in any language
+drive it over HTTP: the real provider SDK talks to the mock endpoint, while a thin client registers stubs through
+the admin API (`/__mokksy/*`). Matching, SSE/NDJSON streaming, delays and the request journal all live in the server.
+
+| Component                                       | What it is                                                                     |
+|-------------------------------------------------|--------------------------------------------------------------------------------|
+| [`rust/`](rust/)                                | Cargo workspace: the server and its provider crates                            |
+| [`mokksy-server`](jvm/mokksy-server/)           | Jar with the native server for Linux, macOS and Windows, and a Java launcher   |
+| [`mokksy-client`](jvm/mokksy-client/)                | Java client: starts or connects to a server, registers stubs                   |
+| [`mokksy-client-kotlin`](jvm/mokksy-client-kotlin/)        | Kotlin Multiplatform client and DSL (JVM, macOS arm64)                         |
+| [`typescript/mokksy`](typescript/mokksy/)       | Zero-dependency TypeScript server launcher and client (Node 24+)            |
+| [`typescript/examples`](typescript/examples/)   | Examples with the official SDKs, run as conformance tests                      |
+
+The former `ai-mocks-*` Kotlin mock modules were removed; the Rust server replaces them (see `MIGRATION-TESTS.md`).
+
+### Rust workspace layout
+
+| Crate               | Responsibility                                                                                  |
+|---------------------|-------------------------------------------------------------------------------------------------|
+| `mokksy-client`     | Rust client and admin API types, generated from its `openapi.yaml`                              |
+| `mokksy-core`       | Transport-neutral engine: stub model, matching, stub store, journal, provider `Registry`        |
+| `mokksy-openai`     | OpenAI chat completions (sync and SSE), responses, embeddings, moderation                       |
+| `mokksy-genai`      | Gemini `generateContent` (sync and SSE)                                                         |
+| `mokksy-anthropic`  | Anthropic messages (sync and SSE)                                                               |
+| `mokksy-ollama`     | Ollama chat, generate (sync and NDJSON) and embed                                               |
+| `mokksy-a2a`        | A2A: JSON-RPC results, errors and SSE event streams for any method name (1.0.0 `SendMessage`; 0.3.0 `message/send` also works) |
+| `mokksy-mcp`        | MCP: stateless JSON-RPC results/errors that echo the request `id` (JSON or SSE `message`)       |
+| `mokksy`            | axum adapter: admin API, mock handler, wire framing, `mokksy` binary                     |
+
+Providers only turn a stub's `respond` spec into a body or a list of frames; the server owns delays and streaming.
+To add a provider, create a crate that exposes `register(&mut Registry)` and add one line to `default_registry()`
+in `mokksy`. Embedders can also call `app_with(registry)` with their own encoders.
+
+### Usage
+
+Java (no Kotlin runtime needed):
+
+```java
+try (var mokksy = MokksyServer.start()) {
+    mokksy.openai().chat().model("gpt-4o").userMessageContains("hello").replyText("Hi there");
+    // point the official OpenAI SDK at mokksy.baseUrl() + "/v1"
+}
+```
+
+Kotlin Multiplatform (`dev.mokksy.aimocks:mokksy-client-kotlin`, package `dev.mokksy.client.kt`). It does not use the
+Java client, and every call that talks to the server is `suspend`:
+
+```kotlin
+// In common code, connect to a server you started separately (see "Remote server").
+// On the JVM, MokksyServer.start() launches one for you.
+val mokksy = MokksyServer.connect("http://127.0.0.1:8080")
+
+mokksy.openai().chat().model("gpt-4o").userMessageContains("stream me") respondsStream {
+    chunks = listOf("All", " we", " need")
+    delayBetweenChunks = 10.milliseconds
+}
+```
+
+Targets are `jvm` and `macosArm64`.
+
+TypeScript:
+
+```ts
+const server = await MokksyServer.start(); // runs the mokksy process
+const mokksy = new MokksyClient(server.baseUrl);
+await mokksy.openaiChat().model("gpt-4o").userMessageContains("hello").replyText("Hi there");
+server.close();
+```
+
+Add one dependency; it brings `mokksy-server`, so there is nothing to install:
+
+```kotlin
+testImplementation("dev.mokksy.aimocks:mokksy-client:$mokksyVersion")
+```
+
+The JVM clients run the first server binary they find:
+
+1. `-Dmokksy.bin` or `MOKKSY_BIN`
+2. `rust/target/{debug,release}/mokksy` in the working directory or its parents
+3. the one inside `mokksy-server.jar`, unpacked to the temp directory
+4. `mokksy` on `PATH`
+
+In this repository, run `cargo build` in `rust/` once and JUnit tests start straight from the IDE (rebuild after
+changing Rust code).
+
+### Install the server
+
+JVM users can skip this: the jar already contains the server. Otherwise, with Homebrew (macOS and Linux):
+
+```shell
+brew tap mokksy/mokksy https://github.com/mokksy/mokksy
+brew install mokksy
+```
+
+Or download an archive from [Releases](https://github.com/mokksy/mokksy/releases):
+`mokksy-<version>-<platform>.tar.gz` (`.zip` on Windows), where `<platform>` is `linux`, `macos` or `windows`
+followed by `-x86_64` or `-aarch64`. Each has a `.sha256` file:
+
+```shell
+shasum -a 256 -c mokksy-<version>-<platform>.tar.gz.sha256
+tar -xzf mokksy-<version>-<platform>.tar.gz
+./mokksy --version
+```
+
+### Remote server
+
+Run the server anywhere, from the binary or the jar:
+
+```shell
+mokksy --host 0.0.0.0 --port 8080
+java -jar mokksy-server.jar --host 0.0.0.0 --port 8080
+```
+
+Then connect to it instead of starting one:
+
+```java
+var mokksy = MokksyServer.connect("http://mokksy.internal:8080"); // Java; in Kotlin, a suspend call
+```
+
+```ts
+const mokksy = await MokksyClient.connect("http://mokksy.internal:8080");
+```
+
+`close()` leaves a remote server running. Its stubs and journal are shared, so `reset()` and
+`verifyNoUnexpectedRequests()` affect everyone using it. The admin API has **no authentication**: expose it only on a
+trusted network. Use the same version of server and client.
+
+Request bodies, including stub registrations, are limited to 2 MiB. Set `MOKKSY_MAX_BODY_BYTES` to raise the limit,
+for example for tests that send images or files: `MOKKSY_MAX_BODY_BYTES=20971520`. Set it where the server runs; a server started by
+a client inherits the client's environment. A request over the limit gets `413` and shows up in the unmatched requests.
+
+### Request log
+
+The server prints every request it receives to stderr: method, path, the stub that matched (or why none did) and
+the body, cut at 2000 characters. Headers and query strings are left out. A server started by the Java or Kotlin
+client forwards the log to `System.err`, so it shows up in test output. For Java tests run with Gradle, set
+`testLogging.showStandardStreams = true`. The log is colored in a terminal; set `NO_COLOR=1` to turn colors off or
+`FORCE_COLOR=1` to turn them on.
+
+### Mocking plain HTTP in Java and Kotlin
+
+Use `stub(method, path)` for a fixed HTTP endpoint. The returned handle exposes its requests and match count.
+
+```java
+try (var scope = mokksy.scope()) {
+    var health = scope.stub(HttpStub.Method.GET, "/health").reply("ok");
+    // Run the application against scope.baseUrl().
+    assertThat(health.matchCount()).isEqualTo(1);
+}
+```
+
+```kotlin
+mokksy.withScope { scope ->
+    scope.stub(HttpStub.Method.DELETE, "/cache").reply(status = 204)
+    scope.stub(HttpStub.Method.POST, "/items").reply(
+        body = """{"id":42}""",
+        status = HttpStub.BodyStatus(201),
+        contentType = "application/json",
+        headers = mapOf("Location" to "/items/42"),
+    )
+}
+```
+
+For negative tests, response bodies are sent as supplied. A test can serve truncated JSON with an
+`application/json` content type. Use `register(json)` for the full server schema, including regex paths,
+query parameters, cookies and priority.
+
+### Isolating tests
+
+Tests that share a server can each take a scope: private stubs and a private request log, with no unique model names
+to invent.
+
+```java
+try (var scope = mokksy.scope()) {
+    scope.openai().chat().replyText("Hello");
+    // point the OpenAI SDK at scope.baseUrl() + "/v1"
+    scope.verifyNoUnexpectedRequests();   // only this scope's requests
+}                                         // removes only this scope's stubs and requests
+```
+
+In Kotlin, `mokksy.withScope { scope -> ... }`; in TypeScript, `const scope = mokksy.scope()` and `await scope.reset()`
+when done. A scope's `baseUrl` is the server's plus `/__scope/<id>`, so the SDK under test needs nothing but that URL.
+Stubs registered on the server itself, including those of a config file, still answer in every scope, after the
+scope's own. Calls on the server itself (`reset()`, `verify...`) cover all scopes.
+
+### Checking what a stub received
+
+Every `reply*` method returns the registered stub:
+
+```java
+var weather = mokksy.openai().chat().userMessageContains("weather").replyText("Sunny");
+// ... run the code under test
+assertThat(weather.matchCount()).isEqualTo(1);
+assertThat(weather.requests()).contains("Tallinn");   // JSON array of the requests it served
+weather.remove();
+```
+
+Explicit stub IDs must be nonempty and unique among active stubs and retained request matches. Clear the matching request history before reusing a served stub’s ID. A scoped client can remove only its own stubs.
+
+In TypeScript `reply*` returns the stub id: `await mokksy.requests(id)`.
+
+### Admin API
+
+| Endpoint                         | Purpose                                                                |
+|----------------------------------|------------------------------------------------------------------------|
+| `POST /__mokksy/stubs`           | Register a stub (`{method, path, match, once, respond}`); returns `id`  |
+| `GET /__mokksy/stubs`            | Registered stubs with their `matchCount`                                |
+| `DELETE /__mokksy/stubs/{id}`    | Remove one stub                                                         |
+| `DELETE /__mokksy/stubs`         | Remove all stubs                                                        |
+| `GET /__mokksy/requests`         | Journal of all received requests; `?stub={id}` for those one stub served |
+| `DELETE /__mokksy/requests`      | Clear the journal and match counts, keep the stubs                      |
+| `GET /__mokksy/unmatched`        | Requests that matched no stub (answered with `404`)                     |
+| `POST /__mokksy/reset`           | Clear stubs and journal                                                 |
+| `GET /__mokksy/health`           | Liveness                                                                |
+
+Registration fails with `400` on unknown fields (including fields of `respond` that its `kind` does not use), on a
+`respond` field of the wrong type, on a matcher without `equals`, `contains` or `near`, and on a matcher path that is
+not empty and does not start with `/`.
+
+`?scope={id}` limits any of these calls to one scope; a stub registered with it matches only paths under
+`/__scope/{id}`.
+
+To check that every stub was used, call `verifyNoUnmatchedStubs()` on the Java, Kotlin or TypeScript client. It
+fails if a registered stub has not matched any request since the journal was last cleared.
+
+Stub matchers are JSON paths with `*` and `[key=value]` filters (for example `/messages/[role=user]/content`);
+the most specific matching stub wins, then the higher `priority`, then the one registered first (the request log
+warns when only the registration order decided; `once` stubs are exempt, as they queue that way on purpose). `respond.kind` selects the encoder (`raw`, `sse`, `openai.chat`,
+`openai.chat.stream`, `anthropic.messages`, `ollama.chat`, ...); `delayMs` and `chunkDelayMs` apply to all of them,
+and `respond.headers` adds response headers.
+
+The clients' `header(name, value)` requires a request header, for example an API key per caller.
+
+Besides `method`, `path`, `headers` and `match`, a stub can require `query`, `cookies`, `cookiePatterns`,
+`absentCookies` and `bodyContains` (substrings of the raw body), and can set `pathIsRegex`. A URL-encoded or multipart
+body is matched by field name: `/user`, `/avatar/filename`. A `404` names the closest stub and the conditions it failed.
+
+### Tool calls
+
+A chat stub can answer with tool calls instead of, or along with, text. The second stub below also matches the tool
+result, so it is more specific and answers the next turn of the agent loop:
+
+```java
+mokksy.openai().chat().userMessageContains("weather")
+    .toolCall("get_weather", "{\"city\":\"Tallinn\"}")
+    .replyToolCalls();                                  // streaming: replyStream(List.of())
+mokksy.openai().chat().userMessageContains("weather")
+    .matchContains("/messages/[role=tool]/content", "sunny")
+    .replyText("It is sunny");
+```
+
+`anthropic().messages()` has the same methods; match its tool result with `matchContains("", "tool_result")`. The Kotlin
+and TypeScript clients have `toolCall` and `replyToolCalls` too. In raw JSON the field is `"toolCalls": [{"name": "get_weather", "arguments": {...}}]`, with an
+optional `id`, on `openai.chat`, `anthropic.messages` and their `.stream` kinds. The finish reason defaults to
+`tool_calls` or `tool_use`. Ollama stubs take the provider's own `tool_calls` array: `ollama().chat().toolCalls(json)`.
+
+### Config file
+
+`mokksy --config stubs.yaml` (or `MOKKSY_CONFIG=stubs.yaml`) registers stubs before the port opens. The format
+is the one of [Mokksy's file-based configuration](https://mokksy.dev/docs/mokksy/file-config/).
+`sse` and `stream` responses are always `200`: any other `status` on them is rejected at startup.
+
+### Scripted and live streams
+
+`respond.kind: "stream"` plays a script. Each step waits its own `delayMs`, then sends a frame or ends the connection:
+`{"chunk": "text" | {json}, "event"?}`, `{"error": "message"}` (an SSE `event: error` frame, stream continues) or
+`{"abort": true}` (drops the connection mid-body). `framing` is `sse` (default), `ndjson` or `raw`.
+
+```json
+{"path": "/events", "respond": {"kind": "stream", "steps": [
+  {"chunk": "hello"}, {"chunk": {"n": 2}, "delayMs": 200}, {"error": "upstream failed"}, {"abort": true, "delayMs": 50}]}}
+```
+
+`respond.kind: "live"` holds the connection open so a test can feed it. The id of each open stream is returned in the
+`x-mokksy-stream-id` response header and listed by `GET /__mokksy/streams`. Send commands
+(`chunk`, `error`, `close`, `abort`) with `POST /__mokksy/streams/{id}/commands`, or as JSON text messages on the
+WebSocket `GET /__mokksy/streams/{id}/ws`. In Java:
+
+```java
+server.stream("/events").replyLive();
+// client opens POST /events ...
+var live = server.awaitLiveStream("/events", Duration.ofSeconds(5));
+live.chunk("hello").error("slow down");
+live.close();
+```
+
+### Rust server support
+
+| Feature              | OpenAI       | Anthropic | GenAI | Ollama      | A2A |
+|----------------------|--------------|-----------|-------|-------------|-----|
+| **Chat Completions** | ✅            | ✅         | ✅     | ✅           | ✅   |
+| **Streaming**        | ✅            | ✅         | ✅     | ✅           | ✅   |
+| **Embeddings**       | ✅            | -         | ❌     | ✅           | -   |
+| **Moderation**       | ✅            | -         | -     | -           | -   |
+| **Additional APIs**  | Responses ✅  | -         | -     | Generate ✅  | -   |
+
+Plain HTTP and generic SSE stubs (`raw`, `sse`) work for any API that has no dedicated provider yet.
+
+### A2A
+
+`mokksy.a2a()` mocks Agent2Agent JSON-RPC (`POST /`); `mokksy.agentCard(json)` serves the agent card. The server only
+sees a method name and a payload, so any A2A version can be mocked; the repo's models and client are **1.0.0**:
+
+```java
+mokksy.a2a().method("SendMessage").replyResult("{\"task\":{\"id\":\"t1\"}}");
+mokksy.a2a().method("SendStreamingMessage").delayBetweenChunks(Duration.ofMillis(50)).replyEvents(events);
+```
+
+Kotlin has a typed DSL over the 1.0.0 models (`A2aMock`: `sendMessage() responds { task { ... } }`); `a2a-client` is
+the matching 1.0.0 client (`SendMessage`, `GetTask`, `SendStreamingMessage`, `SubscribeToTask`, ...). Stub paths can be
+prefixed (`a2a(path)`) so tests share one server.
+Not ported: push-notification receiving, because the Rust server does not initiate webhook callbacks.
+
+### MCP
+
+`mokksy.mcp()` mocks a Model Context Protocol server endpoint (default `/mcp`). Stubs match a JSON-RPC `method` and
+its params and supply the `result`; there is no session state, so any request can be served by any stub:
+
+```java
+mokksy.mcp().method("tools/call").toolName("weather").replyToolText("Sunny");
+mokksy.mcp().method("tools/list").replyResult("{\"tools\":[]}");
+mokksy.mcp().method("resources/read").resourceUri("file:///x").replyRpcError(-32002, "Resource not found");
+```
+
+The provider is method-agnostic and not tied to one protocol revision. A tool call with the official TypeScript SDK is
+covered by [`typescript/examples/mcp.test.ts`](typescript/examples/mcp.test.ts); other SDKs are not verified. It does not implement server-initiated streams such as `subscriptions/listen`.
+
+## Conformance suite
+
+`jvm/conformance/` runs the original OpenAI, Anthropic and Ollama integration tests against `mokksy`
+through a thin shim; they are the guardrails for the Rust server. See [MIGRATION-TESTS.md](MIGRATION-TESTS.md).
+
 ## How to build
 
 Building project locally:
 
 ```shell
-./gradlew build
+cd jvm && ./gradlew build
 ```
 
 or using Make:
 
 ```shell
-make
+make        # builds and tests the JVM modules
+make all    # format, lint, build, Rust checks, integration tests, docs
 ```
+
+Rust and client targets:
+
+| Target                  | Does                                                                                  |
+|-------------------------|---------------------------------------------------------------------------------------|
+| `make rust-build`       | `cargo build` for the workspace                                                       |
+| `make rust-verify`      | `cargo fmt --check`, `clippy -D warnings`, and Rust unit tests                        |
+| `make rust-coverage`    | Rust tests with line coverage, written to `rust/target/lcov.info`. Needs `rustup component add llvm-tools-preview` and `cargo install cargo-llvm-cov --locked` |
+| `make rust-deny`        | Checks dependencies for advisories, licenses and sources (`rust/deny.toml`). Needs `cargo install cargo-deny --locked` |
+| `make integration-test` | Builds the binary, then runs the Java/Kotlin (JUnit) and TypeScript client tests      |
+
+The client tests start the real `mokksy` binary and drive it with the official OpenAI and Anthropic SDKs.
+Requires a Rust toolchain (`cargo`), JDK 17+ and Node 24+.
+
+## License
+
+[Elastic License 2.0](LICENSE). You can use, modify and redistribute Mokksy, including on your own machines, in CI and
+inside your company. You may not offer it to third parties as a hosted or managed service. This summary is not the
+license; the [LICENSE](LICENSE) text applies. Versions released earlier under Apache-2.0 remain under Apache-2.0.
+Release archives list the licenses of the bundled third-party crates in `NOTICES`.
 
 ## Contributing
 
