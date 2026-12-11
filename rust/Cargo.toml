@@ -6,7 +6,7 @@ members = [
   "crates/mokksy-anthropic",
   "crates/mokksy-ollama",
   "crates/mokksy-mcp",
-  "crates/mokksy-genai",
+  "crates/mokksy-gemini",
   "crates/mokksy-a2a",
   "crates/mokksy-client",
   "crates/mokksy",
@@ -25,6 +25,6 @@ mokksy-openai = { path = "crates/mokksy-openai" }
 mokksy-anthropic = { path = "crates/mokksy-anthropic" }
 mokksy-ollama = { path = "crates/mokksy-ollama" }
 mokksy-mcp = { path = "crates/mokksy-mcp" }
-mokksy-genai = { path = "crates/mokksy-genai" }
+mokksy-gemini = { path = "crates/mokksy-gemini" }
 mokksy-a2a = { path = "crates/mokksy-a2a" }
 mokksy-client = { path = "crates/mokksy-client" }

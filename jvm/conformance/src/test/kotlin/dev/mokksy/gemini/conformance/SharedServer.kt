@@ -1,4 +1,4 @@
-package dev.mokksy.genai.conformance
+package dev.mokksy.gemini.conformance
 
 import dev.mokksy.client.kt.MokksyServer
 import dev.mokksy.client.kt.start

@@ -1,4 +1,4 @@
-package dev.mokksy.genai.conformance
+package dev.mokksy.gemini.conformance
 
 import com.google.auth.oauth2.AccessToken
 import com.google.auth.oauth2.GoogleCredentials
@@ -14,8 +14,8 @@ import io.kotest.assertions.throwables.shouldThrowExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
-import dev.mokksy.client.kt.genai.responds
-import dev.mokksy.client.kt.genai.respondsStream
+import dev.mokksy.client.kt.gemini.responds
+import dev.mokksy.client.kt.gemini.respondsStream
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.BeforeEach
@@ -25,10 +25,10 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-internal class StreamingChatCompletionGenaiNegativeTest {
+internal class StreamingChatCompletionGeminiNegativeTest {
     // Negative scenarios produce unmatched requests, so this test owns an isolated server.
     private val mock = MokksyServer.start()
-    private val genai = GenaiFacade(mock)
+    private val gemini = GeminiFacade(mock)
 
     private val projectId = "1234567890"
     private val locationId = "amsterdam-central1"
@@ -77,7 +77,7 @@ internal class StreamingChatCompletionGenaiNegativeTest {
     suspend fun `Should miss response when request does not match`(
         mutator: GenerateContentConfig.Builder.() -> Unit,
     ) {
-        genai.generateContentStream {
+        gemini.generateContentStream {
             apiVersion = "v1beta1"
             location = locationId
             maxOutputTokens(maxCompletionTokensValue)

@@ -1,4 +1,4 @@
-package dev.mokksy.genai.conformance
+package dev.mokksy.gemini.conformance
 
 import com.google.auth.oauth2.AccessToken
 import com.google.auth.oauth2.GoogleCredentials
@@ -7,24 +7,24 @@ import com.google.genai.types.Content
 import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
-import dev.mokksy.client.kt.genai.GenaiSpec
+import dev.mokksy.client.kt.gemini.GeminiSpec
 import dev.mokksy.client.kt.MokksyServer
-import dev.mokksy.client.kt.genai.generateContent
-import dev.mokksy.client.kt.genai.generateContentStream
+import dev.mokksy.client.kt.gemini.generateContent
+import dev.mokksy.client.kt.gemini.generateContentStream
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import java.time.Instant
 import kotlin.random.Random
 
-/** Keeps the legacy `genai.generateContent { }` call shape so ported tests differ only in setup. */
-internal class GenaiFacade(private val server: MokksyServer) {
-    fun generateContent(block: GenaiSpec.() -> Unit) = server.genai().generateContent(block)
+/** Keeps the legacy `gemini.generateContent { }` call shape so ported tests differ only in setup. */
+internal class GeminiFacade(private val server: MokksyServer) {
+    fun generateContent(block: GeminiSpec.() -> Unit) = server.gemini().generateContent(block)
 
-    fun generateContentStream(block: GenaiSpec.() -> Unit) = server.genai().generateContentStream(block)
+    fun generateContentStream(block: GeminiSpec.() -> Unit) = server.gemini().generateContentStream(block)
 }
 
-internal fun genaiClient(
+internal fun geminiClient(
     baseUrl: String,
     projectId: String,
     locationId: String,
@@ -38,15 +38,15 @@ internal fun genaiClient(
         .httpOptions(HttpOptions.builder().baseUrl(baseUrl).build())
         .build()
 
-internal val genaiModels = arrayOf(
+internal val geminiModels = arrayOf(
     "gemini-2.0-flash",
     "gemini-2.0-flash-lite",
     "gemini-2.5-flash-preview-04-17",
     "gemini-2.5-pro-preview-03-25",
 )
 
-internal abstract class AbstractGenaiTest {
-    protected val genai = GenaiFacade(mokksy)
+internal abstract class AbstractGeminiTest {
+    protected val gemini = GeminiFacade(mokksy)
     protected val logger = KotlinLogging.logger(name = javaClass.canonicalName!!)
     protected val projectId: String = "1234567890"
     protected val locationId: String = "amsterdam-central1"
@@ -58,11 +58,11 @@ internal abstract class AbstractGenaiTest {
     protected lateinit var modelName: String
     protected lateinit var startTimestamp: Instant
 
-    protected val client: Client = genaiClient(mokksy.baseUrl(), projectId, locationId)
+    protected val client: Client = geminiClient(mokksy.baseUrl(), projectId, locationId)
 
     @BeforeEach
     fun beforeEach() {
-        modelName = genaiModels.random()
+        modelName = geminiModels.random()
         seedValue = Random.nextInt(1, 100500)
         topPValue = Random.nextDouble(0.1, 1.0)
         topKValue = Random.nextLong(1, 42)

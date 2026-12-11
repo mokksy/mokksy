@@ -105,7 +105,7 @@ class AdkTest {
             "ability is what makes quantum computers super powerful for certain\n" +
             "kinds of problems.";
 
-        server.genai().generate("/v1beta/models/gemini-2.0-flash:generateContent")
+        server.gemini().generate("/v1beta/models/gemini-2.0-flash:generateContent")
             .userMessageContains("What is a qbit?")
             .replyText(modelResponse);
 

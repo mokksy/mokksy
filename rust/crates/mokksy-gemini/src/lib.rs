@@ -18,13 +18,13 @@ const STREAM_FIELDS: &[(&str, Field)] =
     &[("chunks", Field::Array), ("finishReason", Field::Str), ("model", Field::Str)];
 
 pub fn register(r: &mut Registry) {
-    r.add_checked("genai.generate", GENERATE_FIELDS, |spec, _, id| {
-        let text = str_of(spec, "text").ok_or("genai.generate needs `text`")?;
+    r.add_checked("gemini.generate", GENERATE_FIELDS, |spec, _, id| {
+        let text = str_of(spec, "text").ok_or("gemini.generate needs `text`")?;
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
         let body = response(spec, text, &finish, &format!("{id:x}"));
         Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
     });
-    r.add_checked("genai.generate.stream", STREAM_FIELDS, |spec, _, id| {
+    r.add_checked("gemini.generate.stream", STREAM_FIELDS, |spec, _, id| {
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
         let rid = format!("{id:x}");
         let chunks = chunks_of(spec)?;
@@ -44,7 +44,7 @@ mod tests {
         let mut r = Registry::core();
         register(&mut r);
         let Plan::Sse(f) =
-            r.get("genai.generate.stream").unwrap()(&json!({"chunks": ["a", "b"]}), &Value::Null, 1).unwrap()
+            r.get("gemini.generate.stream").unwrap()(&json!({"chunks": ["a", "b"]}), &Value::Null, 1).unwrap()
         else {
             panic!("expected sse")
         };

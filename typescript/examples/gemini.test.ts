@@ -8,7 +8,7 @@ const gemini = new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl: mok
 test("generateContent", async () => {
   await mokksy.register({
     method: "POST", path: "/v1beta/models/gemini-2.0-flash:generateContent",
-    respond: { kind: "genai.generate", text: "Hello!" },
+    respond: { kind: "gemini.generate", text: "Hello!" },
   });
 
   const response = await gemini.models.generateContent({ model: "gemini-2.0-flash", contents: "hi" });
@@ -19,7 +19,7 @@ test("generateContent", async () => {
 test("generateContentStream", async () => {
   await mokksy.register({
     method: "POST", path: "/v1beta/models/gemini-2.0-flash:streamGenerateContent",
-    respond: { kind: "genai.generate.stream", chunks: ["1", "2", "3"] },
+    respond: { kind: "gemini.generate.stream", chunks: ["1", "2", "3"] },
   });
 
   let text = "";

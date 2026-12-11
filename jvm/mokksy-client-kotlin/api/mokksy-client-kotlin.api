@@ -84,7 +84,7 @@ public final class dev/mokksy/client/kt/MokksyServer : java/lang/AutoCloseable {
 	public final fun awaitLiveStream-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun baseUrl ()Ljava/lang/String;
 	public fun close ()V
-	public final fun genai ()Ldev/mokksy/client/kt/genai/Genai;
+	public final fun gemini ()Ldev/mokksy/client/kt/gemini/Gemini;
 	public final fun mcp (Ljava/lang/String;)Ldev/mokksy/client/kt/mcp/McpStub;
 	public static synthetic fun mcp$default (Ldev/mokksy/client/kt/MokksyServer;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/client/kt/mcp/McpStub;
 	public final fun ollama ()Ldev/mokksy/client/kt/ollama/Ollama;
@@ -329,19 +329,19 @@ public final class dev/mokksy/client/kt/anthropic/AnthropicSpecKt {
 	public static final fun messages (Ldev/mokksy/client/kt/anthropic/Anthropic;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/client/kt/anthropic/AnthropicMessagesStub;
 }
 
-public final class dev/mokksy/client/kt/genai/Genai {
-	public final fun generate (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun stream (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+public final class dev/mokksy/client/kt/gemini/Gemini {
+	public final fun generate (Ljava/lang/String;)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun stream (Ljava/lang/String;)Ldev/mokksy/client/kt/gemini/GeminiStub;
 }
 
-public final class dev/mokksy/client/kt/genai/GenaiDslKt {
-	public static final fun generateContent (Ldev/mokksy/client/kt/genai/Genai;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public static final fun generateContentStream (Ldev/mokksy/client/kt/genai/Genai;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public static final fun responds (Ldev/mokksy/client/kt/genai/GenaiStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun respondsStream (Ldev/mokksy/client/kt/genai/GenaiStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+public final class dev/mokksy/client/kt/gemini/GeminiDslKt {
+	public static final fun generateContent (Ldev/mokksy/client/kt/gemini/Gemini;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public static final fun generateContentStream (Ldev/mokksy/client/kt/gemini/Gemini;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public static final fun responds (Ldev/mokksy/client/kt/gemini/GeminiStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun respondsStream (Ldev/mokksy/client/kt/gemini/GeminiStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class dev/mokksy/client/kt/genai/GenaiReply {
+public final class dev/mokksy/client/kt/gemini/GeminiReply {
 	public fun <init> ()V
 	public final fun getContent ()Ljava/lang/String;
 	public final fun getDelay-UwyO8pc ()J
@@ -351,7 +351,7 @@ public final class dev/mokksy/client/kt/genai/GenaiReply {
 	public final fun setFinishReason (Ljava/lang/String;)V
 }
 
-public final class dev/mokksy/client/kt/genai/GenaiSpec {
+public final class dev/mokksy/client/kt/gemini/GeminiSpec {
 	public fun <init> ()V
 	public final fun getApiVersion ()Ljava/lang/String;
 	public final fun getLocation ()Ljava/lang/String;
@@ -376,7 +376,7 @@ public final class dev/mokksy/client/kt/genai/GenaiSpec {
 	public final fun userMessageContains (Ljava/lang/String;)V
 }
 
-public final class dev/mokksy/client/kt/genai/GenaiStreamReply {
+public final class dev/mokksy/client/kt/gemini/GeminiStreamReply {
 	public fun <init> ()V
 	public final fun getDelay-UwyO8pc ()J
 	public final fun getDelayBetweenChunks-UwyO8pc ()J
@@ -390,23 +390,23 @@ public final class dev/mokksy/client/kt/genai/GenaiStreamReply {
 	public final fun setResponseFlow (Lkotlinx/coroutines/flow/Flow;)V
 }
 
-public final class dev/mokksy/client/kt/genai/GenaiStub : dev/mokksy/client/kt/Stub {
-	public static final field Companion Ldev/mokksy/client/kt/genai/GenaiStub$Companion;
-	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun finishReason (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun maxOutputTokens (J)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun modelVersion (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+public final class dev/mokksy/client/kt/gemini/GeminiStub : dev/mokksy/client/kt/Stub {
+	public static final field Companion Ldev/mokksy/client/kt/gemini/GeminiStub$Companion;
+	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun finishReason (Ljava/lang/String;)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun maxOutputTokens (J)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun modelVersion (Ljava/lang/String;)Ldev/mokksy/client/kt/gemini/GeminiStub;
 	public final fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun seed (J)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun temperature (D)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun topK (D)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun topP (D)Ldev/mokksy/client/kt/genai/GenaiStub;
-	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun seed (J)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun temperature (D)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun topK (D)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun topP (D)Ldev/mokksy/client/kt/gemini/GeminiStub;
+	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/client/kt/gemini/GeminiStub;
 }
 
-public final class dev/mokksy/client/kt/genai/GenaiStub$Companion {
+public final class dev/mokksy/client/kt/gemini/GeminiStub$Companion {
 	public final fun vertexPath (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 }
 
