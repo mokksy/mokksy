@@ -15,7 +15,7 @@ kotest = "6.2.7"
 kotlin = "2.4.21"
 # stdlib that published artifacts depend on; stays at the API level so consumers are not forced to upgrade
 kotlinStdlib = "2.2.21"
-kotlinLogging = "8.0.4"
+kotlinLogging = "8.0.7"
 kotlinxCoroutines = "1.11.0"
 kotlinxCollectionsImmutable = "0.5.1"
 kotlinxDatetime = "0.8.0-0.6.x-compat"
