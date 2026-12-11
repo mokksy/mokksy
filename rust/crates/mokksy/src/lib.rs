@@ -2,15 +2,16 @@
 mod admin;
 mod body;
 mod config;
-mod live;
+mod log;
 mod mock;
-mod wire;
+mod stream;
 
 use axum::{extract::DefaultBodyLimit, Router};
 use mokksy_core::registry::Registry;
 use mokksy_core::store::{Journal, StubStore};
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
+use stream::live;
 
 /// Environment variable of the `mokksy` binary that raises the request body limit.
 pub const MAX_BODY_ENV: &str = "MOKKSY_MAX_BODY_BYTES";

@@ -1,6 +1,6 @@
 //! Control API under `/__mokksy/*`: stub management and request journal.
 //! Request and response bodies are the types generated from `mokksy-client/openapi.yaml`, so the wire contract is the spec.
-use crate::wire::Command;
+use crate::stream::wire::Command;
 use crate::{Shared, State as State_};
 use axum::extract::rejection::JsonRejection;
 use axum::{
@@ -17,7 +17,7 @@ use mokksy_client::types::{
     Error, JournalEntry, StreamCommand, StreamCommandAction, StreamInfo, Stub, StubCreated, StubInfo,
 };
 use mokksy_core::model::Matcher;
-use mokksy_core::registry::Plan;
+use mokksy_core::plan::Plan;
 use serde::Deserialize;
 use serde_json::Value;
 

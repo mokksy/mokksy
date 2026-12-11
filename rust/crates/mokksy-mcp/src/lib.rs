@@ -3,7 +3,9 @@
 //! The provider is method-agnostic on purpose: stubs match on `/method` and `/params/...` and supply the
 //! `result`, so any MCP method (`tools/call`, `resources/read`, `server/discover`, ...) can be mocked without
 //! the server baking in one protocol revision. There is no session state; any request can hit any stub.
-use mokksy_core::registry::{jsonrpc, rpc_error, Field, Plan, Registry};
+use mokksy_core::plan::Plan;
+use mokksy_core::registry::{Field, Registry};
+use mokksy_core::spec::{jsonrpc, rpc_error};
 use serde_json::Value;
 
 fn result(spec: &Value, req: &Value) -> Result<Value, String> {

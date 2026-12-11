@@ -1,6 +1,8 @@
 //! Gemini `generateContent` (JSON) and `streamGenerateContent?alt=sse` (SSE) wire format.
 //! Routes embed project, location and model, so stubs carry the concrete path and need no path patterns.
-use mokksy_core::registry::{chunks_of, str_of, Field, Plan, Registry};
+use mokksy_core::plan::Plan;
+use mokksy_core::registry::{Field, Registry};
+use mokksy_core::spec::{chunks_of, str_of};
 use serde_json::{json, Value};
 
 fn response(spec: &Value, text: &str, finish: &str, response_id: &str) -> Value {

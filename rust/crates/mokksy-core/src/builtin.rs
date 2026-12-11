@@ -1,5 +1,7 @@
 //! Provider-neutral encoders: plain HTTP (`raw`) and generic SSE (`sse`).
-use crate::registry::{check_keys, str_of, Field, Frame, Framing, Plan, Registry, Step};
+use crate::plan::{Frame, Framing, Plan, Step};
+use crate::registry::{Field, Registry};
+use crate::spec::{check_keys, str_of};
 use serde_json::Value;
 
 pub fn register(r: &mut Registry) {
