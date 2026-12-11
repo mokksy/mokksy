@@ -87,12 +87,7 @@ pub(crate) async fn handle(
 /// Prints the request to stderr; stdout carries only the line that clients read the port from.
 /// Headers are left out, so API keys stay out of test logs.
 fn log(req: &Request, ok: bool, outcome: &str) {
-    const MAX_CHARS: usize = 2000;
-    // no query string either: Gemini clients may send the key as `?key=`
-    let mut body: String = req.text.chars().take(MAX_CHARS).collect();
-    if body.len() < req.text.len() {
-        body.push_str("... (truncated)");
-    }
+    let body = show(&req.text);
     let newline = if body.is_empty() { "" } else { "\n" };
     let scope = req.scope.as_ref().map(|s| format!("{SCOPE_PREFIX}{s}")).unwrap_or_default();
     // ANSI codes: dim prefix, bold request, green or red outcome
@@ -108,6 +103,61 @@ fn log(req: &Request, ok: bool, outcome: &str) {
         req.method,
         req.path
     );
+}
+
+/// Truncates a body for the log and, on a colour terminal, highlights it when it looks like JSON.
+fn show(text: &str) -> String {
+    const MAX_CHARS: usize = 2000;
+    let mut out: String = text.chars().take(MAX_CHARS).collect();
+    let truncated = out.len() < text.len();
+    if use_color() && matches!(out.trim_start().chars().next(), Some('{' | '[')) {
+        out = highlight(&out);
+    }
+    if truncated {
+        out.push_str("... (truncated)");
+    }
+    out
+}
+
+fn paint(code: &str, s: &str) -> String {
+    if use_color() {
+        format!("\x1b[{code}m{s}\x1b[0m")
+    } else {
+        s.into()
+    }
+}
+
+/// Colours JSON tokens without parsing, so truncated bodies work too: keys cyan, strings green,
+/// numbers yellow, `true`/`false`/`null` magenta.
+fn highlight(text: &str) -> String {
+    let c: Vec<char> = text.chars().collect();
+    let (mut out, mut i) = (String::new(), 0);
+    while i < c.len() {
+        let end = if c[i] == '"' {
+            let mut j = i + 1;
+            while j < c.len() && c[j] != '"' {
+                j += if c[j] == '\\' { 2 } else { 1 };
+            }
+            (j + 1).min(c.len())
+        } else if c[i].is_ascii_digit() || c[i] == '-' {
+            i + c[i..].iter().take_while(|x| x.is_ascii_digit() || "+-.eE".contains(**x)).count()
+        } else if c[i].is_ascii_alphabetic() {
+            i + c[i..].iter().take_while(|x| x.is_ascii_alphabetic()).count()
+        } else {
+            i + 1
+        };
+        let token: String = c[i..end].iter().collect();
+        let code = match c[i] {
+            '"' if c[end..].iter().find(|x| !x.is_whitespace()) == Some(&':') => "36",
+            '"' => "32",
+            '0'..='9' | '-' => "33",
+            _ if matches!(token.as_str(), "true" | "false" | "null") => "35",
+            _ => "",
+        };
+        out.push_str(&if code.is_empty() { token } else { format!("\x1b[{code}m{token}\x1b[0m") });
+        i = end;
+    }
+    out
 }
 
 /// `NO_COLOR` wins, then `FORCE_COLOR` (for launchers that pipe stderr), then whether stderr is a terminal.
@@ -139,6 +189,7 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
     match encoder(spec, &req.body, s.response_ids.fetch_add(1, Ordering::Relaxed)) {
         Ok(Plan::Body { status, content_type, body }) => {
             sleep(ms("delayMs")).await;
+            let _ = writeln!(std::io::stderr(), "{}\n{}", paint("2", "mokksy: <- response"), show(&body));
             Response::builder().status(status).header("content-type", content_type).body(Body::from(body)).unwrap()
         }
         Ok(Plan::Sse(frames)) => wire::script(Framing::Sse, chunks(frames), ms("delayMs"), ms("chunkDelayMs")),
@@ -184,4 +235,17 @@ fn json_response(status: u16, body: Value) -> Response {
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))
         .unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn highlight_colours_keys_values_and_literals() {
+        assert_eq!(
+            highlight(r#"{"a": 1, "b": "x\"y", "c": null}"#),
+            "{\x1b[36m\"a\"\x1b[0m: \x1b[33m1\x1b[0m, \x1b[36m\"b\"\x1b[0m: \x1b[32m\"x\\\"y\"\x1b[0m, \x1b[36m\"c\"\x1b[0m: \x1b[35mnull\x1b[0m}"
+        );
+    }
 }
