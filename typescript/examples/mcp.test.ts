@@ -1,27 +1,146 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { ErrorCode, LATEST_PROTOCOL_VERSION, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { mokksy } from "./mokksy.ts";
 
-
-test("the official MCP client calls a tool", async () => {
-  // the handshake is stubbed like any other call
-  await mokksy.mcp().method("initialize").replyResult({
+// Stubs are immutable on a shared server, so each test uses its own path and handshake.
+async function connect(t: TestContext) {
+  const path = `/mcp-${crypto.randomUUID()}`;
+  await mokksy.mcp(path).method("initialize").replyResult({
     protocolVersion: LATEST_PROTOCOL_VERSION,
-    capabilities: { tools: {} },
-    serverInfo: { name: "mokksy", version: "1.0.0" },
+    capabilities: { tools: {}, resources: {}, prompts: {} },
+    serverInfo: { name: "mokksy", version: "1.2.3" },
   });
-  await mokksy.mcp().method("notifications/initialized").replyError(202, "");
-  // no server-initiated stream
-  await mokksy.register({ method: "GET", path: "/mcp", respond: { kind: "raw", status: 405 } });
-  await mokksy.mcp().method("tools/call").toolName("weather").replyToolText("Sunny");
-
+  // a notification has no id: acknowledge with 202 Accepted
+  await mokksy.mcp(path).method("notifications/initialized").replyError(202, "");
+  // SDK may open a GET SSE stream; 405 = none
+  await mokksy.register({ method: "GET", path, respond: { kind: "raw", status: 405 } });
   const client = new Client({ name: "test", version: "1.0.0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${mokksy.baseUrl}/mcp`)));
+  t.after(() => client.close());
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${mokksy.baseUrl}${path}`)), { timeout: 5_000 });
+  return { client, mcp: () => mokksy.mcp(path), path };
+}
+
+test("the handshake reports the stubbed server info and capabilities", async (t) => {
+  const { client } = await connect(t);
+  assert.deepEqual(client.getServerVersion(), { name: "mokksy", version: "1.2.3" });
+  assert.deepEqual(client.getServerCapabilities(), { tools: {}, resources: {}, prompts: {} });
+});
+
+test("structured tool output is validated against its outputSchema", async (t) => {
+  const { client, mcp } = await connect(t);
+  const outputSchema = { type: "object", properties: { temp: { type: "number" } }, required: ["temp"] };
+  const inputSchema = { type: "object" };
+  await mcp().method("tools/list").replyResult({
+    tools: [{ name: "good", inputSchema, outputSchema }, { name: "bad", inputSchema, outputSchema }],
+  });
+  await mcp().method("tools/call").toolName("good").replyResult({ content: [], structuredContent: { temp: 21 } });
+  await mcp().method("tools/call").toolName("bad").replyResult({ content: [], structuredContent: { temp: "warm" } });
+
+  const { tools } = await client.listTools();
+  const good = await client.callTool({ name: "good" });
+
+  assert.deepEqual(tools[0].outputSchema, outputSchema);
+  assert.deepEqual(good.structuredContent, { temp: 21 });
+  await assert.rejects(
+    client.callTool({ name: "bad" }),
+    (e) => e instanceof McpError && e.code === ErrorCode.InvalidParams,
+  );
+});
+
+test("calls a tool by name", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("tools/call").toolName("weather").replyToolText("Sunny");
+
   const result = await client.callTool({ name: "weather", arguments: {} });
-  await client.close();
 
   assert.deepEqual(result.content, [{ type: "text", text: "Sunny" }]);
+  assert.equal(result.isError, false);
+});
+
+test("a tool error result is returned, not thrown", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("tools/call").toolName("flaky").replyResult({ content: [{ type: "text", text: "boom" }], isError: true });
+
+  const result = await client.callTool({ name: "flaky", arguments: {} });
+
+  assert.equal(result.isError, true);
+  assert.deepEqual(result.content, [{ type: "text", text: "boom" }]);
+});
+
+test("lists and reads resources by uri", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("resources/list").replyResult({ resources: [{ uri: "file:///a.txt", name: "a" }] });
+  await mcp().method("resources/read").resourceUri("file:///a.txt")
+    .replyResult({ contents: [{ uri: "file:///a.txt", mimeType: "text/plain", text: "hello" }] });
+
+  const { resources } = await client.listResources();
+  const { contents } = await client.readResource({ uri: "file:///a.txt" });
+
+  assert.deepEqual(resources, [{ uri: "file:///a.txt", name: "a" }]);
+  assert.deepEqual(contents, [{ uri: "file:///a.txt", mimeType: "text/plain", text: "hello" }]);
+});
+
+test("lists and gets prompts by name", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("prompts/list").replyResult({ prompts: [{ name: "greet" }] });
+  await mcp().method("prompts/get").promptName("greet")
+    .replyResult({ messages: [{ role: "user", content: { type: "text", text: "Say hi" } }] });
+
+  const { prompts } = await client.listPrompts();
+  const { messages } = await client.getPrompt({ name: "greet" });
+
+  assert.deepEqual(prompts, [{ name: "greet" }]);
+  assert.deepEqual(messages, [{ role: "user", content: { type: "text", text: "Say hi" } }]);
+});
+
+test("a result delivered as an SSE message event is parsed [SRV-88]", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("tools/call").toolName("stream").replyResultAsSse({ content: [{ type: "text", text: "via sse" }] });
+
+  // the SDK matches the response to its request by id, so a result proves the id was echoed
+  const result = await client.callTool({ name: "stream", arguments: {} });
+
+  assert.deepEqual(result.content, [{ type: "text", text: "via sse" }]);
+});
+
+test("a JSON-RPC error becomes McpError with its code [SRV-88]", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("tools/call").toolName("bad").replyRpcError(-32602, "Invalid params");
+
+  await assert.rejects(
+    client.callTool({ name: "bad", arguments: {} }),
+    (e) => e instanceof McpError && e.code === ErrorCode.InvalidParams && e.message.includes("Invalid params"),
+  );
+});
+
+test("ping resolves with an empty result", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("ping").replyResult({});
+
+  assert.deepEqual(await client.ping(), {});
+});
+
+test("an HTTP 500 rejects the call with StreamableHTTPError", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("tools/call").toolName("down").replyError(500, "upstream down", "text/plain");
+
+  await assert.rejects(
+    client.callTool({ name: "down", arguments: {} }),
+    (e) => e instanceof StreamableHTTPError && e.code === 500,
+  );
+});
+
+test("a reply slower than the request timeout rejects with RequestTimeout", async (t) => {
+  const { client, mcp } = await connect(t);
+  await mcp().method("tools/call").toolName("slow").delay(500).replyToolText("late");
+  // on timeout the SDK sends a notification/cancelled
+  await mcp().method("notifications/cancelled").replyError(202, "");
+
+  await assert.rejects(
+    client.callTool({ name: "slow", arguments: {} }, undefined, { timeout: 50 }),
+    (e) => e instanceof McpError && e.code === ErrorCode.RequestTimeout,
+  );
 });
