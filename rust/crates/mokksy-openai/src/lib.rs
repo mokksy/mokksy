@@ -1,4 +1,5 @@
 //! OpenAI Chat Completions wire format.
+use base64::{engine::general_purpose::STANDARD, Engine};
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
 use mokksy_core::spec::{check_keys, chunks_of, model_of, now, str_of, tool_calls_of, ToolCall};
@@ -64,7 +65,17 @@ fn function_call(call: &ToolCall, arguments: String) -> Value {
 pub fn register(r: &mut Registry) {
     r.add_checked("openai.embeddings", EMBEDDINGS_FIELDS, |spec, req, _| {
         let rows = spec.get("embeddings").and_then(Value::as_array).ok_or("openai.embeddings needs `embeddings`")?;
-        let data: Vec<Value> = rows.iter().enumerate().map(|(i, e)| json!({"object": "embedding", "index": i, "embedding": e})).collect();
+        // like the real API: `base64` (the SDKs' default) is little-endian f32 bytes, anything else float arrays
+        let base64 = req["encoding_format"] == "base64";
+        let encode = |e: &Value| -> Result<Value, String> {
+            if !base64 {
+                return Ok(e.clone());
+            }
+            let floats = e.as_array().ok_or("an embedding must be an array of numbers")?;
+            let bytes: Option<Vec<u8>> = floats.iter().map(|f| f.as_f64().map(|f| (f as f32).to_le_bytes())).collect::<Option<Vec<_>>>().map(|v| v.concat());
+            Ok(json!(STANDARD.encode(bytes.ok_or("an embedding must be an array of numbers")?)))
+        };
+        let data = rows.iter().enumerate().map(|(i, e)| Ok(json!({"object": "embedding", "index": i, "embedding": encode(e)?}))).collect::<Result<Vec<Value>, String>>()?;
         let n = rows.len();
         let body = json!({"object": "list", "data": data, "model": model_of(spec, req), "usage": {"prompt_tokens": n, "total_tokens": n}});
         Ok(Plan::json(200, &body))

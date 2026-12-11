@@ -1,6 +1,7 @@
 # Mokksy for TypeScript
 
-- [`mokksy/`](mokksy/): `MokksyServer` runs the `mokksy` process, `MokksyClient` registers stubs on it.
+- [`mokksy/`](mokksy/): `MokksyServer` runs the `mokksy` process, `MokksyClient` registers stubs on it (chat, responses,
+  embeddings and moderation for OpenAI, plus Anthropic, MCP and A2A).
 - [`examples/`](examples/): the official OpenAI, Anthropic, Gemini, Ollama and MCP SDKs against the mock; they are the
   conformance tests.
 
@@ -19,6 +20,14 @@ To make the model ask for a tool:
 
 ```ts
 await mokksy.openaiChat().userMessageContains("weather").toolCall("get_weather", { city: "Tallinn" }).replyToolCalls();
+```
+
+Responses, embeddings and moderation:
+
+```ts
+await mokksy.openaiResponses().model("gpt-4o").instructionsContains("pirate").replyText("Arr!");
+await mokksy.openaiEmbeddings().model("my-embed").replyEmbeddings([0.25, 0.5]);
+await mokksy.openaiModeration().model("my-mod").category("violence", 0.9).replyFlagged(true);
 ```
 
 Tests that share a server can each take a scope, with private stubs and a private request log:

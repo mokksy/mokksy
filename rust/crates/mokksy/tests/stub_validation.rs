@@ -22,6 +22,7 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         (json!({"kind": "sse", "frames": ["a"]}), "an sse frame must be an object"),
         (json!({"kind": "sse", "frames": [{"dta": "a"}]}), "unknown field `dta`"),
         (json!({"kind": "stream", "steps": [{"chunk": "a", "delayMs": "5"}]}), "`delayMs` must be"),
+        // [SRV-83]
         (json!({"kind": "openai.moderation", "categories": [{"name": "violense"}]}), "unknown moderation category"),
         (call(json!({"arguments": {}})), "needs a `name`"),
         (call(json!({"name": "f", "arguments": "{}"})), "must be a JSON object"),

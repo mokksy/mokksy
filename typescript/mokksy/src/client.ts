@@ -39,6 +39,10 @@ export class MokksyClient {
     });
   }
 
+  openaiResponses(): ResponsesStub { return new ResponsesStub(this, "/v1/responses"); }
+  openaiEmbeddings(): EmbeddingsStub { return new EmbeddingsStub(this, "/v1/embeddings"); }
+  openaiModeration(): ModerationStub { return new ModerationStub(this, "/v1/moderations"); }
+
   anthropicMessages(): ChatStub {
     return new ChatStub(this, "/v1/messages", {
       kind: "anthropic.messages", finishKey: "stopReason", systemPath: "/system", maxTokensPath: "/max_tokens",
@@ -184,6 +188,42 @@ export class ChatStub extends Stub {
   #options(): Fields {
     return { ...this.#finish, ...(this.#toolCalls.length > 0 && { toolCalls: this.#toolCalls }) };
   }
+}
+
+/** OpenAI Responses API. */
+export class ResponsesStub extends Stub {
+  model(v: string) { return this.matchEquals("/model", v); }
+  temperature(v: number) { return this.matchEquals("/temperature", v); }
+  maxOutputTokens(v: number) { return this.matchEquals("/max_output_tokens", v); }
+  instructionsContains(text: string) { return this.matchContains("/instructions", text); }
+  /** Any string under `input` matches: text, image URL, file id or name. */
+  inputContains(text: string) { return this.matchContains("/input", text); }
+  userMessageContains(text: string) { return this.inputContains(text); }
+
+  replyText(text: string) { return this.reply("openai.responses", { text }); }
+}
+
+/** OpenAI embeddings. */
+export class EmbeddingsStub extends Stub {
+  model(v: string) { return this.matchEquals("/model", v); }
+  inputContains(text: string) { return this.matchContains("/input", text); }
+
+  /** Replies with these vectors in order as `data[i].embedding`; base64-encoded if the request asks for it, else floats. */
+  replyEmbeddings(...vectors: number[][]) { return this.reply("openai.embeddings", { embeddings: vectors }); }
+}
+
+/** OpenAI moderation: the categories given are flagged; the rest are not. */
+export class ModerationStub extends Stub {
+  #categories: object[] = [];
+
+  model(v: string) { return this.matchEquals("/model", v); }
+  inputContains(text: string) { return this.matchContains("/input", text); }
+  category(name: string, score: number, inputTypes?: string[]) {
+    this.#categories.push({ name, score, ...(inputTypes && { inputTypes }) });
+    return this;
+  }
+
+  replyFlagged(flagged: boolean) { return this.reply("openai.moderation", { flagged, categories: this.#categories }); }
 }
 
 /** MCP: match a JSON-RPC method and params, supply the `result`. */
