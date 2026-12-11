@@ -1,12 +1,8 @@
 //! HTTP behaviour shared with the Kotlin Mokksy server.
-use serde_json::{json, Value};
+mod common;
 
-async fn serve(app: axum::Router) -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    url
-}
+use common::serve;
+use serde_json::{json, Value};
 
 async fn add(base: &str, stub: Value) -> reqwest::Response {
     reqwest::Client::new().post(format!("{base}/__mokksy/stubs")).json(&stub).send().await.unwrap()

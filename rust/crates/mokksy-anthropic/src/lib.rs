@@ -47,7 +47,7 @@ pub fn register(r: &mut Registry) {
             "stop_reason": stop_reason(spec, &calls), "stop_sequence": null,
             "usage": {"input_tokens": 1, "output_tokens": text.map_or(0, |t| t.split_whitespace().count())}
         });
-        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+        Ok(Plan::json(200, &body))
     });
     r.add_checked("anthropic.messages.stream", STREAM_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "toolu", id)?;

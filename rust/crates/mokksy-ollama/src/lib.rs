@@ -89,7 +89,7 @@ pub fn register(r: &mut Registry) {
     r.add_checked("ollama.embed", EMBED_FIELDS, |spec, req, _| {
         let rows = spec.get("embeddings").ok_or("ollama.embed needs `embeddings`")?;
         let body = json!({"model": model_of(spec, req), "created_at": rfc3339(now()), "embeddings": rows, "total_duration": 1, "load_duration": 1, "prompt_eval_count": 1});
-        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+        Ok(Plan::json(200, &body))
     });
 }
 

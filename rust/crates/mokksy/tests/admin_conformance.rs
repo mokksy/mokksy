@@ -1,14 +1,10 @@
 //! Drives the real server through the client generated from `mokksy-client/openapi.yaml`.
 //! If the server drifts from the spec, these calls fail to decode or return the wrong status.
+mod common;
+
+use common::{client, serve};
 use mokksy_client::{types, Client, ClientInfo};
 use serde_json::json;
-
-async fn client() -> Client {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, mokksy::app()).await.unwrap() });
-    Client::new(&url)
-}
 
 fn stub(path: &str) -> types::Stub {
     serde_json::from_value(json!({
@@ -84,16 +80,9 @@ async fn encoder_specific_respond_fields_survive_the_spec_types() {
     assert_eq!(reply.text().await.unwrap(), "payload");
 }
 
-async fn base_url(app: axum::Router) -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    url
-}
-
 #[tokio::test]
 async fn stubs_that_would_misbehave_are_rejected() {
-    let url = base_url(mokksy::app()).await;
+    let url = serve(mokksy::app()).await;
     let raw = json!({"kind": "raw"});
     let bad = [
         json!({"path": "/a", "respond": raw, "match": [{"path": "/m", "equal": "typo"}]}),
@@ -115,7 +104,7 @@ async fn stubs_that_would_misbehave_are_rejected() {
 
 #[tokio::test]
 async fn oversized_request_is_a_413_and_is_journaled_as_unmatched() {
-    let url = base_url(mokksy::app_with_limit(mokksy::default_registry(), 1024)).await;
+    let url = serve(mokksy::app_with_limit(mokksy::default_registry(), 1024)).await;
     let reply = reqwest::Client::new().post(format!("{url}/big")).body("x".repeat(2048)).send().await.unwrap();
     assert_eq!(reply.status(), 413);
 
@@ -126,7 +115,7 @@ async fn oversized_request_is_a_413_and_is_journaled_as_unmatched() {
 
 #[tokio::test]
 async fn a_raised_limit_accepts_big_requests_and_big_stubs() {
-    let url = base_url(mokksy::app_with_limit(mokksy::default_registry(), 8 * 1024 * 1024)).await;
+    let url = serve(mokksy::app_with_limit(mokksy::default_registry(), 8 * 1024 * 1024)).await;
     let big = "x".repeat(3 * 1024 * 1024);
     let stub = json!({"path": "/big", "respond": {"kind": "raw", "body": big}});
     let http = reqwest::Client::new();

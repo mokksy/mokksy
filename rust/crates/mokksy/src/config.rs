@@ -1,5 +1,5 @@
 //! YAML stub file, in the format of Mokksy's file-based configuration.
-use crate::{admin, State};
+use crate::{registration, State};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -65,7 +65,7 @@ pub(crate) fn load(state: &State, yaml: &str) -> Result<(), String> {
         let label = entry.name.clone().unwrap_or_else(|| format!("stubs[{i}]"));
         let stub = to_stub(entry).map_err(|e| format!("{label}: {e}"))?;
         let stub = serde_json::from_value(stub).map_err(|e| format!("{label}: {e}"))?;
-        admin::register(state, stub, None).map_err(|e| format!("{label}: {e}"))?;
+        registration::register(state, stub, None).map_err(|e| format!("{label}: {e}"))?;
     }
     Ok(())
 }

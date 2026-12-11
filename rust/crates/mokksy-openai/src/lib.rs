@@ -67,7 +67,7 @@ pub fn register(r: &mut Registry) {
         let data: Vec<Value> = rows.iter().enumerate().map(|(i, e)| json!({"object": "embedding", "index": i, "embedding": e})).collect();
         let n = rows.len();
         let body = json!({"object": "list", "data": data, "model": model_of(spec, req), "usage": {"prompt_tokens": n, "total_tokens": n}});
-        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+        Ok(Plan::json(200, &body))
     });
     r.add_checked("openai.moderation", MODERATION_FIELDS, |spec, req, id| {
         let given = spec.get("categories").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -90,7 +90,7 @@ pub fn register(r: &mut Registry) {
         let body = json!({"id": format!("modr-{id}"), "model": model_of(spec, req), "results": [{
             "flagged": spec.get("flagged").and_then(Value::as_bool).unwrap_or(false),
             "categories": flags, "category_scores": scores, "category_applied_input_types": types}]});
-        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+        Ok(Plan::json(200, &body))
     });
     r.add_checked("openai.responses", RESPONSES_FIELDS, |spec, req, id| {
         let text = str_of(spec, "text").ok_or("openai.responses needs `text`")?;
@@ -108,7 +108,7 @@ pub fn register(r: &mut Registry) {
                       "output_tokens": output, "output_tokens_details": {"reasoning_tokens": output / 3},
                       "total_tokens": input + output}
         });
-        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+        Ok(Plan::json(200, &body))
     });
     r.add_checked("openai.chat", CHAT_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "call", id)?;
@@ -126,7 +126,7 @@ pub fn register(r: &mut Registry) {
             "choices": [{"index": 0, "message": message, "finish_reason": finish_reason(spec, &calls)}],
             "usage": {"prompt_tokens": 1, "completion_tokens": words, "total_tokens": 1 + words}
         });
-        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+        Ok(Plan::json(200, &body))
     });
     r.add_checked("openai.chat.stream", CHAT_STREAM_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "call", id)?;

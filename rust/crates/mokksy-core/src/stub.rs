@@ -1,0 +1,157 @@
+//! Stubs: the wire description ([`StubSpec`]) and the validated, ready-to-match runtime object ([`Stub`]).
+use crate::plan::Plan;
+use crate::registry::{Encoder, Registry};
+use regex::Regex;
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
+
+/// A stub as described by a client (`POST /__mokksy/stubs`); turn it into a [`Stub`] with [`Stub::compile`].
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StubSpec {
+    #[serde(default)]
+    pub id: Option<String>,
+    /// Human-readable label, unique within its scope.
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub method: Option<String>,
+    pub path: String,
+    /// Treat `path` as a regular expression that must match the whole request path.
+    #[serde(default)]
+    pub path_is_regex: bool,
+    /// Required request headers (case-insensitive name, exact value).
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
+    /// Required query parameters (exact value).
+    #[serde(default)]
+    pub query: HashMap<String, String>,
+    /// Required cookies (exact value).
+    #[serde(default)]
+    pub cookies: HashMap<String, String>,
+    /// Required cookies whose whole value matches a regular expression.
+    #[serde(default)]
+    pub cookie_patterns: HashMap<String, String>,
+    #[serde(default)]
+    pub absent_cookies: Vec<String>,
+    /// Substrings of the raw body, all must be present.
+    #[serde(default)]
+    pub body_contains: Vec<String>,
+    /// Breaks ties between equally specific stubs; higher wins.
+    #[serde(default)]
+    pub priority: i64,
+    /// Body matchers, all must hold.
+    #[serde(default, rename = "match")]
+    pub matchers: Vec<Matcher>,
+    /// `{kind, delayMs?, chunkDelayMs?, ...encoder-specific fields}`; `kind` selects a registered encoder.
+    pub respond: Value,
+    /// Remove-after-match: serves exactly one request (claimed atomically).
+    #[serde(default)]
+    pub once: bool,
+}
+
+/// A validated stub: regular expressions compiled, `respond.kind` resolved to its encoder.
+#[derive(Debug)]
+pub struct Stub {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub method: Option<String>,
+    pub path: String,
+    pub headers: HashMap<String, String>,
+    pub query: HashMap<String, String>,
+    pub cookies: HashMap<String, String>,
+    pub absent_cookies: Vec<String>,
+    pub body_contains: Vec<String>,
+    pub priority: i64,
+    pub matchers: Vec<Matcher>,
+    pub respond: Value,
+    pub once: bool,
+    /// Only requests of this scope match; `None` matches requests of every scope.
+    pub scope: Option<String>,
+    /// Compiled `pathIsRegex` path.
+    pub path_regex: Option<Regex>,
+    /// Compiled `cookiePatterns`.
+    pub cookie_regexes: Vec<(String, Regex)>,
+    /// Set when a `once` stub has been claimed by a request.
+    pub(crate) used: AtomicBool,
+    /// The encoder `respond.kind` names.
+    pub encoder: Encoder,
+}
+
+impl Stub {
+    /// Validates `spec` and builds the stub, failing with a message fit for the client.
+    ///
+    /// Checks, in order: `respond.kind` is registered; its fields are well-formed; the encoder
+    /// accepts the spec (a dry run, so missing fields fail now instead of as a 500 at request time);
+    /// `validate` accepts the dry-run [`Plan`] and the `respond` object (for transport-specific
+    /// checks; its error is reported like the other `respond` errors); matchers are meaningful;
+    /// regular expressions compile.
+    pub fn compile(
+        spec: StubSpec,
+        scope: Option<String>,
+        registry: &Registry,
+        validate: impl FnOnce(&Plan, &Value) -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let kind = spec.respond.get("kind").and_then(Value::as_str).unwrap_or("").to_owned();
+        let encoder = registry.get(&kind).ok_or_else(|| format!("unknown respond.kind '{kind}'"))?;
+        registry
+            .check_fields(&kind, &spec.respond)
+            .and_then(|()| encoder(&spec.respond, &Value::Null, 0))
+            .and_then(|plan| validate(&plan, &spec.respond))
+            .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
+        spec.matchers.iter().try_for_each(check_matcher)?;
+        let anchored = |p: &str| Regex::new(&format!("^(?:{p})$")).map_err(|e| format!("invalid regex '{p}': {e}"));
+        let path_regex = spec.path_is_regex.then(|| anchored(&spec.path)).transpose()?;
+        let cookie_regexes =
+            spec.cookie_patterns.iter().map(|(n, p)| Ok((n.clone(), anchored(p)?))).collect::<Result<_, String>>()?;
+        Ok(Self {
+            id: spec.id,
+            name: spec.name,
+            method: spec.method,
+            path: spec.path,
+            headers: spec.headers,
+            query: spec.query,
+            cookies: spec.cookies,
+            absent_cookies: spec.absent_cookies,
+            body_contains: spec.body_contains,
+            priority: spec.priority,
+            matchers: spec.matchers,
+            respond: spec.respond,
+            once: spec.once,
+            scope,
+            path_regex,
+            cookie_regexes,
+            used: AtomicBool::new(false),
+            encoder,
+        })
+    }
+}
+
+/// `path` is a JSON pointer extended with `*` (any array element)
+/// and `[key=value]` (array elements whose `key` equals `value`).
+#[derive(Debug, Deserialize)]
+pub struct Matcher {
+    pub path: String,
+    #[serde(default)]
+    pub equals: Option<Value>,
+    #[serde(default)]
+    pub contains: Option<String>,
+    /// Numeric match within `epsilon` (default 1e-6), for values the client sends as 32-bit floats.
+    #[serde(default)]
+    pub near: Option<f64>,
+    #[serde(default)]
+    pub epsilon: Option<f64>,
+}
+
+/// A matcher without a condition, or with a relative path, would silently match far more than intended.
+fn check_matcher(m: &Matcher) -> Result<(), String> {
+    if !m.path.is_empty() && !m.path.starts_with('/') {
+        return Err(format!("matcher path '{}' must be empty or start with '/'", m.path));
+    }
+    if m.equals.is_none() && m.contains.is_none() && m.near.is_none() {
+        return Err(format!("matcher '{}' needs `equals` (not null), `contains` or `near`", m.path));
+    }
+    Ok(())
+}

@@ -1,6 +1,6 @@
 //! Request and response log on stderr, with ANSI colours and JSON highlighting on a terminal.
-use crate::mock::SCOPE_PREFIX;
-use mokksy_core::model::Request;
+use crate::scope::SCOPE_PREFIX;
+use mokksy_core::request::Request;
 use std::io::{IsTerminal, Write};
 use std::sync::OnceLock;
 

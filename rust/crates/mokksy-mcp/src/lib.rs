@@ -16,16 +16,12 @@ fn error(spec: &Value, req: &Value) -> Result<Value, String> {
     Ok(jsonrpc(req, "error", rpc_error(spec, "mcp.error")?))
 }
 
-fn json_body(v: Value) -> Plan {
-    Plan::Body { status: 200, content_type: "application/json".into(), body: v.to_string() }
-}
-
 const RESULT_FIELDS: &[(&str, Field)] = &[("result", Field::Any)];
 const ERROR_FIELDS: &[(&str, Field)] = &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any)];
 
 pub fn register(r: &mut Registry) {
-    r.add_checked("mcp.result", RESULT_FIELDS, |spec, req, _| result(spec, req).map(json_body));
-    r.add_checked("mcp.error", ERROR_FIELDS, |spec, req, _| error(spec, req).map(json_body));
+    r.add_checked("mcp.result", RESULT_FIELDS, |spec, req, _| result(spec, req).map(|v| Plan::json(200, &v)));
+    r.add_checked("mcp.error", ERROR_FIELDS, |spec, req, _| error(spec, req).map(|v| Plan::json(200, &v)));
     // Streamable HTTP may answer with a single SSE `message` event instead of a JSON body.
     r.add_checked("mcp.result.sse", RESULT_FIELDS, |spec, req, _| {
         result(spec, req).map(|v| Plan::Sse(vec![(Some("message".into()), v.to_string())]))
