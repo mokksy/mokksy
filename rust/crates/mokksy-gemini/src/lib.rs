@@ -5,9 +5,13 @@ use mokksy_core::registry::{Field, Registry};
 use mokksy_core::spec::{chunks_of, str_of};
 use serde_json::{json, Value};
 
-fn response(spec: &Value, text: &str, finish: &str, response_id: &str) -> Value {
+fn response(spec: &Value, text: &str, finish: Option<&str>, response_id: &str) -> Value {
+    let mut candidate = json!({"content": {"role": "model", "parts": [{"text": text}]}});
+    if let Some(f) = finish {
+        candidate["finishReason"] = json!(f);
+    }
     json!({
-        "candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": finish}],
+        "candidates": [candidate],
         "promptFeedback": {},
         "usageMetadata": {"promptTokenCount": 0, "candidatesTokenCount": 0, "totalTokenCount": 0},
         "modelVersion": str_of(spec, "model").unwrap_or("gemini-pro-text-001"),
@@ -23,7 +27,7 @@ pub fn register(r: &mut Registry) {
     r.add_checked("gemini.generate", GENERATE_FIELDS, |spec, _, id| {
         let text = str_of(spec, "text").ok_or("gemini.generate needs `text`")?;
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
-        let body = response(spec, text, &finish, &format!("{id:x}"));
+        let body = response(spec, text, Some(&finish), &format!("{id:x}"));
         Ok(Plan::json(200, &body))
     });
     r.add_checked("gemini.generate.stream", STREAM_FIELDS, |spec, _, id| {
@@ -31,8 +35,14 @@ pub fn register(r: &mut Registry) {
         let rid = format!("{id:x}");
         let chunks = chunks_of(spec)?;
         // The legacy mock closes every stream with an empty-text chunk; clients rely on seeing it.
-        let frames =
-            chunks.iter().map(String::as_str).chain([""]).map(|t| (None, response(spec, t, &finish, &rid).to_string()));
+        // Only that final chunk carries the finish reason, as the real API does.
+        let last = chunks.len();
+        let frames = chunks
+            .iter()
+            .map(String::as_str)
+            .chain([""])
+            .enumerate()
+            .map(|(i, t)| (None, response(spec, t, (i == last).then_some(finish.as_str()), &rid).to_string()));
         Ok(Plan::Sse(frames.collect()))
     });
 }

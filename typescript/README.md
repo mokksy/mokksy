@@ -1,7 +1,7 @@
 # Mokksy for TypeScript
 
 - [`mokksy/`](mokksy/): `MokksyServer` runs the `mokksy` process, `MokksyClient` registers stubs on it (chat, responses,
-  embeddings and moderation for OpenAI, plus Anthropic, MCP and A2A).
+  embeddings and moderation for OpenAI, plus Anthropic, Gemini, MCP and A2A).
 - [`examples/`](examples/): the official OpenAI, Anthropic, Gemini, Ollama and MCP SDKs against the mock; they are the
   conformance tests.
 
@@ -28,6 +28,14 @@ Responses, embeddings and moderation:
 await mokksy.openaiResponses().model("gpt-4o").instructionsContains("pirate").replyText("Arr!");
 await mokksy.openaiEmbeddings().model("my-embed").replyEmbeddings([0.25, 0.5]);
 await mokksy.openaiModeration().model("my-mod").category("violence", 0.9).replyFlagged(true);
+```
+
+Gemini (the model is part of the path):
+
+```ts
+// new GoogleGenAI({ apiKey: "test", httpOptions: { baseUrl: mokksy.baseUrl, apiVersion: "v1beta" } })
+await mokksy.gemini("gemini-2.0-flash").topK(40).systemMessageContains("pirate").finishReason("MAX_TOKENS").replyText("Arr");
+await mokksy.gemini("gemini-2.0-flash").replyStream(["1", "2", "3"]);
 ```
 
 Tests that share a server can each take a scope, with private stubs and a private request log:

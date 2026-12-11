@@ -49,6 +49,11 @@ export class MokksyClient {
     });
   }
 
+  /** Gemini Developer API stubs for `model`; `apiVersion` is the SDK's, `v1beta` by default. */
+  gemini(model: string, apiVersion = "v1beta"): GeminiStub {
+    return new GeminiStub(this, `/${apiVersion}/models/${model}`, model);
+  }
+
   /** MCP stubs (stateless JSON-RPC; the request `id` is echoed). */
   mcp(path = "/mcp"): McpStub {
     return new McpStub(this, path);
@@ -136,6 +141,11 @@ class Stub {
   /** `path` is a JSON pointer into the request body, with `*` and `[key=value]` filters. */
   matchEquals(path: string, equals: unknown): this { this.#match.push({ path, equals }); return this; }
   matchContains(path: string, contains: string): this { this.#match.push({ path, contains }); return this; }
+  /** Matches a number within `epsilon` (default `1e-6`) of `near`, tolerating float rounding such as `0.7` sent as an f32. */
+  matchNear(path: string, near: number, epsilon?: number): this {
+    this.#match.push({ path, near, ...(epsilon !== undefined && { epsilon }) });
+    return this;
+  }
   /** Requires a request header with exactly this value; the name is case-insensitive. */
   header(name: string, value: string): this { this.#headers[name] = value; return this; }
   delay(ms: number): this { this.#delayMs = ms; return this; }
@@ -147,9 +157,9 @@ class Stub {
     return this.reply("raw", { status, body, contentType });
   }
 
-  protected reply(kind: string, fields: Fields): Promise<string> {
+  protected reply(kind: string, fields: Fields, pathSuffix = ""): Promise<string> {
     return this.#client.register({
-      method: "POST", path: this.#path, headers: this.#headers, match: this.#match, once: this.#once,
+      method: "POST", path: this.#path + pathSuffix, headers: this.#headers, match: this.#match, once: this.#once,
       respond: { kind, delayMs: this.#delayMs, chunkDelayMs: this.#chunkDelayMs, ...fields },
     });
   }
@@ -187,6 +197,39 @@ export class ChatStub extends Stub {
 
   #options(): Fields {
     return { ...this.#finish, ...(this.#toolCalls.length > 0 && { toolCalls: this.#toolCalls }) };
+  }
+}
+
+/** Gemini `generateContent` and `streamGenerateContent`; the model is part of the path. */
+export class GeminiStub extends Stub {
+  #model: string;
+  #finish: Fields = {};
+
+  constructor(client: MokksyClient, path: string, model: string) {
+    super(client, path);
+    this.#model = model;
+  }
+
+  temperature(v: number) { return this.matchNear("/generationConfig/temperature", v); }
+  topP(v: number) { return this.matchNear("/generationConfig/topP", v); }
+  topK(v: number) { return this.matchNear("/generationConfig/topK", v); }
+  seed(v: number) { return this.matchEquals("/generationConfig/seed", v); }
+  maxOutputTokens(v: number) { return this.matchEquals("/generationConfig/maxOutputTokens", v); }
+  systemMessageContains(text: string) { return this.matchContains("/systemInstruction", text); }
+  userMessageContains(text: string) { return this.matchContains("/contents/[role=user]/parts", text); }
+  /** `STOP` by default; any other `FinishReason` name, e.g. `MAX_TOKENS`. */
+  finishReason(v: string) { this.#finish = { finishReason: v }; return this; }
+
+  replyText(text: string) {
+    return this.reply("gemini.generate", { text, model: this.#model, ...this.#finish }, ":generateContent");
+  }
+  /** Answers `generateContent`. */
+  override replyError(status: number, body: string, contentType = "application/json") {
+    return this.reply("raw", { status, body, contentType }, ":generateContent");
+  }
+  /** The server appends an empty-text chunk that carries the finish reason. */
+  replyStream(chunks: string[]) {
+    return this.reply("gemini.generate.stream", { chunks, model: this.#model, ...this.#finish }, ":streamGenerateContent");
   }
 }
 
