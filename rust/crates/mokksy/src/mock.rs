@@ -1,17 +1,18 @@
 //! Fallback handler: any non-admin request is matched against stubs and answered via the stub's encoder.
+use crate::scope::split_scope;
 use crate::stream::live::{Open, Registration};
 use crate::stream::wire;
-use crate::{body, log, Shared, MAX_BODY_ENV};
+use crate::{body, log, registration, Shared, MAX_BODY_ENV};
 use axum::{
     body::{to_bytes, Body},
     extract::State,
-    http::{HeaderMap, HeaderName, Method, Uri},
+    http::{HeaderMap, Method, Uri},
     response::Response,
 };
-use mokksy_core::matching;
-use mokksy_core::model::{Request, Stub};
+use mokksy_core::engine::Found;
 use mokksy_core::plan::{Frame, Framing, Plan, Step};
-use mokksy_core::store::Found;
+use mokksy_core::request::Request;
+use mokksy_core::stub::Stub;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -50,14 +51,14 @@ pub(crate) async fn handle(
         }
         // journaled as unmatched, so `verifyNoUnexpectedRequests` sees it
         Err(e) => {
-            s.journal.record(&req, None);
+            s.engine.record_unmatched(&req);
             let hint =
                 format!("cannot read request body: {e}; the limit is {} bytes, set {MAX_BODY_ENV}", s.max_body_bytes);
             log::request(&req, false, &format!("413 {hint}"));
             return json_response(413, json!({"error": hint}));
         }
     }
-    let found = s.stubs.find_and_record(&req, Some(&s.journal));
+    let found = s.engine.serve(&req);
     let Some(Found { stub, tied_with }) = found else {
         let mut reply = json!({"error": "no matching stub", "path": req.path});
         if let Some(closest) = closest_stub(&s, &req) {
@@ -75,32 +76,22 @@ pub(crate) async fn handle(
     });
     log::request(&req, true, &format!("matched {id}{name}{tie}"));
     let mut response = respond(&s, &stub, &req).await;
-    for (name, value) in stub.respond.get("headers").and_then(Value::as_object).into_iter().flatten() {
-        let name = HeaderName::from_bytes(name.as_bytes()).expect("validated at registration");
-        let value = value.as_str().and_then(|v| v.parse().ok()).expect("validated at registration");
-        response.headers_mut().insert(name, value);
+    for (name, value) in &registration::response_headers(&stub) {
+        response.headers_mut().insert(name.clone(), value.clone());
     }
     response
 }
 
 /// The stub that met the most conditions (at least one) without matching, to explain a 404.
 fn closest_stub(s: &Shared, req: &Request) -> Option<Value> {
-    s.stubs
-        .all()
-        .into_iter()
-        // never point at another scope's stub
-        .filter(|stub| stub.scope.is_none() || stub.scope == req.scope)
-        .map(|stub| (matching::evaluate(&stub, req), stub))
-        .filter(|(e, _)| e.score > 0 && !e.failed.is_empty())
-        .max_by_key(|(e, _)| e.score)
-        .map(|(e, stub)| json!({"id": stub.id, "name": stub.name, "failed": e.failed}))
+    let (stub, e) = s.engine.closest(req)?;
+    Some(json!({"id": stub.id, "name": stub.name, "failed": e.failed}))
 }
 
 async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
     let spec = &stub.respond;
     let ms = |k: &str| Duration::from_millis(spec.get(k).and_then(Value::as_u64).unwrap_or(0));
-    let encoder = s.registry.get(spec["kind"].as_str().unwrap_or("")).expect("validated at registration");
-    match encoder(spec, &req.body, s.response_ids.fetch_add(1, Ordering::Relaxed)) {
+    match (stub.encoder)(spec, &req.body, s.response_ids.fetch_add(1, Ordering::Relaxed)) {
         Ok(Plan::Body { status, content_type, body }) => {
             sleep(ms("delayMs")).await;
             log::response(&body);
@@ -130,17 +121,6 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
 
 fn chunks(frames: impl IntoIterator<Item = Frame>) -> Vec<Step> {
     frames.into_iter().map(|frame| Step::Chunk { delay_ms: 0, frame }).collect()
-}
-
-pub(crate) const SCOPE_PREFIX: &str = "/__scope/";
-
-/// `/__scope/{id}/v1/x` is a request for `/v1/x` in scope `id`.
-fn split_scope(path: &str) -> (Option<&str>, &str) {
-    let Some(rest) = path.strip_prefix(SCOPE_PREFIX) else { return (None, path) };
-    match rest.find('/') {
-        Some(slash) => (Some(&rest[..slash]), &rest[slash..]),
-        None => (Some(rest), "/"),
-    }
 }
 
 fn json_response(status: u16, body: Value) -> Response {

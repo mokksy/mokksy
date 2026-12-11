@@ -1,12 +1,8 @@
 //! Scopes share a server without seeing each other's stubs or requests.
-use serde_json::{json, Value};
+mod common;
 
-async fn serve() -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, mokksy::app()).await.unwrap() });
-    url
-}
+use common::serve;
+use serde_json::{json, Value};
 
 /// Registers a stub on `/x` that answers `body`; `query` is e.g. `?scope=a`. Returns its id.
 async fn add(base: &str, query: &str, body: &str, extra: Value) -> String {
@@ -29,7 +25,7 @@ async fn list(url: String) -> Vec<Value> {
 #[tokio::test]
 async fn identical_stubs_in_two_scopes_do_not_collide() {
     // [SRV-100, SRV-101]
-    let base = serve().await;
+    let base = serve(mokksy::app()).await;
     add(&base, "?scope=a", "A", json!({"name": "same"})).await;
     add(&base, "?scope=b", "B", json!({"name": "same"})).await;
 
@@ -41,7 +37,7 @@ async fn identical_stubs_in_two_scopes_do_not_collide() {
 #[tokio::test]
 async fn a_scoped_stub_beats_a_more_specific_shared_one_and_shared_stubs_fill_in() {
     // [SRV-60, SRV-102]
-    let base = serve().await;
+    let base = serve(mokksy::app()).await;
     add(&base, "", "shared", json!({"method": "GET"})).await;
 
     assert_eq!(text(format!("{base}/__scope/a/x")).await, "shared");
@@ -52,7 +48,7 @@ async fn a_scoped_stub_beats_a_more_specific_shared_one_and_shared_stubs_fill_in
 #[tokio::test]
 async fn journal_and_reset_are_limited_to_the_scope() {
     // [SRV-95, SRV-98, SRV-103]
-    let base = serve().await;
+    let base = serve(mokksy::app()).await;
     add(&base, "?scope=a", "A", json!({})).await;
     add(&base, "?scope=b", "B", json!({})).await;
     text(format!("{base}/__scope/a/x")).await;
@@ -70,7 +66,7 @@ async fn journal_and_reset_are_limited_to_the_scope() {
 
 #[tokio::test]
 async fn requests_of_one_stub_are_counted_even_after_a_once_stub_is_gone() {
-    let base = serve().await;
+    let base = serve(mokksy::app()).await;
     let first = add(&base, "", "first", json!({"once": true})).await;
     let rest = add(&base, "", "rest", json!({})).await;
     for _ in 0..3 {
@@ -87,7 +83,7 @@ async fn requests_of_one_stub_are_counted_even_after_a_once_stub_is_gone() {
 #[tokio::test]
 async fn live_streams_can_be_found_by_scope_and_path() {
     // [SRV-111]
-    let base = serve().await;
+    let base = serve(mokksy::app()).await;
     let mut stub = json!({"path": "/live", "respond": {"kind": "live"}});
     let url = format!("{base}/__mokksy/stubs?scope=a");
     reqwest::Client::new().post(url).json(&stub).send().await.unwrap();
@@ -103,7 +99,7 @@ async fn live_streams_can_be_found_by_scope_and_path() {
 #[tokio::test]
 async fn foreign_delete_is_ignored_and_a_matched_id_stays_reserved_until_history_is_cleared() {
     // [SRV-22, SRV-92]
-    let base = serve().await;
+    let base = serve(mokksy::app()).await;
     let client = reqwest::Client::new();
     for once in [false, true] {
         let id = add(&base, "?scope=a", "A", json!({"id":"same", "once":once})).await;

@@ -4,11 +4,13 @@ mod body;
 mod config;
 mod log;
 mod mock;
+mod registration;
+mod scope;
 mod stream;
 
 use axum::{extract::DefaultBodyLimit, Router};
+use mokksy_core::engine::Engine;
 use mokksy_core::registry::Registry;
-use mokksy_core::store::{Journal, StubStore};
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use stream::live;
@@ -29,8 +31,7 @@ pub fn parse_max_body_bytes(value: Option<&str>) -> Result<usize, String> {
 /// Shared server state; each field has one responsibility.
 pub(crate) struct State {
     pub registry: Registry,
-    pub stubs: StubStore,
-    pub journal: Journal,
+    pub engine: Engine,
     pub streams: live::Streams,
     /// Unique ids handed to encoders (response ids).
     pub response_ids: AtomicU64,
@@ -76,8 +77,7 @@ pub fn app_with_config(registry: Registry, max_body_bytes: usize, yaml: &str) ->
 fn new_state(registry: Registry, max_body_bytes: usize) -> Shared {
     Arc::new(State {
         registry,
-        stubs: StubStore::default(),
-        journal: Journal::default(),
+        engine: Engine::default(),
         streams: live::Streams::default(),
         response_ids: AtomicU64::new(0),
         max_body_bytes,
@@ -97,5 +97,15 @@ mod tests {
         assert_eq!(parse_max_body_bytes(None), Ok(DEFAULT_MAX_BODY_BYTES));
         assert_eq!(parse_max_body_bytes(Some("10485760")), Ok(10_485_760));
         assert!(parse_max_body_bytes(Some("10MB")).is_err());
+    }
+
+    #[test]
+    fn default_registry_bundles_every_provider() {
+        let r = default_registry();
+        for kind in
+            ["raw", "openai.chat", "anthropic.messages", "ollama.chat", "mcp.result", "gemini.generate", "a2a.result"]
+        {
+            assert!(r.get(kind).is_some(), "{kind} is not registered");
+        }
     }
 }

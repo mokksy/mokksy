@@ -1,5 +1,7 @@
 //! What an encoder returns: a body, frames or a stream script. The engine turns it into I/O.
 
+use serde_json::Value;
+
 pub type Frame = (Option<String>, String);
 
 /// How chunks are put on the wire.
@@ -60,4 +62,11 @@ pub enum Plan {
     Live {
         framing: Framing,
     },
+}
+
+impl Plan {
+    /// A JSON reply with the given `status`.
+    pub fn json(status: u16, body: &Value) -> Self {
+        Plan::Body { status, content_type: "application/json".into(), body: body.to_string() }
+    }
 }

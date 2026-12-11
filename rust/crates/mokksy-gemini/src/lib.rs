@@ -24,7 +24,7 @@ pub fn register(r: &mut Registry) {
         let text = str_of(spec, "text").ok_or("gemini.generate needs `text`")?;
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
         let body = response(spec, text, &finish, &format!("{id:x}"));
-        Ok(Plan::Body { status: 200, content_type: "application/json".into(), body: body.to_string() })
+        Ok(Plan::json(200, &body))
     });
     r.add_checked("gemini.generate.stream", STREAM_FIELDS, |spec, _, id| {
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();

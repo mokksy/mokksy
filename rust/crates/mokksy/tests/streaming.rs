@@ -1,16 +1,12 @@
 //! Scripted streams (`kind: "stream"`) and live streams (`kind: "live"`) fed through the admin API or a WebSocket.
+mod common;
+
+use common::client;
 use futures_util::SinkExt;
 use mokksy_client::{types, Client, ClientInfo};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 use tokio_tungstenite::tungstenite::Message;
-
-async fn client() -> Client {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, mokksy::app()).await.unwrap() });
-    Client::new(&url)
-}
 
 async fn register(c: &Client, path: &str, respond: Value) {
     let stub: types::Stub = serde_json::from_value(json!({"path": path, "respond": respond})).unwrap();

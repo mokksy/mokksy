@@ -22,10 +22,6 @@ fn envelope(spec: &Value, req: &Value, key: &str, payload: Value) -> Value {
     out
 }
 
-fn body(v: Value) -> Plan {
-    Plan::Body { status: 200, content_type: "application/json".into(), body: v.to_string() }
-}
-
 const RESULT_FIELDS: &[(&str, Field)] = &[("result", Field::Any), ("id", Field::Any)];
 const ERROR_FIELDS: &[(&str, Field)] =
     &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any), ("id", Field::Any)];
@@ -34,10 +30,10 @@ const STREAM_FIELDS: &[(&str, Field)] = &[("events", Field::Array), ("bare", Fie
 pub fn register(r: &mut Registry) {
     r.add_checked("a2a.result", RESULT_FIELDS, |spec, req, _| {
         let result = spec.get("result").cloned().ok_or("a2a.result needs `result`")?;
-        Ok(body(envelope(spec, req, "result", result)))
+        Ok(Plan::json(200, &envelope(spec, req, "result", result)))
     });
     r.add_checked("a2a.error", ERROR_FIELDS, |spec, req, _| {
-        Ok(body(envelope(spec, req, "error", rpc_error(spec, "a2a.error")?)))
+        Ok(Plan::json(200, &envelope(spec, req, "error", rpc_error(spec, "a2a.error")?)))
     });
     r.add_checked("a2a.stream", STREAM_FIELDS, |spec, req, _| {
         let events = spec.get("events").and_then(Value::as_array).ok_or("a2a.stream needs `events`")?;

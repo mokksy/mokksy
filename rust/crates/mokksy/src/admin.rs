@@ -1,14 +1,14 @@
 //! Control API under `/__mokksy/*`: stub management and request journal.
 //! Request and response bodies are the types generated from `mokksy-client/openapi.yaml`, so the wire contract is the spec.
 use crate::stream::wire::Command;
-use crate::{Shared, State as State_};
+use crate::{registration, Shared};
 use axum::extract::rejection::JsonRejection;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         Path, Query, State,
     },
-    http::{HeaderName, HeaderValue, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
@@ -16,10 +16,7 @@ use axum::{
 use mokksy_client::types::{
     Error, JournalEntry, StreamCommand, StreamCommandAction, StreamInfo, Stub, StubCreated, StubInfo,
 };
-use mokksy_core::model::Matcher;
-use mokksy_core::plan::Plan;
 use serde::Deserialize;
-use serde_json::Value;
 
 /// Optional query parameters that narrow an admin call; each endpoint reads the ones the spec lists for it.
 #[derive(Default, Deserialize)]
@@ -59,45 +56,15 @@ async fn add_stub(
             return (status, Json(Error { error: e.body_text() })).into_response();
         }
     };
-    match register(&s, stub, filter.scope) {
+    match registration::register(&s, stub, filter.scope) {
         Ok(id) => (StatusCode::CREATED, Json(StubCreated { id })).into_response(),
         Err(e) => error(e),
     }
 }
 
-/// Validates and stores a stub; shared by the admin API and the config file.
-pub(crate) fn register(s: &State_, stub: Stub, scope: Option<String>) -> Result<String, String> {
-    let kind = stub.respond.kind.clone();
-    let encoder = s.registry.get(&kind).ok_or_else(|| format!("unknown respond.kind '{kind}'"))?;
-    let mut stub = serde_json::to_value(&stub)
-        .and_then(serde_json::from_value::<mokksy_core::model::Stub>)
-        .map_err(|e| format!("invalid stub: {e}"))?;
-    // dry run catches missing required fields now instead of as a 500 at request time
-    s.registry
-        .check_fields(&kind, &stub.respond)
-        .and_then(|()| encoder(&stub.respond, &Value::Null, 0))
-        .and_then(check_plan)
-        .and_then(|()| check_headers(&stub.respond))
-        .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
-    stub.matchers.iter().try_for_each(check_matcher)?;
-    stub.compile()?;
-    stub.scope = scope;
-    s.stubs.add_with_history(stub, Some(&s.journal))
-}
-
-fn check_headers(respond: &Value) -> Result<(), String> {
-    let Some(headers) = respond.get("headers").and_then(Value::as_object) else { return Ok(()) };
-    for (name, value) in headers {
-        HeaderName::from_bytes(name.as_bytes()).map_err(|_| format!("invalid header name {name:?}"))?;
-        let value = value.as_str().ok_or_else(|| format!("header {name:?} must be a string"))?;
-        HeaderValue::from_str(value).map_err(|_| format!("invalid value of header {name:?}"))?;
-    }
-    Ok(())
-}
-
 async fn stubs(State(s): State<Shared>, Query(filter): Query<Filter>) -> Json<Vec<StubInfo>> {
-    let counts = s.journal.match_counts();
-    let info = |stub: std::sync::Arc<mokksy_core::model::Stub>| {
+    let counts = s.engine.match_counts();
+    let info = |stub: std::sync::Arc<mokksy_core::stub::Stub>| {
         let id = stub.id.clone().unwrap_or_default();
         let match_count = counts.get(&id).copied().unwrap_or(0);
         StubInfo {
@@ -108,34 +75,12 @@ async fn stubs(State(s): State<Shared>, Query(filter): Query<Filter>) -> Json<Ve
             path: stub.path.clone(),
         }
     };
-    let in_scope =
-        |stub: &std::sync::Arc<mokksy_core::model::Stub>| filter.scope.is_none() || stub.scope == filter.scope;
-    Json(s.stubs.all().into_iter().filter(in_scope).map(info).collect())
+    Json(s.engine.stubs(filter.scope.as_deref()).into_iter().map(info).collect())
 }
 
 async fn clear_requests(State(s): State<Shared>, Query(filter): Query<Filter>) -> StatusCode {
-    s.journal.clear(filter.scope.as_deref());
+    s.engine.clear_requests(filter.scope.as_deref());
     StatusCode::NO_CONTENT
-}
-
-/// Rejects what could only fail once a request arrives: a status or header HTTP cannot carry.
-fn check_plan(plan: Plan) -> Result<(), String> {
-    if let Plan::Body { status, content_type, .. } = plan {
-        StatusCode::from_u16(status).map_err(|_| format!("invalid status {status}"))?;
-        HeaderValue::from_str(&content_type).map_err(|_| format!("invalid contentType {content_type:?}"))?;
-    }
-    Ok(())
-}
-
-/// A matcher without a condition, or with a relative path, would silently match far more than intended.
-fn check_matcher(m: &Matcher) -> Result<(), String> {
-    if !m.path.is_empty() && !m.path.starts_with('/') {
-        return Err(format!("matcher path '{}' must be empty or start with '/'", m.path));
-    }
-    if m.equals.is_none() && m.contains.is_none() && m.near.is_none() {
-        return Err(format!("matcher '{}' needs `equals` (not null), `contains` or `near`", m.path));
-    }
-    Ok(())
 }
 
 fn error(msg: String) -> Response {
@@ -143,7 +88,7 @@ fn error(msg: String) -> Response {
 }
 
 async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, Query(filter): Query<Filter>) -> StatusCode {
-    if s.stubs.remove_in_scope(&id, filter.scope.as_deref()) {
+    if s.engine.remove(&id, filter.scope.as_deref()) {
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
@@ -151,19 +96,18 @@ async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, Query(filt
 }
 
 async fn clear_stubs(State(s): State<Shared>, Query(filter): Query<Filter>) -> StatusCode {
-    s.stubs.clear(filter.scope.as_deref());
+    s.engine.clear_stubs(filter.scope.as_deref());
     StatusCode::NO_CONTENT
 }
 
 async fn reset(State(s): State<Shared>, Query(filter): Query<Filter>) -> StatusCode {
-    s.stubs.clear(filter.scope.as_deref());
-    s.journal.clear(filter.scope.as_deref());
+    s.engine.reset(filter.scope.as_deref());
     StatusCode::NO_CONTENT
 }
 
 /// The count is repeated in a header, so a client without a JSON parser can read it.
 async fn requests(State(s): State<Shared>, Query(filter): Query<Filter>) -> Response {
-    let mut entries = s.journal.all(filter.scope.as_deref());
+    let mut entries = s.engine.requests(filter.scope.as_deref());
     if filter.stub.is_some() {
         entries.retain(|e| e.matched_stub == filter.stub);
     }
@@ -172,11 +116,11 @@ async fn requests(State(s): State<Shared>, Query(filter): Query<Filter>) -> Resp
 }
 
 async fn unmatched(State(s): State<Shared>, Query(filter): Query<Filter>) -> Json<Vec<JournalEntry>> {
-    let entries = s.journal.all(filter.scope.as_deref());
+    let entries = s.engine.requests(filter.scope.as_deref());
     Json(entries.into_iter().filter(|e| e.matched_stub.is_none()).map(to_wire).collect())
 }
 
-fn to_wire(entry: mokksy_core::model::JournalEntry) -> JournalEntry {
+fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {
     serde_json::to_value(entry).and_then(serde_json::from_value).expect("journal entry matches the spec")
 }
 

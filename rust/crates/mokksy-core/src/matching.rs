@@ -1,5 +1,6 @@
 //! Request matching: every condition of a stub must hold; the stub with most conditions wins.
-use crate::model::{Matcher, Request, Stub};
+use crate::request::Request;
+use crate::stub::{Matcher, Stub};
 use serde_json::Value;
 
 /// How well a stub fits a request: the number of conditions met, and a description of each one that is not.
@@ -27,7 +28,7 @@ pub fn score(stub: &Stub, req: &Request) -> Option<usize> {
 /// Checks every condition (no short-circuit), so a miss can be explained.
 pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
     let mut e = Evaluation { score: 0, failed: Vec::new() };
-    // not scored: `StubStore` ranks scoped stubs above shared ones on its own
+    // not scored: `Engine` ranks scoped stubs above shared ones on its own
     if let Some(scope) = stub.scope.as_ref().filter(|s| req.scope.as_ref() != Some(s)) {
         e.failed.push(format!("scope: expected '{scope}'"));
     }
@@ -131,17 +132,19 @@ pub fn resolve<'a>(path: &str, root: &'a Value) -> Vec<&'a Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::Registry;
+    use crate::stub::StubSpec;
     use serde_json::json;
 
     #[test]
     fn http_conditions_are_scored_and_explained() {
-        let mut stub: Stub = serde_json::from_value(json!({
+        let spec: StubSpec = serde_json::from_value(json!({
             "path": "/things/\\d+", "pathIsRegex": true, "query": {"q": "a b"},
             "cookies": {"id": "1"}, "cookiePatterns": {"session": "sess-.*"}, "absentCookies": ["admin"],
-            "bodyContains": ["hello"], "respond": {}
+            "bodyContains": ["hello"], "respond": {"kind": "raw"}
         }))
         .unwrap();
-        stub.compile().unwrap();
+        let stub = Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap();
         let mut req = Request {
             method: "GET".into(),
             path: "/things/42".into(),

@@ -8,3 +8,6 @@ license.workspace = true
 [dependencies]
 mokksy-core.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+mokksy-core = { workspace = true, features = ["test-util"] }
