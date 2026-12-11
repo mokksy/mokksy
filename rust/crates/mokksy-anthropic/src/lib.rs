@@ -1,5 +1,7 @@
 //! Anthropic Messages wire format.
-use mokksy_core::registry::{chunks_of, model_of, str_of, tool_calls_of, Field, Plan, Registry, ToolCall};
+use mokksy_core::plan::Plan;
+use mokksy_core::registry::{Field, Registry};
+use mokksy_core::spec::{chunks_of, model_of, str_of, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 const MESSAGE_FIELDS: &[(&str, Field)] = &[

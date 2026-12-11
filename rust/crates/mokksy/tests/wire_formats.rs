@@ -1,5 +1,5 @@
 //! The exact output of every OpenAI, Anthropic and Ollama response kind. Timestamps are zeroed.
-use mokksy_core::registry::Plan;
+use mokksy_core::plan::Plan;
 use serde_json::{json, Value};
 
 const ID: u64 = 7;

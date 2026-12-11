@@ -1,6 +1,6 @@
 //! Wire framing and paced delivery. Providers describe frames; only this module sleeps and streams.
 use axum::{body::Body, body::Bytes, response::Response};
-use mokksy_core::registry::{Frame, Framing, Step};
+use mokksy_core::plan::{Frame, Framing, Step};
 use std::io;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;

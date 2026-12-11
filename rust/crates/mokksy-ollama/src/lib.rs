@@ -1,5 +1,7 @@
 //! Ollama wire format: `/api/chat`, `/api/generate` (NDJSON streaming) and `/api/embed`.
-use mokksy_core::registry::{chunks_of, model_of, now, str_of, Field, Plan, Registry};
+use mokksy_core::plan::Plan;
+use mokksy_core::registry::{Field, Registry};
+use mokksy_core::spec::{chunks_of, model_of, now, str_of};
 use serde_json::{json, Value};
 
 /// RFC 3339 UTC timestamp from epoch seconds (civil-from-days, no date dependency).

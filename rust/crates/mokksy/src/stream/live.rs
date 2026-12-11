@@ -1,5 +1,5 @@
 //! Open live streams: connections held by `kind: "live"` stubs, fed through the admin API.
-use crate::wire::Command;
+use crate::stream::wire::Command;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::UnboundedSender;

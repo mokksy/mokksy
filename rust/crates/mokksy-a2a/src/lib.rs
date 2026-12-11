@@ -8,7 +8,9 @@
 //!   events unwrapped (the 1.0.0 REST-style stream).
 //!
 //! Method names and payload shapes come from the stub, so both 0.3.0 (`message/send`) and 1.0.0 (`SendMessage`) work.
-use mokksy_core::registry::{jsonrpc, rpc_error, Field, Plan, Registry};
+use mokksy_core::plan::Plan;
+use mokksy_core::registry::{Field, Registry};
+use mokksy_core::spec::{jsonrpc, rpc_error};
 use serde_json::Value;
 
 /// The spec may pin the response `id` (legacy behaviour); otherwise the request's is echoed.

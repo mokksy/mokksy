@@ -3,5 +3,7 @@
 pub mod builtin;
 pub mod matching;
 pub mod model;
+pub mod plan;
 pub mod registry;
+pub mod spec;
 pub mod store;
