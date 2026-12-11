@@ -1,4 +1,5 @@
 //! The exact output of every OpenAI response kind. Timestamps are zeroed.
+use mokksy_core::plan::Plan;
 use mokksy_core::registry::Registry;
 use mokksy_core::testing;
 use serde_json::{json, Value};
@@ -102,6 +103,20 @@ fn openai_embeddings() {
             {"object": "embedding", "index": 0, "embedding": [0.5]},
             {"object": "embedding", "index": 1, "embedding": [0.25]}]})
     );
+}
+
+#[test]
+fn openai_embeddings_as_base64_when_requested() {
+    // [SRV-82]
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let spec = json!({"kind": "openai.embeddings", "embeddings": [[0.5, -1.25]]});
+    let Plan::Body { body, .. } = testing::plan(&registry(), spec, json!({"encoding_format": "base64"})) else {
+        panic!("expected a body")
+    };
+    let v: Value = serde_json::from_str(&body).unwrap();
+    let bytes = STANDARD.decode(v["data"][0]["embedding"].as_str().unwrap()).unwrap();
+    let floats: Vec<f32> = bytes.chunks(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+    assert_eq!(floats, [0.5, -1.25]);
 }
 
 #[test]

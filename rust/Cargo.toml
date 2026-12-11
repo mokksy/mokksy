@@ -19,6 +19,7 @@ license = "Elastic-2.0"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
+base64 = "0.22"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 mokksy-core = { path = "crates/mokksy-core" }
 mokksy-openai = { path = "crates/mokksy-openai" }

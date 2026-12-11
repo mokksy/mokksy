@@ -749,6 +749,7 @@ dependencies = [
 name = "mokksy-openai"
 version = "1.0.0"
 dependencies = [
+ "base64 0.22.1",
  "mokksy-core",
  "serde_json",
 ]

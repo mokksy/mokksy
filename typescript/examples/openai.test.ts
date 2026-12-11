@@ -3,67 +3,157 @@ import assert from "node:assert/strict";
 import OpenAI from "openai";
 import { mokksy } from "./mokksy.ts";
 
-const openai = new OpenAI({ baseURL: `${mokksy.baseUrl}/v1`, apiKey: "test-key", maxRetries: 0 });
+const openaiAt = (baseUrl: string, timeout?: number) =>
+  new OpenAI({ baseURL: `${baseUrl}/v1`, apiKey: "test-key", maxRetries: 0, timeout });
+const openai = openaiAt(mokksy.baseUrl);
+const newModel = () => `gpt-${crypto.randomUUID()}`;
+const userHi = [{ role: "user" as const, content: "hi" }];
+const weather = { city: "Tallinn" };
 
-test("chat completion", async () => {
-  await mokksy.openaiChat().model("gpt-4o-mini").userMessageContains("say hello").replyText("Hello!");
+test("chat completion text and finish reason [SRV-80]", async () => {
+  const model = newModel();
+  await mokksy.openaiChat().model(model).userMessageContains("say hello").replyText("Hello!");
 
   const completion = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
-    messages: [{ role: "user", content: "Please say hello" }],
+    model, messages: [{ role: "user", content: "Please say hello" }],
   });
 
   assert.equal(completion.choices[0].message.content, "Hello!");
+  assert.equal(completion.choices[0].finish_reason, "stop");
 });
 
-test("streaming chat completion", async () => {
-  await mokksy.openaiChat().userMessageContains("count").delayBetweenChunks(5).replyStream(["1", "2", "3"]);
+test("chat completion tool call [SRV-80] [SRV-85]", async () => {
+  const model = newModel();
+  await mokksy.openaiChat().model(model).toolCall("get_weather", weather).replyToolCalls();
+
+  const { message, finish_reason } = (await openai.chat.completions.create({ model, messages: userHi })).choices[0];
+
+  assert.ok(message.tool_calls);
+  const call = message.tool_calls[0];
+  assert.ok(call.type === "function");
+  assert.equal(call.function.name, "get_weather");
+  assert.deepEqual(JSON.parse(call.function.arguments), weather);
+  assert.equal(finish_reason, "tool_calls");
+});
+
+test("streams text and a usage chunk [SRV-80] [SRV-81]", async () => {
+  const model = newModel();
+  await mokksy.openaiChat().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
 
   const stream = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
-    messages: [{ role: "user", content: "count to three" }],
-    stream: true,
+    model, messages: userHi, stream: true, stream_options: { include_usage: true },
   });
   let text = "";
-  for await (const chunk of stream) text += chunk.choices[0]?.delta?.content ?? "";
+  let usage: OpenAI.CompletionUsage | undefined;
+  for await (const chunk of stream) {
+    text += chunk.choices[0]?.delta?.content ?? "";
+    usage = chunk.usage ?? usage;
+  }
 
   assert.equal(text, "123");
+  assert.equal(usage?.completion_tokens, 3);
 });
 
-test("rate limit error", async () => {
-  await mokksy.openaiChat().userMessageContains("too fast")
-    .replyError(429, JSON.stringify({ error: { message: "Slow down", type: "rate_limit_error" } }));
+test("streams two tool calls the SDK assembles from deltas [SRV-80] [SRV-85]", async () => {
+  const model = newModel();
+  await mokksy.openaiChat().model(model).toolCall("get_weather", weather).toolCall("get_time", { zone: "EET" })
+    .replyStream([]);
 
-  await assert.rejects(
-    openai.chat.completions.create({ model: "gpt-4o-mini", messages: [{ role: "user", content: "too fast" }] }),
-    OpenAI.RateLimitError,
-  );
-});
+  const completion = await openai.chat.completions.stream({ model, messages: userHi }).finalChatCompletion();
 
-test("embeddings, registered as a JSON stub", async () => {
-  await mokksy.register({
-    method: "POST",
-    path: "/v1/embeddings",
-    respond: { kind: "openai.embeddings", embeddings: [[0.25, 0.5]] },
+  const calls = completion.choices[0].message.tool_calls?.map((c) => {
+    assert.ok(c.type === "function");
+    return [c.function.name, JSON.parse(c.function.arguments)];
   });
+  assert.deepEqual(calls, [["get_weather", weather], ["get_time", { zone: "EET" }]]);
+  assert.equal(completion.choices[0].finish_reason, "tool_calls");
+});
 
-  const result = await openai.embeddings.create({ model: "text-embedding-3-small", input: "fox", encoding_format: "float" });
+for (const [status, type, error] of [
+  [429, "rate_limit_error", OpenAI.RateLimitError],
+  [400, "invalid_request_error", OpenAI.BadRequestError],
+  [500, "server_error", OpenAI.InternalServerError],
+] as const) {
+  test(`HTTP ${status} becomes ${error.name}`, async () => {
+    const model = newModel();
+    await mokksy.openaiChat().model(model).replyError(status, JSON.stringify({ error: { message: "nope", type } }));
+
+    await assert.rejects(
+      openai.chat.completions.create({ model, messages: userHi }),
+      (e) => e instanceof error && e.status === status && e.type === type,
+    );
+  });
+}
+
+test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", async () => {
+  const model = newModel();
+  const s = mokksy.scope();
+  try {
+    await s.openaiChat().model(model).delay(300).replyText("too late");
+
+    await assert.rejects(
+      openaiAt(s.baseUrl, 50).chat.completions.create({ model, messages: userHi }),
+      OpenAI.APIConnectionTimeoutError,
+    );
+  } finally {
+    await s.reset();
+  }
+});
+
+test("embeddings [SRV-82]", async () => {
+  const model = newModel();
+  await mokksy.openaiEmbeddings().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
+
+  const result = await openai.embeddings.create({ model, input: ["quick fox", "lazy fox"] });
+
+  assert.deepEqual(result.data.map((d) => d.embedding), [[0.25, 0.5], [0.75, 1]]);
+});
+
+test("embeddings as floats [SRV-82]", async () => {
+  const model = newModel();
+  await mokksy.openaiEmbeddings().model(model).replyEmbeddings([0.25, 0.5]);
+
+  const result = await openai.embeddings.create({ model, input: "fox", encoding_format: "float" });
 
   assert.deepEqual(result.data[0].embedding, [0.25, 0.5]);
 });
 
-test("scopes keep identical stubs apart", async () => {
-  const [a, b] = [mokksy.scope(), mokksy.scope()];
-  const stubA = await a.openaiChat().header("authorization", "Bearer test-key").replyText("A");
-  await b.openaiChat().replyText("B");
-  const ask = async (scope: typeof a) => {
-    const client = new OpenAI({ baseURL: `${scope.baseUrl}/v1`, apiKey: "test-key", maxRetries: 0 });
-    const reply = await client.chat.completions.create({ model: "gpt-4o", messages: [{ role: "user", content: "hi" }] });
-    return reply.choices[0].message.content;
-  };
+test("moderation [SRV-82]", async () => {
+  const model = newModel();
+  await mokksy.openaiModeration().model(model).category("violence", 0.9, ["text", "image"]).replyFlagged(true);
 
-  assert.deepEqual(await Promise.all([ask(a), ask(b)]), ["A", "B"]);
-  assert.equal((await a.requests(stubA)).length, 1);
-  await a.verifyNoUnexpectedRequests();
-  await Promise.all([a.reset(), b.reset()]);
+  const [result] = (await openai.moderations.create({ model, input: "some text" })).results;
+
+  assert.equal(result.flagged, true);
+  assert.equal(result.categories.violence, true);
+  assert.equal(result.category_scores.violence, 0.9);
+  assert.deepEqual(result.category_applied_input_types.violence, ["text", "image"]);
+});
+
+test("responses [SRV-82]", async () => {
+  const model = newModel();
+  await mokksy.openaiResponses().model(model).instructionsContains("pirate").inputContains("hello").replyText("Arr!");
+
+  const response = await openai.responses.create({ model, instructions: "Talk like a pirate", input: "hello" });
+
+  assert.equal(response.output_text, "Arr!");
+  assert.equal(response.status, "completed");
+  assert.deepEqual([response.usage?.input_tokens, response.usage?.output_tokens], [5, 1]);
+});
+
+test("scopes keep identical stubs apart", async () => {
+  const model = newModel();
+  const [a, b] = [mokksy.scope(), mokksy.scope()];
+  const stubA = await a.openaiChat().model(model).header("authorization", "Bearer test-key").replyText("A");
+  await b.openaiChat().model(model).replyText("B");
+  const ask = async (scope: typeof a) =>
+    (await openaiAt(scope.baseUrl).chat.completions.create({ model, messages: userHi })).choices[0].message.content;
+
+  try {
+    assert.deepEqual(await Promise.all([ask(a), ask(b)]), ["A", "B"]);
+    assert.equal((await a.requests(stubA)).length, 1);
+    await a.verifyNoUnexpectedRequests();
+  } finally {
+    await Promise.all([a.reset(), b.reset()]);
+  }
 });
