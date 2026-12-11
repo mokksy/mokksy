@@ -1,31 +1,82 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GoogleGenAI } from "@google/genai";
+import { ApiError, FinishReason, GoogleGenAI } from "@google/genai";
 import { mokksy } from "./mokksy.ts";
 
-const gemini = new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl: mokksy.baseUrl, apiVersion: "v1beta" } });
+const geminiAt = (baseUrl: string, timeout?: number) =>
+  new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl, apiVersion: "v1beta", timeout } });
+const gemini = geminiAt(mokksy.baseUrl);
+const newModel = () => `gemini-${crypto.randomUUID()}`;
 
-test("generateContent", async () => {
-  await mokksy.register({
-    method: "POST", path: "/v1beta/models/gemini-2.0-flash:generateContent",
-    respond: { kind: "gemini.generate", text: "Hello!" },
+test("generateContent text, finish reason and matching [SRV-87]", async () => {
+  const model = newModel();
+  await mokksy.gemini(model).temperature(0.5).topP(0.25).topK(40).seed(42).maxOutputTokens(100)
+    .systemMessageContains("pirate").userMessageContains("hello").replyText("Hello!");
+
+  const response = await gemini.models.generateContent({
+    model, contents: "say hello",
+    config: { systemInstruction: "Talk like a pirate", temperature: 0.5, topP: 0.25, topK: 40, seed: 42, maxOutputTokens: 100 },
   });
-
-  const response = await gemini.models.generateContent({ model: "gemini-2.0-flash", contents: "hi" });
 
   assert.equal(response.text, "Hello!");
+  assert.equal(response.candidates?.[0].finishReason, FinishReason.STOP);
+  assert.equal(response.modelVersion, model);
 });
 
-test("generateContentStream", async () => {
-  await mokksy.register({
-    method: "POST", path: "/v1beta/models/gemini-2.0-flash:streamGenerateContent",
-    respond: { kind: "gemini.generate.stream", chunks: ["1", "2", "3"] },
-  });
+test("a custom finish reason surfaces as the SDK enum [SRV-87]", async () => {
+  const model = newModel();
+  await mokksy.gemini(model).finishReason("MAX_TOKENS").replyText("Cut o");
 
-  let text = "";
-  for await (const part of await gemini.models.generateContentStream({ model: "gemini-2.0-flash", contents: "count" })) {
-    text += part.text ?? "";
+  const response = await gemini.models.generateContent({ model, contents: "hi" });
+
+  assert.equal(response.candidates?.[0].finishReason, FinishReason.MAX_TOKENS);
+});
+
+test("streams text across chunks, then an empty chunk with the finish reason [SRV-87]", async () => {
+  const model = newModel();
+  await mokksy.gemini(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
+
+  const texts: string[] = [];
+  const finishes: (string | undefined)[] = [];
+  for await (const part of await gemini.models.generateContentStream({ model, contents: "count" })) {
+    texts.push(part.text ?? "");
+    finishes.push(part.candidates?.[0]?.finishReason);
   }
 
-  assert.equal(text, "123");
+  assert.deepEqual(texts, ["1", "2", "3", ""]);
+  assert.deepEqual(finishes, [undefined, undefined, undefined, FinishReason.STOP]);
+});
+
+test("chat sends the latest user message", async () => {
+  const model = newModel();
+  await mokksy.gemini(model).userMessageContains("second").replyText("2nd");
+  const chat = gemini.chats.create({ model, history: [{ role: "user", parts: [{ text: "first" }] }, { role: "model", parts: [{ text: "1st" }] }] });
+
+  const response = await chat.sendMessage({ message: "second" });
+
+  assert.equal(response.text, "2nd");
+});
+
+for (const [status, code] of [[400, "INVALID_ARGUMENT"], [429, "RESOURCE_EXHAUSTED"], [500, "INTERNAL"]] as const) {
+  test(`HTTP ${status} becomes ApiError`, async () => {
+    const model = newModel();
+    await mokksy.gemini(model).replyError(status, JSON.stringify({ error: { code: status, message: "nope", status: code } }));
+
+    await assert.rejects(
+      gemini.models.generateContent({ model, contents: "hi" }),
+      (e) => e instanceof ApiError && e.status === status && e.message.includes("nope"),
+    );
+  });
+}
+
+test("a reply slower than the SDK timeout aborts with AbortError", async () => {
+  const model = newModel();
+  const s = mokksy.scope();
+  try {
+    await s.gemini(model).delay(300).replyText("too late");
+
+    await assert.rejects(geminiAt(s.baseUrl, 50).models.generateContent({ model, contents: "hi" }), { name: "AbortError" });
+  } finally {
+    await s.reset();
+  }
 });
