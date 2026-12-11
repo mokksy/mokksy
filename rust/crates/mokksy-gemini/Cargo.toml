@@ -1,5 +1,5 @@
 [package]
-name = "mokksy-genai"
+name = "mokksy-gemini"
 description = "Google Gemini generateContent encoders for Mokksy"
 version.workspace = true
 edition.workspace = true

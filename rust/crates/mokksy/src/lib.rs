@@ -45,7 +45,7 @@ pub fn default_registry() -> Registry {
     mokksy_anthropic::register(&mut r);
     mokksy_ollama::register(&mut r);
     mokksy_mcp::register(&mut r);
-    mokksy_genai::register(&mut r);
+    mokksy_gemini::register(&mut r);
     mokksy_a2a::register(&mut r);
     r
 }

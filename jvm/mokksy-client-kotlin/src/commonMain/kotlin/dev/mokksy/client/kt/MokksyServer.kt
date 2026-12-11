@@ -2,7 +2,7 @@ package dev.mokksy.client.kt
 
 import dev.mokksy.client.kt.a2a.A2AStub
 import dev.mokksy.client.kt.anthropic.Anthropic
-import dev.mokksy.client.kt.genai.Genai
+import dev.mokksy.client.kt.gemini.Gemini
 import dev.mokksy.client.kt.mcp.McpStub
 import dev.mokksy.client.kt.ollama.Ollama
 import dev.mokksy.client.kt.openai.OpenAi
@@ -117,8 +117,8 @@ public class MokksyServer private constructor(
     /** Anthropic stubs, for example `anthropic().messages().replyText("Hi")`. */
     public fun anthropic(): Anthropic = Anthropic(this)
 
-    /** Gemini stubs, for example `genai().generate(path).replyText("Hi")`. */
-    public fun genai(): Genai = Genai(this)
+    /** Gemini stubs, for example `gemini().generate(path).replyText("Hi")`. */
+    public fun gemini(): Gemini = Gemini(this)
 
     /** Ollama stubs, for example `ollama().generate().promptContains("joke").replyText("Knock knock")`. */
     public fun ollama(): Ollama = Ollama(this)

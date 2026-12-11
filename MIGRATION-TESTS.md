@@ -7,7 +7,7 @@
 - **Legacy suites, unmodified** (OpenAI, Anthropic, Ollama): official SDKs, LangChain4j, Spring AI, Java. A thin shim
   (`jvm/conformance/src/test/.../Mock*.kt`) maps the old `MockOpenai`/`MockAnthropic`/`MockOllama` DSL onto the control clients.
   The only edit is dropping the always-true `requestMatches(beOfType(...))` call.
-- **Gemini (genai SDK and LangChain4j)**: `dev.mokksy.genai.conformance`. Vertex/Spring AI stay dropped (deprecated SDK).
+- **Gemini (genai SDK and LangChain4j)**: `dev.mokksy.gemini.conformance`. Vertex/Spring AI stay dropped (deprecated SDK).
 - **A2A 1.0.0** (`dev.mokksy.a2a.conformance`): real `a2a-client` against the stubs; assertions compare whole
   responses and event lists, not single fields. The 0.3.0 originals cannot pass unchanged and are replaced.
 
@@ -33,8 +33,8 @@ Replacements live in `jvm/mokksy-client-kotlin/src/jvmTest` (Kotlin DSL) or `jvm
 | anthropic `official/*` | `anthropic/*` | ported |
 | anthropic `lc4j/*` | `smoke/AnthropicLc4jSmokeTest` | ported (smoke level); Java error test in `AnthropicErrorsTest` |
 | anthropic `AnthropicAiMatchersTest` | covered by Rust matcher unit tests | n/a |
-| gemini `genai/*` (4) | `conformance` `dev.mokksy.genai.conformance` | ported |
-| gemini `lc4j/*` | `conformance` `GenaiLc4jSmokeTest` | ported |
+| gemini `gemini/*` (4) | `conformance` `dev.mokksy.gemini.conformance` | ported |
+| gemini `lc4j/*` | `conformance` `GeminiLc4jSmokeTest` | ported |
 | gemini `springai/*`, `VertexAiFactory` | none: used the deprecated Vertex AI SDK | dropped |
 | gemini `MockGeminiJava*Test` | `AdkTest`, `JavaClientTest` | partly covered |
 | ollama `ktor/*` | `OllamaTest` (Java) | chat, generate and embed covered |

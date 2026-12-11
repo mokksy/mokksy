@@ -666,7 +666,7 @@ dependencies = [
  "mokksy-anthropic",
  "mokksy-client",
  "mokksy-core",
- "mokksy-genai",
+ "mokksy-gemini",
  "mokksy-mcp",
  "mokksy-ollama",
  "mokksy-openai",
@@ -722,7 +722,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "mokksy-genai"
+name = "mokksy-gemini"
 version = "1.0.0"
 dependencies = [
  "mokksy-core",

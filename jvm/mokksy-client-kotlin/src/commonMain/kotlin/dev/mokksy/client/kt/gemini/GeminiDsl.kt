@@ -1,4 +1,4 @@
-package dev.mokksy.client.kt.genai
+package dev.mokksy.client.kt.gemini
 
 import dev.mokksy.client.kt.RegisteredStub
 
@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.toList
 import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.Duration as KDuration
 
-/** Mirrors the legacy `genai.generateContent { }` request spec; the route is derived from its fields. */
-public class GenaiSpec {
+/** Mirrors the legacy `gemini.generateContent { }` request spec; the route is derived from its fields. */
+public class GeminiSpec {
     public var apiVersion: String = "v1"
     public var project: String? = null
     public var location: String? = null
@@ -33,18 +33,18 @@ public class GenaiSpec {
         user += text
     }
 
-    internal fun stub(genai: Genai, action: String): GenaiStub {
+    internal fun stub(gemini: Gemini, action: String): GeminiStub {
         val route =
             path ?: requireNotNull(model) { "model must be provided" }.let { m ->
                 val p = project
                 val l = location
                 if (p != null && l != null) {
-                    GenaiStub.vertexPath(apiVersion, p, l, m, action)
+                    GeminiStub.vertexPath(apiVersion, p, l, m, action)
                 } else {
                     "/models/$m:$action"
                 }
             }
-        val stub = genai.generate(route)
+        val stub = gemini.generate(route)
         temperature?.let(stub::temperature)
         topP?.let(stub::topP)
         topK?.let { stub.topK(it.toDouble()) }
@@ -56,13 +56,13 @@ public class GenaiSpec {
     }
 }
 
-public class GenaiReply {
+public class GeminiReply {
     public var content: String = ""
     public var finishReason: String = "stop"
     public var delay: KDuration = ZERO
 }
 
-public class GenaiStreamReply {
+public class GeminiStreamReply {
     public var responseChunks: List<String>? = null
     /** Collected in full when the stub is registered, so it must be finite; use [delayBetweenChunks] for timing. */
     public var responseFlow: kotlinx.coroutines.flow.Flow<String>? = null
@@ -71,20 +71,20 @@ public class GenaiStreamReply {
     public var delayBetweenChunks: KDuration = ZERO
 }
 
-public fun Genai.generateContent(block: GenaiSpec.() -> Unit): GenaiStub =
-    GenaiSpec().apply(block).stub(this, "generateContent")
+public fun Gemini.generateContent(block: GeminiSpec.() -> Unit): GeminiStub =
+    GeminiSpec().apply(block).stub(this, "generateContent")
 
-public fun Genai.generateContentStream(block: GenaiSpec.() -> Unit): GenaiStub =
-    GenaiSpec().apply(block).stub(this, "streamGenerateContent")
+public fun Gemini.generateContentStream(block: GeminiSpec.() -> Unit): GeminiStub =
+    GeminiSpec().apply(block).stub(this, "streamGenerateContent")
 
-public suspend infix fun GenaiStub.responds(block: GenaiReply.() -> Unit): RegisteredStub {
-    val r = GenaiReply().also { it.delay = initialDelay }.apply(block)
+public suspend infix fun GeminiStub.responds(block: GeminiReply.() -> Unit): RegisteredStub {
+    val r = GeminiReply().also { it.delay = initialDelay }.apply(block)
     return finishReason(r.finishReason).delay(r.delay).replyText(r.content)
 }
 
-public suspend infix fun GenaiStub.respondsStream(block: GenaiStreamReply.() -> Unit): RegisteredStub {
+public suspend infix fun GeminiStub.respondsStream(block: GeminiStreamReply.() -> Unit): RegisteredStub {
     val r =
-        GenaiStreamReply().also {
+        GeminiStreamReply().also {
             it.delay = initialDelay
             it.delayBetweenChunks = chunkDelay
         }.apply(block)

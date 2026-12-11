@@ -30,7 +30,7 @@ Mokksy mocks the following AI services:
 
 ## Feature Support Matrix
 
-| Feature              | OpenAI    | Anthropic | GenAI  | Ollama   | A2A                                  |
+| Feature              | OpenAI    | Anthropic | Gemini  | Ollama   | A2A                                  |
 |----------------------|-----------|-----------|--------|----------|--------------------------------------|
 | **Chat Completions** | ✅         | ✅         | ✅      | ✅        | ✅                                    |
 | **Streaming**        | ✅         | ✅         | ✅      | ✅        | ✅                                    |
@@ -63,7 +63,7 @@ The former `ai-mocks-*` Kotlin mock modules were removed; the Rust server replac
 | `mokksy-client`     | Rust client and admin API types, generated from its `openapi.yaml`                              |
 | `mokksy-core`       | Transport-neutral engine: stub model, matching, stub store, journal, provider `Registry`        |
 | `mokksy-openai`     | OpenAI chat completions (sync and SSE), responses, embeddings, moderation                       |
-| `mokksy-genai`      | Gemini `generateContent` (sync and SSE)                                                         |
+| `mokksy-gemini`      | Gemini `generateContent` (sync and SSE)                                                         |
 | `mokksy-anthropic`  | Anthropic messages (sync and SSE)                                                               |
 | `mokksy-ollama`     | Ollama chat, generate (sync and NDJSON) and embed                                               |
 | `mokksy-a2a`        | A2A: JSON-RPC results, errors and SSE event streams for any method name (1.0.0 `SendMessage`; 0.3.0 `message/send` also works) |
@@ -329,7 +329,7 @@ live.close();
 
 ### Rust server support
 
-| Feature              | OpenAI       | Anthropic | GenAI | Ollama      | A2A |
+| Feature              | OpenAI       | Anthropic | Gemini | Ollama      | A2A |
 |----------------------|--------------|-----------|-------|-------------|-----|
 | **Chat Completions** | ✅            | ✅         | ✅     | ✅           | ✅   |
 | **Streaming**        | ✅            | ✅         | ✅     | ✅           | ✅   |

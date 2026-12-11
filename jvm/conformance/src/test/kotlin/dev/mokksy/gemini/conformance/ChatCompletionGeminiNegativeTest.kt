@@ -1,4 +1,4 @@
-package dev.mokksy.genai.conformance
+package dev.mokksy.gemini.conformance
 
 import com.google.auth.oauth2.AccessToken
 import com.google.auth.oauth2.GoogleCredentials
@@ -12,8 +12,8 @@ import dev.mokksy.client.kt.MokksyServer
 import dev.mokksy.client.kt.start
 import io.kotest.assertions.throwables.shouldThrowExactly
 import io.kotest.matchers.shouldBe
-import dev.mokksy.client.kt.genai.responds
-import dev.mokksy.client.kt.genai.respondsStream
+import dev.mokksy.client.kt.gemini.responds
+import dev.mokksy.client.kt.gemini.respondsStream
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.BeforeEach
@@ -23,10 +23,10 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-internal class ChatCompletionGenaiNegativeTest {
+internal class ChatCompletionGeminiNegativeTest {
     // Negative scenarios produce unmatched requests, so this test owns an isolated server.
     private val mock = MokksyServer.start()
-    private val genai = GenaiFacade(mock)
+    private val gemini = GeminiFacade(mock)
 
     private val projectId = "1234567890"
     private val locationId = "amsterdam-central1"
@@ -76,7 +76,7 @@ internal class ChatCompletionGenaiNegativeTest {
         mutator: GenerateContentConfig.Builder.() -> Unit,
     ) {
         val systemMessage = "You are a helpful pirate."
-        genai.generateContent {
+        gemini.generateContent {
             temperature = temperatureValue
             seed = seedValue
             topK = topKValue

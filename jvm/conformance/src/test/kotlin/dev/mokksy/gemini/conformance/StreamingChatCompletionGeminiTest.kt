@@ -1,10 +1,10 @@
-package dev.mokksy.genai.conformance
+package dev.mokksy.gemini.conformance
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
-import dev.mokksy.client.kt.genai.responds
-import dev.mokksy.client.kt.genai.respondsStream
+import dev.mokksy.client.kt.gemini.responds
+import dev.mokksy.client.kt.gemini.respondsStream
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.measureTimedValue
@@ -13,14 +13,14 @@ import kotlin.time.measureTimedValue
  * Some examples:
  * - [Streaming_REST.ipynb](https://github.com/google-gemini/cookbook/blob/main/quickstarts/rest/Streaming_REST.ipynb)
  */
-internal class StreamingChatCompletionGenaiTest : AbstractGenaiTest() {
+internal class StreamingChatCompletionGeminiTest : AbstractGeminiTest() {
     @Test
     suspend fun `Should respond with stream to generateContentStream`() {
         val systemMessage = "You are a helpful pirate."
         val initialDelay = 60.milliseconds
         val delayBetweenChunks = 40.milliseconds
         val tokens = listOf("Ahoy", " there,", " matey!", " Hello!")
-        genai.generateContentStream {
+        gemini.generateContentStream {
             temperature = temperatureValue
             apiVersion = "v1beta1"
             location = locationId
