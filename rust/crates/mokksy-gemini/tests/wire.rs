@@ -18,6 +18,15 @@ fn call_part() -> Value {
 }
 
 #[test]
+fn legacy_response_kinds_use_the_same_encoders() {
+    let registry = registry();
+    let body = |kind| testing::body(&registry, json!({"kind": kind, "text": "hello"}));
+    assert_eq!(body("genai.generate"), body("gemini.generate"));
+    let events = |kind| testing::events(&registry, json!({"kind": kind, "chunks": ["hello"]}), json!({}));
+    assert_eq!(events("genai.generate.stream"), events("gemini.generate.stream"));
+}
+
+#[test]
 fn gemini_generate_with_a_function_call() {
     // [SRV-78]
     let body =
@@ -50,10 +59,10 @@ fn gemini_usage_counts_words_buffered_and_streamed() {
         panic!("expected a body")
     };
     assert_eq!(testing::parse(&body)["usageMetadata"], usage(3, 3, 6));
-    let spec = json!({"kind": "gemini.generate.stream", "chunks": ["Hello ", "there world"]});
+    let spec = json!({"kind": "gemini.generate.stream", "chunks": ["Hel", "", "lo\u{2003}", "there world"]});
     let usages: Vec<Value> =
         testing::events(&registry(), spec, request.clone()).iter().map(|(_, d)| d["usageMetadata"].clone()).collect();
-    assert_eq!(usages, [usage(3, 1, 4), usage(3, 3, 6), usage(3, 3, 6)]);
+    assert_eq!(usages, [usage(3, 1, 4), usage(3, 1, 4), usage(3, 1, 4), usage(3, 3, 6), usage(3, 3, 6)]);
     let spec = json!({"kind": "gemini.generate", "functionCalls": weather()});
     let mokksy_core::plan::Plan::Body { body, .. } = testing::plan(&registry(), spec, request) else {
         panic!("expected a body")

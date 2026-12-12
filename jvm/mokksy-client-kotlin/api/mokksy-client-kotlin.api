@@ -85,6 +85,7 @@ public final class dev/mokksy/client/kt/MokksyServer : java/lang/AutoCloseable {
 	public final fun baseUrl ()Ljava/lang/String;
 	public fun close ()V
 	public final fun gemini ()Ldev/mokksy/client/kt/gemini/Gemini;
+	public final fun genai ()Ldev/mokksy/client/kt/genai/Genai;
 	public final fun mcp (Ljava/lang/String;)Ldev/mokksy/client/kt/mcp/McpStub;
 	public static synthetic fun mcp$default (Ldev/mokksy/client/kt/MokksyServer;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/client/kt/mcp/McpStub;
 	public final fun ollama ()Ldev/mokksy/client/kt/ollama/Ollama;
@@ -407,6 +408,87 @@ public final class dev/mokksy/client/kt/gemini/GeminiStub : dev/mokksy/client/kt
 }
 
 public final class dev/mokksy/client/kt/gemini/GeminiStub$Companion {
+	public final fun vertexPath (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class dev/mokksy/client/kt/genai/Genai {
+	public final fun generate (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun stream (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+}
+
+public final class dev/mokksy/client/kt/genai/GenaiDslKt {
+	public static final fun generateContent (Ldev/mokksy/client/kt/genai/Genai;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public static final fun generateContentStream (Ldev/mokksy/client/kt/genai/Genai;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public static final fun responds (Ldev/mokksy/client/kt/genai/GenaiStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun respondsStream (Ldev/mokksy/client/kt/genai/GenaiStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/mokksy/client/kt/genai/GenaiReply {
+	public fun <init> ()V
+	public final fun getContent ()Ljava/lang/String;
+	public final fun getDelay-UwyO8pc ()J
+	public final fun getFinishReason ()Ljava/lang/String;
+	public final fun setContent (Ljava/lang/String;)V
+	public final fun setDelay-LRDsOJo (J)V
+	public final fun setFinishReason (Ljava/lang/String;)V
+}
+
+public final class dev/mokksy/client/kt/genai/GenaiSpec {
+	public fun <init> ()V
+	public final fun getApiVersion ()Ljava/lang/String;
+	public final fun getLocation ()Ljava/lang/String;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getProject ()Ljava/lang/String;
+	public final fun getSeed ()Ljava/lang/Integer;
+	public final fun getTemperature ()Ljava/lang/Double;
+	public final fun getTopK ()Ljava/lang/Long;
+	public final fun getTopP ()Ljava/lang/Double;
+	public final fun maxOutputTokens (J)V
+	public final fun setApiVersion (Ljava/lang/String;)V
+	public final fun setLocation (Ljava/lang/String;)V
+	public final fun setModel (Ljava/lang/String;)V
+	public final fun setPath (Ljava/lang/String;)V
+	public final fun setProject (Ljava/lang/String;)V
+	public final fun setSeed (Ljava/lang/Integer;)V
+	public final fun setTemperature (Ljava/lang/Double;)V
+	public final fun setTopK (Ljava/lang/Long;)V
+	public final fun setTopP (Ljava/lang/Double;)V
+	public final fun systemMessageContains (Ljava/lang/String;)V
+	public final fun userMessageContains (Ljava/lang/String;)V
+}
+
+public final class dev/mokksy/client/kt/genai/GenaiStreamReply {
+	public fun <init> ()V
+	public final fun getDelay-UwyO8pc ()J
+	public final fun getDelayBetweenChunks-UwyO8pc ()J
+	public final fun getFinishReason ()Ljava/lang/String;
+	public final fun getResponseChunks ()Ljava/util/List;
+	public final fun getResponseFlow ()Lkotlinx/coroutines/flow/Flow;
+	public final fun setDelay-LRDsOJo (J)V
+	public final fun setDelayBetweenChunks-LRDsOJo (J)V
+	public final fun setFinishReason (Ljava/lang/String;)V
+	public final fun setResponseChunks (Ljava/util/List;)V
+	public final fun setResponseFlow (Lkotlinx/coroutines/flow/Flow;)V
+}
+
+public final class dev/mokksy/client/kt/genai/GenaiStub : dev/mokksy/client/kt/Stub {
+	public static final field Companion Ldev/mokksy/client/kt/genai/GenaiStub$Companion;
+	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun finishReason (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun maxOutputTokens (J)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun modelVersion (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun seed (J)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun temperature (D)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun topK (D)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun topP (D)Ldev/mokksy/client/kt/genai/GenaiStub;
+	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/client/kt/genai/GenaiStub;
+}
+
+public final class dev/mokksy/client/kt/genai/GenaiStub$Companion {
 	public final fun vertexPath (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 }
 

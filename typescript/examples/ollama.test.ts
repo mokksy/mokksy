@@ -33,19 +33,30 @@ test("chat streams NDJSON ending in done [SRV-86]", async () => {
   assert.equal(parts.at(-1)?.done, true);
 });
 
-test("one builder serves both stream modes [SRV-60]", async () => {
+test("overlapping stubs serve their own stream modes [SRV-60]", async () => {
   const model = newModel();
-  const chat = mokksy.ollamaChat().model(model);
-  // stream first: a stream:false request must reach the text stub by specificity, not registration order
-  await chat.replyStream(["par", "ts"]);
-  await chat.replyText("whole");
+  const options = { temperature: 0.5 };
+  await mokksy.ollamaChat().model(model).userMessageContains("hi").temperature(options.temperature)
+    .replyStream(["par", "ts"]);
+  await mokksy.ollamaChat().model(model).replyText("whole");
 
-  const whole = await ollama.chat({ model, messages: userHi, stream: false });
+  const whole = await ollama.chat({ model, messages: userHi, stream: false, options });
   let streamed = "";
-  for await (const part of await ollama.chat({ model, messages: userHi, stream: true })) streamed += part.message.content;
+  for await (const part of await ollama.chat({ model, messages: userHi, stream: true, options })) {
+    streamed += part.message.content;
+  }
+  const omittedStream = await fetch(`${mokksy.baseUrl}/api/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model, messages: userHi, options }),
+  });
 
   assert.equal(whole.message.content, "whole");
   assert.equal(streamed, "parts");
+  assert.equal(omittedStream.status, 200);
+  assert.match(omittedStream.headers.get("content-type") ?? "", /^application\/x-ndjson/);
+  const lines = (await omittedStream.text()).trim().split("\n");
+  assert.equal(lines.map(line => JSON.parse(line).message.content).join(""), "parts");
 });
 
 test("chat native tool call [SRV-86]", async () => {
