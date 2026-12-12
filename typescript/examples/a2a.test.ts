@@ -1,0 +1,120 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ClientFactory } from "@a2a-js/sdk/client";
+import { Role, TaskState } from "@a2a-js/sdk";
+import { TaskNotFoundError } from "@a2a-js/sdk/errors";
+import { mokksy } from "./mokksy.ts";
+
+// The SDK rejects a reply or event whose JSON-RPC id differs from its request's, so a parsed result proves the id echo.
+// Stubs are immutable on a shared server, so each test serves its own agent card and endpoint.
+async function connect(binding = "JSONRPC") {
+  const prefix = `/a2a-${crypto.randomUUID()}`;
+  await mokksy.agentCard({
+    name: "Joker", description: "tells jokes", version: "1.0.0",
+    supportedInterfaces: [{ url: mokksy.baseUrl + prefix, protocolBinding: binding, protocolVersion: "1.0" }],
+    capabilities: { streaming: true, pushNotifications: true }, defaultInputModes: ["text/plain"], defaultOutputModes: ["text/plain"], skills: [],
+  }, prefix);
+  const client = await new ClientFactory().createFromUrl(`${mokksy.baseUrl}${prefix}/.well-known/agent-card.json`, "");
+  return { client, a2a: (path = "") => mokksy.a2a(prefix + path) };
+}
+
+// SDK inputs use ts-proto oneofs; stubs are the wire's proto-JSON.
+const userHi = { message: { messageId: "m-1", role: Role.ROLE_USER, parts: [{ content: { $case: "text" as const, value: "hi" } }] } };
+const statusUpdate = (state: string) => ({ statusUpdate: { taskId: "t-1", contextId: "c-1", status: { state } } });
+const streamEvents = [
+  { task: { id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_SUBMITTED" } } },
+  statusUpdate("TASK_STATE_WORKING"),
+  { artifactUpdate: { taskId: "t-1", contextId: "c-1", artifact: { artifactId: "a-1", parts: [{ text: "Knock knock" }] } } },
+  statusUpdate("TASK_STATE_COMPLETED"),
+];
+
+test("sendMessage returns an agent message", async () => {
+  const { client, a2a } = await connect();
+  await a2a().method("SendMessage").replyResult({
+    message: { messageId: "m-2", role: "ROLE_AGENT", parts: [{ text: "Why did the chicken cross the road?" }] },
+  });
+
+  const reply = await client.sendMessage(userHi);
+
+  assert.ok("parts" in reply);
+  assert.equal(reply.role, Role.ROLE_AGENT);
+  assert.deepEqual(reply.parts[0].content, { $case: "text", value: "Why did the chicken cross the road?" });
+});
+
+test("sendMessage returns a completed task with an artifact", async () => {
+  const { client, a2a } = await connect();
+  await a2a().method("SendMessage").replyResult({
+    task: {
+      id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_COMPLETED" },
+      artifacts: [{ artifactId: "a-1", parts: [{ text: "Knock knock" }] }],
+    },
+  });
+
+  const task = await client.sendMessage(userHi);
+
+  assert.ok("status" in task);
+  assert.equal(task.id, "t-1");
+  assert.equal(task.status?.state, TaskState.TASK_STATE_COMPLETED);
+  assert.deepEqual(task.artifacts[0].parts[0].content, { $case: "text", value: "Knock knock" });
+});
+
+test("getTask and cancelTask return the stubbed task [SRV-88]", async () => {
+  const { client, a2a } = await connect();
+  await a2a().method("GetTask").matchEquals("/params/id", "t-1")
+    .replyResult({ id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_WORKING" } });
+  await a2a().method("CancelTask").matchEquals("/params/id", "t-1")
+    .replyResult({ id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_CANCELED" } });
+
+  const working = await client.getTask({ id: "t-1" });
+  const canceled = await client.cancelTask({ id: "t-1" });
+
+  assert.equal(working.id, "t-1");
+  assert.equal(working.status?.state, TaskState.TASK_STATE_WORKING);
+  assert.equal(canceled.status?.state, TaskState.TASK_STATE_CANCELED);
+});
+
+test("sendMessageStream yields the events in order [SRV-88]", async () => {
+  const { client, a2a } = await connect();
+  await a2a().method("SendStreamingMessage").replyEvents(streamEvents);
+
+  const events = [];
+  for await (const event of client.sendMessageStream(userHi)) events.push(event);
+
+  assert.deepEqual(events.map((e) => e.payload?.$case), ["task", "statusUpdate", "artifactUpdate", "statusUpdate"]);
+  const last = events.at(-1)?.payload;
+  assert.ok(last?.$case === "statusUpdate");
+  assert.equal(last.value.status?.state, TaskState.TASK_STATE_COMPLETED);
+});
+
+test("sendMessageStream reads unwrapped events over HTTP+JSON [SRV-89]", async () => {
+  const { client, a2a } = await connect("HTTP+JSON");
+  await a2a("/message:stream").bareEvents().replyEvents(streamEvents);
+
+  const events = [];
+  for await (const event of client.sendMessageStream(userHi)) events.push(event);
+
+  assert.deepEqual(events.map((e) => e.payload?.$case), ["task", "statusUpdate", "artifactUpdate", "statusUpdate"]);
+});
+
+test("a JSON-RPC error rejects with TaskNotFoundError", async () => {
+  const { client, a2a } = await connect();
+  await a2a().method("GetTask").replyRpcError(-32001, "Task not found");
+
+  await assert.rejects(
+    client.getTask({ id: "missing" }),
+    (e) => e instanceof TaskNotFoundError && e.message.includes("Task not found"),
+  );
+});
+
+test("a push notification config is created and read back", async () => {
+  const { client, a2a } = await connect();
+  const config = { taskId: "t-1", id: "cfg-1", url: "https://example.com/hook", token: "secret" };
+  await a2a().method("CreateTaskPushNotificationConfig").matchEquals("/params/taskId", "t-1").replyResult(config);
+  await a2a().method("GetTaskPushNotificationConfig").matchEquals("/params/id", "cfg-1").replyResult(config);
+
+  const created = await client.createTaskPushNotificationConfig({ ...config, tenant: "", authentication: undefined });
+  const fetched = await client.getTaskPushNotificationConfig({ taskId: "t-1", id: "cfg-1", tenant: "" });
+
+  assert.equal(created.url, "https://example.com/hook");
+  assert.equal(fetched.token, "secret");
+});

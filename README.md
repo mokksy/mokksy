@@ -352,6 +352,10 @@ mokksy.a2a().method("SendStreamingMessage").delayBetweenChunks(Duration.ofMillis
 Kotlin has a typed DSL over the 1.0.0 models (`A2aMock`: `sendMessage() responds { task { ... } }`); `a2a-client` is
 the matching 1.0.0 client (`SendMessage`, `GetTask`, `SendStreamingMessage`, `SubscribeToTask`, ...). Stub paths can be
 prefixed (`a2a(path)`) so tests share one server.
+Verified with the official `@a2a-js/sdk` over JSON-RPC and HTTP+JSON streaming in
+[`typescript/examples/a2a.test.ts`](typescript/examples/a2a.test.ts). For the HTTP+JSON binding, stub
+`a2a(prefix + "/message:stream").bareEvents().replyEvents(...)`; unary HTTP+JSON replies are not enveloped, so use a
+`raw` stub.
 Not ported: push-notification receiving, because the Rust server does not initiate webhook callbacks.
 
 ### MCP
