@@ -106,6 +106,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-103** MUST — With `?scope={id}`, limit listing, removal, clearing and reset to that scope.
 - **SRV-133** MUST — Answer a request to `/__scope//<path>` (empty scope id) with `404` and an `Error` body, without journaling it.
 - **SRV-134** MUST — Answer an admin call with an empty `?scope=` with `400` and an `Error` body.
+- **SRV-141** MUST — With `?unscoped=true`, limit listing, removal, clearing and reset to stubs, requests and streams without a scope; reject it together with `scope` with `400`.
 
 ## Live streams
 

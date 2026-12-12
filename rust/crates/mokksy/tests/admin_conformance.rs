@@ -22,12 +22,12 @@ async fn stub_lifecycle_matches_the_spec() {
 
     c.health().await.unwrap();
 
-    let id = c.add_stub(None, &stub("/a")).await.unwrap().into_inner().id;
-    c.remove_stub(&id, None).await.unwrap();
-    assert_eq!(c.remove_stub(&id, None).await.unwrap_err().status().unwrap(), 404);
+    let id = c.add_stub(None, None, &stub("/a")).await.unwrap().into_inner().id;
+    c.remove_stub(&id, None, None).await.unwrap();
+    assert_eq!(c.remove_stub(&id, None, None).await.unwrap_err().status().unwrap(), 404);
 
-    c.add_stub(None, &stub("/b")).await.unwrap();
-    c.clear_stubs(None).await.unwrap();
+    c.add_stub(None, None, &stub("/b")).await.unwrap();
+    c.clear_stubs(None, None).await.unwrap();
 }
 
 #[tokio::test]
@@ -37,7 +37,7 @@ async fn invalid_respond_is_a_documented_400() {
     let mut bad = stub("/c");
     bad.respond.kind = "no-such-encoder".into();
 
-    match c.add_stub(None, &bad).await.unwrap_err() {
+    match c.add_stub(None, None, &bad).await.unwrap_err() {
         mokksy_client::Error::ErrorResponse(r) => {
             assert_eq!(r.status(), 400);
             assert!(r.error.contains("no-such-encoder"));
@@ -49,21 +49,21 @@ async fn invalid_respond_is_a_documented_400() {
 #[tokio::test]
 async fn journal_and_reset_match_the_spec() {
     let c = client().await;
-    c.add_stub(None, &stub("/hit")).await.unwrap();
+    c.add_stub(None, None, &stub("/hit")).await.unwrap();
     let base = c.baseurl().to_string();
     let http = reqwest::Client::new();
     http.post(format!("{base}/hit")).json(&json!({"model": "m"})).send().await.unwrap();
     http.post(format!("{base}/miss")).json(&json!({})).send().await.unwrap();
 
-    let all = c.list_requests(None, None).await.unwrap().into_inner();
+    let all = c.list_requests(None, None, None).await.unwrap().into_inner();
     assert_eq!(all.len(), 2);
     assert!(all.iter().any(|e| e.path == "/hit" && e.matched_stub.is_some()));
-    let unmatched = c.list_unmatched(None).await.unwrap().into_inner();
+    let unmatched = c.list_unmatched(None, None).await.unwrap().into_inner();
     assert_eq!(unmatched.len(), 1);
     assert_eq!(unmatched[0].path, "/miss");
 
-    c.reset(None).await.unwrap();
-    assert!(c.list_requests(None, None).await.unwrap().into_inner().is_empty());
+    c.reset(None, None).await.unwrap();
+    assert!(c.list_requests(None, None, None).await.unwrap().into_inner().is_empty());
 }
 
 #[tokio::test]
@@ -71,7 +71,7 @@ async fn encoder_specific_respond_fields_survive_the_spec_types() {
     let c = client().await;
     let mut s = stub("/extras");
     s.respond.extra.insert("body".into(), json!("payload"));
-    c.add_stub(None, &s).await.unwrap();
+    c.add_stub(None, None, &s).await.unwrap();
 
     let reply = reqwest::Client::new()
         .post(format!("{}/extras", c.baseurl()))
@@ -118,7 +118,7 @@ async fn oversized_request_is_a_413_and_is_journaled_as_unmatched() {
     let reply = reqwest::Client::new().post(format!("{url}/big")).body("x".repeat(2048)).send().await.unwrap();
     assert_eq!(reply.status(), 413);
 
-    let unmatched = Client::new(&url).list_unmatched(None).await.unwrap().into_inner();
+    let unmatched = Client::new(&url).list_unmatched(None, None).await.unwrap().into_inner();
     assert_eq!(unmatched.len(), 1);
     assert_eq!(unmatched[0].path, "/big");
 }
@@ -169,7 +169,7 @@ async fn unchecked_kind_lists_only_common_fields() {
 async fn journal_combines_repeated_headers_and_stamps_receive_time() {
     // [SRV-96, SRV-136]
     let c = client().await;
-    c.add_stub(None, &stub("/tagged")).await.unwrap();
+    c.add_stub(None, None, &stub("/tagged")).await.unwrap();
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
     reqwest::Client::new()
         .post(format!("{}/tagged", c.baseurl()))
@@ -180,7 +180,7 @@ async fn journal_combines_repeated_headers_and_stamps_receive_time() {
         .await
         .unwrap();
 
-    let all = c.list_requests(None, None).await.unwrap().into_inner();
+    let all = c.list_requests(None, None, None).await.unwrap().into_inner();
     let e = all.iter().find(|e| e.path == "/tagged").unwrap();
     assert_eq!(e.headers["x-tag"], "a, b");
     assert!(now() - e.received_at_ms < 60_000);

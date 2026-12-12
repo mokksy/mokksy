@@ -1,5 +1,6 @@
 //! Open live streams: connections held by `kind: "live"` stubs, fed through the admin API.
 use crate::stream::wire::Command;
+use mokksy_core::request::ScopeFilter;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::UnboundedSender;
@@ -25,9 +26,9 @@ impl Streams {
         self.open.lock().unwrap().remove(id);
     }
 
-    /// Ends the open streams of `scope` (all when `None`): dropping the sender ends the body cleanly.
-    pub fn close(&self, scope: Option<&str>) {
-        self.open.lock().unwrap().retain(|_, o| scope.is_some() && o.scope.as_deref() != scope);
+    /// Ends the open streams in the admitted scopes: dropping the sender ends the body cleanly.
+    pub fn close(&self, scope: ScopeFilter) {
+        self.open.lock().unwrap().retain(|_, o| !scope.admits(o.scope.as_deref()));
     }
 
     /// Ends the open streams of one stub.
@@ -35,13 +36,13 @@ impl Streams {
         self.open.lock().unwrap().retain(|_, o| o.stub_id.as_deref() != Some(stub_id));
     }
 
-    /// `(id, path, stub id)` of the open streams, optionally only those of one scope or path.
-    pub fn list(&self, scope: Option<&str>, path: Option<&str>) -> Vec<(String, String, Option<String>)> {
+    /// `(id, path, stub id)` of the open streams, optionally only those of the admitted scopes or one path.
+    pub fn list(&self, scope: ScopeFilter, path: Option<&str>) -> Vec<(String, String, Option<String>)> {
         self.open
             .lock()
             .unwrap()
             .iter()
-            .filter(|(_, o)| scope.is_none() || o.scope.as_deref() == scope)
+            .filter(|(_, o)| scope.admits(o.scope.as_deref()))
             .filter(|(_, o)| path.is_none_or(|p| o.path == p))
             .map(|(id, o)| (id.clone(), o.path.clone(), o.stub_id.clone()))
             .collect()
