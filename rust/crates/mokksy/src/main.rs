@@ -51,6 +51,19 @@ struct Args {
     version: bool,
 }
 
+impl Args {
+    fn set_switch(&mut self, flag: &str) -> bool {
+        let enabled = match flag {
+            "--exit-on-stdin-eof" => &mut self.exit_on_stdin_eof,
+            "--quiet" => &mut self.quiet,
+            "--version" => &mut self.version,
+            _ => return false,
+        };
+        *enabled = true;
+        true
+    }
+}
+
 /// Rejects unknown flags and a `--port`, `--host` or `--config` without a value; the first occurrence of a flag wins.
 fn parse(args: &[String]) -> Result<Args, String> {
     let mut out = Args {
@@ -62,25 +75,20 @@ fn parse(args: &[String]) -> Result<Args, String> {
         version: false,
     };
     let (mut host, mut port, mut config) = (None, None, None);
-    let mut rest = args.iter().skip(1);
-    while let Some(a) = rest.next() {
-        match a.as_str() {
-            "--exit-on-stdin-eof" => out.exit_on_stdin_eof = true,
-            "--quiet" => out.quiet = true,
-            "--version" => out.version = true,
-            "--port" | "--host" | "--config" => match rest.next() {
-                Some(v) if !v.starts_with("--") => {
-                    let slot = match a.as_str() {
-                        "--port" => &mut port,
-                        "--host" => &mut host,
-                        _ => &mut config,
-                    };
-                    slot.get_or_insert(v.clone());
-                }
-                _ => return Err(format!("{a} needs a value")),
-            },
-            _ => return Err(format!("unknown argument '{a}'")),
+    let mut rest = args.iter().skip(1).map(String::as_str);
+    while let Some(flag) = rest.next() {
+        if out.set_switch(flag) {
+            continue;
         }
+        let slot = match flag {
+            "--port" => &mut port,
+            "--host" => &mut host,
+            "--config" => &mut config,
+            _ => return Err(format!("unknown argument '{flag}'")),
+        };
+        let value =
+            rest.next().filter(|value| !value.starts_with("--")).ok_or_else(|| format!("{flag} needs a value"))?;
+        slot.get_or_insert_with(|| value.to_owned());
     }
     out.host = host.unwrap_or(out.host);
     out.port = port.unwrap_or(out.port);
@@ -126,5 +134,30 @@ mod tests {
         for bad in [&["--prot", "1"][..], &["--port"], &["--host", "--quiet"], &["stray"]] {
             assert!(super::parse(&args(bad)).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn repeated_value_flags_keep_the_first_value_but_validate_every_occurrence() {
+        // [SRV-1, SRV-8]
+        let parsed = super::parse(&args(&[
+            "--port",
+            "1",
+            "--port",
+            "2",
+            "--host",
+            "localhost",
+            "--host",
+            "127.0.0.1",
+            "--config",
+            "first.yaml",
+            "--config",
+            "second.yaml",
+        ]))
+        .unwrap();
+        assert_eq!(
+            (parsed.port.as_str(), parsed.host.as_str(), parsed.config.as_str()),
+            ("1", "localhost", "first.yaml")
+        );
+        assert_eq!(super::parse(&args(&["--port", "1", "--port"])).err().as_deref(), Some("--port needs a value"));
     }
 }

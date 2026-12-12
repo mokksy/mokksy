@@ -3,13 +3,14 @@ use crate::stream::wire::Command;
 use mokksy_core::request::ScopeFilter;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{mpsc, oneshot};
 
-pub(crate) struct Open {
-    pub path: String,
-    pub scope: Option<String>,
-    pub stub_id: Option<String>,
-    pub sender: UnboundedSender<Command>,
+struct Open {
+    path: String,
+    scope: Option<String>,
+    stub_id: Option<String>,
+    _close_on_drop: oneshot::Sender<()>,
+    sender: mpsc::UnboundedSender<Command>,
 }
 
 #[derive(Default)]
@@ -18,15 +19,25 @@ pub(crate) struct Streams {
 }
 
 impl Streams {
-    pub fn register(&self, id: String, open: Open) {
+    pub fn register(
+        &self,
+        id: String,
+        path: String,
+        scope: Option<String>,
+        stub_id: Option<String>,
+    ) -> (mpsc::UnboundedReceiver<Command>, oneshot::Receiver<()>) {
+        let (sender, commands) = mpsc::unbounded_channel();
+        let (close_on_drop, closed) = oneshot::channel();
+        let open = Open { path, scope, stub_id, _close_on_drop: close_on_drop, sender };
         self.open.lock().unwrap().insert(id, open);
+        (commands, closed)
     }
 
     pub fn remove(&self, id: &str) {
         self.open.lock().unwrap().remove(id);
     }
 
-    /// Ends the open streams in the admitted scopes: dropping the sender ends the body cleanly.
+    /// Ends the open streams in the admitted scopes and discards queued commands.
     pub fn close(&self, scope: ScopeFilter) {
         self.open.lock().unwrap().retain(|_, o| !scope.admits(o.scope.as_deref()));
     }

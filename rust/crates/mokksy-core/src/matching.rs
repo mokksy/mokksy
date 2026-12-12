@@ -116,11 +116,15 @@ fn values<'a>(path: &str, req: &'a Request) -> Vec<Cow<'a, Value>> {
 
 fn holds(m: &Matcher, req: &Request) -> bool {
     let values = values(&m.path, req);
+    let equals = |actual: &Value, expected: &Value| match (m.path.as_str(), actual.as_str(), expected.as_str()) {
+        ("method", Some(actual), Some(expected)) => actual.eq_ignore_ascii_case(expected),
+        _ => json_eq(actual, expected),
+    };
     if let Some(expected) = &m.equals_or_missing {
-        return values.is_empty() || values.iter().any(|v| json_eq(v, expected));
+        return values.is_empty() || values.iter().any(|v| equals(v, expected));
     }
     values.iter().any(|v| {
-        m.equals.as_ref().is_none_or(|e| json_eq(v, e))
+        m.equals.as_ref().is_none_or(|e| equals(v, e))
             && m.contains.as_ref().is_none_or(|c| leaf_contains(v, c))
             && m.regex.as_ref().is_none_or(|r| v.as_str().is_some_and(|s| r.is_match(s)))
             && m.near.is_none_or(|n| v.as_f64().is_some_and(|x| (x - n).abs() <= m.epsilon.unwrap_or(1e-6)))
@@ -313,7 +317,7 @@ mod tests {
 
     #[test]
     fn matcher_targets_select_request_parts() {
-        // [SRV-138, SRV-139]
+        // [SRV-42, SRV-138, SRV-139]
         let compiled = |v: Value| {
             let spec: StubSpec =
                 serde_json::from_value(json!({"path": "/p", "match": [v], "respond": {"kind": "raw"}})).unwrap();
@@ -322,6 +326,7 @@ mod tests {
         let req = request(Value::Null);
         let hit = |m: Value| score(&compiled(m), &req).is_some();
         assert!(hit(json!({"path": "header:X-Tenant", "equals": "acme"})));
+        assert!(!hit(json!({"path": "header:x-tenant", "equals": "ACME"})));
         assert!(hit(json!({"path": "header:x-tenant", "matches": "ac.*"})));
         assert!(hit(json!({"path": "header:x-tenant", "matches": "(?x) acme # tenant"})));
         assert!(!hit(json!({"path": "header:x-tenant", "matches": "ac"})));
@@ -333,6 +338,8 @@ mod tests {
         assert!(!hit(json!({"path": "query:tag", "equals": "c"})));
         assert!(hit(json!({"path": "path", "matches": "/[a-z]"})));
         assert!(hit(json!({"path": "method", "equals": "GET"})));
+        assert!(hit(json!({"path": "method", "equals": "get"})));
+        assert!(hit(json!({"path": "method", "equalsOrMissing": "get"})));
         assert!(!hit(json!({"path": "method", "near": 1})));
         let mut req = req;
         req.headers.insert("cookie".into(), "sid=abc".into());

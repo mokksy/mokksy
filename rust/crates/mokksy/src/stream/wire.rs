@@ -3,7 +3,7 @@ use axum::{body::Body, body::Bytes, response::Response};
 use mokksy_core::plan::{Frame, Framing, Step};
 use std::io;
 use std::time::Duration;
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::{mpsc::UnboundedReceiver, oneshot};
 use tokio::time::sleep;
 
 pub(crate) fn sse_frame((event, data): Frame) -> String {
@@ -73,23 +73,33 @@ pub(crate) fn script(
     response(framing, status, Body::from_stream(stream))
 }
 
-/// Streams whatever arrives on `commands` until `Close`, `Abort` or every sender is gone.
+/// Streams commands in order until `Close` or `Abort`. Registry removal cancels immediately and discards the queue.
 /// `on_end` runs when the body is dropped, whichever side ended it.
 pub(crate) fn live(
     framing: Framing,
     status: Option<u16>,
     mut commands: UnboundedReceiver<Command>,
+    mut closed: oneshot::Receiver<()>,
     initial: Duration,
     on_end: impl Send + 'static,
 ) -> Response {
     let stream = async_stream::stream! {
         let _guard = on_end;
-        sleep(initial).await;
-        while let Some(command) = commands.recv().await {
+        tokio::select! {
+            biased;
+            _ = &mut closed => return,
+            _ = sleep(initial) => {}
+        }
+        loop {
+            let command = tokio::select! {
+                biased;
+                _ = &mut closed => return,
+                command = commands.recv() => command,
+            };
             match command {
-                Command::Chunk(frame) => yield Ok::<_, io::Error>(Bytes::from(encode(framing, frame))),
-                Command::Close => return,
-                Command::Abort => {
+                Some(Command::Chunk(frame)) => yield Ok::<_, io::Error>(Bytes::from(encode(framing, frame))),
+                Some(Command::Close) | None => return,
+                Some(Command::Abort) => {
                     yield Err(io::Error::new(io::ErrorKind::ConnectionAborted, "aborted by admin"));
                     return;
                 }
@@ -102,6 +112,23 @@ pub(crate) fn live(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stream::live::Streams;
+    use futures_util::StreamExt;
+    use mokksy_core::request::ScopeFilter;
+
+    #[tokio::test]
+    async fn dropping_live_stream_registration_discards_queued_chunks_during_initial_delay() {
+        // [SRV-115]
+        let streams = Streams::default();
+        let (commands, closed) = streams.register("live".into(), "/live".into(), None, None);
+        let mut body =
+            live(Framing::Raw, None, commands, closed, Duration::from_secs(60), ()).into_body().into_data_stream();
+
+        assert!(streams.send("live", Command::Chunk((None, "queued".into()))));
+        assert!(futures_util::poll!(body.next()).is_pending());
+        streams.close(ScopeFilter::All);
+        assert!(matches!(futures_util::poll!(body.next()), std::task::Poll::Ready(None)));
+    }
 
     #[test]
     fn sse_frame_keeps_empty_and_multiline_data() {

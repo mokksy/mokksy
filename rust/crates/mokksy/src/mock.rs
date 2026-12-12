@@ -1,6 +1,6 @@
 //! Fallback handler: any non-admin request is matched against stubs and answered via the stub's encoder.
 use crate::scope::split_scope;
-use crate::stream::live::{Open, Registration};
+use crate::stream::live::Registration;
 use crate::stream::wire;
 use crate::{body, log, registration, Shared, MAX_BODY_ENV};
 use axum::{
@@ -18,8 +18,6 @@ use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::time::sleep;
-
-const STREAM_ID_HEADER: &str = "x-mokksy-stream-id";
 
 /// Repeated headers are combined in arrival order: `, ` (RFC 9110 5.3), `; ` for `cookie` (RFC 9113 8.2.3).
 fn headers_of(headers: &HeaderMap) -> HashMap<String, String> {
@@ -89,11 +87,9 @@ pub(crate) async fn handle(
     });
     log::request(&req, true, &format!("matched {id}{name}{tie}"));
     let mut response = respond(&s, &stub, &req, lifecycle).await;
-    let mut headers = registration::response_headers(&stub.respond).expect("headers validated at registration");
-    if response.headers().contains_key(STREAM_ID_HEADER) {
-        headers.remove(STREAM_ID_HEADER);
+    if let Err(e) = registration::apply_response_headers(&stub.respond, response.headers_mut()) {
+        return json_response(500, json!({"error": e}));
     }
-    response.headers_mut().extend(headers);
     response
 }
 
@@ -121,15 +117,18 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request, lifecycle: tokio::sync:
             wire::script(framing, status, steps, ms("delayMs"), ms("chunkDelayMs"))
         }
         Ok(Plan::Live { framing, status }) => {
-            let (sender, commands) = tokio::sync::mpsc::unbounded_channel();
             let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
-            s.streams.register(
-                id.clone(),
-                Open { path: req.path.clone(), scope: req.scope.clone(), stub_id: stub.id.clone(), sender },
+            let (commands, closed) =
+                s.streams.register(id.clone(), req.path.clone(), req.scope.clone(), stub.id.clone());
+            let mut response = wire::live(
+                framing,
+                status,
+                commands,
+                closed,
+                ms("delayMs"),
+                Registration { state: s.clone(), id: id.clone() },
             );
-            let mut response =
-                wire::live(framing, status, commands, ms("delayMs"), Registration { state: s.clone(), id: id.clone() });
-            response.headers_mut().insert(STREAM_ID_HEADER, id.parse().expect("ascii id"));
+            response.headers_mut().insert(registration::STREAM_ID_HEADER, id.parse().expect("ascii id"));
             response
         }
         Err(e) => json_response(500, json!({"error": e})),
