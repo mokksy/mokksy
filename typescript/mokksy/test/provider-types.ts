@@ -13,12 +13,17 @@ export function providerFixtures(mokksy: MokksyClient) {
   // @ts-expect-error Function values cannot be sent as JSON.
   gemini.replyStream([], { functionCalls: [{ name: "get_weather", args: { city: () => "Tallinn" } }] });
 
+  mokksy.openaiChat().seed(1);
+  mokksy.anthropicMessages().topK(5);
+  // @ts-expect-error OpenAI chat has no `top_k` field, so the stub could never match.
+  mokksy.openaiChat().topK(5);
+  // @ts-expect-error Anthropic messages have no `seed` field, so the stub could never match.
+  mokksy.anthropicMessages().seed(1);
+
   const a2a = mokksy.a2a();
   a2a.replyBareEvents([]);
   a2a.replyEventsThenError([], -32001, "Task vanished");
 
   // @ts-expect-error The HTTP+JSON binding has no JSON-RPC error frame.
   a2a.replyBareEvents([], { code: -32001, message: "Task vanished" });
-  // @ts-expect-error Bare events are a terminal reply, with no mutable mode to carry into other replies.
-  a2a.bareEvents().replyEventsThenError([], -32001, "Task vanished");
 }

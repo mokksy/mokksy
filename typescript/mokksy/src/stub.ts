@@ -52,6 +52,10 @@ export class RegisteredStub {
   }
 }
 
+/** Matches the request's `stream` flag; `whenMissing` is the API's default, which an absent flag also satisfies. */
+export const streamIs = (value: boolean, whenMissing: boolean) =>
+  whenMissing === value ? { path: "/stream", equalsOrMissing: value } : { path: "/stream", equals: value };
+
 /** A `POST` stub under construction; a `reply*` method registers it and returns the {@link RegisteredStub}. */
 export class Stub {
   #client: StubRegistry;
@@ -82,14 +86,17 @@ export class Stub {
   /** Serve a single request, then remove the stub. */
   once(): this { this.#once = true; return this; }
 
+  /** Stream-aware builders raise this: their replies carry a `stream` condition, which would otherwise outrank an error. */
+  protected errorPriority = 0;
+
   replyError(status: number, body: string, contentType = "application/json"): Promise<RegisteredStub> {
-    return this.reply("raw", { status, body, contentType });
+    return this.reply("raw", { status, body, contentType }, "", [], this.errorPriority);
   }
 
-  protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = []): Promise<RegisteredStub> {
+  protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = [], priority = 0): Promise<RegisteredStub> {
     return this.#client.register({
       method: "POST", path: this.#path + pathSuffix, headers: Object.fromEntries(this.#headers),
-      match: [...this.#match, ...extraMatch], once: this.#once,
+      match: [...this.#match, ...extraMatch], once: this.#once, priority,
       respond: { kind, delayMs: this.#delayMs, chunkDelayMs: this.#chunkDelayMs, ...fields },
     });
   }

@@ -1,5 +1,5 @@
-import type { ChatApi } from "./chat.ts";
-import { Stub } from "./stub.ts";
+import { ChatStub, type ChatApi } from "./chat.ts";
+import { Stub, streamIs } from "./stub.ts";
 
 /** OpenAI chat completions, served by {@link ChatStub}. */
 export const openaiChatApi: ChatApi = {
@@ -7,10 +7,16 @@ export const openaiChatApi: ChatApi = {
   systemPath: "/messages/[role=system]/content", maxTokensPath: "/max_completion_tokens",
 };
 
+/** OpenAI chat completions; unlike other {@link ChatStub}s it can match `seed`. */
+export class OpenAIChatStub extends ChatStub {
+  seed(v: number) { return this.matchEquals("/seed", v); }
+}
+
 /** OpenAI Responses API. */
 export class ResponsesStub extends Stub {
+  protected override errorPriority = 1;
   model(v: string) { return this.matchEquals("/model", v); }
-  temperature(v: number) { return this.matchEquals("/temperature", v); }
+  temperature(v: number) { return this.matchNear("/temperature", v); }
   maxOutputTokens(v: number) { return this.matchEquals("/max_output_tokens", v); }
   instructionsContains(text: string) { return this.matchContains("/instructions", text); }
   /** Any string under `input` matches: text, image URL, file id or name. */
@@ -19,11 +25,11 @@ export class ResponsesStub extends Stub {
 
   /** Buffered JSON; answers when `stream` is false or omitted. */
   replyText(text: string) {
-    return this.reply("openai.responses", { text }, "", [{ path: "/stream", equalsOrMissing: false }]);
+    return this.reply("openai.responses", { text }, "", [streamIs(false, false)]);
   }
   /** SSE events (`response.output_text.delta` per chunk); answers only `stream: true`. */
   replyStream(chunks: string[]) {
-    return this.reply("openai.responses.stream", { chunks }, "", [{ path: "/stream", equals: true }]);
+    return this.reply("openai.responses.stream", { chunks }, "", [streamIs(true, false)]);
   }
 }
 

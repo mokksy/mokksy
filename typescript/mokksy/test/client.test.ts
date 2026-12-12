@@ -218,3 +218,84 @@ test("verifyNoUnmatchedStubs throws an AssertionError for a stub that matched no
     await s.reset();
   }
 });
+
+const post = (url: string, body: object) =>
+  fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+test("OpenAI chat streaming and buffered stubs for one model do not collide", async () => {
+  // [CLIENT-36]
+  const model = `gpt-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    await s.openaiChat().model(model).replyText("buffered");
+    await s.openaiChat().model(model).replyStream(["streamed"]);
+    const url = `${s.baseUrl}/v1/chat/completions`;
+    const messages = [{ role: "user", content: "hi" }];
+    const plain = await (await post(url, { model, messages })).json() as { choices: { message: { content: string } }[] };
+    assert.equal(plain.choices[0].message.content, "buffered");
+    const explicit = await post(url, { model, messages, stream: false });
+    assert.equal((await explicit.json() as typeof plain).choices[0].message.content, "buffered");
+    const streamed = await post(url, { model, messages, stream: true });
+    assert.match(streamed.headers.get("content-type") ?? "", /text\/event-stream/);
+    assert.match(await streamed.text(), /streamed/);
+  } finally {
+    await s.reset();
+  }
+});
+
+test("Anthropic streaming and buffered stubs for one model do not collide", async () => {
+  // [CLIENT-36]
+  const model = `claude-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    await s.anthropicMessages().model(model).replyText("buffered");
+    await s.anthropicMessages().model(model).replyStream(["streamed"]);
+    const url = `${s.baseUrl}/v1/messages`;
+    const messages = [{ role: "user", content: "hi" }];
+    const plain = await (await post(url, { model, messages, max_tokens: 5, stream: false })).json() as { content: { text: string }[] };
+    assert.equal(plain.content[0].text, "buffered");
+    const streamed = await post(url, { model, messages, max_tokens: 5, stream: true });
+    assert.match(streamed.headers.get("content-type") ?? "", /text\/event-stream/);
+    assert.match(await streamed.text(), /streamed/);
+  } finally {
+    await s.reset();
+  }
+});
+
+test("temperature 0.7 matches the f32 value 0.699999988 on chat and responses stubs", async () => {
+  // [CLIENT-36]
+  const model = `gpt-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    await s.openaiChat().model(model).temperature(0.7).topP(0.9).replyText("chat");
+    await s.openaiResponses().model(model).temperature(0.7).replyText("resp");
+    const chat = await post(`${s.baseUrl}/v1/chat/completions`, {
+      model, messages: [{ role: "user", content: "hi" }], temperature: 0.699999988, top_p: 0.899999976,
+    });
+    assert.equal(chat.status, 200);
+    const resp = await post(`${s.baseUrl}/v1/responses`, { model, input: "hi", temperature: 0.699999988 });
+    assert.equal(resp.status, 200);
+    const off = await post(`${s.baseUrl}/v1/chat/completions`, {
+      model, messages: [{ role: "user", content: "hi" }], temperature: 0.71, top_p: 0.9,
+    });
+    assert.equal(off.status, 404);
+  } finally {
+    await s.reset();
+  }
+});
+
+test("a specific replyError beats a generic replyText for the same model", async () => {
+  // [CLIENT-36]
+  const model = `gpt-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    await s.openaiChat().model(model).replyText("generic");
+    await s.openaiChat().model(model).userMessageContains("boom").replyError(500, "{}");
+    const url = `${s.baseUrl}/v1/chat/completions`;
+    const ask = (content: string) => post(url, { model, messages: [{ role: "user", content }] });
+    assert.equal((await ask("boom")).status, 500);
+    assert.equal((await ask("fine")).status, 200);
+  } finally {
+    await s.reset();
+  }
+});
