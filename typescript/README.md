@@ -26,6 +26,7 @@ Responses, embeddings and moderation:
 
 ```ts
 await mokksy.openaiResponses().model("gpt-4o").instructionsContains("pirate").replyText("Arr!");
+await mokksy.openaiResponses().model("gpt-4o").replyStream(["Ar", "r!"]);
 await mokksy.openaiEmbeddings().model("my-embed").replyEmbeddings([0.25, 0.5]);
 await mokksy.openaiModeration().model("my-mod").category("violence", 0.9).replyFlagged(true);
 ```

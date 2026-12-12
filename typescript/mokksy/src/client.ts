@@ -308,6 +308,10 @@ export class ResponsesStub extends Stub {
   userMessageContains(text: string) { return this.inputContains(text); }
 
   replyText(text: string) { return this.reply("openai.responses", { text }); }
+  /** SSE events (`response.output_text.delta` per chunk); answers only `stream: true`. */
+  replyStream(chunks: string[]) {
+    return this.reply("openai.responses.stream", { chunks }, "", [{ path: "/stream", equals: true }]);
+  }
 }
 
 /** OpenAI embeddings. */

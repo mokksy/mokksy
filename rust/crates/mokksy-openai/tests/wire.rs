@@ -145,3 +145,50 @@ fn openai_responses() {
             "content": [{"type": "output_text", "text": "Hi", "annotations": []}]}])
     );
 }
+
+#[test]
+fn openai_responses_stream() {
+    // [SRV-79]
+    let frames = events(
+        json!({"kind": "openai.responses.stream", "chunks": ["Hel", "lo"]}),
+        json!({"model": "m", "stream": true}),
+    );
+    let names: Vec<&str> = frames.iter().map(|(event, _)| event.as_deref().unwrap()).collect();
+    assert_eq!(
+        names,
+        [
+            "response.created",
+            "response.in_progress",
+            "response.output_item.added",
+            "response.content_part.added",
+            "response.output_text.delta",
+            "response.output_text.delta",
+            "response.output_text.done",
+            "response.content_part.done",
+            "response.output_item.done",
+            "response.completed",
+        ]
+    );
+    for (i, (event, data)) in frames.iter().enumerate() {
+        assert_eq!(event.as_deref(), data["type"].as_str());
+        assert_eq!(data["sequence_number"], i);
+    }
+    for (_, data) in &frames[2..9] {
+        let item_id = data.get("item_id").unwrap_or(&data["item"]["id"]);
+        assert_eq!(item_id, "msg_7");
+        assert_eq!(data["output_index"], 0);
+        if data.get("content_index").is_some() {
+            assert_eq!(data["content_index"], 0);
+        }
+    }
+    for (_, data) in &frames[..2] {
+        assert_eq!(data["response"]["status"], "in_progress");
+        assert_eq!(data["response"]["output"], json!([]));
+        assert_eq!(data["response"]["usage"], Value::Null);
+    }
+    let done = &frames[9].1["response"];
+    assert_eq!(done["status"], "completed");
+    assert!(done["usage"].is_object());
+    assert_eq!(done["output"][0]["content"][0]["text"], "Hello");
+    assert_eq!(done["created_at"], frames[0].1["response"]["created_at"]);
+}

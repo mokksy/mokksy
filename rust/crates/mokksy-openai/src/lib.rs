@@ -35,6 +35,7 @@ const EMBEDDINGS_FIELDS: &[(&str, Field)] = &[("embeddings", Field::Array), ("mo
 const MODERATION_FIELDS: &[(&str, Field)] =
     &[("flagged", Field::Bool), ("categories", Field::Array), ("model", Field::Str)];
 const RESPONSES_FIELDS: &[(&str, Field)] = &[("text", Field::Str), ("model", Field::Str)];
+const RESPONSES_STREAM_FIELDS: &[(&str, Field)] = &[("chunks", Field::Array), ("model", Field::Str)];
 const CHAT_FIELDS: &[(&str, Field)] = &[
     ("text", Field::Str),
     ("toolCalls", Field::Array),
@@ -60,6 +61,25 @@ fn finish_reason<'a>(spec: &'a Value, calls: &[ToolCall]) -> &'a str {
 
 fn function_call(call: &ToolCall, arguments: String) -> Value {
     json!({"id": call.id, "type": "function", "function": {"name": call.name, "arguments": arguments}})
+}
+
+/// A Responses API `response` object; `completed: false` gives the in-progress snapshot (empty output, null usage).
+fn response(spec: &Value, req: &Value, id: u64, text: &str, completed: bool, created_at: u64) -> Value {
+    let (input, output) = (words_in(&req["input"]) + words_in(&req["instructions"]), text.split_whitespace().count());
+    let content = json!([{"type": "output_text", "text": text, "annotations": []}]);
+    let items = json!([{"id": format!("msg_{id:x}"), "type": "message", "role": "assistant", "status": "completed", "content": content}]);
+    json!({
+        "id": format!("resp_{id:x}"), "object": "response", "created_at": created_at,
+        "status": if completed { "completed" } else { "in_progress" },
+        "model": model_of(spec, req), "instructions": req["instructions"], "temperature": req["temperature"],
+        "top_p": req.get("top_p").cloned().unwrap_or(json!(1.0)), "max_output_tokens": req["max_output_tokens"],
+        "parallel_tool_calls": true, "tool_choice": "auto", "tools": [], "truncation": "disabled",
+        "error": null, "incomplete_details": null, "metadata": null,
+        "output": if completed { items } else { json!([]) },
+        "usage": if completed { json!({"input_tokens": input, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+                      "output_tokens": output, "output_tokens_details": {"reasoning_tokens": output / 3},
+                      "total_tokens": input + output}) } else { Value::Null }
+    })
 }
 
 pub fn register(r: &mut Registry) {
@@ -105,21 +125,37 @@ pub fn register(r: &mut Registry) {
     });
     r.add_checked("openai.responses", RESPONSES_FIELDS, |spec, req, id| {
         let text = str_of(spec, "text").ok_or("openai.responses needs `text`")?;
-        let (input, output) =
-            (words_in(&req["input"]) + words_in(&req["instructions"]), text.split_whitespace().count());
-        let body = json!({
-            "id": format!("resp_{id:x}"), "object": "response", "created_at": now(), "status": "completed",
-            "model": model_of(spec, req), "instructions": req["instructions"], "temperature": req["temperature"],
-            "top_p": req.get("top_p").cloned().unwrap_or(json!(1.0)), "max_output_tokens": req["max_output_tokens"],
-            "parallel_tool_calls": true, "tool_choice": "auto", "tools": [], "truncation": "disabled",
-            "error": null, "incomplete_details": null, "metadata": null,
-            "output": [{"id": format!("msg_{id:x}"), "type": "message", "role": "assistant", "status": "completed",
-                        "content": [{"type": "output_text", "text": text, "annotations": []}]}],
-            "usage": {"input_tokens": input, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
-                      "output_tokens": output, "output_tokens_details": {"reasoning_tokens": output / 3},
-                      "total_tokens": input + output}
+        Ok(Plan::json(200, &response(spec, req, id, text, true, now())))
+    });
+    r.add_checked("openai.responses.stream", RESPONSES_STREAM_FIELDS, |spec, req, id| {
+        let chunks = chunks_of(spec)?;
+        let text = chunks.concat();
+        let (item, part) = (format!("msg_{id:x}"), json!({"type": "output_text", "text": "", "annotations": []}));
+        let message = |status: &str, content: Value| json!({"id": item, "type": "message", "role": "assistant", "status": status, "content": content});
+        let created_at = now();
+        let started = |text: &str, done: bool| response(spec, req, id, text, done, created_at);
+        let mut events = vec![
+            ("response.created", json!({"response": started("", false)})),
+            ("response.in_progress", json!({"response": started("", false)})),
+            ("response.output_item.added", json!({"output_index": 0, "item": message("in_progress", json!([]))})),
+            ("response.content_part.added", json!({"item_id": item, "output_index": 0, "content_index": 0, "part": part})),
+        ];
+        events.extend(chunks.iter().map(|c| {
+            ("response.output_text.delta", json!({"item_id": item, "output_index": 0, "content_index": 0, "delta": c, "logprobs": []}))
+        }));
+        let done = json!({"type": "output_text", "text": text, "annotations": []});
+        events.extend([
+            ("response.output_text.done", json!({"item_id": item, "output_index": 0, "content_index": 0, "text": text, "logprobs": []})),
+            ("response.content_part.done", json!({"item_id": item, "output_index": 0, "content_index": 0, "part": done})),
+            ("response.output_item.done", json!({"output_index": 0, "item": message("completed", json!([done]))})),
+            ("response.completed", json!({"response": started(&text, true)})),
+        ]);
+        let frames = events.into_iter().enumerate().map(|(i, (name, mut data))| {
+            data["type"] = json!(name);
+            data["sequence_number"] = json!(i);
+            (Some(name.to_string()), data.to_string())
         });
-        Ok(Plan::json(200, &body))
+        Ok(Plan::Sse(frames.collect()))
     });
     r.add_checked("openai.chat", CHAT_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "call", id)?;
