@@ -42,8 +42,8 @@ The generated language specifications used separate IDs for these shared require
 
 | Current | Former Java | Former Kotlin |
 | --- | --- | --- |
-| CLIENT-10 | JAVA-15 | KT-11 |
-| CLIENT-11 | JAVA-16, JAVA-17 | KT-13 |
+| CLIENT-10 | JAVA-15 | — |
+| CLIENT-11 | JAVA-16, JAVA-17 | — |
 | CLIENT-20 | JAVA-20 | KT-20 |
 | CLIENT-21 | JAVA-21 | KT-21 |
 | CLIENT-22 | JAVA-22 | KT-22 |
@@ -61,5 +61,4 @@ The generated language specifications used separate IDs for these shared require
 | CLIENT-51 | JAVA-51 | KT-72 |
 | CLIENT-60 | JAVA-60 | KT-80 |
 | CLIENT-61 | JAVA-61 | KT-81 |
-| CLIENT-62 | JAVA-62 | KT-82 |
 | CLIENT-63 | JAVA-63 | KT-83 |

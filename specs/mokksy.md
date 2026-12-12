@@ -78,7 +78,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 - **SRV-90** MUST — Answer `GET /__mokksy/health` with `200` and `ok`.
 - **SRV-91** MUST — List stubs in registration order with their `matchCount` since the journal was last cleared.
-- **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent (SRV-103 limits it to the scope).
+- **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent from the requested scope, or from the server without `?scope` (SRV-103).
 - **SRV-93** MUST — On `DELETE /__mokksy/stubs`, remove stubs and keep the journal.
 - **SRV-94** MUST — On `DELETE /__mokksy/requests`, clear the journal and match counts and keep the stubs.
 - **SRV-95** MUST — On `POST /__mokksy/reset`, remove stubs and journal entries.

@@ -35,7 +35,7 @@ Both clients implement the [shared client contract](clients.md) and [AI-Mocks pr
 
 ## Scopes
 
-- **KT-71** MUST — `withScope` removes the scope's stubs and requests when its block ends, fails or is cancelled. `close()` of a scope waits for cleanup.
+- **KT-71** MUST — `withScope` removes the scope's stubs and requests when its block ends, fails or is cancelled. `close()` of a scope blocks until cleanup finishes.
 
 ## Streams
 
