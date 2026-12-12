@@ -2,7 +2,7 @@
 
 - [`mokksy/`](mokksy/): `MokksyServer` runs the `mokksy` process, `MokksyClient` registers stubs on it (chat, responses,
   embeddings and moderation for OpenAI, plus Anthropic, Gemini, MCP and A2A).
-- [`examples/`](examples/): the official OpenAI, Anthropic, Gemini, Ollama and MCP SDKs against the mock; they are the
+- [`examples/`](examples/): the official OpenAI, Anthropic, Gemini, Ollama, MCP and A2A (`@a2a-js/sdk`) SDKs against the mock; they are the
   conformance tests.
 
 ```ts

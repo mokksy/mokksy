@@ -1,13 +1,13 @@
-//! A2A mock encoders (<https://a2a-protocol.org/latest/specification/>). Requests are JSON-RPC 2.0 posted to `/`;
-//! stubs match `/method` (`message/send`, `message/stream`, `tasks/get`, ...) and supply the reply.
-//! The agent card is served with the generic `raw` kind on `GET /.well-known/agent-card.json`.
+//! A2A mock encoders (<https://a2a-protocol.org/latest/specification/>). JSON-RPC 2.0 requests are posted to the
+//! stub's path (default `/`); stubs match `/method` (`SendMessage`, `SendStreamingMessage`, `GetTask`, ...) and supply the reply.
+//! The agent card is served with the generic `raw` kind on `GET <prefix>/.well-known/agent-card.json`.
 //!
 //! - `a2a.result`: `{result}` -> JSON-RPC result, echoing the request `id` unless the spec sets `id`.
 //! - `a2a.error`: `{code, message, data?}` -> JSON-RPC error.
-//! - `a2a.stream`: `{events:[...], bare?}` -> SSE, one `data:` JSON-RPC result per event; `bare: true` sends the
-//!   events unwrapped (the 1.0.0 REST-style stream).
+//! - `a2a.stream`: `{events:[...], bare?}` -> SSE, one `data:` JSON-RPC result per event; `bare: true` sends each event
+//!   unwrapped, as the HTTP+JSON binding streams them (`POST /message:stream`).
 //!
-//! Method names and payload shapes come from the stub, so both 0.3.0 (`message/send`) and 1.0.0 (`SendMessage`) work.
+//! Method names and payloads come from the stub, so 1.0.0 (`SendMessage`) and legacy 0.3.0 (`message/send`) both work.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
 use mokksy_core::spec::{jsonrpc, rpc_error};
@@ -68,15 +68,14 @@ mod tests {
 
     #[test]
     fn stream_emits_one_envelope_per_event() {
-        let Plan::Sse(f) =
-            run("a2a.stream", json!({"events": [{"kind": "task"}, {"kind": "status-update"}]}), json!({"id": 5}))
+        let Plan::Sse(f) = run("a2a.stream", json!({"events": [{"task": {}}, {"statusUpdate": {}}]}), json!({"id": 5}))
         else {
             panic!()
         };
         assert_eq!(f.len(), 2);
         assert_eq!(
             serde_json::from_str::<Value>(&f[1].1).unwrap(),
-            json!({"jsonrpc": "2.0", "id": 5, "result": {"kind": "status-update"}})
+            json!({"jsonrpc": "2.0", "id": 5, "result": {"statusUpdate": {}}})
         );
     }
 
