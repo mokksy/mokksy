@@ -21,7 +21,8 @@ Kotlin adds the `gemini().generateContent { }` request DSLs. Both clients take J
 - **SRV-84** MUST — Encode `anthropic.messages` and `anthropic.messages.stream` in the Anthropic Messages format.
 - **SRV-85** MUST — Accept `toolCalls` (`name`, optional `arguments` object and `id`) on OpenAI chat and Anthropic kinds, and default the finish reason to `tool_calls` or `tool_use`.
 - **SRV-86** MUST — Encode Ollama chat, generate and embed replies as JSON. Chat and generate also support NDJSON streaming.
-- **SRV-87** MUST — Encode `gemini.generate` as JSON and `gemini.generate.stream` as SSE that ends with an empty-text chunk.
+- **SRV-87** MUST — Encode `gemini.generate` as JSON and `gemini.generate.stream` as SSE that ends with an empty-text chunk, or with the function-call chunk (SRV-78).
+- **SRV-78** MUST — Send `functionCalls` (`name`, optional `args` object) of `gemini.generate` and `gemini.generate.stream` as `functionCall` parts of the candidate's content, after the text; a stream sends them in its final frame instead of the empty-text part.
 - **SRV-88** MUST — Echo the request `id` in `mcp.*` and `a2a.*` JSON-RPC replies; `a2a.*` may pin another `id`.
 - **SRV-89** MUST — Send `a2a.stream` events without the JSON-RPC envelope when `bare` is true.
 - **SRV-79** MUST — Send `openai.responses.stream` `chunks` as Responses SSE events named by their `type`, in order: `response.created`, `response.in_progress`, `response.output_item.added`, `response.content_part.added`, one `response.output_text.delta` per chunk, `response.output_text.done`, `response.content_part.done`, `response.output_item.done`, then `response.completed` with the joined text. Every event carries a `sequence_number` counting from 0.
