@@ -79,6 +79,7 @@ fn openai_chat_stream_with_usage() {
 
 #[test]
 fn openai_chat_stream_with_a_tool_call() {
+    // [SRV-80, SRV-85]
     let start = json!({"index": 0, "id": "call_7_0", "type": "function",
         "function": {"name": "get_weather", "arguments": ""}});
     let arguments = json!({"index": 0, "function": {"arguments": "{\"city\":\"Tallinn\"}"}});
@@ -121,6 +122,7 @@ fn openai_embeddings_as_base64_when_requested() {
 
 #[test]
 fn openai_moderation_flags_only_the_given_categories() {
+    // [SRV-82]
     let v = body(json!({"kind": "openai.moderation", "flagged": true,
         "categories": [{"name": "violence", "score": 0.9, "inputTypes": ["text"]}]}));
     let result = &v["results"][0];

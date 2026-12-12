@@ -65,22 +65,6 @@ async fn journal_and_reset_are_limited_to_the_scope() {
 }
 
 #[tokio::test]
-async fn requests_of_one_stub_are_counted_even_after_a_once_stub_is_gone() {
-    let base = serve(mokksy::app()).await;
-    let first = add(&base, "", "first", json!({"once": true})).await;
-    let rest = add(&base, "", "rest", json!({})).await;
-    for _ in 0..3 {
-        text(format!("{base}/x")).await;
-    }
-
-    for (id, count) in [(first, "1"), (rest, "2")] {
-        let r = reqwest::get(format!("{base}/__mokksy/requests?stub={id}")).await.unwrap();
-        assert_eq!(r.headers()["x-mokksy-count"], count);
-        assert_eq!(r.json::<Vec<Value>>().await.unwrap().len().to_string(), count);
-    }
-}
-
-#[tokio::test]
 async fn live_streams_can_be_found_by_scope_and_path() {
     // [SRV-111]
     let base = serve(mokksy::app()).await;

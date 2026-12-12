@@ -17,6 +17,7 @@ fn stub(path: &str) -> types::Stub {
 
 #[tokio::test]
 async fn stub_lifecycle_matches_the_spec() {
+    // [SRV-20, SRV-92]
     let c = client().await;
 
     c.health().await.unwrap();
@@ -31,6 +32,7 @@ async fn stub_lifecycle_matches_the_spec() {
 
 #[tokio::test]
 async fn invalid_respond_is_a_documented_400() {
+    // [SRV-24, SRV-25]
     let c = client().await;
     let mut bad = stub("/c");
     bad.respond.kind = "no-such-encoder".into();
@@ -82,6 +84,7 @@ async fn encoder_specific_respond_fields_survive_the_spec_types() {
 
 #[tokio::test]
 async fn stubs_that_would_misbehave_are_rejected() {
+    // [SRV-24, SRV-26, SRV-27, SRV-28, SRV-29]
     let url = serve(mokksy::app()).await;
     let raw = json!({"kind": "raw"});
     let bad = [
@@ -104,6 +107,7 @@ async fn stubs_that_would_misbehave_are_rejected() {
 
 #[tokio::test]
 async fn oversized_request_is_a_413_and_is_journaled_as_unmatched() {
+    // [SRV-96]
     let url = serve(mokksy::app_with_limit(mokksy::default_registry(), 1024)).await;
     let reply = reqwest::Client::new().post(format!("{url}/big")).body("x".repeat(2048)).send().await.unwrap();
     assert_eq!(reply.status(), 413);

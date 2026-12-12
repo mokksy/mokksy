@@ -5,7 +5,7 @@ import { mokksy } from "./mokksy.ts";
 
 const ollama = new Ollama({ host: mokksy.baseUrl });
 
-test("chat", async () => {
+test("chat [SRV-86]", async () => {
   await mokksy.register({
     method: "POST", path: "/api/chat", match: [{ path: "/stream", equals: false }],
     respond: { kind: "ollama.chat", text: "Hello!" },
@@ -16,7 +16,7 @@ test("chat", async () => {
   assert.equal(response.message.content, "Hello!");
 });
 
-test("streaming chat", async () => {
+test("streaming chat [SRV-86]", async () => {
   await mokksy.register({
     method: "POST", path: "/api/chat", match: [{ path: "/stream", equals: true }],
     respond: { kind: "ollama.chat.stream", chunks: ["1", "2", "3"] },

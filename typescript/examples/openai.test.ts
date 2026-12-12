@@ -18,6 +18,7 @@ test("chat completion text and finish reason [SRV-80]", async () => {
     model, messages: [{ role: "user", content: "Please say hello" }],
   });
 
+  assert.equal(completion.model, model);
   assert.equal(completion.choices[0].message.content, "Hello!");
   assert.equal(completion.choices[0].finish_reason, "stop");
 });
@@ -40,9 +41,10 @@ test("streams text and a usage chunk [SRV-80] [SRV-81]", async () => {
   const model = newModel();
   await mokksy.openaiChat().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
 
-  const stream = await openai.chat.completions.create({
+  const { data: stream, response } = await openai.chat.completions.create({
     model, messages: userHi, stream: true, stream_options: { include_usage: true },
-  });
+  }).withResponse();
+  assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream/);
   let text = "";
   let usage: OpenAI.CompletionUsage | undefined;
   for await (const chunk of stream) {
@@ -85,7 +87,7 @@ for (const [status, type, error] of [
   });
 }
 
-test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", async () => {
+test("a reply slower than the SDK timeout raises APIConnectionTimeoutError [SRV-70]", async () => {
   const model = newModel();
   const s = mokksy.scope();
   try {
@@ -100,7 +102,7 @@ test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", asy
   }
 });
 
-test("embeddings [SRV-82]", async () => {
+test("embeddings (SDK default base64) [SRV-82]", async () => {
   const model = newModel();
   await mokksy.openaiEmbeddings().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
 

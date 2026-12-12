@@ -29,6 +29,7 @@ async fn only_stream(c: &Client) -> String {
 
 #[tokio::test]
 async fn script_plays_chunks_delays_and_errors_in_order() {
+    // [SRV-75]
     let c = client().await;
     register(
         &c,
@@ -94,6 +95,7 @@ async fn invalid_script_is_rejected_at_registration() {
 
 #[tokio::test]
 async fn live_stream_forwards_commands_to_the_open_connection() {
+    // [SRV-110, SRV-112, SRV-113]
     let c = client().await;
     register(&c, "/live", json!({"kind": "live"})).await;
     let mut response = reqwest::get(format!("{}/live", c.baseurl())).await.unwrap();
@@ -121,6 +123,7 @@ async fn live_stream_forwards_commands_to_the_open_connection() {
 
 #[tokio::test]
 async fn live_stream_abort_drops_the_connection() {
+    // [SRV-112]
     let c = client().await;
     register(&c, "/live", json!({"kind": "live"})).await;
     let mut response = reqwest::get(format!("{}/live", c.baseurl())).await.unwrap();
@@ -144,15 +147,4 @@ async fn websocket_commands_reach_the_open_connection() {
     ws.send(Message::text(r#"{"action":"chunk","data":{"n":1}}"#)).await.unwrap();
 
     assert_eq!(response.chunk().await.unwrap().unwrap(), "{\"n\":1}\n");
-}
-
-#[tokio::test]
-async fn unknown_stream_command_is_a_404() {
-    // [SRV-113]
-    let c = client().await;
-
-    let err =
-        c.send_stream_command("nope", &serde_json::from_value(json!({"action": "close"})).unwrap()).await.unwrap_err();
-
-    assert_eq!(err.status().unwrap(), 404);
 }

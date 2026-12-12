@@ -138,6 +138,7 @@ mod tests {
 
     #[test]
     fn http_conditions_are_scored_and_explained() {
+        // [SRV-41, SRV-43, SRV-44, SRV-45, SRV-46]
         let spec: StubSpec = serde_json::from_value(json!({
             "path": "/things/\\d+", "pathIsRegex": true, "query": {"q": "a b"},
             "cookies": {"id": "1"}, "cookiePatterns": {"session": "sess-.*"}, "absentCookies": ["admin"],
@@ -166,6 +167,7 @@ mod tests {
 
     #[test]
     fn pointer_with_filter_and_wildcard() {
+        // [SRV-47, SRV-48, SRV-50]
         let b = json!({"messages":[{"role":"system","content":"s"},{"role":"user","content":"hello world"}]});
         let m = |path: &str, c: &str| Matcher {
             path: path.into(),
@@ -190,6 +192,7 @@ mod tests {
 
     #[test]
     fn near_tolerates_f32_rounding() {
+        // [SRV-51]
         let near = |n: f64| Matcher { path: "/t".into(), equals: None, contains: None, near: Some(n), epsilon: None };
         let body = json!({"t": 0.5559474f32 as f64});
         assert!(holds(&near(0.5559474303093578), &body));

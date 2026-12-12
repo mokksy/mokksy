@@ -11,6 +11,7 @@ async fn post(url: String, body: &Value) -> (u16, String) {
 
 #[tokio::test]
 async fn bad_respond_fields_are_rejected_with_a_reason() {
+    // [SRV-26]
     let base = serve(mokksy::app()).await;
     let call = |c: Value| json!({"kind": "openai.chat", "toolCalls": [c]});
     for (respond, reason) in [
@@ -43,6 +44,7 @@ async fn a_bad_stream_command_is_a_400() {
 
 #[tokio::test]
 async fn a_mistyped_admin_url_is_not_journaled() {
+    // [SRV-99]
     let base = serve(mokksy::app()).await;
     let r = reqwest::get(format!("{base}/__mokksy/request")).await.unwrap();
     assert_eq!(r.status(), 404);
