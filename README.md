@@ -310,7 +310,23 @@ optional `id`, on `openai.chat`, `anthropic.messages` and their `.stream` kinds.
 ### Config file
 
 `mokksy --config stubs.yaml` (or `MOKKSY_CONFIG=stubs.yaml`) registers stubs before the port opens. The format
-is the one of [Mokksy's file-based configuration](https://mokksy.dev/docs/mokksy/file-config/).
+is a list of `stubs`, each in the admin API `Stub` format, with provider kinds, `match`, `priority` and `once`:
+
+```yaml
+stubs:
+  - name: hello
+    method: POST
+    path: /v1/chat/completions
+    match:
+      - path: /model
+        equals: gpt-4o
+    respond:
+      kind: openai.chat
+      text: Hello
+```
+
+An entry with `response` instead of `respond` is the deprecated legacy format of
+[Mokksy's file-based configuration](https://mokksy.dev/docs/mokksy/file-config/).
 `sse` and `stream` responses are always `200`: any other `status` on them is rejected at startup.
 
 ### Scripted and live streams

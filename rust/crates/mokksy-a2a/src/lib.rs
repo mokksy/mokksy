@@ -79,6 +79,7 @@ mod tests {
         assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["id"], 1);
     }
 
+    // [SRV-88]
     #[test]
     fn stream_emits_one_envelope_per_event() {
         let f = frames(run("a2a.stream", json!({"events": [{"task": {}}, {"statusUpdate": {}}]}), json!({"id": 5})));
@@ -113,6 +114,7 @@ mod tests {
         assert_eq!(f.len(), 1);
     }
 
+    // [SRV-89]
     #[test]
     fn bare_stream_skips_the_envelope() {
         let f = frames(run("a2a.stream", json!({"bare": true, "events": [{"statusUpdate": {}}]}), json!({"id": 5})));

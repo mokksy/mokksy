@@ -1,4 +1,6 @@
-//! YAML stub file, in the format of Mokksy's file-based configuration.
+//! YAML (or JSON) stub file. Each entry of `stubs` is either a stub in the admin API `Stub` format (it has
+//! `respond`), or a legacy entry (it has `response`; deprecated, it cannot use provider kinds, `match`, `priority`
+//! or `once`). File stubs are never scoped.
 use crate::{registration, State};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -7,7 +9,7 @@ use std::collections::HashMap;
 #[derive(Deserialize)]
 struct File {
     #[serde(default)]
-    stubs: Vec<Entry>,
+    stubs: Vec<serde_yaml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -61,10 +63,18 @@ const METHODS: [&str; 7] = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OP
 /// Registers every stub of the file; stops at the first invalid one.
 pub(crate) fn load(state: &State, yaml: &str) -> Result<(), String> {
     let file: File = serde_yaml::from_str(yaml).map_err(|e| e.to_string())?;
-    for (i, entry) in file.stubs.into_iter().enumerate() {
-        let label = entry.name.clone().unwrap_or_else(|| format!("stubs[{i}]"));
-        let stub = to_stub(entry).map_err(|e| format!("{label}: {e}"))?;
-        let stub = serde_json::from_value(stub).map_err(|e| format!("{label}: {e}"))?;
+    for (i, mut value) in file.stubs.into_iter().enumerate() {
+        value.apply_merge().map_err(|e| format!("stubs[{i}]: {e}"))?;
+        let label = value.get("name").and_then(|n| n.as_str()).map_or_else(|| format!("stubs[{i}]"), String::from);
+        let stub = match (value.get("respond").is_some(), value.get("response").is_some()) {
+            (true, false) => serde_yaml::from_value(value).map_err(|e| format!("{label}: {e}"))?,
+            (false, true) => {
+                let entry = serde_yaml::from_value(value).map_err(|e| format!("{label}: {e}"))?;
+                let stub = to_stub(entry).map_err(|e| format!("{label}: {e}"))?;
+                serde_json::from_value(stub).map_err(|e| format!("{label}: {e}"))?
+            }
+            _ => return Err(format!("{label}: needs `respond` (API stub) or `response` (legacy)")),
+        };
         registration::register(state, stub, None).map_err(|e| format!("{label}: {e}"))?;
     }
     Ok(())

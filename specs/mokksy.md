@@ -19,8 +19,9 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-11** MUST — Fail to start when the `--config` file cannot be read.
 - **SRV-12** MUST — Warn and start without stubs when the `MOKKSY_CONFIG` file does not exist.
 - **SRV-13** MUST — Fail to start on the first invalid stub in the file, naming it.
-- **SRV-14** MUST — Reject a `sse` or `stream` response that has no chunks or sets a `status` other than 200.
+- **SRV-14** MUST — For a legacy entry, reject a `sse` or `stream` response that has no chunks or sets a `status` other than 200.
 - **SRV-15** MUST — Default a config stub's method to `GET`.
+- **SRV-16** MUST — Accept, in the file's `stubs` list, stubs in the admin API `Stub` format (any entry with `respond`), next to legacy entries (with `response`).
 
 ## Stub registration
 

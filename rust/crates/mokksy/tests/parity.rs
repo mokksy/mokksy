@@ -193,6 +193,53 @@ stubs:
     }
 }
 
+#[tokio::test]
+async fn config_mixes_api_stubs_and_legacy_stubs() {
+    // [SRV-16]
+    let yaml = r#"
+stubs:
+  - name: hello
+    method: POST
+    path: /v1/chat/completions
+    match:
+      - path: /model
+        equals: gpt-4o
+    respond:
+      kind: openai.chat
+      text: Hello
+  - path: /legacy
+    response:
+      body: Old
+"#;
+    let base = serve(mokksy::app_with_config(mokksy::default_registry(), 1024, yaml).unwrap()).await;
+
+    let chat = reqwest::Client::new()
+        .post(format!("{base}/v1/chat/completions"))
+        .json(&serde_json::json!({"model": "gpt-4o", "messages": []}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(chat.status().as_u16(), 200);
+    assert!(chat.text().await.unwrap().contains("Hello"));
+    let other = reqwest::Client::new()
+        .post(format!("{base}/v1/chat/completions"))
+        .json(&serde_json::json!({"model": "other", "messages": []}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(other.status().as_u16(), 404, "the `match` of the file stub applies");
+    assert_eq!(reqwest::get(format!("{base}/legacy")).await.unwrap().text().await.unwrap(), "Old");
+
+    for (bad, named) in [
+        ("stubs: [{name: neither, path: /a}]", "neither"),
+        ("stubs: [{name: both, path: /a, respond: {kind: raw}, response: {}}]", "both"),
+        ("stubs: [{name: unknown, path: /a, respond: {kind: no.such.kind}}]", "unknown"),
+    ] {
+        let err = mokksy::app_with_config(mokksy::default_registry(), 1024, bad).unwrap_err();
+        assert!(err.to_string().contains(named), "{bad}: {err}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn concurrent_calls_consume_a_once_stub_exactly_once_and_fall_back() {
     // [SRV-60, SRV-61, SRV-97]
