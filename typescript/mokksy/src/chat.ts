@@ -2,7 +2,7 @@ import { Stub, type Fields, type StubRegistry } from "./stub.ts";
 
 export type ChatApi = { kind: string; finishKey: string; systemPath: string; maxTokensPath: string };
 
-/** OpenAI chat completions or Anthropic messages. */
+/** A chat API shaped like OpenAI chat completions; [ChatApi] holds what differs per provider. */
 export class ChatStub extends Stub {
   #api: ChatApi;
   #finish: Fields = {};
@@ -34,12 +34,3 @@ export class ChatStub extends Stub {
     return { ...this.#finish, ...(this.#toolCalls.length > 0 && { toolCalls: this.#toolCalls }) };
   }
 }
-
-export const openaiChatApi: ChatApi = {
-  kind: "openai.chat", finishKey: "finishReason",
-  systemPath: "/messages/[role=system]/content", maxTokensPath: "/max_completion_tokens",
-};
-
-export const anthropicMessagesApi: ChatApi = {
-  kind: "anthropic.messages", finishKey: "stopReason", systemPath: "/system", maxTokensPath: "/max_tokens",
-};

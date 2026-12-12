@@ -1,9 +1,10 @@
 import { A2AStub } from "./a2a.ts";
-import { anthropicMessagesApi, ChatStub, openaiChatApi } from "./chat.ts";
+import { anthropicMessagesApi } from "./anthropic.ts";
+import { ChatStub } from "./chat.ts";
 import { GeminiStub } from "./gemini.ts";
 import { McpStub } from "./mcp.ts";
 import { OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub } from "./ollama.ts";
-import { EmbeddingsStub, ModerationStub, ResponsesStub } from "./openai.ts";
+import { EmbeddingsStub, ModerationStub, openaiChatApi, ResponsesStub } from "./openai.ts";
 
 /** Registers stubs and reads the request journal of a running `mokksy`. */
 export class MokksyClient {
