@@ -107,4 +107,4 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-120** MUST — Log each mock request's method, path, outcome and body to stderr.
 - **SRV-121** MUST — Keep request header values and query strings out of the log (SRV-66).
 - **SRV-122** MUST — Truncate a logged body after 2000 characters.
-- **SRV-123** SHOULD — Color the log when stderr is a terminal; `NO_COLOR` disables color and `FORCE_COLOR` forces it.
+- **SRV-123** SHOULD — Color the log when stderr is a terminal; `NO_COLOR` disables color and `FORCE_COLOR` forces it (manual).

@@ -178,4 +178,19 @@ internal class ScopeTest {
 
         stub.remove() shouldBe false
     }
+
+    @Test
+    suspend fun `replyError uses the given status, body and content type`() {
+        // [CLIENT-23]
+        mokksy.withScope { scope ->
+            scope.stream("/broken").replyError(418, "short and stout", "text/plain")
+
+            HttpClient().use { http ->
+                val reply = http.post(scope.baseUrl() + "/broken")
+                reply.status.value shouldBe 418
+                reply.bodyAsText() shouldBe "short and stout"
+                reply.headers["Content-Type"] shouldBe "text/plain"
+            }
+        }
+    }
 }
