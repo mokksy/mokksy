@@ -153,7 +153,7 @@ pub fn register(r: &mut Registry) {
             data["sequence_number"] = json!(i);
             (Some(name.to_string()), data.to_string())
         });
-        Ok(Plan::Sse(frames.collect()))
+        Ok(Plan::sse(frames.collect()))
     });
     r.add_checked("openai.chat", CHAT_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "call", id)?;
@@ -201,6 +201,6 @@ pub fn register(r: &mut Registry) {
             f.push(chunk(json!([]), Some(json!({"prompt_tokens": 1, "completion_tokens": n, "total_tokens": 1 + n}))));
         }
         f.push((None, "[DONE]".into()));
-        Ok(Plan::Sse(f))
+        Ok(Plan::sse(f))
     });
 }

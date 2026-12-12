@@ -36,8 +36,9 @@ fn encode(framing: Framing, frame: Frame) -> String {
     }
 }
 
-fn response(framing: Framing, body: Body) -> Response {
+fn response(framing: Framing, status: Option<u16>, body: Body) -> Response {
     Response::builder()
+        .status(status.unwrap_or(200))
         .header("content-type", framing.content_type())
         .header("cache-control", "no-cache")
         .body(body)
@@ -45,7 +46,13 @@ fn response(framing: Framing, body: Body) -> Response {
 }
 
 /// Plays a script: every step waits its own `delayMs`, after the initial delay and `between` the steps.
-pub(crate) fn script(framing: Framing, steps: Vec<Step>, initial: Duration, between: Duration) -> Response {
+pub(crate) fn script(
+    framing: Framing,
+    status: Option<u16>,
+    steps: Vec<Step>,
+    initial: Duration,
+    between: Duration,
+) -> Response {
     let stream = async_stream::stream! {
         sleep(initial).await;
         for (i, step) in steps.into_iter().enumerate() {
@@ -63,13 +70,14 @@ pub(crate) fn script(framing: Framing, steps: Vec<Step>, initial: Duration, betw
             }
         }
     };
-    response(framing, Body::from_stream(stream))
+    response(framing, status, Body::from_stream(stream))
 }
 
 /// Streams whatever arrives on `commands` until `Close`, `Abort` or every sender is gone.
 /// `on_end` runs when the body is dropped, whichever side ended it.
 pub(crate) fn live(
     framing: Framing,
+    status: Option<u16>,
     mut commands: UnboundedReceiver<Command>,
     initial: Duration,
     on_end: impl Send + 'static,
@@ -88,7 +96,7 @@ pub(crate) fn live(
             }
         }
     };
-    response(framing, Body::from_stream(stream))
+    response(framing, status, Body::from_stream(stream))
 }
 
 #[cfg(test)]

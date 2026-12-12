@@ -85,7 +85,7 @@ mod tests {
     fn custom_provider_plugs_in() {
         let mut r = Registry::core();
         assert!(r.get("gemini.generate").is_none());
-        r.add("gemini.generate", |_, _, _| Ok(Plan::Sse(vec![])));
+        r.add("gemini.generate", |_, _, _| Ok(Plan::sse(vec![])));
         assert!(r.get("gemini.generate").is_some() && r.get("raw").is_some());
     }
 }

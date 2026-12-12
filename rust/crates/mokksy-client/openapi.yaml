@@ -69,6 +69,7 @@ paths:
     delete:
       operationId: clearStubs
       summary: Remove all stubs
+      description: Also ends the open live streams of the scope (every scope without `scope`).
       parameters:
         - $ref: "#/components/parameters/Scope"
       responses:
@@ -138,6 +139,7 @@ paths:
     post:
       operationId: reset
       summary: Remove all stubs and clear the journal
+      description: Also ends the open live streams of the scope (every scope without `scope`).
       parameters:
         - $ref: "#/components/parameters/Scope"
       responses:
@@ -351,7 +353,7 @@ components:
       type: object
       description: >
         `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject
-        unknown fields and fields of the wrong type.
+        unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200).
       required: [kind]
       properties:
         kind:

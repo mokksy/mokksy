@@ -51,13 +51,14 @@ pub fn register(r: &mut Registry) {
             }
             frames.push((None, envelope(spec, req, "error", rpc_error(err, "a2a.stream error")?).to_string()));
         }
-        Ok(Plan::Sse(frames))
+        Ok(Plan::sse(frames))
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mokksy_core::testing::frames;
     use serde_json::json;
 
     fn run(kind: &str, spec: Value, req: Value) -> Plan {
@@ -80,10 +81,7 @@ mod tests {
 
     #[test]
     fn stream_emits_one_envelope_per_event() {
-        let Plan::Sse(f) = run("a2a.stream", json!({"events": [{"task": {}}, {"statusUpdate": {}}]}), json!({"id": 5}))
-        else {
-            panic!()
-        };
+        let f = frames(run("a2a.stream", json!({"events": [{"task": {}}, {"statusUpdate": {}}]}), json!({"id": 5})));
         assert_eq!(f.len(), 2);
         assert_eq!(
             serde_json::from_str::<Value>(&f[1].1).unwrap(),
@@ -94,13 +92,11 @@ mod tests {
     // [SRV-77]
     #[test]
     fn stream_error_ends_with_a_jsonrpc_error() {
-        let Plan::Sse(f) = run(
+        let f = frames(run(
             "a2a.stream",
             json!({"events": [{"task": {}}], "error": {"code": -32001, "message": "gone", "data": {"k": 1}}}),
             json!({"id": 5}),
-        ) else {
-            panic!()
-        };
+        ));
         assert_eq!(f.len(), 2);
         assert_eq!(
             serde_json::from_str::<Value>(&f[1].1).unwrap(),
@@ -113,16 +109,13 @@ mod tests {
         let spec = json!({"events": [], "error": {"code": "x", "message": "m"}});
         assert!(r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).is_err());
         let spec = json!({"events": [{}], "error": null});
-        let Plan::Sse(f) = r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).unwrap() else { panic!() };
+        let f = frames(r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).unwrap());
         assert_eq!(f.len(), 1);
     }
 
     #[test]
     fn bare_stream_skips_the_envelope() {
-        let Plan::Sse(f) = run("a2a.stream", json!({"bare": true, "events": [{"statusUpdate": {}}]}), json!({"id": 5}))
-        else {
-            panic!()
-        };
+        let f = frames(run("a2a.stream", json!({"bare": true, "events": [{"statusUpdate": {}}]}), json!({"id": 5})));
         assert_eq!(f[0].1, r#"{"statusUpdate":{}}"#);
     }
 

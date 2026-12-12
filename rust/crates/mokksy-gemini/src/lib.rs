@@ -94,7 +94,7 @@ pub fn register(r: &mut Registry) {
             }
             (None, response(spec, prompt, output, parts, (i == last).then_some(finish.as_str()), &rid).to_string())
         });
-        Ok(Plan::Sse(frames.collect()))
+        Ok(Plan::sse(frames.collect()))
     };
     r.add_checked("gemini.generate", GENERATE_FIELDS, generate)
         .add_checked("gemini.generate.stream", STREAM_FIELDS, stream)
@@ -110,11 +110,9 @@ mod tests {
     fn stream_ends_with_an_empty_chunk() {
         let mut r = Registry::core();
         register(&mut r);
-        let Plan::Sse(f) =
-            r.get("gemini.generate.stream").unwrap()(&json!({"chunks": ["a", "b"]}), &Value::Null, 1).unwrap()
-        else {
-            panic!("expected sse")
-        };
+        let f = mokksy_core::testing::frames(
+            r.get("gemini.generate.stream").unwrap()(&json!({"chunks": ["a", "b"]}), &Value::Null, 1).unwrap(),
+        );
         assert_eq!(f.len(), 3);
         assert_eq!(serde_json::from_str::<Value>(&f[2].1).unwrap()["candidates"][0]["content"]["parts"][0]["text"], "");
     }

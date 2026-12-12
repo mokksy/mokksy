@@ -71,6 +71,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-74** MUST — For `sse`, send each of `frames` as a server-sent event, splitting multi-line data into several `data:` lines.
 - **SRV-75** MUST — For `stream`, play `steps` in order, each after its own `delayMs`, with `chunkDelayMs` (SRV-71) between steps: `chunk` sends a frame, `error` sends an `error` event and continues, `abort` drops the connection.
 - **SRV-76** MUST — Frame `stream` and `live` output as `sse` (default), `ndjson` or `raw`.
+- **SRV-131** MUST — For `sse`, `stream` and `live`, answer with `status` (default 200).
 
 Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
@@ -101,6 +102,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-112** MUST — Accept `chunk`, `error`, `close` and `abort` on `POST /__mokksy/streams/{id}/commands`, answering `204`.
 - **SRV-113** MUST — Answer `404` to a command for a stream that is not open.
 - **SRV-114** MUST — Accept the same commands as text messages on the WebSocket `/__mokksy/streams/{id}/ws`.
+- **SRV-115** MUST — On `POST /__mokksy/reset` and `DELETE /__mokksy/stubs`, end the open live streams of the affected scope (every scope without `?scope`); on `DELETE /__mokksy/stubs/{id}`, end that stub's streams.
 
 ## Request log
 

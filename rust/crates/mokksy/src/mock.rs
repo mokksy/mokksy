@@ -10,7 +10,7 @@ use axum::{
     response::Response,
 };
 use mokksy_core::engine::Found;
-use mokksy_core::plan::{Frame, Framing, Plan, Step};
+use mokksy_core::plan::Plan;
 use mokksy_core::request::Request;
 use mokksy_core::stub::Stub;
 use serde_json::{json, Value};
@@ -97,13 +97,10 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
             log::response(&body);
             Response::builder().status(status).header("content-type", content_type).body(Body::from(body)).unwrap()
         }
-        Ok(Plan::Sse(frames)) => wire::script(Framing::Sse, chunks(frames), ms("delayMs"), ms("chunkDelayMs")),
-        Ok(Plan::Lines(lines)) => {
-            let frames = lines.into_iter().map(|l| (None, l));
-            wire::script(Framing::Lines, chunks(frames), ms("delayMs"), ms("chunkDelayMs"))
+        Ok(Plan::Script { framing, steps, status }) => {
+            wire::script(framing, status, steps, ms("delayMs"), ms("chunkDelayMs"))
         }
-        Ok(Plan::Script { framing, steps }) => wire::script(framing, steps, ms("delayMs"), ms("chunkDelayMs")),
-        Ok(Plan::Live { framing }) => {
+        Ok(Plan::Live { framing, status }) => {
             let (sender, commands) = tokio::sync::mpsc::unbounded_channel();
             let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
             s.streams.register(
@@ -111,16 +108,12 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
                 Open { path: req.path.clone(), scope: req.scope.clone(), stub_id: stub.id.clone(), sender },
             );
             let mut response =
-                wire::live(framing, commands, ms("delayMs"), Registration { state: s.clone(), id: id.clone() });
+                wire::live(framing, status, commands, ms("delayMs"), Registration { state: s.clone(), id: id.clone() });
             response.headers_mut().insert("x-mokksy-stream-id", id.parse().expect("ascii id"));
             response
         }
         Err(e) => json_response(500, json!({"error": e})),
     }
-}
-
-fn chunks(frames: impl IntoIterator<Item = Frame>) -> Vec<Step> {
-    frames.into_iter().map(|frame| Step::Chunk { delay_ms: 0, frame }).collect()
 }
 
 fn json_response(status: u16, body: Value) -> Response {

@@ -49,18 +49,18 @@ pub enum Plan {
         content_type: String,
         body: String,
     },
-    /// Server-sent events: `(event name, data)` frames.
-    Sse(Vec<Frame>),
-    /// Newline-delimited JSON (`application/x-ndjson`), one line per element.
-    Lines(Vec<String>),
-    /// A script of chunks, errors and aborts, each with its own delay.
+    /// A script of chunks, errors and aborts, each with its own delay; `status` defaults to 200.
+    /// See [`Plan::sse`] and [`Plan::lines`] for the common cases.
     Script {
         framing: Framing,
         steps: Vec<Step>,
+        status: Option<u16>,
     },
     /// Hold the connection open; chunks arrive later through the admin API (`/__mokksy/streams`).
+    /// `status` defaults to 200.
     Live {
         framing: Framing,
+        status: Option<u16>,
     },
 }
 
@@ -68,5 +68,20 @@ impl Plan {
     /// A JSON reply with the given `status`.
     pub fn json(status: u16, body: &Value) -> Self {
         Plan::Body { status, content_type: "application/json".into(), body: body.to_string() }
+    }
+
+    /// Server-sent events: `(event name, data)` frames.
+    pub fn sse(frames: Vec<Frame>) -> Self {
+        Self::chunks(Framing::Sse, frames)
+    }
+
+    /// Newline-delimited JSON (`application/x-ndjson`), one line per element.
+    pub fn lines(lines: Vec<String>) -> Self {
+        Self::chunks(Framing::Lines, lines.into_iter().map(|l| (None, l)).collect())
+    }
+
+    fn chunks(framing: Framing, frames: Vec<Frame>) -> Self {
+        let steps = frames.into_iter().map(|frame| Step::Chunk { delay_ms: 0, frame }).collect();
+        Plan::Script { framing, steps, status: None }
     }
 }
