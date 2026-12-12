@@ -1,4 +1,11 @@
+import type { ChatApi } from "./chat.ts";
 import { Stub } from "./stub.ts";
+
+/** OpenAI chat completions, served by [ChatStub]. */
+export const openaiChatApi: ChatApi = {
+  kind: "openai.chat", finishKey: "finishReason",
+  systemPath: "/messages/[role=system]/content", maxTokensPath: "/max_completion_tokens",
+};
 
 /** OpenAI Responses API. */
 export class ResponsesStub extends Stub {
