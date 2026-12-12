@@ -38,6 +38,15 @@ await mokksy.gemini("gemini-2.0-flash").topK(40).systemMessageContains("pirate")
 await mokksy.gemini("gemini-2.0-flash").replyStream(["1", "2", "3"]);
 ```
 
+Ollama (`new Ollama({ host: mokksy.baseUrl })`; `replyText` answers `stream: false`, the SDK default; `replyStream` answers `stream: true` or omitted):
+
+```ts
+await mokksy.ollamaChat().model("llama3").toolCall("get_weather", { city: "Tallinn" }).replyToolCalls();
+await mokksy.ollamaChat().model("llama3").replyStream(["1", "2", "3"]);
+await mokksy.ollamaGenerate().model("llama3").promptContains("hi").replyText("Hello!");
+await mokksy.ollamaEmbed().model("embed").replyEmbeddings([0.25, 0.5]);
+```
+
 Tests that share a server can each take a scope, with private stubs and a private request log:
 
 ```ts

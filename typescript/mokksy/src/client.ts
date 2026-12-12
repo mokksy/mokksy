@@ -49,6 +49,13 @@ export class MokksyClient {
     });
   }
 
+  /** Ollama `/api/chat`: `replyText` answers `stream: false` (the SDK default); `replyStream` answers `stream: true` or omitted. */
+  ollamaChat(): OllamaChatStub { return new OllamaChatStub(this, "/api/chat", "ollama.chat"); }
+  /** Ollama `/api/generate`. */
+  ollamaGenerate(): OllamaGenerateStub { return new OllamaGenerateStub(this, "/api/generate", "ollama.generate"); }
+  /** Ollama `/api/embed`. */
+  ollamaEmbed(): OllamaEmbedStub { return new OllamaEmbedStub(this, "/api/embed"); }
+
   /** Gemini Developer API stubs for `model`; `apiVersion` is the SDK's, `v1beta` by default. */
   gemini(model: string, apiVersion = "v1beta"): GeminiStub {
     return new GeminiStub(this, `/${apiVersion}/models/${model}`, model);
@@ -157,9 +164,9 @@ class Stub {
     return this.reply("raw", { status, body, contentType });
   }
 
-  protected reply(kind: string, fields: Fields, pathSuffix = ""): Promise<string> {
+  protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = []): Promise<string> {
     return this.#client.register({
-      method: "POST", path: this.#path + pathSuffix, headers: this.#headers, match: this.#match, once: this.#once,
+      method: "POST", path: this.#path + pathSuffix, headers: this.#headers, match: [...this.#match, ...extraMatch], once: this.#once,
       respond: { kind, delayMs: this.#delayMs, chunkDelayMs: this.#chunkDelayMs, ...fields },
     });
   }
@@ -231,6 +238,63 @@ export class GeminiStub extends Stub {
   replyStream(chunks: string[]) {
     return this.reply("gemini.generate.stream", { chunks, model: this.#model, ...this.#finish }, ":streamGenerateContent");
   }
+}
+
+/** Ollama chat and generate: `replyText` answers `stream: false`, `replyStream` answers `stream: true` or omitted. */
+abstract class OllamaStub extends Stub {
+  #kind: string;
+
+  constructor(client: MokksyClient, path: string, kind: string) {
+    super(client, path);
+    this.#kind = kind;
+  }
+
+  model(v: string) { return this.matchEquals("/model", v); }
+  temperature(v: number) { return this.matchNear("/options/temperature", v); }
+  topP(v: number) { return this.matchNear("/options/top_p", v); }
+  topK(v: number) { return this.matchEquals("/options/top_k", v); }
+  seed(v: number) { return this.matchEquals("/options/seed", v); }
+  maxTokens(v: number) { return this.matchEquals("/options/num_predict", v); }
+
+  protected fields(): Fields { return {}; }
+
+  replyText(text: string) {
+    return this.reply(this.#kind, { text, ...this.fields() }, "", [{ path: "/stream", equals: false }]);
+  }
+  /** NDJSON: one line per chunk, then a final line with `done: true`. */
+  replyStream(chunks: string[]) {
+    return this.reply(`${this.#kind}.stream`, { chunks, ...this.fields() });
+  }
+}
+
+/** Ollama `/api/chat`. */
+export class OllamaChatStub extends OllamaStub {
+  #toolCalls: object[] = [];
+
+  userMessageContains(text: string) { return this.matchContains("/messages/[role=user]/content", text); }
+  systemMessageContains(text: string) { return this.matchContains("/messages/[role=system]/content", text); }
+  /** Adds a native tool call (`arguments` is an object); sent with the reply, or before the final line of a stream. */
+  toolCall(name: string, args: object) { this.#toolCalls.push({ function: { name, arguments: args } }); return this; }
+
+  /** Replies with the tool calls and empty content; answers only `stream: false`. For a stream, use `replyStream([])`. */
+  replyToolCalls() { return this.replyText(""); }
+
+  protected override fields(): Fields { return this.#toolCalls.length > 0 ? { toolCalls: this.#toolCalls } : {}; }
+}
+
+/** Ollama `/api/generate`. */
+export class OllamaGenerateStub extends OllamaStub {
+  promptContains(text: string) { return this.matchContains("/prompt", text); }
+  systemContains(text: string) { return this.matchContains("/system", text); }
+}
+
+/** Ollama `/api/embed`. */
+export class OllamaEmbedStub extends Stub {
+  model(v: string) { return this.matchEquals("/model", v); }
+  inputContains(text: string) { return this.matchContains("/input", text); }
+
+  /** Replies with these vectors in order as `embeddings`. */
+  replyEmbeddings(...vectors: number[][]) { return this.reply("ollama.embed", { embeddings: vectors }); }
 }
 
 /** OpenAI Responses API. */
