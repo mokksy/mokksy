@@ -45,6 +45,25 @@ test("removeStub and unknown kind", async () => {
   await assert.rejects(mokksy.register({ path: "/x", respond: { kind: "nope" } }), /unknown respond.kind/);
 });
 
+test("a header named __proto__ is required like any other header", async () => {
+  const scoped = mokksy.scope();
+  const path = "/headers";
+  try {
+    await scoped.mcp(path).header("__proto__", "expected").replyError(418, "matched", "text/plain");
+    const url = scoped.baseUrl + path;
+    const withoutHeader = await fetch(url, { method: "POST" });
+    const withHeader = await fetch(url, {
+      method: "POST",
+      headers: [["__proto__", "expected"]],
+    });
+
+    assert.equal(withoutHeader.status, 404);
+    assert.equal(withHeader.status, 418);
+  } finally {
+    await scoped.reset();
+  }
+});
+
 test("echoes a string JSON-RPC id [SRV-88]", async () => {
   const path = `/mcp-${crypto.randomUUID()}`;
   await mokksy.mcp(path).method("resources/read").replyRpcError(-32002, "Resource not found");
