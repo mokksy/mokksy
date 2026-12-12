@@ -89,8 +89,11 @@ impl StubStore {
         drop(stubs);
         let winner = winner?;
         let ((rank, _), stub) = &candidates[winner];
-        // queued `once` stubs tie on purpose
-        let tied_with = candidates.get(winner + 1).filter(|next| !stub.once && next.0 .0 == *rank).map(|n| n.1.clone());
+        // queued `once` stubs tie on purpose (SRV-62)
+        let tied_with = (!stub.once)
+            .then(|| candidates[winner + 1..].iter().take_while(|next| next.0 .0 == *rank).find(|next| !next.1.once))
+            .flatten()
+            .map(|n| n.1.clone());
         if stub.once {
             // ponytail: O(n) removal of consumed once-stubs; fine until thousands of stubs
             self.stubs.write().unwrap().retain(|x| !Arc::ptr_eq(x, stub));

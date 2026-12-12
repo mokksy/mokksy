@@ -13,9 +13,9 @@ Both clients implement the [shared client contract](clients.md) and [AI-Mocks pr
 
 - **KT-10** MUST — On the JVM, `MokksyServer.start()` launches a local server, finding the binary as in JAVA-11.
 - **KT-11** MUST — `connect(url)` works on every target (CLIENT-10).
-- **KT-12** MUST — Release the HTTP client when `connect` fails or is cancelled.
+- **KT-12** MUST — Release the HTTP client when `connect` fails or is cancelled (manual).
 - **KT-13** MUST — `close()` also releases the HTTP client (CLIENT-11).
-- **KT-14** MUST — Time out an admin call after 30 s.
+- **KT-14** MUST — Time out an admin call after 10 s (manual).
 
 ## DSL
 
