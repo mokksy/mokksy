@@ -12,9 +12,9 @@ Both clients implement the [shared client contract](clients.md) and [AI-Mocks pr
 ## Start and connect
 
 - **KT-10** MUST — On the JVM, `MokksyServer.start()` launches a local server, finding the binary as in JAVA-11.
-- **KT-11** MUST — `connect(url)` works on every target, checks health with a 5 s timeout and throws `IllegalStateException` when the check fails.
+- **KT-11** MUST — `connect(url)` works on every target (CLIENT-10).
 - **KT-12** MUST — Release the HTTP client when `connect` fails or is cancelled.
-- **KT-13** MUST — `close()` releases the HTTP client and stops a server this client started, leaving a remote one running.
+- **KT-13** MUST — `close()` also releases the HTTP client (CLIENT-11).
 - **KT-14** MUST — Time out an admin call after 30 s.
 
 ## DSL
@@ -35,8 +35,8 @@ Both clients implement the [shared client contract](clients.md) and [AI-Mocks pr
 
 ## Scopes
 
-- **KT-71** MUST — `withScope` removes the scope's stubs and requests when its block ends, fails or is cancelled.
+- **KT-71** MUST — `withScope` removes the scope's stubs and requests when its block ends, fails or is cancelled. `close()` of a scope waits for cleanup.
 
 ## Streams
 
-- **KT-82** MUST — `awaitLiveStream` throws `IllegalStateException` after `timeout`, measured in real time even under a test dispatcher.
+- **KT-82** MUST — Measure the CLIENT-62 timeout in real time, even under a test dispatcher.

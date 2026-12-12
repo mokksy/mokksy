@@ -14,10 +14,10 @@ as of 2026-12-10. Both clients implement the [shared client contract](clients.md
 - **JAVA-12** MUST — Throw `IllegalStateException` when the chosen binary cannot be launched or prints unexpected startup output.
 - **JAVA-13** MUST — Forward the server's request log to `System.err`.
 - **JAVA-14** MUST — Not leave a started server running after the JVM exits (SRV-4).
-- **JAVA-15** MUST — `connect(url)` checks health with a 5 s timeout and throws `IllegalStateException` when the check fails.
-- **JAVA-16** MUST — `close()` stops a server this client started.
-- **JAVA-17** MUST — `close()` leaves a connected remote server running.
+- ~~**JAVA-15** MUST — `connect(url)` checks health with a 5 s timeout and throws `IllegalStateException` when the check fails.~~
+- ~~**JAVA-16** MUST — `close()` stops a server this client started.~~
+- ~~**JAVA-17** MUST — `close()` leaves a connected remote server running.~~
 
 ## Streams
 
-- **JAVA-62** MUST — `awaitLiveStream` throws `IllegalStateException` after `timeout`, also when a server response stalls.
+- **JAVA-62** MUST — `awaitLiveStream` also throws `IllegalStateException` when a server response stalls (CLIENT-62).

@@ -69,7 +69,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-72** MUST — Add `respond.headers` to the response; `content-type` replaces the default.
 - **SRV-73** MUST — For `raw`, return `status` (default 200), `body` and `contentType` (default `application/json`).
 - **SRV-74** MUST — For `sse`, send each of `frames` as a server-sent event, splitting multi-line data into several `data:` lines.
-- **SRV-75** MUST — For `stream`, play `steps` in order, each after its own `delayMs`: `chunk` sends a frame, `error` sends an `error` event and continues, `abort` drops the connection.
+- **SRV-75** MUST — For `stream`, play `steps` in order, each after its own `delayMs`, with `chunkDelayMs` (SRV-71) between steps: `chunk` sends a frame, `error` sends an `error` event and continues, `abort` drops the connection.
 - **SRV-76** MUST — Frame `stream` and `live` output as `sse` (default), `ndjson` or `raw`.
 
 Provider response formats are specified in [AI-Mocks](ai-mocks.md).
@@ -78,7 +78,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 - **SRV-90** MUST — Answer `GET /__mokksy/health` with `200` and `ok`.
 - **SRV-91** MUST — List stubs in registration order with their `matchCount` since the journal was last cleared.
-- **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent or belongs to a different requested scope.
+- **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent (SRV-103 limits it to the scope).
 - **SRV-93** MUST — On `DELETE /__mokksy/stubs`, remove stubs and keep the journal.
 - **SRV-94** MUST — On `DELETE /__mokksy/requests`, clear the journal and match counts and keep the stubs.
 - **SRV-95** MUST — On `POST /__mokksy/reset`, remove stubs and journal entries.
@@ -105,6 +105,6 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 ## Request log
 
 - **SRV-120** MUST — Log each mock request's method, path, outcome and body to stderr.
-- **SRV-121** MUST — Keep headers and query strings out of the log.
+- **SRV-121** MUST — Keep request header values and query strings out of the log (SRV-66).
 - **SRV-122** MUST — Truncate a logged body after 2000 characters.
 - **SRV-123** SHOULD — Color the log when stderr is a terminal; `NO_COLOR` disables color and `FORCE_COLOR` forces it.

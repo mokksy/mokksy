@@ -2,9 +2,14 @@
 
 These requirements apply to both public clients. Kotlin also supports them on macOS ARM64. The [server contract](mokksy.md) defines matching and wire behavior.
 
+## Start and connect
+
+- **CLIENT-10** MUST — `connect(url)` checks health with a 5 s timeout and throws `IllegalStateException` when the check fails.
+- **CLIENT-11** MUST — `close()` stops a server this client started and leaves a connected remote server running.
+
 ## HTTP stubs
 
-- **CLIENT-26** MUST — Offer `stub(method, path)` for GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. Support a 200 text reply, a status-only reply, and a body reply with a content type and optional headers. Body replies require a status that permits content. Raw registration remains available for deliberately malformed payloads.
+- **CLIENT-26** MUST — Offer `stub(method, path)` for GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. Support a 200 text reply, a status-only reply, and a body reply with a content type and optional headers (SRV-72, SRV-73). Body replies require a status that permits content. Raw registration remains available for deliberately malformed payloads.
 - **CLIENT-21** MUST — Expose `header`, `bodyContains`, `once` and `delay` on HTTP, stream and provider builders. `matchEquals` takes a JSON literal, `matchContains` searches selected scalar leaves and `matchNear` compares numbers.
 - **CLIENT-22** MUST — `register(json)` sends a raw stub, returns its id, and throws `IllegalStateException` with the server's answer when rejected.
 - **CLIENT-23** MUST — `replyError` replies with the given status, body and content type.
@@ -22,12 +27,13 @@ These requirements apply to both public clients. Kotlin also supports them on ma
 ## Scopes
 
 - **CLIENT-50** MUST — `scope()` returns a client whose `baseUrl()` and admin calls are limited to a new, unique scope (SRV-100, SRV-103).
-- **CLIENT-51** MUST — Closing a scope removes its stubs and requests and leaves the server running. Kotlin also waits synchronously for cleanup in `close()`.
+- **CLIENT-51** MUST — Closing a scope removes its stubs and requests and leaves the server running.
 
 ## Scripted and live streams
 
 - **CLIENT-60** MUST — `replyScript` sends the chunks, errors and aborts of a `StreamScript` with their delays.
 - **CLIENT-61** MUST — `awaitLiveStream(path, timeout)` returns a handle once a stream is open on `path`.
+- **CLIENT-62** MUST — `awaitLiveStream(path, timeout)` throws `IllegalStateException` after `timeout`.
 - **CLIENT-63** MUST — `LiveStream` sends `chunk`, `error`, `close` and `abort`, and throws `IllegalStateException` when the server rejects the command.
 
 ## Former requirement IDs
@@ -36,6 +42,8 @@ The generated language specifications used separate IDs for these shared require
 
 | Current | Former Java | Former Kotlin |
 | --- | --- | --- |
+| CLIENT-10 | JAVA-15 | KT-11 |
+| CLIENT-11 | JAVA-16, JAVA-17 | KT-13 |
 | CLIENT-20 | JAVA-20 | KT-20 |
 | CLIENT-21 | JAVA-21 | KT-21 |
 | CLIENT-22 | JAVA-22 | KT-22 |
@@ -53,4 +61,5 @@ The generated language specifications used separate IDs for these shared require
 | CLIENT-51 | JAVA-51 | KT-72 |
 | CLIENT-60 | JAVA-60 | KT-80 |
 | CLIENT-61 | JAVA-61 | KT-81 |
+| CLIENT-62 | JAVA-62 | KT-82 |
 | CLIENT-63 | JAVA-63 | KT-83 |
