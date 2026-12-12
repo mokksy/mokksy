@@ -3,13 +3,12 @@ package dev.mokksy.client.kt.smoke
 import dev.langchain4j.data.message.UserMessage.userMessage
 import dev.langchain4j.kotlin.model.chat.chat
 import dev.langchain4j.model.ollama.OllamaChatModel
-import dev.mokksy.client.kt.mokksy
+import dev.mokksy.client.kt.ScopedMokksyTest
 import dev.mokksy.client.kt.ollama.responds
 import dev.mokksy.client.kt.ollama.respondsStream
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.reactor.awaitSingle
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.ai.chat.client.ChatClient
 import org.springframework.ai.ollama.OllamaChatModel as SpringOllamaChatModel
@@ -17,11 +16,8 @@ import org.springframework.ai.ollama.api.OllamaApi
 import org.springframework.ai.ollama.api.OllamaChatOptions
 import kotlin.random.Random
 
-internal class OllamaSmokeTest {
+internal class OllamaSmokeTest : ScopedMokksyTest() {
     private val modelName = "llama-${Random.nextInt(100000)}"
-
-    @AfterEach
-    suspend fun afterEach() = mokksy.verifyNoUnexpectedRequests()
 
     @Test
     suspend fun `langchain4j should respond to chat`() {

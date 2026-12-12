@@ -25,6 +25,20 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
 internal class ScopeTest {
+    @Test
+    suspend fun `fixture teardown ignores another scope's unmatched request`() {
+        // [CLIENT-40, CLIENT-50]
+        val fixture = object : ScopedMokksyTest() {}
+        mokksy.withScope { other ->
+            HttpClient().use { http ->
+                http.post(other.baseUrl() + "/work").status.value shouldBe 404
+            }
+
+            fixture.afterEach()
+            other.unmatchedRequests() shouldContain "/work"
+        }
+    }
+
     private fun ask(server: MokksyServer): String {
         val client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl("${server.baseUrl()}/v1").build()
         val params = ChatCompletionCreateParams.builder().model("gpt-4o").addUserMessage("hi").build()

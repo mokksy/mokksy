@@ -8,22 +8,18 @@ import dev.langchain4j.model.chat.response.StreamingChatResponseHandler
 import dev.langchain4j.model.openai.OpenAiChatModel
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel
 import dev.langchain4j.model.output.FinishReason
-import dev.mokksy.client.kt.mokksy
+import dev.mokksy.client.kt.ScopedMokksyTest
 import dev.mokksy.client.kt.responds
 import dev.mokksy.client.kt.respondsStream
 import io.kotest.matchers.shouldBe
 import org.awaitility.kotlin.await
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
-internal class OpenaiLc4jSmokeTest {
+internal class OpenaiLc4jSmokeTest : ScopedMokksyTest() {
     private val modelName = "gpt-lc4j-${Random.nextInt(100000)}"
-
-    @AfterEach
-    suspend fun afterEach() = mokksy.verifyNoUnexpectedRequests()
 
     @Test
     suspend fun `should respond to chat completion`() {
