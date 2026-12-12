@@ -1,2 +1,8 @@
 export { MokksyServer } from "./server.ts";
-export { MokksyClient, ChatStub, GeminiStub, McpStub, A2AStub, ResponsesStub, EmbeddingsStub, ModerationStub, OllamaChatStub, OllamaGenerateStub, OllamaEmbedStub } from "./client.ts";
+export { MokksyClient } from "./client.ts";
+export { ChatStub } from "./chat.ts";
+export { GeminiStub } from "./gemini.ts";
+export { McpStub } from "./mcp.ts";
+export { A2AStub } from "./a2a.ts";
+export { ResponsesStub, EmbeddingsStub, ModerationStub } from "./openai.ts";
+export { OllamaChatStub, OllamaGenerateStub, OllamaEmbedStub } from "./ollama.ts";
