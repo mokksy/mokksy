@@ -10,7 +10,7 @@ export class Stub {
   #client: StubRegistry;
   #path: string;
   #match: object[] = [];
-  #headers: Record<string, string> = {};
+  #headers = new Map<string, string>();
   #once = false;
   #delayMs = 0;
   #chunkDelayMs = 0;
@@ -29,7 +29,7 @@ export class Stub {
     return this;
   }
   /** Requires a request header with exactly this value; the name is case-insensitive. */
-  header(name: string, value: string): this { this.#headers[name] = value; return this; }
+  header(name: string, value: string): this { this.#headers.set(name, value); return this; }
   delay(ms: number): this { this.#delayMs = ms; return this; }
   delayBetweenChunks(ms: number): this { this.#chunkDelayMs = ms; return this; }
   /** Serve a single request, then remove the stub. */
@@ -41,7 +41,8 @@ export class Stub {
 
   protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = []): Promise<string> {
     return this.#client.register({
-      method: "POST", path: this.#path + pathSuffix, headers: this.#headers, match: [...this.#match, ...extraMatch], once: this.#once,
+      method: "POST", path: this.#path + pathSuffix, headers: Object.fromEntries(this.#headers),
+      match: [...this.#match, ...extraMatch], once: this.#once,
       respond: { kind, delayMs: this.#delayMs, chunkDelayMs: this.#chunkDelayMs, ...fields },
     });
   }

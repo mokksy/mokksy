@@ -1,5 +1,5 @@
 //! The start-up contract the Java, Kotlin and TypeScript launchers rely on.
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 
 fn mokksy() -> Command {
@@ -45,25 +45,11 @@ impl Server {
     }
 }
 
-/// A temporary YAML config, deleted on drop.
-struct ConfigFile(std::path::PathBuf);
-
-impl ConfigFile {
-    fn new(name: &str, yaml: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("mokksy-{}-{name}.yaml", std::process::id()));
-        std::fs::write(&path, yaml).unwrap();
-        Self(path)
-    }
-
-    fn path(&self) -> &str {
-        self.0.to_str().unwrap()
-    }
-}
-
-impl Drop for ConfigFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
+/// Writes a temporary YAML config and keeps its path alive for the child process.
+fn config_file(yaml: &str) -> tempfile::TempPath {
+    let mut file = tempfile::Builder::new().prefix("mokksy-").suffix(".yaml").tempfile().unwrap();
+    file.write_all(yaml.as_bytes()).unwrap();
+    file.into_temp_path()
 }
 
 async fn status(method: reqwest::Method, url: String, body: String) -> u16 {
@@ -191,20 +177,20 @@ async fn the_body_limit_is_2_mib_or_the_environment_setting_and_covers_stubs() {
 #[tokio::test]
 async fn config_is_loaded_from_the_flag_before_the_environment_and_before_binding() {
     // [SRV-10]
-    let flag = ConfigFile::new("flag", "stubs: [{path: /from-flag, response: {body: f}}]");
-    let env = ConfigFile::new("env", "stubs: [{path: /from-env, response: {body: e}}]");
+    let flag = config_file("stubs: [{path: /from-flag, response: {body: f}}]");
+    let env = config_file("stubs: [{path: /from-env, response: {body: e}}]");
     let get = |url: &str, path: &str| status(reqwest::Method::GET, format!("{url}{path}"), String::new());
 
-    let both = Server::start(mokksy().args(["--config", flag.path()]).env("MOKKSY_CONFIG", env.path()));
+    let both = Server::start(mokksy().arg("--config").arg(&flag).env("MOKKSY_CONFIG", &env));
     assert_eq!((get(&both.url, "/from-flag").await, get(&both.url, "/from-env").await), (200, 404));
-    let env_only = Server::start(mokksy().env("MOKKSY_CONFIG", env.path()));
+    let env_only = Server::start(mokksy().env("MOKKSY_CONFIG", &env));
     assert_eq!(get(&env_only.url, "/from-env").await, 200);
 
     // an invalid file is reported even though the port is taken: the file is read first
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port().to_string();
-    let bad = ConfigFile::new("bad-first", "stubs: [{path: /a, method: BREW, response: {}}]");
-    let out = mokksy().args(["--config", bad.path(), "--port", &port]).output().unwrap();
+    let bad = config_file("stubs: [{path: /a, method: BREW, response: {}}]");
+    let out = mokksy().arg("--config").arg(&bad).args(["--port", &port]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("invalid config file") && !stderr.contains("cannot bind"), "{stderr}");
 }
@@ -234,8 +220,8 @@ fn the_first_invalid_stub_in_the_config_stops_the_start_and_is_named() {
   - {name: fine, path: /a, response: {}}
   - {name: first-bad, path: /b, method: BREW, response: {}}
   - {name: second-bad, path: /c, method: BREW, response: {}}";
-    let config = ConfigFile::new("invalid", yaml);
-    let out = mokksy().args(["--config", config.path()]).output().unwrap();
+    let config = config_file(yaml);
+    let out = mokksy().arg("--config").arg(&config).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr.contains("first-bad") && !stderr.contains("second-bad"), "{stderr}");
