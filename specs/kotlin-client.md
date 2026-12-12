@@ -5,9 +5,9 @@ Both clients implement the [shared client contract](clients.md) and [AI-Mocks pr
 
 ## Platform
 
-- **KT-1** MUST — Support the `jvm` and `macosArm64` targets.
-- **KT-2** MUST — Not depend on the Java client.
-- **KT-3** MUST — Expose every admin API call as `suspend`; `close()` and the JVM `start()` block instead.
+- **KT-1** MUST — Support the `jvm` and `macosArm64` targets. (manual)
+- **KT-2** MUST — Not depend on the Java client. (manual)
+- **KT-3** MUST — Expose every admin API call as `suspend`; `close()` and the JVM `start()` block instead. (manual)
 
 ## Start and connect
 

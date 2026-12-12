@@ -5,7 +5,7 @@ as of 2026-12-10. Both clients implement the [shared client contract](clients.md
 
 ## Dependencies
 
-- **JAVA-1** MUST — Work without a Kotlin runtime.
+- **JAVA-1** MUST — Work without a Kotlin runtime. (manual)
 
 ## Start and connect
 
