@@ -82,6 +82,6 @@ pub fn register(r: &mut Registry) {
         }
         f.push(ev("message_delta", json!({"type": "message_delta", "delta": {"stop_reason": stop_reason(spec, &calls), "stop_sequence": null}, "usage": {"output_tokens": tokens(&chunks.concat())}})));
         f.push(ev("message_stop", json!({"type": "message_stop"})));
-        Ok(Plan::Sse(f))
+        Ok(Plan::sse(f))
     });
 }

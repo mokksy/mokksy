@@ -187,3 +187,86 @@ async fn sse_frames_split_multi_line_data_into_data_lines() {
 
     assert_eq!(body, "data: one\n\nevent: e\ndata: a\ndata: b\ndata: c\n\ndata: {\"k\":1}\n\n");
 }
+
+#[tokio::test]
+async fn streamed_replies_answer_with_the_given_status() {
+    // [SRV-131]
+    let c = client().await;
+    register(&c, "/limited", json!({"kind": "stream", "status": 429, "steps": [{"error": "slow down"}]})).await;
+    register(&c, "/down", json!({"kind": "sse", "status": 503, "frames": [{"data": "x"}]})).await;
+    register(&c, "/created", json!({"kind": "live", "status": 201})).await;
+
+    let limited = reqwest::get(format!("{}/limited", c.baseurl())).await.unwrap();
+    assert_eq!(limited.status(), 429);
+    assert_eq!(limited.headers()["content-type"], "text/event-stream");
+    assert_eq!(limited.text().await.unwrap(), "event: error\ndata: slow down\n\n");
+    assert_eq!(reqwest::get(format!("{}/down", c.baseurl())).await.unwrap().status(), 503);
+
+    let mut created = reqwest::get(format!("{}/created", c.baseurl())).await.unwrap();
+    assert_eq!(created.status(), 201);
+    command(&c, &only_stream(&c).await, json!({"action": "close"})).await;
+    assert!(created.chunk().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn invalid_stream_status_is_rejected_at_registration() {
+    // [SRV-131]
+    let c = client().await;
+    for status in [-1, 99, 1000, 70000] {
+        let stub: types::Stub = serde_json::from_value(
+            json!({"path": "/bad", "respond": {"kind": "stream", "status": status, "steps": []}}),
+        )
+        .unwrap();
+        assert_eq!(c.add_stub(None, &stub).await.unwrap_err().status().unwrap(), 400, "status {status}");
+    }
+}
+
+#[tokio::test]
+async fn reset_ends_the_open_live_streams() {
+    // [SRV-115]
+    let c = client().await;
+    register(&c, "/live-reset", json!({"kind": "live"})).await;
+    let response = reqwest::get(format!("{}/live-reset", c.baseurl())).await.unwrap();
+    only_stream(&c).await;
+
+    c.reset(None).await.unwrap();
+
+    let body = tokio::time::timeout(Duration::from_secs(5), response.text()).await.expect("body ends after reset");
+    assert_eq!(body.unwrap(), "");
+    assert!(c.list_streams(None, None).await.unwrap().into_inner().is_empty());
+}
+
+#[tokio::test]
+async fn reset_of_another_scope_keeps_live_streams_open() {
+    // [SRV-115]
+    let c = client().await;
+    let stub: types::Stub =
+        serde_json::from_value(json!({"path": "/live-scoped", "respond": {"kind": "live"}})).unwrap();
+    c.add_stub(Some("A"), &stub).await.unwrap();
+    let mut response = reqwest::get(format!("{}/__scope/A/live-scoped", c.baseurl())).await.unwrap();
+    let id = only_stream(&c).await;
+
+    c.reset(Some("B")).await.unwrap();
+    assert_eq!(c.list_streams(None, None).await.unwrap().into_inner().len(), 1);
+    command(&c, &id, json!({"action": "chunk", "data": "still here"})).await;
+    assert_eq!(response.chunk().await.unwrap().unwrap(), "data: still here\n\n");
+
+    c.clear_stubs(Some("A")).await.unwrap();
+    let end = tokio::time::timeout(Duration::from_secs(5), response.chunk()).await.expect("stream still open");
+    assert!(end.unwrap().is_none(), "clearing the stubs of the scope ends its streams");
+}
+
+#[tokio::test]
+async fn removing_a_live_stub_ends_its_streams() {
+    // [SRV-115]
+    let c = client().await;
+    let stub: types::Stub = serde_json::from_value(json!({"path": "/live-rm", "respond": {"kind": "live"}})).unwrap();
+    let id = c.add_stub(None, &stub).await.unwrap().into_inner().id;
+    let response = reqwest::get(format!("{}/live-rm", c.baseurl())).await.unwrap();
+    only_stream(&c).await;
+
+    c.remove_stub(&id, None).await.unwrap();
+
+    let body = tokio::time::timeout(Duration::from_secs(5), response.text()).await.expect("body ends after removal");
+    assert_eq!(body.unwrap(), "");
+}

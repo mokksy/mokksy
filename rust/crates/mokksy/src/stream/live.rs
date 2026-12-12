@@ -25,6 +25,16 @@ impl Streams {
         self.open.lock().unwrap().remove(id);
     }
 
+    /// Ends the open streams of `scope` (all when `None`): dropping the sender ends the body cleanly.
+    pub fn close(&self, scope: Option<&str>) {
+        self.open.lock().unwrap().retain(|_, o| scope.is_some() && o.scope.as_deref() != scope);
+    }
+
+    /// Ends the open streams of one stub.
+    pub fn close_stub(&self, stub_id: &str) {
+        self.open.lock().unwrap().retain(|_, o| o.stub_id.as_deref() != Some(stub_id));
+    }
+
     /// `(id, path, stub id)` of the open streams, optionally only those of one scope or path.
     pub fn list(&self, scope: Option<&str>, path: Option<&str>) -> Vec<(String, String, Option<String>)> {
         self.open

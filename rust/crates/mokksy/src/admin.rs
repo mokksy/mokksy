@@ -89,6 +89,7 @@ fn error(msg: String) -> Response {
 
 async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, Query(filter): Query<Filter>) -> StatusCode {
     if s.engine.remove(&id, filter.scope.as_deref()) {
+        s.streams.close_stub(&id);
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
@@ -97,11 +98,13 @@ async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, Query(filt
 
 async fn clear_stubs(State(s): State<Shared>, Query(filter): Query<Filter>) -> StatusCode {
     s.engine.clear_stubs(filter.scope.as_deref());
+    s.streams.close(filter.scope.as_deref());
     StatusCode::NO_CONTENT
 }
 
 async fn reset(State(s): State<Shared>, Query(filter): Query<Filter>) -> StatusCode {
     s.engine.reset(filter.scope.as_deref());
+    s.streams.close(filter.scope.as_deref());
     StatusCode::NO_CONTENT
 }
 

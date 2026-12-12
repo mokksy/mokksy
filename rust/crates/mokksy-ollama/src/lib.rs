@@ -68,7 +68,7 @@ pub fn register(r: &mut Registry) {
             lines.push(line(spec, req, ("message", chat_message(spec, "")), false));
         }
         lines.push(line(spec, req, ("message", msg("")), true));
-        Ok(Plan::Lines(lines))
+        Ok(Plan::lines(lines))
     });
     r.add_checked("ollama.generate", GENERATE_FIELDS, |spec, req, _| {
         let text = str_of(spec, "text").ok_or("ollama.generate needs `text`")?;
@@ -84,7 +84,7 @@ pub fn register(r: &mut Registry) {
         let mut last: Value = serde_json::from_str(&line(spec, req, ("response", json!("")), true)).unwrap();
         last["context"] = json!([1, 2, 3]);
         lines.push(last.to_string());
-        Ok(Plan::Lines(lines))
+        Ok(Plan::lines(lines))
     });
     r.add_checked("ollama.embed", EMBED_FIELDS, |spec, req, _| {
         let rows = spec.get("embeddings").ok_or("ollama.embed needs `embeddings`")?;

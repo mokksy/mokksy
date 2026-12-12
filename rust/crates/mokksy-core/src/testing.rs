@@ -1,5 +1,5 @@
 //! Helpers for testing provider encoders (enabled by the `test-util` feature).
-use crate::plan::Plan;
+use crate::plan::{Frame, Plan, Step};
 use crate::registry::Registry;
 use serde_json::{json, Value};
 
@@ -36,14 +36,24 @@ pub fn body(registry: &Registry, spec: Value) -> Value {
     parse(&body)
 }
 
+/// The frames of a plain script (`Plan::sse`, `Plan::lines`).
+pub fn frames(plan: Plan) -> Vec<Frame> {
+    let Plan::Script { steps, .. } = plan else { panic!("expected a script") };
+    steps
+        .into_iter()
+        .map(|s| match s {
+            Step::Chunk { frame, .. } => frame,
+            Step::Abort { .. } => panic!("unexpected abort"),
+        })
+        .collect()
+}
+
 /// Encodes `spec` for `request` and returns the SSE frames as `(event, parsed data)`.
 pub fn events(registry: &Registry, spec: Value, request: Value) -> Vec<(Option<String>, Value)> {
-    let Plan::Sse(frames) = plan(registry, spec, request) else { panic!("expected sse") };
-    frames.into_iter().map(|(event, data)| (event, parse(&data))).collect()
+    frames(plan(registry, spec, request)).into_iter().map(|(event, data)| (event, parse(&data))).collect()
 }
 
 /// Encodes `spec` for a minimal request and returns the parsed NDJSON lines.
 pub fn lines(registry: &Registry, spec: Value) -> Vec<Value> {
-    let Plan::Lines(lines) = plan(registry, spec, json!({"model": "m"})) else { panic!("expected ndjson") };
-    lines.iter().map(|l| parse(l)).collect()
+    frames(plan(registry, spec, json!({"model": "m"}))).iter().map(|(_, l)| parse(l)).collect()
 }

@@ -6,8 +6,7 @@ use serde_json::Value;
 
 pub fn register(r: &mut Registry) {
     r.add_checked("raw", &[("status", Field::Int), ("body", Field::Any), ("contentType", Field::Str)], |spec, _, _| {
-        let status = spec.get("status").and_then(Value::as_u64).unwrap_or(200);
-        let status = u16::try_from(status).map_err(|_| format!("invalid status {status}"))?;
+        let status = status_of(spec)?.unwrap_or(200);
         let (default_ct, body) = match spec.get("body") {
             None | Some(Value::Null) => ("application/json", String::new()),
             Some(Value::String(s)) => ("application/json", s.clone()),
@@ -16,16 +15,35 @@ pub fn register(r: &mut Registry) {
         let content_type = str_of(spec, "contentType").unwrap_or(default_ct).into();
         Ok(Plan::Body { status, content_type, body })
     });
-    r.add_checked("sse", &[("frames", Field::Array)], |spec, _, _| {
+    r.add_checked("sse", &[("frames", Field::Array), ("status", Field::Int)], |spec, _, _| {
         let frames = spec.get("frames").and_then(Value::as_array).ok_or("sse needs `frames`")?;
-        Ok(Plan::Sse(frames.iter().map(frame_of).collect::<Result<_, _>>()?))
+        let steps = frames.iter().map(|f| frame_of(f).map(|frame| Step::Chunk { delay_ms: 0, frame }));
+        Ok(Plan::Script { framing: Framing::Sse, steps: steps.collect::<Result<_, _>>()?, status: status_of(spec)? })
     });
-    r.add_checked("stream", &[("framing", Field::Str), ("steps", Field::Array)], |spec, _, _| {
-        let framing = framing_of(spec)?;
-        let steps = spec.get("steps").and_then(Value::as_array).ok_or("stream needs `steps`")?;
-        Ok(Plan::Script { framing, steps: steps.iter().map(step_of).collect::<Result<_, _>>()? })
+    r.add_checked(
+        "stream",
+        &[("framing", Field::Str), ("steps", Field::Array), ("status", Field::Int)],
+        |spec, _, _| {
+            let framing = framing_of(spec)?;
+            let steps = spec.get("steps").and_then(Value::as_array).ok_or("stream needs `steps`")?;
+            Ok(Plan::Script {
+                framing,
+                steps: steps.iter().map(step_of).collect::<Result<_, _>>()?,
+                status: status_of(spec)?,
+            })
+        },
+    );
+    r.add_checked("live", &[("framing", Field::Str), ("status", Field::Int)], |spec, _, _| {
+        Ok(Plan::Live { framing: framing_of(spec)?, status: status_of(spec)? })
     });
-    r.add_checked("live", &[("framing", Field::Str)], |spec, _, _| Ok(Plan::Live { framing: framing_of(spec)? }));
+}
+
+/// The optional `status`; whether it is a valid HTTP status is checked at registration.
+fn status_of(spec: &Value) -> Result<Option<u16>, String> {
+    let status = spec.get("status").filter(|v| !v.is_null());
+    status
+        .map(|v| v.as_u64().and_then(|s| u16::try_from(s).ok()).ok_or_else(|| format!("invalid status {v}")))
+        .transpose()
 }
 
 /// `{data?, event?}`

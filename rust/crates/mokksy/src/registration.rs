@@ -44,8 +44,14 @@ fn check_headers(respond: &Value) -> Result<(), String> {
 
 /// Rejects what could only fail once a request arrives: a status or header HTTP cannot carry.
 fn check_plan(plan: &Plan) -> Result<(), String> {
-    if let Plan::Body { status, content_type, .. } = plan {
-        StatusCode::from_u16(*status).map_err(|_| format!("invalid status {status}"))?;
+    let status = match plan {
+        Plan::Body { status, .. } => Some(*status),
+        Plan::Script { status, .. } | Plan::Live { status, .. } => *status,
+    };
+    if let Some(status) = status {
+        StatusCode::from_u16(status).map_err(|_| format!("invalid status {status}"))?;
+    }
+    if let Plan::Body { content_type, .. } = plan {
         HeaderValue::from_str(content_type).map_err(|_| format!("invalid contentType {content_type:?}"))?;
     }
     Ok(())
