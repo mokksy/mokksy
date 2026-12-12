@@ -268,8 +268,8 @@ In TypeScript `reply*` returns the stub id: `await mokksy.requests(id)`.
 | `GET /__mokksy/health`           | Liveness                                                                |
 
 Registration fails with `400` on unknown fields (including fields of `respond` that its `kind` does not use), on a
-`respond` field of the wrong type, on a matcher without `equals`, `contains` or `near`, and on a matcher path that is
-not empty and does not start with `/`.
+`respond` field of the wrong type, on a matcher without `equals`, `equalsOrMissing`, `contains`, `matches` or `near`, and
+on a matcher path that is not a body pointer or a known target.
 
 `?scope={id}` limits any of these calls to one scope; a stub registered with it matches only paths under
 `/__scope/{id}`.
@@ -278,6 +278,8 @@ To check that every stub was used, call `verifyNoUnmatchedStubs()` on the Java, 
 fails if a registered stub has not matched any request since the journal was last cleared.
 
 Stub matchers are JSON paths with `*` and `[key=value]` filters (for example `/messages/[role=user]/content`);
+a matcher `path` can also be `header:<name>`, `query:<name>`, `cookie:<name>`, `path` or `method`, and `matches` is a regular
+expression over the whole value (for example `{"path": "header:x-tenant", "matches": "ac.*"}`);
 the most specific matching stub wins, then the higher `priority`, then the one registered first (the request log
 warns when only the registration order decided; `once` stubs are exempt, as they queue that way on purpose). `respond.kind` selects the encoder (`raw`, `sse`, `openai.chat`,
 `openai.chat.stream`, `anthropic.messages`, `ollama.chat`, ...); `delayMs` and `chunkDelayMs` apply to all of them,

@@ -2,6 +2,7 @@
 use crate::request::Request;
 use crate::stub::{Matcher, Stub};
 use serde_json::Value;
+use std::borrow::Cow;
 
 /// How well a stub fits a request: the number of conditions met, and a description of each one that is not.
 pub struct Evaluation {
@@ -46,14 +47,7 @@ pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
             e.check(given.iter().any(|(n, x)| n == k && x == v), || format!("query: {k} = '{v}'"));
         }
     }
-    let cookie = |name: &str| {
-        req.headers
-            .get("cookie")?
-            .split(';')
-            .filter_map(|c| c.trim().split_once('='))
-            .find(|c| c.0 == name)
-            .map(|c| c.1)
-    };
+    let cookie = |name: &str| cookie(req, name);
     for (k, v) in &stub.cookies {
         e.check(cookie(k) == Some(v.as_str()), || format!("cookie: {k} = '{v}'"));
     }
@@ -67,29 +61,65 @@ pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
         e.check(req.text.contains(needle.as_str()), || format!("body: contains '{needle}'"));
     }
     for m in &stub.matchers {
-        e.check(holds(m, &req.body), || {
+        e.check(holds(m, req), || {
             let want = m
                 .equals
                 .as_ref()
                 .map(|v| format!("equals {v}"))
                 .or_else(|| m.equals_or_missing.as_ref().map(|v| format!("equals {v} or is missing")))
                 .or_else(|| m.contains.as_ref().map(|c| format!("contains '{c}'")))
+                .or_else(|| m.matches.as_ref().map(|r| format!("matches '{r}'")))
                 .or_else(|| m.near.map(|n| format!("near {n}")))
                 .unwrap_or_default();
-            format!("body '{}': {want}", m.path)
+            match target(&m.path) {
+                ("header", name) => format!("header '{name}': mismatch"), // SRV-66: no expected header values
+                ("body", path) => format!("body '{path}': {want}"),
+                (kind @ ("path" | "method"), _) => format!("{kind}: {want}"),
+                (kind, name) => format!("{kind} '{name}': {want}"),
+            }
         });
     }
     e
 }
 
-fn holds(m: &Matcher, body: &Value) -> bool {
-    let values = resolve(&m.path, body);
+fn cookie<'a>(req: &'a Request, name: &str) -> Option<&'a str> {
+    req.headers.get("cookie")?.split(';').filter_map(|c| c.trim().split_once('=')).find(|c| c.0 == name).map(|c| c.1)
+}
+
+/// Splits a matcher `path` into its target kind and name; an empty or `/`-leading path addresses the body.
+pub fn target(path: &str) -> (&str, &str) {
+    if path.is_empty() || path.starts_with('/') {
+        ("body", path)
+    } else {
+        path.split_once(':').unwrap_or((path, ""))
+    }
+}
+
+/// The values a matcher's target selects from the request.
+fn values<'a>(path: &str, req: &'a Request) -> Vec<Cow<'a, Value>> {
+    let text = |s: &str| Cow::Owned(Value::String(s.to_owned()));
+    match target(path) {
+        ("header", name) => req.headers.get(&name.to_ascii_lowercase()).map(|v| text(v)).into_iter().collect(),
+        ("query", name) => form_urlencoded::parse(req.query.as_deref().unwrap_or("").as_bytes())
+            .filter(|(n, _)| n == name)
+            .map(|(_, v)| text(&v))
+            .collect(),
+        ("cookie", name) => cookie(req, name).map(text).into_iter().collect(),
+        ("path", _) => vec![text(&req.path)],
+        ("method", _) => vec![text(&req.method)],
+        _ => resolve(path, &req.body).into_iter().map(Cow::Borrowed).collect(),
+    }
+}
+
+fn holds(m: &Matcher, req: &Request) -> bool {
+    let values = values(&m.path, req);
     if let Some(expected) = &m.equals_or_missing {
         return values.is_empty() || values.iter().any(|v| json_eq(v, expected));
     }
     values.iter().any(|v| {
         m.equals.as_ref().is_none_or(|e| json_eq(v, e))
             && m.contains.as_ref().is_none_or(|c| leaf_contains(v, c))
+            && m.regex.as_ref().is_none_or(|r| v.as_str().is_some_and(|s| r.is_match(s)))
             && m.near.is_none_or(|n| v.as_f64().is_some_and(|x| (x - n).abs() <= m.epsilon.unwrap_or(1e-6)))
     })
 }
@@ -141,6 +171,22 @@ mod tests {
     use crate::stub::StubSpec;
     use serde_json::json;
 
+    fn request(body: Value) -> Request {
+        Request {
+            method: "GET".into(),
+            path: "/p".into(),
+            headers: [("x-tenant".to_string(), "acme".to_string())].into(),
+            query: Some("page=2&tag=a&tag=b".into()),
+            body,
+            text: String::new(),
+            scope: None,
+        }
+    }
+
+    fn holds(m: &Matcher, body: &Value) -> bool {
+        super::holds(m, &request(body.clone()))
+    }
+
     #[test]
     fn http_conditions_are_scored_and_explained() {
         // [SRV-41, SRV-43, SRV-44, SRV-45, SRV-46]
@@ -180,6 +226,8 @@ mod tests {
             equals_or_missing: None,
             contains: Some(c.into()),
             near: None,
+            matches: None,
+            regex: None,
             epsilon: None,
         };
         assert!(holds(&m("/messages/[role=user]/content", "hello"), &b));
@@ -258,5 +306,44 @@ mod tests {
         assert!(holds(&m, &json!({"stream": false})));
         assert!(!holds(&m, &json!({"stream": true})));
         assert!(!holds(&m, &json!({"stream": null})));
+    }
+
+    #[test]
+    fn matcher_targets_select_request_parts() {
+        // [SRV-138, SRV-139]
+        let compiled = |v: Value| {
+            let spec: StubSpec =
+                serde_json::from_value(json!({"path": "/p", "match": [v], "respond": {"kind": "raw"}})).unwrap();
+            Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap()
+        };
+        let req = request(Value::Null);
+        let hit = |m: Value| score(&compiled(m), &req).is_some();
+        assert!(hit(json!({"path": "header:X-Tenant", "equals": "acme"})));
+        assert!(hit(json!({"path": "header:x-tenant", "matches": "ac.*"})));
+        assert!(!hit(json!({"path": "header:x-tenant", "matches": "ac"})));
+        assert!(!hit(json!({"path": "header:x-tenant", "equals": "other"})));
+        assert!(hit(json!({"path": "header:x-absent", "equalsOrMissing": "v"})));
+        assert!(!hit(json!({"path": "header:x-absent", "equals": "v"})));
+        assert!(hit(json!({"path": "query:page", "equals": "2"})));
+        assert!(hit(json!({"path": "query:tag", "equals": "b"})));
+        assert!(!hit(json!({"path": "query:tag", "equals": "c"})));
+        assert!(hit(json!({"path": "path", "matches": "/[a-z]"})));
+        assert!(hit(json!({"path": "method", "equals": "GET"})));
+        assert!(!hit(json!({"path": "method", "near": 1})));
+        let mut req = req;
+        req.headers.insert("cookie".into(), "sid=abc".into());
+        assert!(score(&compiled(json!({"path": "cookie:sid", "matches": "a.c"})), &req).is_some());
+        assert!(score(&compiled(json!({"path": "cookie:other", "contains": "a"})), &req).is_none());
+    }
+
+    #[test]
+    fn header_miss_does_not_reveal_the_expected_value() {
+        // [SRV-66]
+        let spec: StubSpec = serde_json::from_value(json!({
+            "path": "/p", "match": [{"path": "header:x-tenant", "matches": "zz.*"}], "respond": {"kind": "raw"}
+        }))
+        .unwrap();
+        let stub = Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap();
+        assert_eq!(evaluate(&stub, &request(Value::Null)).failed, ["header 'x-tenant': mismatch"]);
     }
 }

@@ -103,6 +103,10 @@ impl Stub {
             .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
         spec.matchers.iter().try_for_each(check_matcher)?;
         let anchored = |p: &str| Regex::new(&format!("^(?:{p})$")).map_err(|e| format!("invalid regex '{p}': {e}"));
+        let mut matchers = spec.matchers;
+        for m in &mut matchers {
+            m.regex = m.matches.as_deref().map(anchored).transpose()?;
+        }
         let path_regex = spec.path_is_regex.then(|| anchored(&spec.path)).transpose()?;
         let cookie_regexes =
             spec.cookie_patterns.iter().map(|(n, p)| Ok((n.clone(), anchored(p)?))).collect::<Result<_, String>>()?;
@@ -117,7 +121,7 @@ impl Stub {
             absent_cookies: spec.absent_cookies,
             body_contains: spec.body_contains,
             priority: spec.priority,
-            matchers: spec.matchers,
+            matchers,
             respond: spec.respond,
             once: spec.once,
             scope,
@@ -129,8 +133,8 @@ impl Stub {
     }
 }
 
-/// `path` is a JSON pointer extended with `*` (any array element)
-/// and `[key=value]` (array elements whose `key` equals `value`).
+/// `path` is a JSON pointer into the body extended with `*` (any array element) and `[key=value]` (array elements
+/// whose `key` equals `value`), or `header:<name>`, `query:<name>`, `cookie:<name>`, `path` or `method`.
 #[derive(Debug, Deserialize)]
 pub struct Matcher {
     pub path: String,
@@ -145,18 +149,31 @@ pub struct Matcher {
     pub near: Option<f64>,
     #[serde(default)]
     pub epsilon: Option<f64>,
+    /// Regular expression over the whole string value.
+    #[serde(default)]
+    pub matches: Option<String>,
+    #[serde(skip)]
+    pub regex: Option<Regex>,
 }
 
 /// A matcher without a condition, or with a relative path, would silently match far more than intended.
 fn check_matcher(m: &Matcher) -> Result<(), String> {
-    if !m.path.is_empty() && !m.path.starts_with('/') {
-        return Err(format!("matcher path '{}' must be empty or start with '/'", m.path));
+    match crate::matching::target(&m.path) {
+        ("body", _) | ("path" | "method", "") => {}
+        ("header" | "query" | "cookie", name) if !name.is_empty() => {}
+        _ => {
+            return Err(format!(
+                "matcher path '{}' must be empty, start with '/', or be header:<name>, query:<name>, cookie:<name>, path or method",
+                m.path
+            ));
+        }
     }
-    if m.equals_or_missing.is_some() && (m.equals.is_some() || m.contains.is_some() || m.near.is_some()) {
+    let others = m.equals.is_some() || m.contains.is_some() || m.matches.is_some() || m.near.is_some();
+    if m.equals_or_missing.is_some() && others {
         return Err(format!("matcher '{}' must use `equalsOrMissing` on its own", m.path));
     }
-    if m.equals.is_none() && m.equals_or_missing.is_none() && m.contains.is_none() && m.near.is_none() {
-        return Err(format!("matcher '{}' needs `equals`, `equalsOrMissing`, `contains` or `near`", m.path));
+    if !others && m.equals_or_missing.is_none() {
+        return Err(format!("matcher '{}' needs `equals`, `equalsOrMissing`, `contains`, `matches` or `near`", m.path));
     }
     Ok(())
 }
