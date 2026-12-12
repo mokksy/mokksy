@@ -69,15 +69,18 @@ pub(crate) async fn handle(
         }
     }
     let lifecycle = s.lifecycle.read().await;
-    let found = s.engine.serve(&req);
-    let Some(Found { stub, tied_with }) = found else {
-        let mut reply = json!({"error": "no matching stub", "path": req.path});
-        if let Some(closest) = closest_stub(&s, &req) {
-            reply["closestStub"] = closest;
+    let (stub, tied_with) = match s.engine.serve(&req) {
+        Ok(Found { stub, tied_with }) => (stub, tied_with),
+        Err(closest) => {
+            let mut reply = json!({"error": "no matching stub", "path": req.path});
+            let mut hint = String::new();
+            if let Some(closest) = closest.map(|c| json!(c)) {
+                hint = format!(", closest stub: {closest}");
+                reply["closestStub"] = closest;
+            }
+            log::request(&req, false, &format!("404 no matching stub{hint}"));
+            return json_response(404, reply);
         }
-        let closest = reply.get("closestStub").map(|c| format!(", closest stub: {c}")).unwrap_or_default();
-        log::request(&req, false, &format!("404 no matching stub{closest}"));
-        return json_response(404, reply);
     };
     let name = stub.name.as_deref().map(|n| format!(" '{n}'")).unwrap_or_default();
     let id = stub.id.as_deref().unwrap_or_default();
@@ -91,12 +94,6 @@ pub(crate) async fn handle(
         return json_response(500, json!({"error": e}));
     }
     response
-}
-
-/// The stub that met the most conditions (at least one) without matching, to explain a 404.
-fn closest_stub(s: &Shared, req: &Request) -> Option<Value> {
-    let (stub, e) = s.engine.closest(req)?;
-    Some(json!({"id": stub.id, "name": stub.name, "failed": e.failed}))
 }
 
 async fn respond(s: &Shared, stub: &Stub, req: &Request, lifecycle: tokio::sync::RwLockReadGuard<'_, ()>) -> Response {

@@ -71,9 +71,9 @@ impl StubStore {
     }
 
     /// Best matching stub. `once` stubs are claimed atomically and removed; a lost race falls
-    /// through to the next best match. `record` is called with the winner (or `None`) while the store read lock
+    /// through to the next best match. `record` is called with the winner (or `None`) and all stubs while the store read lock
     /// is still held, so an id cannot be reused between matching and recording.
-    pub fn find(&self, req: &Request, record: impl FnOnce(Option<&Stub>)) -> Option<Found> {
+    pub fn find(&self, req: &Request, record: impl FnOnce(Option<&Stub>, &[Arc<Stub>])) -> Option<Found> {
         let stubs = self.stubs.read().unwrap();
         let mut candidates: Vec<_> = stubs
             .iter()
@@ -85,7 +85,7 @@ impl StubStore {
             .collect();
         candidates.sort_by_key(|c| Reverse(c.0));
         let winner = candidates.iter().position(|(_, st)| !st.once || !st.used.swap(true, Ordering::AcqRel));
-        record(winner.map(|i| &*candidates[i].1));
+        record(winner.map(|i| &*candidates[i].1), &stubs);
         drop(stubs);
         let winner = winner?;
         let ((rank, _), stub) = &candidates[winner];

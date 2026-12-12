@@ -10,7 +10,7 @@ use axum::{
     },
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{get, post},
     Json, Router,
 };
 use mokksy_client::types::{
@@ -20,6 +20,8 @@ use mokksy_client::types::{
 use mokksy_core::registry::{Field, Fields, COMMON_FIELDS};
 use mokksy_core::request::ScopeFilter;
 use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Optional query parameters that narrow an admin call; each endpoint reads the ones the spec lists for it.
 #[derive(Default, Deserialize)]
@@ -62,7 +64,7 @@ pub(crate) fn routes() -> Router<Shared> {
     Router::new()
         .route("/__mokksy/health", get(|| async { "ok" }))
         .route("/__mokksy/stubs", get(stubs).post(add_stub).delete(clear_stubs))
-        .route("/__mokksy/stubs/{id}", delete(remove_stub))
+        .route("/__mokksy/stubs/{id}", get(stub).delete(remove_stub))
         .route("/__mokksy/requests", get(requests).delete(clear_requests))
         .route("/__mokksy/unmatched", get(unmatched))
         .route("/__mokksy/reset", post(reset))
@@ -91,20 +93,30 @@ async fn add_stub(State(s): State<Shared>, filter: Filter, payload: Result<Json<
     }
 }
 
+fn stub_info(counts: &HashMap<String, u64>, stub: Arc<mokksy_core::stub::Stub>) -> StubInfo {
+    let id = stub.id.clone().unwrap_or_default();
+    let match_count = counts.get(&id).copied().unwrap_or(0);
+    StubInfo {
+        match_count: match_count.try_into().expect("count fits"),
+        id,
+        name: stub.name.clone(),
+        method: stub.method.clone(),
+        path: stub.path.clone(),
+    }
+}
+
 async fn stubs(State(s): State<Shared>, filter: Filter) -> Json<Vec<StubInfo>> {
     let counts = s.engine.match_counts();
-    let info = |stub: std::sync::Arc<mokksy_core::stub::Stub>| {
-        let id = stub.id.clone().unwrap_or_default();
-        let match_count = counts.get(&id).copied().unwrap_or(0);
-        StubInfo {
-            match_count: match_count.try_into().expect("count fits"),
-            id,
-            name: stub.name.clone(),
-            method: stub.method.clone(),
-            path: stub.path.clone(),
-        }
-    };
-    Json(s.engine.stubs(filter.scope()).into_iter().map(info).collect())
+    Json(s.engine.stubs(filter.scope()).into_iter().map(|stub| stub_info(&counts, stub)).collect())
+}
+
+/// 200 `StubInfo`, or 404 if no stub with this id is in the selected scopes.
+async fn stub(State(s): State<Shared>, Path(id): Path<String>, filter: Filter) -> Response {
+    let counts = s.engine.match_counts();
+    match s.engine.stubs(filter.scope()).into_iter().find(|stub| stub.id.as_deref() == Some(&id)) {
+        Some(stub) => Json(stub_info(&counts, stub)).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn clear_requests(State(s): State<Shared>, filter: Filter) -> StatusCode {
@@ -154,7 +166,10 @@ async fn requests(State(s): State<Shared>, filter: Filter) -> Response {
 
 async fn unmatched(State(s): State<Shared>, filter: Filter) -> Json<Vec<JournalEntry>> {
     let entries = s.engine.requests(filter.scope());
-    Json(entries.into_iter().filter(|e| e.matched_stub.is_none()).map(to_wire).collect())
+    let closest_to = |e: &mokksy_core::journal::JournalEntry| {
+        filter.stub.is_none() || e.closest_stub.as_ref().map(|c| &c.id) == filter.stub.as_ref()
+    };
+    Json(entries.into_iter().filter(|e| e.matched_stub.is_none() && closest_to(e)).map(to_wire).collect())
 }
 
 fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {

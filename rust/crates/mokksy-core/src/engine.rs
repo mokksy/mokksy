@@ -2,8 +2,8 @@
 //! a stub id stays reserved while journal history references it, and a match is journaled
 //! before the stubs lock is released, so ids cannot be reused between matching and recording.
 //! Lock order is always stubs, then journal.
-use crate::journal::{Journal, JournalEntry};
-use crate::matching::{self, Evaluation};
+use crate::journal::{ClosestStub, Journal, JournalEntry};
+use crate::matching;
 use crate::request::{Request, ScopeFilter};
 use crate::store::StubStore;
 use crate::stub::Stub;
@@ -27,13 +27,21 @@ impl Engine {
     }
 
     /// Finds the best stub for the request and journals the outcome. `once` stubs are claimed atomically and removed.
-    pub fn serve(&self, req: &Request) -> Option<Found> {
-        self.stubs.find(req, |winner| self.journal.record(req, winner.and_then(|s| s.id.clone())))
+    /// A miss carries the closest stub, which is journaled too.
+    pub fn serve(&self, req: &Request) -> Result<Found, Option<ClosestStub>> {
+        let mut miss = None;
+        let found = self.stubs.find(req, |winner, all| {
+            if winner.is_none() {
+                miss = closest(all, req);
+            }
+            self.journal.record(req, winner.and_then(|s| s.id.clone()), miss.clone());
+        });
+        found.ok_or(miss)
     }
 
     /// Journals a request that never reached matching (e.g. its body was too large).
     pub fn record_unmatched(&self, req: &Request) {
-        self.journal.record(req, None);
+        self.journal.record(req, None, None);
     }
 
     /// Snapshot of the stubs in the admitted scopes, in registration order.
@@ -73,18 +81,18 @@ impl Engine {
     pub fn match_counts(&self) -> HashMap<String, u64> {
         self.journal.match_counts()
     }
+}
 
-    /// The stub that met the most conditions (at least one) without matching, to explain a miss.
-    /// Stubs of other scopes are never offered.
-    pub fn closest(&self, req: &Request) -> Option<(Arc<Stub>, Evaluation)> {
-        self.stubs
-            .all()
-            .into_iter()
-            .filter(|stub| stub.scope.is_none() || stub.scope == req.scope)
-            .map(|stub| (stub.clone(), matching::evaluate(&stub, req)))
-            .filter(|(_, e)| e.score > 0 && !e.failed.is_empty())
-            .max_by_key(|(_, e)| e.score)
-    }
+/// The stub that met the most conditions (at least one) without matching, to explain a miss.
+/// Stubs of other scopes are never offered.
+fn closest(stubs: &[Arc<Stub>], req: &Request) -> Option<ClosestStub> {
+    let (stub, e) = stubs
+        .iter()
+        .filter(|stub| stub.scope.is_none() || stub.scope == req.scope)
+        .map(|stub| (stub, matching::evaluate(stub, req)))
+        .filter(|(_, e)| e.score > 0 && !e.failed.is_empty())
+        .max_by_key(|(_, e)| e.score)?;
+    Some(ClosestStub { id: stub.id.clone().unwrap_or_default(), name: stub.name.clone(), failed: e.failed })
 }
 
 #[cfg(test)]
@@ -144,9 +152,30 @@ mod tie_tests {
         let request = Request { method: "GET".into(), path: "/x".into(), ..Default::default() };
 
         engine.register(stub()).unwrap();
-        assert!(engine.serve(&request).is_some());
+        assert!(engine.serve(&request).is_ok());
         assert!(engine.remove("X", ScopeFilter::All));
         assert!(engine.register(stub()).is_err(), "journal still references X");
+        engine.clear_requests(ScopeFilter::All);
+        assert!(engine.register(stub()).is_ok());
+    }
+
+    #[test]
+    fn a_stub_id_named_as_closest_is_reserved_until_the_journal_is_cleared() {
+        // [SRV-143]
+        let engine = Engine::default();
+        let registry = Registry::core();
+        let stub = || {
+            let spec: StubSpec =
+                serde_json::from_value(json!({"id": "X", "method": "POST", "path": "/x", "respond": {"kind": "raw"}}))
+                    .unwrap();
+            Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()
+        };
+        let near_miss = Request { method: "GET".into(), path: "/x".into(), ..Default::default() };
+
+        engine.register(stub()).unwrap();
+        assert_eq!(engine.serve(&near_miss).err().flatten().unwrap().id, "X");
+        assert!(engine.remove("X", ScopeFilter::All));
+        assert!(engine.register(stub()).is_err(), "journal still names X as closest");
         engine.clear_requests(ScopeFilter::All);
         assert!(engine.register(stub()).is_ok());
     }
