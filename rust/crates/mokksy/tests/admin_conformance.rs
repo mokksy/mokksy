@@ -84,7 +84,7 @@ async fn encoder_specific_respond_fields_survive_the_spec_types() {
 
 #[tokio::test]
 async fn stubs_that_would_misbehave_are_rejected() {
-    // [SRV-24, SRV-26, SRV-27, SRV-28, SRV-29]
+    // [SRV-24, SRV-26, SRV-27, SRV-28, SRV-29, SRV-132]
     let url = serve(mokksy::app()).await;
     let raw = json!({"kind": "raw"});
     let bad = [

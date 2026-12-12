@@ -106,6 +106,7 @@ pub fn register(r: &mut Registry) {
 mod tests {
     use super::*;
 
+    // [SRV-87]
     #[test]
     fn stream_ends_with_an_empty_chunk() {
         let mut r = Registry::core();
