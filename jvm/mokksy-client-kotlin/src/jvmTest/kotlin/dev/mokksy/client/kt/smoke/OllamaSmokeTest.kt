@@ -7,7 +7,7 @@ import dev.mokksy.client.kt.mokksy
 import dev.mokksy.client.kt.ollama.responds
 import dev.mokksy.client.kt.ollama.respondsStream
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.reactor.awaitSingle
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -34,9 +34,18 @@ internal class OllamaSmokeTest {
 
     @Test
     suspend fun `should stream a response flow`() {
+        // [KT-32]
+        var emitted = 0
         mokksy.ollama().chat().model(modelName).systemMessageContains("flow stream") respondsStream {
-            responseFlow = flowOf("from", " a flow")
+            responseFlow =
+                flow {
+                    for (chunk in listOf("from", " a flow")) {
+                        emitted++
+                        emit(chunk)
+                    }
+                }
         }
+        emitted shouldBe 2
 
         val text = springRequest("You are flow stream").stream().chatResponse().collectList().awaitSingle()
             .mapNotNull { it.result.output.text }.joinToString("")

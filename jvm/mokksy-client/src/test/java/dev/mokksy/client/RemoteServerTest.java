@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 class RemoteServerTest {
   @Test
   void aConnectedClientRegistersStubsAndLeavesTheServerRunning() throws Exception {
+    // [CLIENT-11]
     try (var server = MokksyServer.start()) {
       try (var remote = MokksyServer.connect(server.baseUrl() + "/")) {
         remote.register("{\"method\":\"GET\",\"path\":\"/remote\",\"respond\":{\"kind\":\"raw\",\"body\":\"hi\"}}");
@@ -28,6 +29,7 @@ class RemoteServerTest {
 
   @Test
   void connectingToNothingFails() throws IOException {
+    // [CLIENT-10]
     int port;
     try (var socket = new ServerSocket(0)) {
       port = socket.getLocalPort();

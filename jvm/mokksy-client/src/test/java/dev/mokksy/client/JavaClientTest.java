@@ -82,6 +82,7 @@ class JavaClientTest {
 
   @Test
   void agentCardDelayAppliesToTheReply() throws Exception {
+    // [CLIENT-25]
     var prefix = "/card-" + UUID.randomUUID();
     mokksy.agentCard(prefix, "{}", Duration.ofMillis(200));
     var request = java.net.http.HttpRequest.newBuilder(
@@ -96,9 +97,25 @@ class JavaClientTest {
   }
 
   @Test
+  void rawStubDefaultsToOkJson() throws Exception {
+    // [SRV-73]
+    var path = "/raw-" + UUID.randomUUID();
+    mokksy.register("{\"method\":\"GET\",\"path\":\"" + path + "\",\"respond\":{\"kind\":\"raw\",\"body\":\"{}\"}}");
+
+    var response = java.net.http.HttpClient.newHttpClient().send(
+        java.net.http.HttpRequest.newBuilder(java.net.URI.create(mokksy.baseUrl() + path)).build(),
+        java.net.http.HttpResponse.BodyHandlers.ofString());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.headers().firstValue("content-type")).hasValueSatisfying(v -> assertThat(v).startsWith("application/json"));
+  }
+
+  @Test
   void rejectsUnknownResponseKind() {
+    // [CLIENT-22]
     org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             mokksy.register("{\"path\":\"/x\",\"respond\":{\"kind\":\"nope\"}}"))
+        .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("unknown respond.kind");
   }
 

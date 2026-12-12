@@ -7,12 +7,12 @@ import dev.mokksy.client.kt.mokksy
 import dev.mokksy.client.kt.responds
 import dev.mokksy.client.kt.respondsStream
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
     @Test
@@ -36,6 +36,8 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
 
     @Test
     suspend fun `Should respond to Streaming Chat Completion with Flow`() {
+        // [KT-32]
+        var emitted = 0
         val tokens =
             listOf(
                 "What",
@@ -61,13 +63,17 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
         } respondsStream {
             responseFlow =
                 flow {
-                    tokens.forEach { emit(it) }
+                    tokens.forEach {
+                        emitted++
+                        emit(it)
+                    }
                 }.buffer(Channel.UNLIMITED)
             delay = 60.milliseconds
-            delayBetweenChunks = 1.seconds
+            delayBetweenChunks = 10.milliseconds
             stopReason = "end_turn"
         }
 
+        emitted shouldBe tokens.size
         verifyStreamingCall(tokens)
     }
 

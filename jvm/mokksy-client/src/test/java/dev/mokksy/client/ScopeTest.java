@@ -93,7 +93,7 @@ class ScopeTest {
   @Test
   @org.junit.jupiter.api.Timeout(10)
   void pollingDeadlineIncludesAStalledResponseBody() throws Exception {
-    // [JAVA-62]
+    // [JAVA-62, CLIENT-62]
     var http = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var release = new java.util.concurrent.CountDownLatch(1);
     http.createContext("/__mokksy/health", exchange -> {
@@ -123,7 +123,7 @@ class ScopeTest {
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.EnumSource(HttpStub.Method.class)
   void genericStubMatchesTheRegisteredMethod(HttpStub.Method method) throws Exception {
-    // [CLIENT-26, SRV-42, SRV-72, SRV-73]
+    // [CLIENT-26, SRV-72]
     try (var scope = mokksy.scope()) {
       var stub = scope.stub(method, "/items")
           .reply(new HttpStub.BodyStatus(201), "created", "text/plain", java.util.Map.of("Location", "/items/42"));
@@ -166,6 +166,7 @@ class ScopeTest {
 
   @Test
   void headerMatcherSeparatesClients() {
+    // [CLIENT-21]
     try (var scope = mokksy.scope()) {
       scope.openai().chat().header("authorization", "Bearer a").replyText("for a");
       scope.openai().chat().header("authorization", "Bearer x").replyText("for x");

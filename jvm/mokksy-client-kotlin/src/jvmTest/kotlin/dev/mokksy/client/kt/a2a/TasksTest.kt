@@ -18,6 +18,7 @@ internal class TasksTest : AbstractTest() {
 
     @Test
     suspend fun `Should send message and receive a task`() {
+        // [KT-40]
         a2aServer.sendMessage() responds {
             id = 1
             task {
@@ -42,6 +43,7 @@ internal class TasksTest : AbstractTest() {
 
     @Test
     suspend fun `Should send message and receive a message`() {
+        // [KT-40]
         a2aServer.sendMessage() responds {
             message(Message("m2", Role.AGENT, listOf(Part.text("Why did the chicken cross the road?"))))
         }
@@ -54,6 +56,7 @@ internal class TasksTest : AbstractTest() {
 
     @Test
     suspend fun `Should get task`() {
+        // [KT-40]
         a2aServer.getTask() responds {
             result {
                 id = "tid_1"
@@ -67,6 +70,7 @@ internal class TasksTest : AbstractTest() {
 
     @Test
     suspend fun `Should report task not found`() {
+        // [KT-43]
         a2aServer.getTask() responds {
             error = JsonRpcError(ErrorCodes.TASK_NOT_FOUND, "Task not found")
         }
@@ -79,6 +83,7 @@ internal class TasksTest : AbstractTest() {
 
     @Test
     suspend fun `Should cancel task`() {
+        // [KT-40]
         a2aServer.cancelTask() responds {
             result {
                 id = "tid_2"

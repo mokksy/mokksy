@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 internal class PushConfigAndCardTest : AbstractTest() {
     @Test
     suspend fun `Should create push notification config`() {
+        // [KT-40]
         a2aServer.createTaskPushNotificationConfig() responds {
             result {
                 taskId = "tid_1"
@@ -24,6 +25,7 @@ internal class PushConfigAndCardTest : AbstractTest() {
 
     @Test
     suspend fun `Should get push notification config`() {
+        // [KT-40]
         a2aServer.getTaskPushNotificationConfig() responds {
             result {
                 taskId = "tid_1"
@@ -38,6 +40,7 @@ internal class PushConfigAndCardTest : AbstractTest() {
 
     @Test
     suspend fun `Should serve the agent card`() {
+        // [KT-40, CLIENT-25]
         a2aServer.agentCard() responds {
             card {
                 name = "Joker"
@@ -58,6 +61,7 @@ internal class PushConfigAndCardTest : AbstractTest() {
 
     @Test
     suspend fun `Should serve the extended agent card`() {
+        // [KT-40]
         a2aServer.getExtendedAgentCard() responds {
             card {
                 name = "Joker Pro"

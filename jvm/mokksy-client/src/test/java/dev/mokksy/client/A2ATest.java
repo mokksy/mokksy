@@ -40,6 +40,7 @@ class A2ATest {
 
   @Test
   void sendMessageRepliesWithTaskAndEchoesId() throws Exception {
+    // [SRV-88]
     var path = "/a2a-" + UUID.randomUUID();
     mokksy.a2a(path).method("SendMessage")
         .replyResult("{\"task\":{\"id\":\"t1\",\"contextId\":\"c1\",\"status\":{\"state\":\"TASK_STATE_COMPLETED\"}}}");
@@ -55,6 +56,7 @@ class A2ATest {
 
   @Test
   void streamsWrappedAndBareEvents() throws Exception {
+    // [SRV-88, SRV-89]
     var path = "/a2a-" + UUID.randomUUID();
     var events = List.of("{\"statusUpdate\":{\"status\":{\"state\":\"TASK_STATE_WORKING\"}}}",
         "{\"statusUpdate\":{\"status\":{\"state\":\"TASK_STATE_COMPLETED\"}}}");

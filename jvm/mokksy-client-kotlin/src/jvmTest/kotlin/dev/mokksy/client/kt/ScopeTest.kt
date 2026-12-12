@@ -3,6 +3,7 @@ package dev.mokksy.client.kt
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 internal class ScopeTest {
     private fun ask(server: MokksyServer): String {
@@ -45,7 +47,7 @@ internal class ScopeTest {
 
     @Test
     suspend fun `a generic POST serves the matched error once and retains its history`() {
-        // [CLIENT-21, CLIENT-26, CLIENT-31, CLIENT-32]
+        // [CLIENT-21, CLIENT-26, CLIENT-31, CLIENT-32, SRV-42]
         mokksy.withScope { scope ->
             val stub = scope.stub(HttpStub.Method.POST, "/work").header("X-Team", "blue").matchEquals("/id", "7")
                 .matchNear("/ratio", 0.5).bodyContains("submit").once()
@@ -56,6 +58,7 @@ internal class ScopeTest {
                     setBody("""{"id":7,"ratio":0.5000001,"action":"submit"}""")
                 }
                 submit("red").status.value shouldBe 404
+                submit("BLUE").status.value shouldBe 404
                 val matched = submit("blue")
                 matched.status.value shouldBe 409
                 matched.bodyAsText() shouldBe "try later"
@@ -155,8 +158,16 @@ internal class ScopeTest {
                 delayBetweenChunks = kotlin.time.Duration.ZERO
                 chunks = listOf("hello")
             }
-            chat.initialDelay shouldBe kotlin.time.Duration.ZERO
-            chat.chunkDelay shouldBe kotlin.time.Duration.ZERO
+        }
+        mokksy.withScope { scope ->
+            scope.openai().chat().delay(5.seconds) responds {
+                delay = kotlin.time.Duration.ZERO
+                text = "hello"
+            }
+
+            val elapsed = measureTime { ask(scope) shouldBe "hello" }
+
+            elapsed shouldBeLessThan 4.seconds
         }
     }
 
