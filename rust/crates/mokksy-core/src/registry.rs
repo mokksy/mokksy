@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn unchecked_kind_types_common_fields_but_accepts_unknown_ones() {
-        // [SRV-26, SRV-132]
+        // [SRV-26]
         let mut r = Registry::core();
         r.add("loose", |_, _, _| Ok(Plan::sse(vec![])));
         assert!(r.check_fields("loose", &serde_json::json!({"anything": 1, "headers": {}})).is_ok());
