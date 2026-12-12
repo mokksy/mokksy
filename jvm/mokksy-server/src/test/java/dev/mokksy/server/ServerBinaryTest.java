@@ -18,6 +18,7 @@ class ServerBinaryTest {
   @Test
   @DisabledOnOs(OS.WINDOWS)
   void findsTheCargoBuildAboveTheWorkingDirectory(@TempDir Path repo) throws IOException {
+    // [JAVA-11]
     var binary = Files.createDirectories(repo.resolve("rust/target/debug")).resolve("mokksy");
     Files.createFile(binary);
     assertThat(binary.toFile().setExecutable(true)).isTrue();
@@ -28,12 +29,14 @@ class ServerBinaryTest {
 
   @Test
   void findsNoCargoBuildOutsideARepository(@TempDir Path empty) {
+    // [JAVA-11]
     assertThat(ServerBinary.cargoBuild(empty)).isEmpty();
   }
 
   @Test
   @DisabledOnOs(OS.WINDOWS)
   void unpacksTheBinaryFromTheClasspathAsExecutable(@TempDir Path jar) throws IOException {
+    // [JAVA-11]
     var platform = ServerBinary.platform(System.getProperty("os.name"), System.getProperty("os.arch"));
     var entry = Files.createDirectories(jar.resolve("dev/mokksy/bin/" + platform)).resolve("mokksy");
     Files.writeString(entry, "binary");
@@ -47,6 +50,7 @@ class ServerBinaryTest {
 
   @Test
   void isEmptyWithoutABinaryForThePlatform() throws IOException {
+    // [JAVA-11]
     try (var loader = new URLClassLoader(new URL[0], null)) {
       assertThat(ServerBinary.unpack(loader)).isEmpty();
     }

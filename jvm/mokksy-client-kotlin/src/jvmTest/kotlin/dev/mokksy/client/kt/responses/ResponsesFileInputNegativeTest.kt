@@ -14,6 +14,7 @@ import dev.mokksy.client.kt.openai.responses
 import dev.mokksy.client.kt.openai.responds
 import dev.mokksy.client.kt.start
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -57,18 +58,20 @@ internal class ResponsesFileInputNegativeTest {
     fun stopServer() = mock.close()
 
     @Test
-    fun `Should miss file by name`() {
+    fun `Should miss file by id or name`() {
+        client.responses().create(createParams(fileId, filename)).output().shouldNotBeEmpty()
+
         shouldThrow<NotFoundException> {
             client
                 .responses()
-                .create(createParams("a$fileId", filename))
+                .create(createParams(UUID.randomUUID().toString(), filename))
                 .error()
         }
 
         shouldThrow<NotFoundException> {
             client
                 .responses()
-                .create(createParams(fileId, "b$filename"))
+                .create(createParams(fileId, "unrelated.jpg"))
                 .error()
         }
     }
@@ -98,7 +101,7 @@ internal class ResponsesFileInputNegativeTest {
                                                 ResponseInputFile
                                                     .builder()
                                                     .fileId(id)
-                                                    .filename(filename)
+                                                    .filename(name)
                                                     .build(),
                                             ),
                                         ),
@@ -111,7 +114,7 @@ internal class ResponsesFileInputNegativeTest {
             .builder()
             .temperature(temperatureValue)
             .maxOutputTokens(maxCompletionTokensValue)
-            .model(name)
+            .model("gpt-4o-mini")
             .instructions("You are a file expert")
             .input(input)
             .build()

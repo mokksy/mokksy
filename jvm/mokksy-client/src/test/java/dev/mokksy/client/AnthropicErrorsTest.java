@@ -18,7 +18,7 @@ import static dev.langchain4j.model.anthropic.AnthropicChatModelName.CLAUDE_HAIK
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-class Lc4jChatModelAnthropicErrorsTest {
+class AnthropicErrorsTest {
 
     private static final MokksyServer MOCK = MokksyServer.start();
 

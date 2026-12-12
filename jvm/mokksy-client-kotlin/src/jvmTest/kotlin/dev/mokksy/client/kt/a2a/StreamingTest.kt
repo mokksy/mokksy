@@ -47,6 +47,7 @@ internal class StreamingTest : AbstractTest() {
 
     @Test
     suspend fun `Should stream task events for SendStreamingMessage`() {
+        // [KT-40]
         a2aServer.sendMessageStreaming() responds {
             responseFlow = events
             delayBetweenChunks = 5.milliseconds
@@ -80,6 +81,7 @@ internal class StreamingTest : AbstractTest() {
 
     @Test
     suspend fun `Should stream task events for SubscribeToTask`() {
+        // [KT-40]
         a2aServer.subscribeToTask() responds { responseFlow = events }
 
         client.subscribeToTask(taskId).toList() shouldHaveSize 4

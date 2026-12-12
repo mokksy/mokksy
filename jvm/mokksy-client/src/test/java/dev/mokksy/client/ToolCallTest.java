@@ -40,6 +40,7 @@ class ToolCallTest {
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void openAiAgentLoop(boolean streaming) {
+    // [CLIENT-24]
     var model = "gpt-" + UUID.randomUUID();
     var ask = mokksy.openai().chat().model(model).toolCall("get_weather", ARGUMENTS);
     if (streaming) ask.replyStream(List.of());
@@ -75,6 +76,7 @@ class ToolCallTest {
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void anthropicAgentLoop(boolean streaming) {
+    // [CLIENT-24]
     var model = "claude-" + UUID.randomUUID();
     var ask = mokksy.anthropic().messages().model(model).toolCall("get_weather", ARGUMENTS);
     if (streaming) ask.replyStream(List.of("Checking"));

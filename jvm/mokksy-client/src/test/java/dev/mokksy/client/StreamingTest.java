@@ -35,6 +35,7 @@ class StreamingTest {
 
   @Test
   void scriptDeliversChunksAndErrorsInOrder() throws Exception {
+    // [CLIENT-60]
     var path = "/script-" + UUID.randomUUID();
     mokksy.stream(path).replyScript(new StreamScript()
         .chunk("one")
@@ -48,6 +49,7 @@ class StreamingTest {
 
   @Test
   void scriptAbortBreaksTheConnection() throws Exception {
+    // [CLIENT-60]
     var path = "/abort-" + UUID.randomUUID();
     mokksy.stream(path).replyScript(new StreamScript().chunk("one").abort(Duration.ZERO));
 
@@ -58,6 +60,7 @@ class StreamingTest {
 
   @Test
   void liveStreamForwardsWhatTheTestPushes() throws Exception {
+    // [CLIENT-61]
     var path = "/live-" + UUID.randomUUID();
     mokksy.stream(path).framing(StreamStub.Framing.NDJSON).replyLive();
     var response = open(path);

@@ -1,6 +1,7 @@
 package dev.mokksy.client.kt
 
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.HttpClient
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 
 /** The shared server: started by the tests on the JVM, found through `MOKKSY_URL` elsewhere. */
 internal expect suspend fun testServer(): MokksyServer
@@ -36,6 +38,7 @@ internal class MokksyServerCommonTest {
     @Test
     fun `should feed a live stream`() =
         runTest {
+            // [CLIENT-61]
             val mokksy = testServer()
             val path = "/live-${Random.nextInt(100000)}"
             mokksy.stream(path).replyLive()
@@ -51,16 +54,21 @@ internal class MokksyServerCommonTest {
     @Test
     fun `should give up waiting for a live stream that never opens`() =
         runTest {
+            // [KT-82, CLIENT-62]
             val path = "/never-${Random.nextInt(100000)}"
 
-            val e = shouldThrow<IllegalStateException> { testServer().awaitLiveStream(path, 1.seconds) }
+            val server = testServer()
+            val (e, elapsed) =
+                measureTimedValue { shouldThrow<IllegalStateException> { server.awaitLiveStream(path, 1.seconds) } }
 
+            elapsed shouldBeGreaterThanOrEqualTo 1.seconds
             e.message shouldBe "No live stream opened on $path within 1s"
         }
 
     @Test
     fun `should fail to connect when nothing listens`() =
         runTest {
+            // [KT-11, CLIENT-10]
             val e = shouldThrow<IllegalStateException> { MokksyServer.connect("http://127.0.0.1:9/") }
 
             e.message shouldBe "Cannot reach mokksy at http://127.0.0.1:9/"

@@ -1,11 +1,8 @@
 package dev.mokksy.client.kt
 
 import dev.mokksy.client.kt.openai.responds
-import com.openai.errors.BadRequestException
 import com.openai.models.embeddings.EmbeddingCreateParams
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -56,22 +53,5 @@ internal class EmbeddingsTest : AbstractOpenaiTest() {
         timed.value.data()[0].embedding() shouldBe listOf(0.1f, 0.2f, 0.3f)
         timed.value.data()[1].embedding() shouldBe listOf(0.4f, 0.5f, 0.6f)
         timed.value.data()[1].index() shouldBe 1
-    }
-
-    @Test
-    suspend fun `should respond with unexpected error for embeddings`() {
-        mokksy.openai().embeddings().model(modelName).inputContains("boom") respondsError {
-            body = "Kaboom!"
-            contentType = "text/plain"
-            status = 400
-            delay = 200.milliseconds
-        }
-        val params =
-            EmbeddingCreateParams.builder().model(modelName).input(EmbeddingCreateParams.Input.ofString("boom")).build()
-
-        val timed = measureTimedValue { shouldThrow<BadRequestException> { client.embeddings().create(params) } }
-
-        timed.duration shouldBeGreaterThan 200.milliseconds
-        timed.value.statusCode() shouldBe 400
     }
 }

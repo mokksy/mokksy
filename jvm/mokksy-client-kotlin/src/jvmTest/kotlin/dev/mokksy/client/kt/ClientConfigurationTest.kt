@@ -20,6 +20,7 @@ import kotlin.random.Random
 internal class ClientConfigurationTest {
     @Test
     suspend fun `should match the last value assigned to a spec property`() {
+        // [KT-34]
         val expected = "claude-${Random.nextInt(100000)}"
         mokksy.anthropic().messages {
             model = "overridden"
@@ -35,6 +36,7 @@ internal class ClientConfigurationTest {
 
     @Test
     suspend fun `should verify only requests under the A2A mock path`() {
+        // [KT-41, KT-42]
         // leaves an unmatched request behind, so it cannot use the shared server
         MokksyServer.start().use { server ->
             val quiet = A2aMock(server)

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 internal class ToolCallTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should ask for a tool call`() {
+        // [CLIENT-24]
         val model = modelName
         mokksy.openai().chat().model(model).toolCall("get_weather", """{"city":"Tallinn"}""").replyToolCalls()
 
@@ -36,6 +37,7 @@ internal class ToolCallTest : AbstractOpenaiTest() {
 
     @Test
     suspend fun `should stream an Ollama tool call to LangChain4j`() {
+        // [CLIENT-24]
         val model = "llama-$modelName"
         mokksy
             .ollama().chat()

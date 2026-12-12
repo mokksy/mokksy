@@ -15,11 +15,13 @@ import org.junit.jupiter.api.parallel.Isolated;
 class ServerLogTest {
   @Test
   void receivedRequestsAreLoggedToSystemErr() throws Exception {
+    // [JAVA-13, SRV-120, SRV-121]
     var original = System.err;
     var captured = new ByteArrayOutputStream();
     System.setErr(new PrintStream(captured, true));
     try (var server = MokksyServer.start()) {
       var request = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/logged?key=secret"))
+          .header("X-Token", "hdr-secret")
           .POST(HttpRequest.BodyPublishers.ofString("the body"))
           .build();
       HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding());
@@ -36,6 +38,7 @@ class ServerLogTest {
     assertThat(captured.toString().replaceAll("\u001B\\[[0-9;]*m", ""))
         .contains("mokksy: POST /logged -> 404 no matching stub")
         .contains("the body")
-        .doesNotContain("secret");
+        .doesNotContain("secret")
+        .doesNotContain("hdr-secret");
   }
 }
