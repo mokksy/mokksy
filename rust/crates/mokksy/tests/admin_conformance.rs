@@ -84,13 +84,16 @@ async fn encoder_specific_respond_fields_survive_the_spec_types() {
 
 #[tokio::test]
 async fn stubs_that_would_misbehave_are_rejected() {
-    // [SRV-24, SRV-26, SRV-27, SRV-28, SRV-29, SRV-132]
+    // [SRV-24, SRV-26, SRV-27, SRV-28, SRV-29, SRV-132, SRV-140]
     let url = serve(mokksy::app()).await;
     let raw = json!({"kind": "raw"});
     let bad = [
         json!({"path": "/a", "respond": raw, "match": [{"path": "/m", "equal": "typo"}]}),
         json!({"path": "/a", "respond": raw, "match": [{"path": "/m", "equals": null}]}),
         json!({"path": "/a", "respond": raw, "match": [{"path": "m", "equals": 1}]}),
+        json!({"path": "/a", "respond": raw, "match": [{"path": "foo:x", "equals": 1}]}),
+        json!({"path": "/a", "respond": raw, "match": [{"path": "header:", "equals": "1"}]}),
+        json!({"path": "/a", "respond": raw, "match": [{"path": "header:x", "matches": "("}]}),
         json!({"path": "/a", "respond": raw, "onse": true}),
         json!({"path": "/a", "respond": {"kind": "raw", "status": 1000}}),
         json!({"path": "/a", "respond": {"kind": "raw", "status": 65736}}),

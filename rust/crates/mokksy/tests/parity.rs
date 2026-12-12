@@ -319,3 +319,24 @@ async fn stubs_are_listed_in_registration_order_with_their_match_counts() {
     reqwest::Client::new().delete(format!("{base}/__mokksy/requests")).send().await.unwrap();
     assert_eq!(list().await, [("b".into(), 0), ("a".into(), 0), ("c".into(), 0)]);
 }
+
+#[tokio::test]
+async fn matchers_address_headers_and_query_and_misses_hide_header_patterns() {
+    // [SRV-66, SRV-138, SRV-139]
+    let base = serve(mokksy::app()).await;
+    add(
+        &base,
+        json!({"name": "tenant", "path": "/t", "respond": raw("ok"),
+        "match": [{"path": "header:x-tenant", "matches": "ac.*"}, {"path": "query:page", "equals": "2"}]}),
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let get = |tenant: &str, page: &str| http.get(format!("{base}/t?page={page}")).header("x-tenant", tenant).send();
+    assert_eq!(get("acme", "2").await.unwrap().text().await.unwrap(), "ok");
+
+    let miss = get("zzz", "2").await.unwrap();
+    assert_eq!(miss.status().as_u16(), 404);
+    let text = miss.text().await.unwrap();
+    assert!(text.contains("header 'x-tenant': mismatch"), "{text}");
+    assert!(!text.contains("ac.*"), "{text}");
+}

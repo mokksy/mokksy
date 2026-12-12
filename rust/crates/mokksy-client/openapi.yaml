@@ -391,9 +391,11 @@ components:
       type: object
       additionalProperties: false
       description: >
-        `path` is a JSON pointer extended with `*` (any array element) and `[key=value]`
-        (array elements whose `key` equals `value`). It is empty (the whole body) or starts with `/`.
-        At least one of `equals`, `equalsOrMissing`, `contains` or `near` is required.
+        `path` selects the target. Empty or starting with `/`: the parsed body, as a JSON pointer extended with `*`
+        (any array element) and `[key=value]` (array elements whose `key` equals `value`). `header:<name>` (name
+        case-insensitive), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` and `method`: the
+        matching part of the request, as strings; an absent header, parameter or cookie has no values.
+        At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required.
       required: [path]
       properties:
         path:
@@ -404,6 +406,10 @@ components:
         contains:
           type: string
           nullable: true
+        matches:
+          type: string
+          nullable: true
+          description: A regular expression that must match the whole string value.
         near:
           type: number
           format: double
