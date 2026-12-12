@@ -39,6 +39,21 @@ pub fn tool_calls_of(spec: &Value, prefix: &str, response: u64) -> Result<Vec<To
         .collect()
 }
 
+/// Mock token count: whitespace-separated words.
+pub fn tokens(text: &str) -> u64 {
+    text.split_whitespace().count() as u64
+}
+
+/// [`tokens`] summed over every string leaf of a JSON value, for request inputs.
+pub fn tokens_in(v: &Value) -> u64 {
+    match v {
+        Value::String(s) => tokens(s),
+        Value::Array(a) => a.iter().map(tokens_in).sum(),
+        Value::Object(o) => o.values().map(tokens_in).sum(),
+        _ => 0,
+    }
+}
+
 pub fn str_of<'a>(spec: &'a Value, key: &str) -> Option<&'a str> {
     spec.get(key).and_then(Value::as_str)
 }

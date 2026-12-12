@@ -47,6 +47,18 @@ test("streams text across chunks, then an empty chunk with the finish reason [SR
   assert.deepEqual(finishes, [undefined, undefined, undefined, FinishReason.STOP]);
 });
 
+test("usageMetadata counts request and reply words [SRV-130]", async () => {
+  const model = newModel();
+  await mokksy.gemini(model).replyText("Hello there world");
+
+  const response = await gemini.models.generateContent({ model, contents: "say hello now" });
+
+  assert.deepEqual(
+    [response.usageMetadata?.promptTokenCount, response.usageMetadata?.candidatesTokenCount, response.usageMetadata?.totalTokenCount],
+    [3, 3, 6],
+  );
+});
+
 test("generateContent returns a function call [SRV-78]", async () => {
   const model = newModel();
   await mokksy.gemini(model).functionCall("get_weather", { city: "Tallinn" }).replyFunctionCalls();

@@ -60,10 +60,10 @@ fn chunk(delta: Value, finish: Value) -> (Option<String>, Value) {
 
 #[test]
 fn openai_chat_stream_with_usage() {
-    // [SRV-80, SRV-81]
+    // [SRV-80, SRV-81, SRV-130]
     let request = json!({"model": "m", "stream_options": {"include_usage": true}});
     let usage = json!({"id": "chatcmpl-7", "object": "chat.completion.chunk", "created": 0, "model": "m",
-        "choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3}});
+        "choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}});
     assert_eq!(
         events(json!({"kind": "openai.chat.stream", "chunks": ["Hel", "lo"]}), request),
         vec![

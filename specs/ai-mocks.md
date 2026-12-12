@@ -16,6 +16,7 @@ Kotlin adds the `gemini().generateContent { }` request DSLs. Both clients take J
 
 - **SRV-80** MUST — Encode `openai.chat` and `openai.chat.stream` in the OpenAI Chat Completions format; a stream ends with `[DONE]`.
 - **SRV-81** MUST — Include a usage chunk in an OpenAI stream when the request sets `stream_options.include_usage`.
+- **SRV-130** MUST — Report token usage as the whitespace-separated words of the reply text, the same for a buffered and a streamed reply (a stream counts its joined chunks; Anthropic's final `message_delta` carries the count). Gemini `promptTokenCount` is the words of the request `contents` text parts and `totalTokenCount` the sum; a Gemini stream puts cumulative `usageMetadata` on every frame. OpenAI Responses `input_tokens` is the words of the request input; OpenAI Chat `prompt_tokens` and Anthropic `input_tokens` are fixed at 1.
 - **SRV-82** MUST — Encode `openai.responses`, `openai.embeddings` and `openai.moderation` in the matching OpenAI formats.
 - **SRV-83** MUST — Reject an unknown moderation category.
 - **SRV-84** MUST — Encode `anthropic.messages` and `anthropic.messages.stream` in the Anthropic Messages format.
