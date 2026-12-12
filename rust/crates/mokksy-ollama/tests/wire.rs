@@ -40,6 +40,7 @@ fn ollama_chat() {
 
 #[test]
 fn ollama_chat_stream_sends_tool_calls_before_the_final_line() {
+    // [SRV-86]
     let calls = json!([{"function": {"name": "get_weather", "arguments": {"city": "Tallinn"}}}]);
     let with_calls = json!({"role": "assistant", "content": "", "tool_calls": calls});
     assert_eq!(
@@ -55,11 +56,13 @@ fn ollama_chat_stream_sends_tool_calls_before_the_final_line() {
 
 #[test]
 fn ollama_generate() {
+    // [SRV-86]
     assert_eq!(body(json!({"kind": "ollama.generate", "text": "Hi"})), ollama("response", json!("Hi"), true));
 }
 
 #[test]
 fn ollama_generate_stream() {
+    // [SRV-86]
     let mut last = ollama("response", json!(""), true);
     last["context"] = json!([1, 2, 3]);
     assert_eq!(
@@ -70,6 +73,7 @@ fn ollama_generate_stream() {
 
 #[test]
 fn ollama_embed() {
+    // [SRV-86]
     assert_eq!(
         body(json!({"kind": "ollama.embed", "embeddings": [[0.5]]})),
         json!({"model": "m", "created_at": 0, "embeddings": [[0.5]], "total_duration": 1, "load_duration": 1,

@@ -69,7 +69,7 @@ for (const [status, code] of [[400, "INVALID_ARGUMENT"], [429, "RESOURCE_EXHAUST
   });
 }
 
-test("a reply slower than the SDK timeout aborts with AbortError", async () => {
+test("a reply slower than the SDK timeout aborts with AbortError [SRV-70]", async () => {
   const model = newModel();
   const s = mokksy.scope();
   try {

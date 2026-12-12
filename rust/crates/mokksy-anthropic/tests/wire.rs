@@ -37,6 +37,7 @@ fn anthropic_message() {
 
 #[test]
 fn anthropic_message_with_a_tool_call() {
+    // [SRV-84, SRV-85]
     assert_eq!(
         body(json!({"kind": "anthropic.messages", "text": "Checking", "toolCalls": weather()})),
         message(
@@ -68,6 +69,7 @@ fn message_end(stop: &str, tokens: u64) -> [(Option<String>, Value); 2] {
 
 #[test]
 fn anthropic_stream() {
+    // [SRV-84]
     let mut expected = vec![
         message_start(),
         event(json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}})),
@@ -81,6 +83,7 @@ fn anthropic_stream() {
 
 #[test]
 fn anthropic_stream_with_only_a_tool_call_has_no_text_block() {
+    // [SRV-84, SRV-85]
     let mut expected = vec![
         message_start(),
         event(json!({"type": "ping"})),

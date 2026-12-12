@@ -18,6 +18,7 @@ fn raw(body: &str) -> Value {
 
 #[tokio::test]
 async fn priority_breaks_ties_and_headers_are_sent() {
+    // [SRV-41, SRV-72]
     let base = serve(mokksy::app()).await;
     add(&base, json!({"path": "/t.*", "pathIsRegex": true, "priority": -1, "respond": raw("generic")})).await;
     add(
@@ -36,6 +37,7 @@ async fn priority_breaks_ties_and_headers_are_sent() {
 
 #[tokio::test]
 async fn invalid_stubs_are_rejected() {
+    // [SRV-23, SRV-29]
     let base = serve(mokksy::app()).await;
     assert_eq!(add(&base, json!({"name": "a", "path": "/a", "respond": raw("")})).await.status(), 201);
     for bad in [
@@ -211,14 +213,15 @@ async fn concurrent_calls_consume_a_once_stub_exactly_once_and_fall_back() {
     }
     assert_eq!(winners, 1);
     for (id, count) in [("first", 1), ("rest", 15)] {
-        let entries = get_json(format!("{base}/__mokksy/requests?stub={id}")).await;
-        assert_eq!(entries.as_array().unwrap().len(), count);
+        let r = reqwest::get(format!("{base}/__mokksy/requests?stub={id}")).await.unwrap();
+        assert_eq!(r.headers()["x-mokksy-count"], count.to_string().as_str());
+        assert_eq!(r.json::<Vec<Value>>().await.unwrap().len(), count);
     }
 }
 
 #[tokio::test]
 async fn a_more_specific_match_beats_priority_and_registration_order() {
-    // [SRV-60]
+    // [SRV-60, SRV-43]
     let base = serve(mokksy::app()).await;
     for stub in [
         json!({"path":"/items","priority":100,"respond":raw("fallback")}),

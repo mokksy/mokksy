@@ -122,7 +122,7 @@ for (const [status, type, error] of [
   });
 }
 
-test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", async () => {
+test("a reply slower than the SDK timeout raises APIConnectionTimeoutError [SRV-70]", async () => {
   const model = newModel();
   const s = mokksy.scope();
   try {

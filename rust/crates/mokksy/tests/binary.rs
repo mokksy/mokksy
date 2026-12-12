@@ -36,7 +36,7 @@ fn a_bad_setting_stops_the_start_with_a_message() {
 
 #[tokio::test]
 async fn header_mismatch_omits_values_from_the_response_and_log() {
-    // [SRV-66]
+    // [SRV-66, SRV-63]
     let mut child = mokksy()
         .args(["--port", "0", "--exit-on-stdin-eof"])
         .stdin(Stdio::piped())
