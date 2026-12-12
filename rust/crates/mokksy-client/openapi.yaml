@@ -94,7 +94,9 @@ paths:
         "204":
           description: Stub removed
         "400":
-          description: Empty `scope` (no body here, like the 404)
+          description: >
+            Empty `scope`, with an `Error` body (not declared here: the generator allows one error body type and
+            the 404 has none)
         "404":
           description: No such stub
   /__mokksy/requests:
