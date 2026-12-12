@@ -143,6 +143,19 @@ test("responses [SRV-82]", async () => {
   assert.deepEqual([response.usage?.input_tokens, response.usage?.output_tokens], [5, 1]);
 });
 
+test("responses stream [SRV-79]", async () => {
+  const model = newModel();
+  await mokksy.openaiResponses().model(model).replyStream(["Ar", "r!"]);
+
+  const stream = openai.responses.stream({ model, input: "hello" });
+  const deltas: string[] = [];
+  stream.on("response.output_text.delta", (e) => deltas.push(e.delta));
+  const response = await stream.finalResponse();
+
+  assert.deepEqual(deltas, ["Ar", "r!"]);
+  assert.equal(response.output_text, "Arr!");
+});
+
 test("scopes keep identical stubs apart", async () => {
   const model = newModel();
   const [a, b] = [mokksy.scope(), mokksy.scope()];

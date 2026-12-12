@@ -24,3 +24,4 @@ Kotlin adds the `gemini().generateContent { }` request DSLs. Both clients take J
 - **SRV-87** MUST — Encode `gemini.generate` as JSON and `gemini.generate.stream` as SSE that ends with an empty-text chunk.
 - **SRV-88** MUST — Echo the request `id` in `mcp.*` and `a2a.*` JSON-RPC replies; `a2a.*` may pin another `id`.
 - **SRV-89** MUST — Send `a2a.stream` events without the JSON-RPC envelope when `bare` is true.
+- **SRV-79** MUST — Send `openai.responses.stream` `chunks` as Responses SSE events named by their `type`, in order: `response.created`, `response.in_progress`, `response.output_item.added`, `response.content_part.added`, one `response.output_text.delta` per chunk, `response.output_text.done`, `response.content_part.done`, `response.output_item.done`, then `response.completed` with the joined text. Every event carries a `sequence_number` counting from 0.
