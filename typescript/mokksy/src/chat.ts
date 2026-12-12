@@ -2,7 +2,7 @@ import { Stub, type Fields, type StubRegistry } from "./stub.ts";
 
 export type ChatApi = { kind: string; finishKey: string; systemPath: string; maxTokensPath: string };
 
-/** A chat API shaped like OpenAI chat completions; [ChatApi] holds what differs per provider. */
+/** A chat API shaped like OpenAI chat completions; {@link ChatApi} holds what differs per provider. */
 export class ChatStub extends Stub {
   #api: ChatApi;
   #finish: Fields = {};

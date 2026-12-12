@@ -175,7 +175,7 @@ test("a push notification config is listed, then deleted [SRV-88]", async () => 
   const listed = await client.listTaskPushNotificationConfig({ tenant: "", taskId: "t-1", pageSize: 0, pageToken: "" });
   await client.deleteTaskPushNotificationConfig({ tenant: "", taskId: "t-1", id: "cfg-1" });
 
-  assert.equal((await mokksy.requests(deleteStub)).length, 1);
+  assert.equal(await deleteStub.matchCount(), 1);
   assert.equal(listed.configs[0].id, "cfg-1");
   assert.equal(listed.configs[0].url, "https://example.com/hook");
 });

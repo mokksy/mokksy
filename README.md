@@ -250,7 +250,7 @@ weather.remove();
 
 Explicit stub IDs must be nonempty and unique among active stubs and retained request matches. Clear the matching request history before reusing a served stub’s ID. A scoped client can remove only its own stubs.
 
-In TypeScript `reply*` returns the stub id: `await mokksy.requests(id)`.
+In TypeScript `reply*` returns a `RegisteredStub` with `id`, `matchCount()`, `requests()`, `remove()` and `verify({ times })`. A failed `verify` throws an `AssertionError` that lists the unmatched requests that came closest to the stub.
 
 ### Admin API
 

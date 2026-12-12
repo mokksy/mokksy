@@ -182,7 +182,7 @@ test("scopes keep identical stubs apart", async () => {
 
   try {
     assert.deepEqual(await Promise.all([ask(a), ask(b)]), ["A", "B"]);
-    assert.equal((await a.requests(stubA)).length, 1);
+    assert.equal((await stubA.requests()).length, 1);
     await a.verifyNoUnexpectedRequests();
   } finally {
     await Promise.all([a.reset(), b.reset()]);

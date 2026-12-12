@@ -1,3 +1,6 @@
+import { RegisteredStub, type StubAdmin } from "./stub.ts";
+import { AssertionError } from "node:assert";
+import { describeMisses, RecordedRequest, type WireJournalEntry } from "./journal.ts";
 import { A2AStub } from "./a2a.ts";
 import { anthropicMessagesApi } from "./anthropic.ts";
 import { ChatStub } from "./chat.ts";
@@ -7,7 +10,7 @@ import { OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub } from "./ollama.ts
 import { EmbeddingsStub, ModerationStub, openaiChatApi, ResponsesStub } from "./openai.ts";
 
 /** Registers stubs and reads the request journal of a running `mokksy`. */
-export class MokksyClient {
+export class MokksyClient implements StubAdmin {
   /** Where to point the SDK under test. */
   readonly baseUrl: string;
   #root: string;
@@ -73,18 +76,19 @@ export class MokksyClient {
   }
 
   /** Serves the agent card at `<prefix>/.well-known/agent-card.json`. */
-  agentCard(card: object, prefix = ""): Promise<string> {
+  agentCard(card: object, prefix = ""): Promise<RegisteredStub> {
     return this.register({
       method: "GET", path: `${prefix}/.well-known/agent-card.json`,
       respond: { kind: "raw", body: JSON.stringify(card) },
     });
   }
 
-  /** Registers a stub in the server's JSON format; returns its id. */
-  async register(stub: object): Promise<string> {
+  /** Registers a stub in the server's JSON format; returns the {@link RegisteredStub}. */
+  async register(stub: object): Promise<RegisteredStub> {
     const r = await this.#send("POST", "/__mokksy/stubs", stub);
     if (r.status !== 201) throw new Error(`Stub rejected: ${r.status} ${await r.text()}`);
-    return ((await r.json()) as { id: string }).id;
+    const { id } = (await r.json()) as { id: string };
+    return new RegisteredStub(this, id, (stub as { name?: string }).name);
   }
 
   async removeStub(id: string): Promise<boolean> {
@@ -98,26 +102,50 @@ export class MokksyClient {
   }
 
   /** All received requests, or only those the stub with `stubId` served. */
-  async requests(stubId?: string): Promise<any[]> {
-    const filter = stubId === undefined ? "" : `?stub=${encodeURIComponent(stubId)}`;
-    return (await this.#send("GET", `/__mokksy/requests${filter}`)).json() as Promise<any[]>;
+  async requests(stubId?: string): Promise<RecordedRequest[]> {
+    return this.#journal("requests", stubId);
   }
 
-  async unmatchedRequests(): Promise<any[]> {
-    return (await this.#send("GET", "/__mokksy/unmatched")).json() as Promise<any[]>;
+  /** How many requests the stub with `stubId` served; unlike the stub itself, this still counts after it is consumed. */
+  async matchCount(stubId: string): Promise<number> {
+    const r = await this.#send("GET", `/__mokksy/requests?stub=${encodeURIComponent(stubId)}`);
+    if (!r.ok) throw new Error(`Cannot read requests: ${r.status} ${await r.text()}`);
+    const count = r.headers.get("x-mokksy-count");
+    if (count === null || !/^\d+$/.test(count)) throw new Error(`The server sent no valid x-mokksy-count header: ${count}`);
+    return parseInt(count, 10);
+  }
+
+  /** Requests no stub matched, or only those whose closest stub was `closestStubId`. */
+  async unmatchedRequests(closestStubId?: string): Promise<RecordedRequest[]> {
+    return this.#journal("unmatched", closestStubId);
   }
 
   async verifyNoUnexpectedRequests(): Promise<void> {
     const unmatched = await this.unmatchedRequests();
-    if (unmatched.length) throw new Error(`Unexpected requests: ${JSON.stringify(unmatched)}`);
+    if (unmatched.length) {
+      const message = `Unexpected requests:\n${describeMisses(unmatched)}`;
+      throw new AssertionError({ message, actual: unmatched.length, expected: 0, operator: "verifyNoUnexpectedRequests" });
+    }
   }
 
   /** Fails if a registered stub has not matched any request since the journal was last cleared. */
   async verifyNoUnmatchedStubs(): Promise<void> {
     const r = await this.#send("GET", "/__mokksy/stubs");
     if (!r.ok) throw new Error(`Cannot list stubs: ${r.status}`);
-    const unmatched = ((await r.json()) as { matchCount: number }[]).filter((s) => s.matchCount === 0);
-    if (unmatched.length) throw new Error(`Unmatched stubs: ${JSON.stringify(unmatched)}`);
+    const stubs = (await r.json()) as { id: string; name?: string | null; method?: string | null; path?: string | null; matchCount: number }[];
+    const unmatched = stubs.filter((s) => s.matchCount === 0);
+    if (unmatched.length) {
+      const lines = unmatched.map((s) => `  ${s.id}${s.name ? ` (${s.name})` : ""} ${s.method ?? ""} ${s.path ?? ""}`.trimEnd());
+      const message = `Stubs that matched no request:\n${lines.join("\n")}`;
+      throw new AssertionError({ message, actual: unmatched.length, expected: 0, operator: "verifyNoUnmatchedStubs" });
+    }
+  }
+
+  async #journal(endpoint: string, stubId?: string): Promise<RecordedRequest[]> {
+    const filter = stubId === undefined ? "" : `?stub=${encodeURIComponent(stubId)}`;
+    const r = await this.#send("GET", `/__mokksy/${endpoint}${filter}`);
+    if (!r.ok) throw new Error(`Cannot read ${endpoint}: ${r.status} ${await r.text()}`);
+    return ((await r.json()) as WireJournalEntry[]).map((wire) => new RecordedRequest(wire));
   }
 
   #send(method: string, path: string, body?: object): Promise<Response> {
