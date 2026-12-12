@@ -39,7 +39,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val HEALTH_TIMEOUT_MS = 5_000L
-private const val ADMIN_TIMEOUT_MS = 30_000L
+private const val ADMIN_TIMEOUT_MS = 10_000L
 private const val SCOPE_ID_RADIX = 36
 
 /**
