@@ -94,8 +94,10 @@ async fn stubs_that_would_misbehave_are_rejected() {
         json!({"path": "/a", "respond": raw, "onse": true}),
         json!({"path": "/a", "respond": {"kind": "raw", "status": 1000}}),
         json!({"path": "/a", "respond": {"kind": "raw", "status": 65736}}),
+        json!({"path": "/a", "respond": {"kind": "raw", "status": 101}}),
         json!({"path": "/a", "respond": {"kind": "raw", "contentType": "a\nb"}}),
         json!({"path": "/a", "respond": {"kind": "raw", "delayMs": "5"}}),
+        json!({"path": "/a", "respond": {"kind": "raw", "delayMs": -1}}),
         json!({"path": "/a", "respond": {"kind": "openai.chat.stream", "chunk": ["typo"]}}),
     ];
     for stub in bad {

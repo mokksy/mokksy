@@ -148,7 +148,7 @@ async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {
         name: name.into(),
         type_: match field {
             Field::Str => "string",
-            Field::Int => "integer",
+            Field::Int | Field::UInt => "integer",
             Field::Bool => "boolean",
             Field::Array => "array",
             Field::Object => "object",

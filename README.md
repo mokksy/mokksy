@@ -258,12 +258,13 @@ In TypeScript `reply*` returns the stub id: `await mokksy.requests(id)`.
 |----------------------------------|------------------------------------------------------------------------|
 | `POST /__mokksy/stubs`           | Register a stub (`{method, path, match, once, respond}`); returns `id`  |
 | `GET /__mokksy/stubs`            | Registered stubs with their `matchCount`                                |
-| `DELETE /__mokksy/stubs/{id}`    | Remove one stub                                                         |
-| `DELETE /__mokksy/stubs`         | Remove all stubs                                                        |
+| `DELETE /__mokksy/stubs/{id}`    | Remove one stub; ends its open live streams                             |
+| `DELETE /__mokksy/stubs`         | Remove all stubs; ends open live streams                                |
 | `GET /__mokksy/requests`         | Journal of all received requests; `?stub={id}` for those one stub served |
 | `DELETE /__mokksy/requests`      | Clear the journal and match counts, keep the stubs                      |
 | `GET /__mokksy/unmatched`        | Requests that matched no stub (answered with `404`)                     |
-| `POST /__mokksy/reset`           | Clear stubs and journal                                                 |
+| `POST /__mokksy/reset`           | Clear stubs and journal; ends open live streams                         |
+| `GET /__mokksy/kinds`            | Registered `respond` kinds and the fields each one reads                |
 | `GET /__mokksy/health`           | Liveness                                                                |
 
 Registration fails with `400` on unknown fields (including fields of `respond` that its `kind` does not use), on a
@@ -287,6 +288,8 @@ The clients' `header(name, value)` requires a request header, for example an API
 Besides `method`, `path`, `headers` and `match`, a stub can require `query`, `cookies`, `cookiePatterns`,
 `absentCookies` and `bodyContains` (substrings of the raw body), and can set `pathIsRegex`. A URL-encoded or multipart
 body is matched by field name: `/user`, `/avatar/filename`. A `404` names the closest stub and the conditions it failed.
+
+The server also speaks cleartext HTTP/2 (prior knowledge) on the same port. `--quiet` silences the request log.
 
 ### Tool calls
 
@@ -327,7 +330,8 @@ stubs:
 
 An entry with `response` instead of `respond` is the deprecated legacy format of
 [Mokksy's file-based configuration](https://mokksy.dev/docs/mokksy/file-config/).
-`sse` and `stream` responses are always `200`: any other `status` on them is rejected at startup.
+In legacy entries `sse` and `stream` responses are always `200`: any other `status` on them is rejected at startup.
+Admin-format entries may set `status` on `sse`, `stream` and `live` (default `200`).
 
 ### Scripted and live streams
 

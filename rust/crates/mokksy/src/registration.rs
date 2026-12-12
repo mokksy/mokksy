@@ -1,6 +1,6 @@
 //! Turns a client's stub description into a registered [`Stub`]; shared by the admin API and the config file.
 use crate::State;
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use mokksy_core::plan::Plan;
 use mokksy_core::stub::{Stub, StubSpec};
 use serde_json::Value;
@@ -49,7 +49,10 @@ fn check_plan(plan: &Plan) -> Result<(), String> {
         Plan::Script { status, .. } | Plan::Live { status, .. } => *status,
     };
     if let Some(status) = status {
-        StatusCode::from_u16(status).map_err(|_| format!("invalid status {status}"))?;
+        // hyper turns a 1xx response into a 500
+        if !(200..=599).contains(&status) {
+            return Err(format!("invalid status {status}, expected 200 to 599"));
+        }
     }
     if let Plan::Body { content_type, .. } = plan {
         HeaderValue::from_str(content_type).map_err(|_| format!("invalid contentType {content_type:?}"))?;

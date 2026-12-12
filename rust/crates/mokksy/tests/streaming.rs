@@ -212,7 +212,7 @@ async fn streamed_replies_answer_with_the_given_status() {
 async fn invalid_stream_status_is_rejected_at_registration() {
     // [SRV-131]
     let c = client().await;
-    for status in [-1, 99, 1000, 70000] {
+    for status in [-1, 99, 101, 1000, 70000] {
         let stub: types::Stub = serde_json::from_value(
             json!({"path": "/bad", "respond": {"kind": "stream", "status": status, "steps": []}}),
         )
