@@ -5,7 +5,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 
 ## Startup
 
-- **SRV-1** MUST — Listen on `127.0.0.1:8080` by default; `--host` and `--port` override it, and port `0` picks a free port.
+- **SRV-1** MUST — Listen on `127.0.0.1:4242` by default; `--host` and `--port` override it, and port `0` picks a free port.
 - **SRV-2** MUST — Print `MOKKSY_LISTENING http://<host>:<port>` to stdout once the port is bound.
 - **SRV-3** MUST — Exit with code 1 and a message on stderr when the port cannot be bound.
 - **SRV-4** MUST — With `--exit-on-stdin-eof`, exit when stdin closes.
@@ -107,4 +107,4 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-120** MUST — Log each mock request's method, path, outcome and body to stderr.
 - **SRV-121** MUST — Keep request header values and query strings out of the log (SRV-66).
 - **SRV-122** MUST — Truncate a logged body after 2000 characters.
-- **SRV-123** SHOULD — Color the log when stderr is a terminal; `NO_COLOR` disables color and `FORCE_COLOR` forces it (manual).
+- **SRV-123** SHOULD — Color the log when stderr is a terminal; `NO_COLOR` disables color and `FORCE_COLOR` forces it. (manual)

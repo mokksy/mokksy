@@ -85,6 +85,19 @@ rust-coverage:
 rust-deny:
 	@cd rust && cargo deny check
 
+# Installs the cargo plugins that rust-coverage and rust-deny need
+.PHONY: rust-tools
+rust-tools:
+	rustup component add llvm-tools-preview
+	cargo install cargo-deny cargo-llvm-cov --locked
+
+# Fails fast, before the long Gradle build, if a cargo plugin is missing
+.PHONY: rust-tools-check
+rust-tools-check:
+	@for t in cargo-deny cargo-llvm-cov; do \
+		command -v $$t >/dev/null || { echo "$$t not found; run: make rust-tools"; exit 1; }; \
+	done
+
 .PHONY: rust-verify
 rust-verify: rust-lint rust-test
 
@@ -93,9 +106,9 @@ all: clean format lint rust-fmt ci knit apidocs
 
 # Same checks as the build job in .github/workflows/build.yml.
 # Gradle gets a release binary and no debug one exists, as on a fresh runner.
-# needs: cargo-llvm-cov, cargo-deny (see rust-coverage, rust-deny)
+# needs: cargo-llvm-cov, cargo-deny (`make rust-tools`)
 .PHONY: ci
-ci:
+ci: rust-tools-check
 	@cd rust && cargo build --release --locked -p mokksy
 	@rm -f rust/target/debug/mokksy
 	MOKKSY_BIN=$(CURDIR)/rust/target/release/mokksy $(GRADLE) clean checkKotlinAbi build publishToMavenLocal koverXmlReport koverLog
