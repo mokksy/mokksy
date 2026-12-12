@@ -4,7 +4,7 @@
 //! Lock order is always stubs, then journal.
 use crate::journal::{Journal, JournalEntry};
 use crate::matching::{self, Evaluation};
-use crate::request::Request;
+use crate::request::{Request, ScopeFilter};
 use crate::store::StubStore;
 use crate::stub::Stub;
 use std::collections::HashMap;
@@ -36,36 +36,36 @@ impl Engine {
         self.journal.record(req, None);
     }
 
-    /// Snapshot of the stubs of one scope (or all of them) in registration order.
-    pub fn stubs(&self, scope: Option<&str>) -> Vec<Arc<Stub>> {
+    /// Snapshot of the stubs in the admitted scopes, in registration order.
+    pub fn stubs(&self, scope: ScopeFilter) -> Vec<Arc<Stub>> {
         let mut stubs = self.stubs.all();
-        stubs.retain(|s| scope.is_none() || s.scope.as_deref() == scope);
+        stubs.retain(|s| scope.admits(s.scope.as_deref()));
         stubs
     }
 
-    /// Removes a stub of the given scope (any scope when `None`); false if there was none.
-    pub fn remove(&self, id: &str, scope: Option<&str>) -> bool {
+    /// Removes a stub in the admitted scopes; false if there was none.
+    pub fn remove(&self, id: &str, scope: ScopeFilter) -> bool {
         self.stubs.remove_in_scope(id, scope)
     }
 
-    /// Removes the stubs of one scope, or all of them.
-    pub fn clear_stubs(&self, scope: Option<&str>) {
+    /// Removes the stubs in the admitted scopes.
+    pub fn clear_stubs(&self, scope: ScopeFilter) {
         self.stubs.clear(scope);
     }
 
-    /// Forgets the journal of one scope, or all of it.
-    pub fn clear_requests(&self, scope: Option<&str>) {
+    /// Forgets the journal of the admitted scopes.
+    pub fn clear_requests(&self, scope: ScopeFilter) {
         self.journal.clear(scope);
     }
 
-    /// Clears stubs and journal of one scope, or of everything.
-    pub fn reset(&self, scope: Option<&str>) {
+    /// Clears stubs and journal of the admitted scopes.
+    pub fn reset(&self, scope: ScopeFilter) {
         self.stubs.clear(scope);
         self.journal.clear(scope);
     }
 
-    /// Journal entries of one scope, or all of them.
-    pub fn requests(&self, scope: Option<&str>) -> Vec<JournalEntry> {
+    /// Journal entries of the admitted scopes.
+    pub fn requests(&self, scope: ScopeFilter) -> Vec<JournalEntry> {
         self.journal.all(scope)
     }
 
@@ -145,9 +145,9 @@ mod tie_tests {
 
         engine.register(stub()).unwrap();
         assert!(engine.serve(&request).is_some());
-        assert!(engine.remove("X", None));
+        assert!(engine.remove("X", ScopeFilter::All));
         assert!(engine.register(stub()).is_err(), "journal still references X");
-        engine.clear_requests(None);
+        engine.clear_requests(ScopeFilter::All);
         assert!(engine.register(stub()).is_ok());
     }
 }

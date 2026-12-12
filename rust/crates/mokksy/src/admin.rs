@@ -18,17 +18,31 @@ use mokksy_client::types::{
     StubInfo,
 };
 use mokksy_core::registry::{Field, COMMON_FIELDS};
+use mokksy_core::request::ScopeFilter;
 use serde::Deserialize;
 
 /// Optional query parameters that narrow an admin call; each endpoint reads the ones the spec lists for it.
 #[derive(Default, Deserialize)]
 struct Filter {
     scope: Option<String>,
+    #[serde(default)]
+    unscoped: bool,
     stub: Option<String>,
     path: Option<String>,
 }
 
-/// Rejects an empty `scope` with 400 `Error`, once for every endpoint that takes a [Filter].
+impl Filter {
+    fn scope(&self) -> ScopeFilter<'_> {
+        match (self.unscoped, self.scope.as_deref()) {
+            (true, _) => ScopeFilter::Default,
+            (false, Some(id)) => ScopeFilter::Only(id),
+            (false, None) => ScopeFilter::All,
+        }
+    }
+}
+
+/// Rejects an empty `scope`, or `scope` with `unscoped`, with 400 `Error`, once for every endpoint that takes a
+/// [Filter].
 impl<S: Send + Sync> FromRequestParts<S> for Filter {
     type Rejection = Response;
 
@@ -37,9 +51,8 @@ impl<S: Send + Sync> FromRequestParts<S> for Filter {
             .await
             .map_err(|e| (StatusCode::BAD_REQUEST, Json(Error { error: e.body_text() })).into_response())?;
         match filter.scope.as_deref() {
-            Some("") => {
-                Err((StatusCode::BAD_REQUEST, Json(Error { error: "scope must not be empty".into() })).into_response())
-            }
+            Some("") => Err(error("scope must not be empty".into())),
+            Some(_) if filter.unscoped => Err(error("scope and unscoped cannot be combined".into())),
             _ => Ok(filter),
         }
     }
@@ -91,11 +104,11 @@ async fn stubs(State(s): State<Shared>, filter: Filter) -> Json<Vec<StubInfo>> {
             path: stub.path.clone(),
         }
     };
-    Json(s.engine.stubs(filter.scope.as_deref()).into_iter().map(info).collect())
+    Json(s.engine.stubs(filter.scope()).into_iter().map(info).collect())
 }
 
 async fn clear_requests(State(s): State<Shared>, filter: Filter) -> StatusCode {
-    s.engine.clear_requests(filter.scope.as_deref());
+    s.engine.clear_requests(filter.scope());
     StatusCode::NO_CONTENT
 }
 
@@ -104,7 +117,7 @@ fn error(msg: String) -> Response {
 }
 
 async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, filter: Filter) -> StatusCode {
-    if s.engine.remove(&id, filter.scope.as_deref()) {
+    if s.engine.remove(&id, filter.scope()) {
         s.streams.close_stub(&id);
         StatusCode::NO_CONTENT
     } else {
@@ -113,20 +126,20 @@ async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, filter: Fi
 }
 
 async fn clear_stubs(State(s): State<Shared>, filter: Filter) -> StatusCode {
-    s.engine.clear_stubs(filter.scope.as_deref());
-    s.streams.close(filter.scope.as_deref());
+    s.engine.clear_stubs(filter.scope());
+    s.streams.close(filter.scope());
     StatusCode::NO_CONTENT
 }
 
 async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
-    s.engine.reset(filter.scope.as_deref());
-    s.streams.close(filter.scope.as_deref());
+    s.engine.reset(filter.scope());
+    s.streams.close(filter.scope());
     StatusCode::NO_CONTENT
 }
 
 /// The count is repeated in a header, so a client without a JSON parser can read it.
 async fn requests(State(s): State<Shared>, filter: Filter) -> Response {
-    let mut entries = s.engine.requests(filter.scope.as_deref());
+    let mut entries = s.engine.requests(filter.scope());
     if filter.stub.is_some() {
         entries.retain(|e| e.matched_stub == filter.stub);
     }
@@ -135,7 +148,7 @@ async fn requests(State(s): State<Shared>, filter: Filter) -> Response {
 }
 
 async fn unmatched(State(s): State<Shared>, filter: Filter) -> Json<Vec<JournalEntry>> {
-    let entries = s.engine.requests(filter.scope.as_deref());
+    let entries = s.engine.requests(filter.scope());
     Json(entries.into_iter().filter(|e| e.matched_stub.is_none()).map(to_wire).collect())
 }
 
@@ -167,7 +180,7 @@ async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {
 }
 
 async fn streams(State(s): State<Shared>, filter: Filter) -> Json<Vec<StreamInfo>> {
-    let open = s.streams.list(filter.scope.as_deref(), filter.path.as_deref());
+    let open = s.streams.list(filter.scope(), filter.path.as_deref());
     Json(open.into_iter().map(|(id, path, stub_id)| StreamInfo { id, path, stub_id }).collect())
 }
 

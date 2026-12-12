@@ -27,6 +27,7 @@ paths:
       description: Counts come from the request journal. A consumed `once` stub is no longer listed.
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
       responses:
         "200":
           description: Stubs in registration order
@@ -43,6 +44,7 @@ paths:
       summary: Register a stub
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
       requestBody:
         required: true
         content:
@@ -74,6 +76,7 @@ paths:
       description: Also ends the open live streams of the scope (every scope without `scope`).
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
       responses:
         "204":
           description: Stubs removed
@@ -85,6 +88,7 @@ paths:
       summary: Remove one stub
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
         - name: id
           in: path
           required: true
@@ -105,6 +109,7 @@ paths:
       summary: Every request the server received
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
         - $ref: "#/components/parameters/StubId"
       responses:
         "200":
@@ -127,6 +132,7 @@ paths:
       summary: Clear the journal and match counts, keeping the stubs
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
       responses:
         "204":
           description: Journal cleared
@@ -138,6 +144,7 @@ paths:
       summary: Requests that no stub matched
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
       responses:
         "200":
           description: Unmatched requests
@@ -156,6 +163,7 @@ paths:
       description: Also ends the open live streams of the scope (every scope without `scope`).
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
       responses:
         "204":
           description: Server reset
@@ -183,6 +191,7 @@ paths:
         `x-mokksy-stream-id` response header.
       parameters:
         - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
         - $ref: "#/components/parameters/Path"
       responses:
         "200":
@@ -224,7 +233,7 @@ paths:
 components:
   responses:
     BadScope:
-      description: Empty `scope`
+      description: Empty `scope`, or `scope` combined with `unscoped`
       content:
         application/json:
           schema:
@@ -238,6 +247,14 @@ components:
         `/__scope/{scope}`. Without it the call covers every scope. An empty value is rejected with `400`.
       schema:
         type: string
+    Unscoped:
+      name: unscoped
+      in: query
+      description: >
+        Limit the call to stubs, requests and streams registered or received without a scope.
+        Cannot be combined with `scope`.
+      schema:
+        type: boolean
     StubId:
       name: stub
       in: query

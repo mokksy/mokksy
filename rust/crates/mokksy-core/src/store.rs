@@ -1,6 +1,6 @@
 //! Registered stubs and their ranking. Pure logic: no transport, no I/O.
 use crate::matching;
-use crate::request::Request;
+use crate::request::{Request, ScopeFilter};
 use crate::stub::Stub;
 use std::cmp::Reverse;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -57,17 +57,17 @@ impl StubStore {
         self.stubs.read().unwrap().clone()
     }
 
-    /// Removes the stub if it is in `scope` (any scope when `None`).
-    pub fn remove_in_scope(&self, id: &str, scope: Option<&str>) -> bool {
+    /// Removes the stub if its scope is admitted.
+    pub fn remove_in_scope(&self, id: &str, scope: ScopeFilter) -> bool {
         let mut stubs = self.stubs.write().unwrap();
         let before = stubs.len();
-        stubs.retain(|s| s.id.as_deref() != Some(id) || (scope.is_some() && s.scope.as_deref() != scope));
+        stubs.retain(|s| s.id.as_deref() != Some(id) || !scope.admits(s.scope.as_deref()));
         stubs.len() < before
     }
 
-    /// Removes the stubs of one scope, or all of them.
-    pub fn clear(&self, scope: Option<&str>) {
-        self.stubs.write().unwrap().retain(|s| scope.is_some() && s.scope.as_deref() != scope);
+    /// Removes the stubs in the scopes the filter admits.
+    pub fn clear(&self, scope: ScopeFilter) {
+        self.stubs.write().unwrap().retain(|s| !scope.admits(s.scope.as_deref()));
     }
 
     /// Best matching stub. `once` stubs are claimed atomically and removed; a lost race falls

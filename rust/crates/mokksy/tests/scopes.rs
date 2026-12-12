@@ -135,3 +135,33 @@ async fn an_empty_scope_id_is_rejected() {
         assert_eq!(r.json::<Value>().await.unwrap()["error"], "scope must not be empty");
     }
 }
+
+#[tokio::test]
+async fn unscoped_reset_and_listing_leave_scoped_stubs_alone() {
+    // [SRV-141]
+    let base = serve(mokksy::app()).await;
+    add(&base, "", "shared", json!({})).await;
+    add(&base, "?scope=a", "A", json!({})).await;
+    text(format!("{base}/x")).await;
+    text(format!("{base}/__scope/a/x")).await;
+
+    assert_eq!(list(format!("{base}/__mokksy/stubs")).await.len(), 2);
+    assert_eq!(list(format!("{base}/__mokksy/stubs?unscoped=true")).await.len(), 1);
+    assert_eq!(list(format!("{base}/__mokksy/requests?unscoped=true")).await.len(), 1);
+
+    reqwest::Client::new().post(format!("{base}/__mokksy/reset?unscoped=true")).send().await.unwrap();
+    assert_eq!(list(format!("{base}/__mokksy/stubs")).await.len(), 1);
+    assert_eq!(list(format!("{base}/__mokksy/stubs?scope=a")).await.len(), 1);
+    let requests = list(format!("{base}/__mokksy/requests")).await;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["scope"], "a");
+}
+
+#[tokio::test]
+async fn scope_combined_with_unscoped_is_rejected() {
+    // [SRV-141]
+    let base = serve(mokksy::app()).await;
+    let r = reqwest::get(format!("{base}/__mokksy/stubs?scope=a&unscoped=true")).await.unwrap();
+    assert_eq!(r.status(), 400);
+    assert_eq!(r.json::<Value>().await.unwrap()["error"], "scope and unscoped cannot be combined");
+}

@@ -1,5 +1,5 @@
 //! Record of the requests a server received.
-use crate::request::Request;
+use crate::request::{Request, ScopeFilter};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -46,15 +46,15 @@ impl Journal {
         });
     }
 
-    /// Entries of one scope, or all of them.
-    pub fn all(&self, scope: Option<&str>) -> Vec<JournalEntry> {
-        let in_scope = |e: &&JournalEntry| scope.is_none() || e.scope.as_deref() == scope;
+    /// Entries in the scopes the filter admits.
+    pub fn all(&self, scope: ScopeFilter) -> Vec<JournalEntry> {
+        let in_scope = |e: &&JournalEntry| scope.admits(e.scope.as_deref());
         self.0.read().unwrap().iter().filter(in_scope).cloned().collect()
     }
 
-    /// Clears one scope, or everything.
-    pub fn clear(&self, scope: Option<&str>) {
-        self.0.write().unwrap().retain(|e| scope.is_some() && e.scope.as_deref() != scope);
+    /// Clears the scopes the filter admits.
+    pub fn clear(&self, scope: ScopeFilter) {
+        self.0.write().unwrap().retain(|e| !scope.admits(e.scope.as_deref()));
     }
 
     /// Whether any retained entry was served by this stub id.
