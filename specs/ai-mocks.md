@@ -4,13 +4,13 @@ The Java and Kotlin clients register provider stubs on the same Mokksy server. G
 
 ## Client API
 
-- **CLIENT-20** MUST — Provide builders for OpenAI Chat Completions, Responses, embeddings and moderation, Anthropic Messages, Gemini generate and stream, Ollama chat, generate and embed, A2A and MCP.
+- **CLIENT-20** MUST — Provide A2A (`a2a(path)`, `agentCard`) and MCP (`mcp(path)`) builders alongside the provider groups in CLIENT-27.
 - **CLIENT-27** MUST — Group provider builders by provider: `openai()` (`chat`, `responses`, `embeddings`, `moderation`), `anthropic()` (`messages`), `gemini()` (`generate`, `stream`) and `ollama()` (`chat`, `generate`, `embed`). Each provider's builders live in their own package.
 - **CLIENT-28** MUST — Give each endpoint a builder type that offers only the matchers and replies that endpoint accepts. For example, `ollama().embed()` has `replyEmbeddings` but no `replyText`, and `ollama().generate()` has `promptContains` but no `userMessageContains`.
 - **CLIENT-24** MUST — OpenAI Chat and Anthropic Messages support `toolCall` followed by `replyToolCalls` for tool calls without text. Calling `replyToolCalls` with no configured calls throws `IllegalStateException`. Ollama chat accepts native tool-call JSON.
 - **CLIENT-25** MUST — `agentCard` serves the card on `GET <prefix>/.well-known/agent-card.json`.
 
-Both clients expose `gemini().generate(path)` and `gemini().stream(path)`; Kotlin adds the `gemini().generateContent { }` request DSLs. Both clients take JSON for low-level MCP and A2A results. Kotlin also exposes the typed A2A builders in [the Kotlin specification](kotlin-client.md).
+Kotlin adds the `gemini().generateContent { }` request DSLs. Both clients take JSON for low-level MCP and A2A results. Kotlin also exposes the typed A2A builders in [the Kotlin specification](kotlin-client.md).
 
 ## Wire formats
 
