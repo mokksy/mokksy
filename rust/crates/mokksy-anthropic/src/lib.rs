@@ -1,20 +1,22 @@
 //! Anthropic Messages wire format.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{chunks_of, model_of, str_of, tokens, tool_calls_of, ToolCall};
+use mokksy_core::spec::{aliased, chunks_of, model_of, str_of, tokens, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 const MESSAGE_FIELDS: &[(&str, Field)] = &[
     ("text", Field::Str),
     ("toolCalls", Field::Array),
-    ("stopReason", Field::Str),
+    ("finishReason", Field::Str),
+    ("stopReason", Field::Alias("finishReason")),
     ("model", Field::Str),
     ("messageId", Field::Str),
 ];
 const STREAM_FIELDS: &[(&str, Field)] = &[
     ("chunks", Field::Array),
     ("toolCalls", Field::Array),
-    ("stopReason", Field::Str),
+    ("finishReason", Field::Str),
+    ("stopReason", Field::Alias("finishReason")),
     ("model", Field::Str),
     ("messageId", Field::Str),
 ];
@@ -24,8 +26,10 @@ fn msg_id(spec: &Value, id: u64) -> String {
     str_of(spec, "messageId").map_or_else(|| format!("msg_{id}"), String::from)
 }
 
-fn stop_reason<'a>(spec: &'a Value, calls: &[ToolCall]) -> &'a str {
-    str_of(spec, "stopReason").unwrap_or(if calls.is_empty() { "end_turn" } else { "tool_use" })
+/// `finishReason`, or its deprecated alias `stopReason`.
+fn stop_reason<'a>(spec: &'a Value, calls: &[ToolCall]) -> Result<&'a str, String> {
+    let given = aliased(spec, "finishReason", "stopReason")?.and_then(Value::as_str);
+    Ok(given.unwrap_or(if calls.is_empty() { "end_turn" } else { "tool_use" }))
 }
 
 fn tool_use(call: &ToolCall, input: Value) -> Value {
@@ -44,7 +48,7 @@ pub fn register(r: &mut Registry) {
         let body = json!({
             "id": msg_id(spec, id), "type": "message", "role": "assistant", "model": model_of(spec, &req.body),
             "content": content,
-            "stop_reason": stop_reason(spec, &calls), "stop_sequence": null,
+            "stop_reason": stop_reason(spec, &calls)?, "stop_sequence": null,
             "usage": {"input_tokens": 1, "output_tokens": text.map_or(0, tokens)}
         });
         Ok(Plan::json(200, &body))
@@ -80,7 +84,7 @@ pub fn register(r: &mut Registry) {
             f.push(block_delta(index, json!({"type": "input_json_delta", "partial_json": call.arguments.to_string()})));
             f.push(block_stop(index));
         }
-        f.push(ev("message_delta", json!({"type": "message_delta", "delta": {"stop_reason": stop_reason(spec, &calls), "stop_sequence": null}, "usage": {"output_tokens": tokens(&chunks.concat())}})));
+        f.push(ev("message_delta", json!({"type": "message_delta", "delta": {"stop_reason": stop_reason(spec, &calls)?, "stop_sequence": null}, "usage": {"output_tokens": tokens(&chunks.concat())}})));
         f.push(ev("message_stop", json!({"type": "message_stop"})));
         Ok(Plan::sse(f))
     });

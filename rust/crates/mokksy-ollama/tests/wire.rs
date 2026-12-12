@@ -80,3 +80,57 @@ fn ollama_embed() {
             "prompt_eval_count": 1})
     );
 }
+
+fn weather() -> Value {
+    json!([{"name": "get_weather", "arguments": {"city": "Tallinn"}}])
+}
+
+#[test]
+fn ollama_chat_renders_canonical_tool_calls() {
+    // [SRV-85, SRV-86]
+    let raw = json!([{"function": {"name": "get_weather", "arguments": {"city": "Tallinn"}}}]);
+    let message = json!({"role": "assistant", "content": "", "tool_calls": raw});
+    let expected = ollama("message", message, true);
+    assert_eq!(body(json!({"kind": "ollama.chat", "toolCalls": weather()})), expected);
+    assert_eq!(body(json!({"kind": "ollama.chat", "toolCalls": raw})), expected);
+}
+
+#[test]
+fn ollama_chat_needs_text_or_tool_calls() {
+    // [SRV-86]
+    let spec = json!({"kind": "ollama.chat"});
+    let err = registry().get("ollama.chat").unwrap()(&spec, &testing::request(json!({})), 7).err().unwrap();
+    assert_eq!(err, "ollama.chat needs `text` or `toolCalls`");
+}
+
+#[test]
+fn ollama_finish_reason_becomes_done_reason() {
+    // [SRV-85, SRV-86]
+    let mut last = ollama("response", json!(""), true);
+    last["done_reason"] = json!("length");
+    last["context"] = json!([1, 2, 3]);
+    assert_eq!(lines(json!({"kind": "ollama.generate.stream", "chunks": [], "finishReason": "length"}))[1], last);
+    assert_eq!(body(json!({"kind": "ollama.chat", "text": "Hi", "finishReason": "length"}))["done_reason"], "length");
+    assert_eq!(body(json!({"kind": "ollama.generate", "text": "Hi"}))["done_reason"], "stop");
+}
+
+#[test]
+fn ollama_chat_stream_renders_canonical_tool_calls() {
+    // [SRV-85, SRV-86]
+    let raw = json!([{"function": {"name": "get_weather", "arguments": {"city": "Tallinn"}}}]);
+    let with_calls = json!({"role": "assistant", "content": "", "tool_calls": raw});
+    let got = lines(json!({"kind": "ollama.chat.stream", "chunks": ["Hi"], "toolCalls": weather()}));
+    assert_eq!(got[2], ollama("message", with_calls, false));
+}
+
+#[test]
+fn ollama_rejects_a_tool_call_id_and_mixed_shapes() {
+    // [SRV-85, SRV-86]
+    let reject = |calls: Value| {
+        let spec = json!({"kind": "ollama.chat", "toolCalls": calls});
+        registry().get("ollama.chat").unwrap()(&spec, &testing::request(json!({})), 7).err().unwrap()
+    };
+    assert_eq!(reject(json!([{"name": "a", "id": "x"}])), "Ollama tool calls have no `id`");
+    let mixed = json!([{"name": "a"}, {"function": {"name": "b", "arguments": {}}}]);
+    assert!(reject(mixed).contains("mixes"));
+}

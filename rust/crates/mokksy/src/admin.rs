@@ -17,7 +17,7 @@ use mokksy_client::types::{
     Error, FieldInfo, JournalEntry, KindInfo, StreamCommand, StreamCommandAction, StreamInfo, Stub, StubCreated,
     StubInfo,
 };
-use mokksy_core::registry::{Field, COMMON_FIELDS};
+use mokksy_core::registry::{Field, Fields, COMMON_FIELDS};
 use mokksy_core::request::ScopeFilter;
 use serde::Deserialize;
 
@@ -162,15 +162,20 @@ fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {
 }
 
 async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {
-    let field = |&(name, field): &(&str, Field)| FieldInfo {
+    let field = |own: Fields, &(name, field): &(&str, Field)| FieldInfo {
         name: name.into(),
-        type_: match field {
+        deprecated: matches!(field, Field::Alias(_)).then_some(true),
+        alias_of: match field {
+            Field::Alias(canonical) => Some(canonical.into()),
+            _ => None,
+        },
+        type_: match field.resolve(own) {
             Field::Str => "string",
             Field::Int | Field::UInt => "integer",
             Field::Bool => "boolean",
             Field::Array => "array",
             Field::Object => "object",
-            Field::Any => "any",
+            Field::Any | Field::Alias(_) => "any",
         }
         .into(),
     };
@@ -178,7 +183,12 @@ async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {
     let common = COMMON_FIELDS.iter().filter(|f| f.0 != "kind");
     let kinds = s.registry.kinds().map(|(kind, own)| KindInfo {
         kind: kind.into(),
-        fields: own.unwrap_or_default().iter().chain(common.clone()).map(field).collect(),
+        fields: own
+            .unwrap_or_default()
+            .iter()
+            .chain(common.clone())
+            .map(|f| field(own.unwrap_or_default(), f))
+            .collect(),
         checked: own.is_some(),
     });
     Json(kinds.collect())

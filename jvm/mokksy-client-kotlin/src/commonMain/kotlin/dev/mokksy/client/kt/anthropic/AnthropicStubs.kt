@@ -17,7 +17,7 @@ public class AnthropicMessagesStub internal constructor(
         server,
         "/v1/messages",
         "anthropic.messages",
-        "stopReason",
+        "finishReason",
         "/system",
         "/max_tokens",
     ) {
