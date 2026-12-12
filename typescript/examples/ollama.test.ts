@@ -4,27 +4,128 @@ import { Ollama } from "ollama";
 import { mokksy } from "./mokksy.ts";
 
 const ollama = new Ollama({ host: mokksy.baseUrl });
+const newModel = () => `llama-${crypto.randomUUID()}`;
+const userHi = [{ role: "user" as const, content: "hi" }];
+const weather = { city: "Tallinn" };
 
-test("chat [SRV-86]", async () => {
-  await mokksy.register({
-    method: "POST", path: "/api/chat", match: [{ path: "/stream", equals: false }],
-    respond: { kind: "ollama.chat", text: "Hello!" },
+test("chat text [SRV-86]", async () => {
+  const model = newModel();
+  await mokksy.ollamaChat().model(model).userMessageContains("say hello").replyText("Hello!");
+
+  const response = await ollama.chat({
+    model, messages: [{ role: "user", content: "Please say hello" }], stream: false,
   });
 
-  const response = await ollama.chat({ model: "llama3", messages: [{ role: "user", content: "hi" }], stream: false });
-
+  assert.equal(response.model, model);
   assert.equal(response.message.content, "Hello!");
+  assert.equal(response.done, true);
+  assert.equal(response.done_reason, "stop");
 });
 
-test("streaming chat [SRV-86]", async () => {
-  await mokksy.register({
-    method: "POST", path: "/api/chat", match: [{ path: "/stream", equals: true }],
-    respond: { kind: "ollama.chat.stream", chunks: ["1", "2", "3"] },
+test("chat streams NDJSON ending in done [SRV-86]", async () => {
+  const model = newModel();
+  await mokksy.ollamaChat().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
+
+  const parts = [];
+  for await (const part of await ollama.chat({ model, messages: userHi, stream: true })) parts.push(part);
+
+  assert.equal(parts.map((p) => p.message.content).join(""), "123");
+  assert.equal(parts.at(-1)?.done, true);
+});
+
+test("one builder serves both stream modes [SRV-60]", async () => {
+  const model = newModel();
+  const chat = mokksy.ollamaChat().model(model);
+  await chat.replyText("whole");
+  await chat.replyStream(["par", "ts"]);
+
+  const whole = await ollama.chat({ model, messages: userHi, stream: false });
+  let streamed = "";
+  for await (const part of await ollama.chat({ model, messages: userHi, stream: true })) streamed += part.message.content;
+
+  assert.equal(whole.message.content, "whole");
+  assert.equal(streamed, "parts");
+});
+
+test("chat native tool call [SRV-86]", async () => {
+  const model = newModel();
+  await mokksy.ollamaChat().model(model).toolCall("get_weather", weather).replyToolCalls();
+
+  const { message } = await ollama.chat({ model, messages: userHi, stream: false });
+
+  assert.ok(message.tool_calls);
+  assert.equal(message.tool_calls[0].function.name, "get_weather");
+  assert.deepEqual(message.tool_calls[0].function.arguments, weather);
+});
+
+test("chat streamed tool call arrives before the final line [SRV-86]", async () => {
+  const model = newModel();
+  await mokksy.ollamaChat().model(model).toolCall("get_weather", weather).replyStream([]);
+
+  const parts = [];
+  for await (const part of await ollama.chat({ model, messages: userHi, stream: true })) parts.push(part);
+
+  const call = parts.find((p) => p.message.tool_calls)?.message.tool_calls?.[0];
+  assert.equal(call?.function.name, "get_weather");
+  assert.deepEqual(call?.function.arguments, weather);
+  assert.equal(parts.at(-1)?.done, true);
+  assert.equal(parts.at(-1)?.message.tool_calls, undefined);
+});
+
+test("generate text [SRV-86]", async () => {
+  const model = newModel();
+  await mokksy.ollamaGenerate().model(model).promptContains("sky").replyText("Blue");
+
+  const response = await ollama.generate({ model, prompt: "Why is the sky blue?", stream: false });
+
+  assert.equal(response.response, "Blue");
+  assert.equal(response.done, true);
+});
+
+test("generate streams NDJSON ending in done [SRV-86]", async () => {
+  const model = newModel();
+  await mokksy.ollamaGenerate().model(model).delayBetweenChunks(5).replyStream(["a", "b"]);
+
+  const parts = [];
+  for await (const part of await ollama.generate({ model, prompt: "x", stream: true })) parts.push(part);
+
+  assert.equal(parts.map((p) => p.response).join(""), "ab");
+  assert.equal(parts.at(-1)?.done, true);
+});
+
+test("embed [SRV-86]", async () => {
+  const model = newModel();
+  await mokksy.ollamaEmbed().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
+
+  const result = await ollama.embed({ model, input: ["quick fox", "lazy fox"] });
+
+  assert.deepEqual(result.embeddings, [[0.25, 0.5], [0.75, 1]]);
+});
+
+for (const status of [404, 500]) {
+  test(`HTTP ${status} becomes ResponseError`, async () => {
+    const model = newModel();
+    await mokksy.ollamaChat().model(model).replyError(status, '{"error":"model not found"}');
+
+    await assert.rejects(ollama.chat({ model, messages: userHi, stream: false }),
+      { name: "ResponseError", status_code: status, message: "model not found" });
   });
+}
 
-  let text = "";
-  const stream = await ollama.chat({ model: "llama3", messages: [{ role: "user", content: "count" }], stream: true });
-  for await (const part of stream) text += part.message.content;
+test("a reply slower than the client timeout raises TimeoutError [SRV-70]", async () => {
+  const model = newModel();
+  const s = mokksy.scope();
+  try {
+    await s.ollamaChat().model(model).delay(300).replyText("too late");
+    const impatient = new Ollama({
+      host: s.baseUrl,
+      fetch: (u, init) => fetch(u, {
+        ...init, signal: AbortSignal.any([init?.signal, AbortSignal.timeout(100)].filter(Boolean) as AbortSignal[]),
+      }),
+    });
 
-  assert.equal(text, "123");
+    await assert.rejects(impatient.chat({ model, messages: userHi, stream: false }), { name: "TimeoutError" });
+  } finally {
+    await s.reset();
+  }
 });
