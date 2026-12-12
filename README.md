@@ -60,7 +60,7 @@ the admin API (`/__mokksy/*`). Matching, SSE/NDJSON streaming, delays and the re
 | [`typescript/mokksy`](typescript/mokksy/)       | Zero-dependency TypeScript server launcher and client (Node 24+)            |
 | [`typescript/examples`](typescript/examples/)   | Examples with the official SDKs, run as conformance tests                      |
 
-The former `ai-mocks-*` Kotlin mock modules were removed; the Rust server replaces them (see `MIGRATION-TESTS.md`).
+The former `ai-mocks-*` Kotlin mock modules were removed; the Rust server replaces them.
 
 ### Rust workspace layout
 
@@ -373,7 +373,7 @@ covered by [`typescript/examples/mcp.test.ts`](typescript/examples/mcp.test.ts);
 ## Conformance suite
 
 `jvm/conformance/` runs the original OpenAI, Anthropic and Ollama integration tests against `mokksy`
-through a thin shim; they are the guardrails for the Rust server. See [MIGRATION-TESTS.md](MIGRATION-TESTS.md).
+through a thin shim; they are the guardrails for the Rust server.
 
 ## How to build
 
