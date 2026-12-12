@@ -1,6 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { MokksyClient, MokksyServer } from "../src/index.ts";
 
@@ -52,13 +53,16 @@ test("a header named __proto__ is required like any other header", async () => {
     await scoped.mcp(path).header("__proto__", "expected").replyError(418, "matched", "text/plain");
     const url = scoped.baseUrl + path;
     const withoutHeader = await fetch(url, { method: "POST" });
-    const withHeader = await fetch(url, {
-      method: "POST",
-      headers: [["__proto__", "expected"]],
+    // Node 24 fetch drops this header. Send it as a raw header pair.
+    const withHeader = await new Promise<number | undefined>((resolve, reject) => {
+      request(url, { method: "POST", headers: ["__proto__", "expected"] }, (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      }).on("error", reject).end();
     });
 
     assert.equal(withoutHeader.status, 404);
-    assert.equal(withHeader.status, 418);
+    assert.equal(withHeader, 418);
   } finally {
     await scoped.reset();
   }
