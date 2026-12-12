@@ -148,3 +148,42 @@ async fn websocket_commands_reach_the_open_connection() {
 
     assert_eq!(response.chunk().await.unwrap().unwrap(), "{\"n\":1}\n");
 }
+
+#[tokio::test]
+async fn chunk_delay_separates_the_chunks_of_a_script_but_not_live_commands() {
+    // [SRV-71]
+    let c = client().await;
+    let gap = Duration::from_millis(400);
+    let frames = json!([{"data": "1"}, {"data": "2"}, {"data": "3"}]);
+    register(&c, "/s", json!({"kind": "sse", "frames": frames, "chunkDelayMs": 400})).await;
+    register(&c, "/live", json!({"kind": "live", "chunkDelayMs": 5000})).await;
+
+    let mut response = reqwest::get(format!("{}/s", c.baseurl())).await.unwrap();
+    response.chunk().await.unwrap().unwrap();
+    let first = Instant::now();
+    while response.chunk().await.unwrap().is_some() {}
+    assert!(first.elapsed() >= gap * 2, "one delay between each pair of chunks");
+
+    let mut live = reqwest::get(format!("{}/live", c.baseurl())).await.unwrap();
+    let id = only_stream(&c).await;
+    let start = Instant::now();
+    command(&c, &id, json!({"action": "chunk", "data": "a"})).await;
+    command(&c, &id, json!({"action": "chunk", "data": "b"})).await;
+    let mut seen = String::new();
+    while !seen.contains("data: b") {
+        seen.push_str(&String::from_utf8_lossy(&live.chunk().await.unwrap().unwrap()));
+    }
+    assert!(start.elapsed() < Duration::from_secs(2), "live chunks ignore the 5 s chunkDelayMs");
+}
+
+#[tokio::test]
+async fn sse_frames_split_multi_line_data_into_data_lines() {
+    // [SRV-74]
+    let c = client().await;
+    let frames = json!([{"data": "one"}, {"event": "e", "data": "a\nb\r\nc"}, {"data": {"k": 1}}]);
+    register(&c, "/s", json!({"kind": "sse", "frames": frames})).await;
+
+    let body = reqwest::get(format!("{}/s", c.baseurl())).await.unwrap().text().await.unwrap();
+
+    assert_eq!(body, "data: one\n\nevent: e\ndata: a\ndata: b\ndata: c\n\ndata: {\"k\":1}\n\n");
+}

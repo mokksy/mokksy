@@ -1,11 +1,81 @@
 //! The start-up contract the Java, Kotlin and TypeScript launchers rely on.
 use std::io::{BufRead, BufReader};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 fn mokksy() -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_mokksy"));
     c.env_remove("MOKKSY_CONFIG").env_remove("MOKKSY_MAX_BODY_BYTES");
+    c.env_remove("NO_COLOR").env_remove("FORCE_COLOR");
     c
+}
+
+/// A running server whose stderr is drained on a thread (so a full pipe never blocks it);
+/// `finish` stops it and returns what it logged. Dropping it closes stdin, which stops the server too.
+struct Server {
+    child: Child,
+    url: String,
+    log: std::thread::JoinHandle<String>,
+}
+
+impl Server {
+    fn start(cmd: &mut Command) -> Self {
+        let mut child = cmd
+            .args(["--port", "0", "--exit-on-stdin-eof"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stderr = child.stderr.take().unwrap();
+        let log = std::thread::spawn(move || {
+            let mut s = String::new();
+            std::io::Read::read_to_string(&mut stderr, &mut s).unwrap();
+            s
+        });
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let url = line.trim().strip_prefix("MOKKSY_LISTENING ").expect(&line).to_string();
+        Self { child, url, log }
+    }
+
+    fn finish(mut self) -> String {
+        drop(self.child.stdin.take());
+        self.child.wait().unwrap();
+        self.log.join().unwrap()
+    }
+}
+
+/// A temporary YAML config, deleted on drop.
+struct ConfigFile(std::path::PathBuf);
+
+impl ConfigFile {
+    fn new(name: &str, yaml: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("mokksy-{}-{name}.yaml", std::process::id()));
+        std::fs::write(&path, yaml).unwrap();
+        Self(path)
+    }
+
+    fn path(&self) -> &str {
+        self.0.to_str().unwrap()
+    }
+}
+
+impl Drop for ConfigFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+async fn status(method: reqwest::Method, url: String, body: String) -> u16 {
+    reqwest::Client::new()
+        .request(method, url)
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
 }
 
 #[tokio::test]
@@ -84,4 +154,140 @@ fn unavailable_port_is_reported_as_a_startup_error() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains(&format!("cannot bind 127.0.0.1:{port}")));
     assert!(out.stdout.is_empty());
+}
+
+#[tokio::test]
+async fn port_zero_picks_a_free_port() {
+    // [SRV-1] the defaults are unit-tested in main.rs, without binding 8080
+    let server = Server::start(&mut mokksy());
+    let port = server.url.strip_prefix("http://127.0.0.1:").expect(&server.url).parse::<u16>().unwrap();
+    assert_ne!(port, 0);
+}
+
+#[tokio::test]
+async fn the_body_limit_is_2_mib_or_the_environment_setting_and_covers_stubs() {
+    // [SRV-6, SRV-30]
+    let big_stub = |len: usize| serde_json::json!({"path": "/p", "respond": {"kind": "raw", "body": "x".repeat(len)}});
+    let post_stub = |url: String, stub: serde_json::Value| async move {
+        status(reqwest::Method::POST, format!("{url}/__mokksy/stubs"), stub.to_string()).await
+    };
+
+    let default = Server::start(&mut mokksy());
+    let url = default.url.clone();
+    assert_eq!(post_stub(url.clone(), big_stub(2 << 20)).await, 413);
+    assert_eq!(post_stub(url.clone(), big_stub(1 << 20)).await, 201);
+    let echo = |len: usize| status(reqwest::Method::POST, format!("{url}/p"), "y".repeat(len));
+    assert_eq!(echo(2 << 20).await, 200);
+    assert_eq!(echo((2 << 20) + 1).await, 413);
+
+    let small = Server::start(mokksy().env("MOKKSY_MAX_BODY_BYTES", "1024"));
+    let url = small.url.clone();
+    assert_eq!(post_stub(url.clone(), big_stub(2000)).await, 413);
+    assert_eq!(post_stub(url.clone(), big_stub(100)).await, 201);
+    assert_eq!(status(reqwest::Method::POST, format!("{url}/p"), "y".repeat(1024)).await, 200);
+    assert_eq!(status(reqwest::Method::POST, format!("{url}/p"), "y".repeat(1025)).await, 413);
+}
+
+#[tokio::test]
+async fn config_is_loaded_from_the_flag_before_the_environment_and_before_binding() {
+    // [SRV-10]
+    let flag = ConfigFile::new("flag", "stubs: [{path: /from-flag, response: {body: f}}]");
+    let env = ConfigFile::new("env", "stubs: [{path: /from-env, response: {body: e}}]");
+    let get = |url: &str, path: &str| status(reqwest::Method::GET, format!("{url}{path}"), String::new());
+
+    let both = Server::start(mokksy().args(["--config", flag.path()]).env("MOKKSY_CONFIG", env.path()));
+    assert_eq!((get(&both.url, "/from-flag").await, get(&both.url, "/from-env").await), (200, 404));
+    let env_only = Server::start(mokksy().env("MOKKSY_CONFIG", env.path()));
+    assert_eq!(get(&env_only.url, "/from-env").await, 200);
+
+    // an invalid file is reported even though the port is taken: the file is read first
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let bad = ConfigFile::new("bad-first", "stubs: [{path: /a, method: BREW, response: {}}]");
+    let out = mokksy().args(["--config", bad.path(), "--port", &port]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("invalid config file") && !stderr.contains("cannot bind"), "{stderr}");
+}
+
+#[test]
+fn an_unreadable_config_file_stops_the_start() {
+    // [SRV-11]
+    let out = mokksy().args(["--config", "/no/such/mokksy.yaml"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("cannot read config file '/no/such/mokksy.yaml'"));
+    assert!(out.stdout.is_empty());
+}
+
+#[tokio::test]
+async fn a_missing_environment_config_file_only_warns() {
+    // [SRV-12]
+    let server = Server::start(mokksy().env("MOKKSY_CONFIG", "/no/such/mokksy.yaml"));
+    let stubs = reqwest::get(format!("{}/__mokksy/stubs", server.url)).await.unwrap().text().await.unwrap();
+    assert_eq!(stubs, "[]");
+    assert!(server.finish().contains("MOKKSY_CONFIG file '/no/such/mokksy.yaml' not found"));
+}
+
+#[test]
+fn the_first_invalid_stub_in_the_config_stops_the_start_and_is_named() {
+    // [SRV-13]
+    let yaml = "stubs:
+  - {name: fine, path: /a, response: {}}
+  - {name: first-bad, path: /b, method: BREW, response: {}}
+  - {name: second-bad, path: /c, method: BREW, response: {}}";
+    let config = ConfigFile::new("invalid", yaml);
+    let out = mokksy().args(["--config", config.path()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr.contains("first-bad") && !stderr.contains("second-bad"), "{stderr}");
+    assert!(out.stdout.is_empty());
+}
+
+#[tokio::test]
+async fn a_tie_decided_only_by_registration_order_is_logged_as_a_warning() {
+    // [SRV-62]
+    let server = Server::start(&mut mokksy());
+    let http = reqwest::Client::new();
+    for (id, once) in [("a", true), ("b", false), ("c", false)] {
+        let stub = serde_json::json!({"id": id, "path": "/t", "once": once, "respond": {"kind": "raw"}});
+        http.post(format!("{}/__mokksy/stubs", server.url)).json(&stub).send().await.unwrap();
+    }
+    // `a` (once) wins first without a tie, then `b` and `c` tie
+    for _ in 0..2 {
+        reqwest::get(format!("{}/t", server.url)).await.unwrap();
+    }
+    let log = server.finish();
+    let lines: Vec<_> = log.lines().filter(|l| l.contains("matched")).collect();
+    assert_eq!(lines.len(), 2, "{log}");
+    assert!(lines[0].contains("matched a") && !lines[0].contains("warning"), "{log}");
+    assert!(lines[1].contains("warning") && lines[1].contains("c matches equally well"), "{log}");
+}
+
+#[tokio::test]
+async fn logged_bodies_are_cut_after_2000_characters() {
+    // [SRV-122]
+    let server = Server::start(&mut mokksy());
+    let body = "é".repeat(2500);
+    let stub = serde_json::json!({"path": "/big", "respond": {"kind": "raw", "body": body}});
+    reqwest::Client::new().post(format!("{}/__mokksy/stubs", server.url)).json(&stub).send().await.unwrap();
+    reqwest::Client::new().post(format!("{}/big", server.url)).body(body).send().await.unwrap();
+    let log = server.finish();
+    assert_eq!(log.matches(&format!("{}... (truncated)", "é".repeat(2000))).count(), 2, "request and response");
+    assert!(!log.contains(&"é".repeat(2001)));
+}
+
+#[tokio::test]
+async fn color_follows_force_color_and_no_color_but_not_a_pipe() {
+    // not tagged SRV-123: "stderr is a terminal" needs a pty
+    let log_with = |env: &[(&str, &str)]| {
+        let mut cmd = mokksy();
+        let server = Server::start(cmd.envs(env.iter().copied()));
+        let url = format!("{}/nothing", server.url);
+        async move {
+            reqwest::get(url).await.unwrap();
+            server.finish()
+        }
+    };
+    assert!(!log_with(&[]).await.contains('\x1b'), "a pipe is not a terminal");
+    assert!(log_with(&[("FORCE_COLOR", "1")]).await.contains('\x1b'));
+    assert!(!log_with(&[("FORCE_COLOR", "1"), ("NO_COLOR", "1")]).await.contains('\x1b'));
 }
