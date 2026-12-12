@@ -17,7 +17,10 @@ export class ResponsesStub extends Stub {
   inputContains(text: string) { return this.matchContains("/input", text); }
   userMessageContains(text: string) { return this.inputContains(text); }
 
-  replyText(text: string) { return this.reply("openai.responses", { text }); }
+  /** Buffered JSON; answers when `stream` is false or omitted. */
+  replyText(text: string) {
+    return this.reply("openai.responses", { text }, "", [{ path: "/stream", equalsOrMissing: false }]);
+  }
   /** SSE events (`response.output_text.delta` per chunk); answers only `stream: true`. */
   replyStream(chunks: string[]) {
     return this.reply("openai.responses.stream", { chunks }, "", [{ path: "/stream", equals: true }]);

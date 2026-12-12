@@ -7,6 +7,7 @@ const geminiAt = (baseUrl: string, timeout?: number) =>
   new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl, apiVersion: "v1beta", timeout } });
 const gemini = geminiAt(mokksy.baseUrl);
 const newModel = () => `gemini-${crypto.randomUUID()}`;
+const weatherCall = { name: "get_weather", args: { city: "Tallinn" } };
 
 test("generateContent text, finish reason and matching [SRV-87]", async () => {
   const model = newModel();
@@ -61,7 +62,7 @@ test("usageMetadata counts request and reply words [SRV-130]", async () => {
 
 test("generateContent returns a function call [SRV-78]", async () => {
   const model = newModel();
-  await mokksy.gemini(model).functionCall("get_weather", { city: "Tallinn" }).replyFunctionCalls();
+  await mokksy.gemini(model).replyFunctionCalls(weatherCall);
 
   const response = await gemini.models.generateContent({ model, contents: "weather?" });
 
@@ -72,7 +73,7 @@ test("generateContent returns a function call [SRV-78]", async () => {
 
 test("a stream sends the function call in its final chunk [SRV-78]", async () => {
   const model = newModel();
-  await mokksy.gemini(model).functionCall("get_weather", { city: "Tallinn" }).replyStream(["Checking"]);
+  await mokksy.gemini(model).replyStream(["Checking"], { functionCalls: [weatherCall] });
 
   const calls: unknown[] = [];
   const texts: (string | undefined)[] = [];

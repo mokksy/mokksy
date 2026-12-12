@@ -1,8 +1,16 @@
 {
   "private": true,
   "type": "module",
-  "workspaces": ["mokksy", "examples"],
+  "workspaces": [
+    "mokksy",
+    "examples"
+  ],
   "scripts": {
-    "test": "node --test mokksy/test/*.test.ts examples/*.test.ts"
+    "test": "npm run typecheck && node --test mokksy/test/*.test.ts examples/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.9.1",
+    "typescript": "6.0.3"
   }
 }

@@ -56,8 +56,9 @@ class LocalServerTest {
 
   /** Starts a server and exits without closing it. */
   public static final class Forgetful {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
       System.out.println(MokksyServer.start().baseUrl());
+      System.in.read();
     }
   }
 
@@ -75,6 +76,7 @@ class LocalServerTest {
       var baseUrl = new BufferedReader(new InputStreamReader(child.getInputStream())).readLine();
       assertThat(baseUrl).startsWith("http://");
       server = child.descendants().findFirst().orElseThrow();
+      child.getOutputStream().close();
       assertThat(child.waitFor(30, TimeUnit.SECONDS)).isTrue();
 
       server.onExit().get(10, TimeUnit.SECONDS);
