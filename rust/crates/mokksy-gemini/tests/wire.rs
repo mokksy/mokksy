@@ -38,3 +38,25 @@ fn gemini_stream_sends_function_calls_in_the_final_frame() {
     assert_eq!(parts, [&json!([{"text": "a"}]), &json!([call_part()])]);
     assert_eq!(events[1].1["candidates"][0]["finishReason"], "STOP");
 }
+
+#[test]
+fn gemini_usage_counts_words_buffered_and_streamed() {
+    // [SRV-130]
+    let request = json!({"contents": [{"role": "user", "parts": [{"text": "say hello now"}]}]});
+    let usage =
+        |p: u64, c: u64, t: u64| json!({"promptTokenCount": p, "candidatesTokenCount": c, "totalTokenCount": t});
+    let spec = json!({"kind": "gemini.generate", "text": "Hello there world"});
+    let mokksy_core::plan::Plan::Body { body, .. } = testing::plan(&registry(), spec, request.clone()) else {
+        panic!("expected a body")
+    };
+    assert_eq!(testing::parse(&body)["usageMetadata"], usage(3, 3, 6));
+    let spec = json!({"kind": "gemini.generate.stream", "chunks": ["Hello ", "there world"]});
+    let usages: Vec<Value> =
+        testing::events(&registry(), spec, request.clone()).iter().map(|(_, d)| d["usageMetadata"].clone()).collect();
+    assert_eq!(usages, [usage(3, 1, 4), usage(3, 3, 6), usage(3, 3, 6)]);
+    let spec = json!({"kind": "gemini.generate", "functionCalls": weather()});
+    let mokksy_core::plan::Plan::Body { body, .. } = testing::plan(&registry(), spec, request) else {
+        panic!("expected a body")
+    };
+    assert_eq!(testing::parse(&body)["usageMetadata"]["candidatesTokenCount"], 0);
+}

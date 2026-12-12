@@ -1,7 +1,7 @@
 //! Anthropic Messages wire format.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{chunks_of, model_of, str_of, tool_calls_of, ToolCall};
+use mokksy_core::spec::{chunks_of, model_of, str_of, tokens, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 const MESSAGE_FIELDS: &[(&str, Field)] = &[
@@ -45,7 +45,7 @@ pub fn register(r: &mut Registry) {
             "id": msg_id(spec, id), "type": "message", "role": "assistant", "model": model_of(spec, req),
             "content": content,
             "stop_reason": stop_reason(spec, &calls), "stop_sequence": null,
-            "usage": {"input_tokens": 1, "output_tokens": text.map_or(0, |t| t.split_whitespace().count())}
+            "usage": {"input_tokens": 1, "output_tokens": text.map_or(0, tokens)}
         });
         Ok(Plan::json(200, &body))
     });
@@ -80,7 +80,7 @@ pub fn register(r: &mut Registry) {
             f.push(block_delta(index, json!({"type": "input_json_delta", "partial_json": call.arguments.to_string()})));
             f.push(block_stop(index));
         }
-        f.push(ev("message_delta", json!({"type": "message_delta", "delta": {"stop_reason": stop_reason(spec, &calls), "stop_sequence": null}, "usage": {"output_tokens": chunks.len()}})));
+        f.push(ev("message_delta", json!({"type": "message_delta", "delta": {"stop_reason": stop_reason(spec, &calls), "stop_sequence": null}, "usage": {"output_tokens": tokens(&chunks.concat())}})));
         f.push(ev("message_stop", json!({"type": "message_stop"})));
         Ok(Plan::Sse(f))
     });

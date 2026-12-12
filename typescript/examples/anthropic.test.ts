@@ -62,7 +62,7 @@ test("tool call [SRV-84] [SRV-85]", async () => {
   assert.deepEqual(block.input, weather);
 });
 
-test("streams text deltas and final usage [SRV-84]", async () => {
+test("streams text deltas and final usage [SRV-84] [SRV-130]", async () => {
   const model = newModel();
   await mokksy.anthropicMessages().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
 
@@ -74,7 +74,7 @@ test("streams text deltas and final usage [SRV-84]", async () => {
   assert.deepEqual(deltas, ["1", "2", "3"]);
   assert.deepEqual(message.content.map((b) => b.type === "text" && b.text), ["123"]);
   assert.equal(message.stop_reason, "end_turn");
-  assert.equal(message.usage.output_tokens, 3);
+  assert.equal(message.usage.output_tokens, 1);
 });
 
 test("streams text then a tool call [SRV-84] [SRV-85]", async () => {

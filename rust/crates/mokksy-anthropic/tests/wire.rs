@@ -82,6 +82,17 @@ fn anthropic_stream() {
 }
 
 #[test]
+fn anthropic_stream_counts_the_joined_words_like_the_buffered_reply() {
+    // [SRV-130]
+    let end = events(
+        json!({"kind": "anthropic.messages.stream", "chunks": ["Hello th", "ere wor", "ld"]}),
+        json!({"model": "m"}),
+    );
+    let delta = end.iter().find(|(name, _)| name.as_deref() == Some("message_delta")).unwrap();
+    assert_eq!(delta.1["usage"]["output_tokens"], 3);
+}
+
+#[test]
 fn anthropic_stream_with_only_a_tool_call_has_no_text_block() {
     // [SRV-84, SRV-85]
     let mut expected = vec![

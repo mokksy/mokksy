@@ -37,7 +37,7 @@ test("chat completion tool call [SRV-80] [SRV-85]", async () => {
   assert.equal(finish_reason, "tool_calls");
 });
 
-test("streams text and a usage chunk [SRV-80] [SRV-81]", async () => {
+test("streams text and a usage chunk [SRV-80] [SRV-81] [SRV-130]", async () => {
   const model = newModel();
   await mokksy.openaiChat().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
 
@@ -53,7 +53,7 @@ test("streams text and a usage chunk [SRV-80] [SRV-81]", async () => {
   }
 
   assert.equal(text, "123");
-  assert.equal(usage?.completion_tokens, 3);
+  assert.equal(usage?.completion_tokens, 1);
 });
 
 test("streams two tool calls the SDK assembles from deltas [SRV-80] [SRV-85]", async () => {

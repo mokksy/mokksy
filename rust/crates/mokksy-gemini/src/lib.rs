@@ -2,7 +2,7 @@
 //! Routes embed project, location and model, so stubs carry the concrete path and need no path patterns.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{check_keys, chunks_of, str_of};
+use mokksy_core::spec::{check_keys, chunks_of, str_of, tokens};
 use serde_json::{json, Value};
 
 /// The optional `functionCalls` array `[{name, args?}]` as `functionCall` parts.
@@ -23,7 +23,30 @@ fn function_calls(spec: &Value) -> Result<Vec<Value>, String> {
         .collect()
 }
 
-fn response(spec: &Value, parts: Vec<Value>, finish: Option<&str>, response_id: &str) -> Value {
+/// Usage in mock tokens: words of the request `contents` text parts, and of the reply text so far.
+fn usage(req: &Value, reply: &str) -> Value {
+    let (prompt, out) = (
+        req["contents"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|c| c["parts"].as_array().into_iter().flatten())
+            .filter_map(|p| p["text"].as_str())
+            .map(tokens)
+            .sum::<u64>(),
+        tokens(reply),
+    );
+    json!({"promptTokenCount": prompt, "candidatesTokenCount": out, "totalTokenCount": prompt + out})
+}
+
+fn response(
+    spec: &Value,
+    req: &Value,
+    reply: &str,
+    parts: Vec<Value>,
+    finish: Option<&str>,
+    response_id: &str,
+) -> Value {
     let mut candidate = json!({"content": {"role": "model", "parts": parts}});
     if let Some(f) = finish {
         candidate["finishReason"] = json!(f);
@@ -31,7 +54,7 @@ fn response(spec: &Value, parts: Vec<Value>, finish: Option<&str>, response_id: 
     json!({
         "candidates": [candidate],
         "promptFeedback": {},
-        "usageMetadata": {"promptTokenCount": 0, "candidatesTokenCount": 0, "totalTokenCount": 0},
+        "usageMetadata": usage(req, reply),
         "modelVersion": str_of(spec, "model").unwrap_or("gemini-pro-text-001"),
         "responseId": response_id
     })
@@ -43,7 +66,7 @@ const STREAM_FIELDS: &[(&str, Field)] =
     &[("chunks", Field::Array), ("functionCalls", Field::Array), ("finishReason", Field::Str), ("model", Field::Str)];
 
 pub fn register(r: &mut Registry) {
-    r.add_checked("gemini.generate", GENERATE_FIELDS, |spec, _, id| {
+    r.add_checked("gemini.generate", GENERATE_FIELDS, |spec, req, id| {
         let calls = function_calls(spec)?;
         let text = str_of(spec, "text");
         if text.is_none() && calls.is_empty() {
@@ -52,10 +75,10 @@ pub fn register(r: &mut Registry) {
         let mut parts: Vec<Value> = text.iter().map(|t| json!({"text": t})).collect();
         parts.extend(calls);
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
-        let body = response(spec, parts, Some(&finish), &format!("{id:x}"));
+        let body = response(spec, req, text.unwrap_or(""), parts, Some(&finish), &format!("{id:x}"));
         Ok(Plan::json(200, &body))
     });
-    r.add_checked("gemini.generate.stream", STREAM_FIELDS, |spec, _, id| {
+    r.add_checked("gemini.generate.stream", STREAM_FIELDS, |spec, req, id| {
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
         let rid = format!("{id:x}");
         let chunks = chunks_of(spec)?;
@@ -65,7 +88,9 @@ pub fn register(r: &mut Registry) {
         let last = chunks.len();
         let frames = chunks.iter().map(String::as_str).chain([""]).enumerate().map(|(i, t)| {
             let parts = if i == last && !calls.is_empty() { calls.clone() } else { vec![json!({"text": t})] };
-            (None, response(spec, parts, (i == last).then_some(finish.as_str()), &rid).to_string())
+            // usage is cumulative: each frame counts the text streamed up to and including it
+            let sofar = chunks.iter().take(i + 1).map(String::as_str).collect::<String>();
+            (None, response(spec, req, &sofar, parts, (i == last).then_some(finish.as_str()), &rid).to_string())
         });
         Ok(Plan::Sse(frames.collect()))
     });

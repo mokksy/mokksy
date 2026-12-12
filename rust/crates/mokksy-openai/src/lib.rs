@@ -2,7 +2,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{check_keys, chunks_of, model_of, now, str_of, tool_calls_of, ToolCall};
+use mokksy_core::spec::{check_keys, chunks_of, model_of, now, str_of, tokens, tokens_in, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 const MODERATION_CATEGORIES: [&str; 13] = [
@@ -20,16 +20,6 @@ const MODERATION_CATEGORIES: [&str; 13] = [
     "violence",
     "violence/graphic",
 ];
-
-/// Rough token estimate: whitespace-separated words across every string leaf.
-fn words_in(v: &Value) -> usize {
-    match v {
-        Value::String(s) => s.split_whitespace().count(),
-        Value::Array(a) => a.iter().map(words_in).sum(),
-        Value::Object(o) => o.values().map(words_in).sum(),
-        _ => 0,
-    }
-}
 
 const EMBEDDINGS_FIELDS: &[(&str, Field)] = &[("embeddings", Field::Array), ("model", Field::Str)];
 const MODERATION_FIELDS: &[(&str, Field)] =
@@ -65,7 +55,7 @@ fn function_call(call: &ToolCall, arguments: String) -> Value {
 
 /// A Responses API `response` object; `completed: false` gives the in-progress snapshot (empty output, null usage).
 fn response(spec: &Value, req: &Value, id: u64, text: &str, completed: bool, created_at: u64) -> Value {
-    let (input, output) = (words_in(&req["input"]) + words_in(&req["instructions"]), text.split_whitespace().count());
+    let (input, output) = (tokens_in(&req["input"]) + tokens_in(&req["instructions"]), tokens(text));
     let content = json!([{"type": "output_text", "text": text, "annotations": []}]);
     let items = json!([{"id": format!("msg_{id:x}"), "type": "message", "role": "assistant", "status": "completed", "content": content}]);
     json!({
@@ -163,7 +153,7 @@ pub fn register(r: &mut Registry) {
         if text.is_none() && calls.is_empty() {
             return Err("openai.chat needs `text` or `toolCalls`".into());
         }
-        let words = text.map_or(0, |t| t.split_whitespace().count());
+        let words = text.map_or(0, tokens);
         let mut message = json!({"role": "assistant", "content": text, "refusal": null});
         if !calls.is_empty() {
             message["tool_calls"] = calls.iter().map(|c| function_call(c, c.arguments.to_string())).collect();
@@ -199,7 +189,7 @@ pub fn register(r: &mut Registry) {
         }
         f.push(delta(json!({}), json!(finish_reason(spec, &calls))));
         if req.pointer("/stream_options/include_usage") == Some(&Value::Bool(true)) {
-            let n = chunks.len();
+            let n = tokens(&chunks.concat());
             f.push(chunk(json!([]), Some(json!({"prompt_tokens": 1, "completion_tokens": n, "total_tokens": 1 + n}))));
         }
         f.push((None, "[DONE]".into()));
