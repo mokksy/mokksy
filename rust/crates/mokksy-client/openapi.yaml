@@ -83,6 +83,33 @@ paths:
         "400":
           $ref: "#/components/responses/BadScope"
   /__mokksy/stubs/{id}:
+    get:
+      operationId: getStub
+      summary: One stub, with its match count
+      description: >
+        404 once a `once` stub is consumed or the stub is removed. To count matches after that, use
+        `GET /__mokksy/requests?stub={id}` (`x-mokksy-count`), which still works.
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The stub, as listed by `GET /__mokksy/stubs`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StubInfo"
+        "400":
+          description: >
+            Invalid scope filter, with an `Error` body (not declared here: the generator allows one error body type and
+            the 404 has none)
+        "404":
+          description: No such stub in the selected scopes
     delete:
       operationId: removeStub
       summary: Remove one stub
@@ -145,6 +172,14 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
+        - name: stub
+          in: query
+          required: false
+          description: >
+            Only the requests whose `closestStub` is this stub id. Unlike `stub` on `/requests`, this is not the stub
+            that served the request: these requests were served by none. An unknown id gives an empty list.
+          schema:
+            type: string
       responses:
         "200":
           description: Unmatched requests
@@ -479,6 +514,23 @@ components:
       properties:
         error:
           type: string
+    ClosestStub:
+      type: object
+      description: >
+        For an unmatched request, the stub that met the most conditions without matching. Absent if no stub met
+        any, or the request was rejected before matching.
+      required: [id, failed]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          nullable: true
+        failed:
+          type: array
+          description: The conditions the stub did not meet.
+          items:
+            type: string
     JournalEntry:
       type: object
       required: [method, path, receivedAtMs, headers, body]
@@ -506,3 +558,5 @@ components:
         scope:
           type: string
           nullable: true
+        closestStub:
+          $ref: "#/components/schemas/ClosestStub"
