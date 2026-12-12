@@ -36,8 +36,9 @@ test("chat streams NDJSON ending in done [SRV-86]", async () => {
 test("one builder serves both stream modes [SRV-60]", async () => {
   const model = newModel();
   const chat = mokksy.ollamaChat().model(model);
-  await chat.replyText("whole");
+  // stream first: a stream:false request must reach the text stub by specificity, not registration order
   await chat.replyStream(["par", "ts"]);
+  await chat.replyText("whole");
 
   const whole = await ollama.chat({ model, messages: userHi, stream: false });
   let streamed = "";
