@@ -145,6 +145,19 @@ paths:
       responses:
         "204":
           description: Server reset
+  /__mokksy/kinds:
+    get:
+      operationId: listKinds
+      summary: Registered `respond` kinds and the fields each one reads
+      responses:
+        "200":
+          description: Registered kinds, sorted by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/KindInfo"
   /__mokksy/streams:
     get:
       operationId: listStreams
@@ -231,6 +244,31 @@ components:
           type: integer
           format: int64
           minimum: 0
+    KindInfo:
+      type: object
+      required: [kind, fields, checked]
+      properties:
+        kind:
+          type: string
+        fields:
+          type: array
+          description: The kind's own fields followed by the common ones (`delayMs`, `chunkDelayMs`, `headers`).
+          items:
+            $ref: "#/components/schemas/FieldInfo"
+        checked:
+          type: boolean
+          description: >
+            False when the kind accepts any fields (registered with `Registry::add`); `fields` then lists only the
+            common ones.
+    FieldInfo:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          description: JSON type of the value. Clients should treat a type they do not know as `any`.
     StreamInfo:
       type: object
       required: [id, path]
@@ -354,6 +392,7 @@ components:
       description: >
         `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject
         unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200).
+        `GET /__mokksy/kinds` lists every kind and its fields.
       required: [kind]
       properties:
         kind:

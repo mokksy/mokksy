@@ -14,8 +14,10 @@ use axum::{
     Json, Router,
 };
 use mokksy_client::types::{
-    Error, JournalEntry, StreamCommand, StreamCommandAction, StreamInfo, Stub, StubCreated, StubInfo,
+    Error, FieldInfo, JournalEntry, KindInfo, StreamCommand, StreamCommandAction, StreamInfo, Stub, StubCreated,
+    StubInfo,
 };
+use mokksy_core::registry::{Field, COMMON_FIELDS};
 use serde::Deserialize;
 
 /// Optional query parameters that narrow an admin call; each endpoint reads the ones the spec lists for it.
@@ -34,6 +36,7 @@ pub(crate) fn routes() -> Router<Shared> {
         .route("/__mokksy/requests", get(requests).delete(clear_requests))
         .route("/__mokksy/unmatched", get(unmatched))
         .route("/__mokksy/reset", post(reset))
+        .route("/__mokksy/kinds", get(kinds))
         .route("/__mokksy/streams", get(streams))
         .route("/__mokksy/streams/{id}/commands", post(stream_command))
         .route("/__mokksy/streams/{id}/ws", get(stream_ws))
@@ -125,6 +128,29 @@ async fn unmatched(State(s): State<Shared>, Query(filter): Query<Filter>) -> Jso
 
 fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {
     serde_json::to_value(entry).and_then(serde_json::from_value).expect("journal entry matches the spec")
+}
+
+async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {
+    let field = |&(name, field): &(&str, Field)| FieldInfo {
+        name: name.into(),
+        type_: match field {
+            Field::Str => "string",
+            Field::Int => "integer",
+            Field::Bool => "boolean",
+            Field::Array => "array",
+            Field::Object => "object",
+            Field::Any => "any",
+        }
+        .into(),
+    };
+    // `kind` is the discriminator, not a field a builder sets
+    let common = COMMON_FIELDS.iter().filter(|f| f.0 != "kind");
+    let kinds = s.registry.kinds().map(|(kind, own)| KindInfo {
+        kind: kind.into(),
+        fields: own.unwrap_or_default().iter().chain(common.clone()).map(field).collect(),
+        checked: own.is_some(),
+    });
+    Json(kinds.collect())
 }
 
 async fn streams(State(s): State<Shared>, Query(filter): Query<Filter>) -> Json<Vec<StreamInfo>> {

@@ -87,6 +87,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-97** MUST — Filter `GET /__mokksy/requests` by `stub`, and return the number of entries in `x-mokksy-count`.
 - **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
 - **SRV-99** MUST — Answer an unknown `/__mokksy/*` URL with `404` without journaling it.
+- **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; reject a common field (`delayMs`, `chunkDelayMs`, `headers`) of the wrong type on a checked kind.
 
 ## Scopes
 

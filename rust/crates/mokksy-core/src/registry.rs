@@ -15,6 +15,7 @@ pub enum Field {
     Int,
     Bool,
     Array,
+    Object,
     Any,
 }
 
@@ -22,7 +23,8 @@ pub enum Field {
 pub type Fields = &'static [(&'static str, Field)];
 
 /// Fields the server itself reads, so every kind accepts them.
-const COMMON_FIELDS: [&str; 4] = ["kind", "delayMs", "chunkDelayMs", "headers"];
+pub const COMMON_FIELDS: Fields =
+    &[("kind", Field::Str), ("delayMs", Field::Int), ("chunkDelayMs", Field::Int), ("headers", Field::Object)];
 
 #[derive(Default)]
 pub struct Registry(HashMap<&'static str, (Encoder, Option<Fields>)>);
@@ -36,6 +38,10 @@ impl Registry {
 
     /// Adds an encoder whose stubs are rejected if they set a field not listed here, or one of the wrong type.
     pub fn add_checked(&mut self, kind: &'static str, fields: Fields, encoder: Encoder) -> &mut Self {
+        debug_assert!(
+            !fields.iter().any(|f| COMMON_FIELDS.iter().any(|c| c.0 == f.0)),
+            "{kind} redeclares a common field"
+        );
         self.0.insert(kind, (encoder, Some(fields)));
         self
     }
@@ -44,15 +50,22 @@ impl Registry {
         self.0.get(kind).map(|entry| entry.0)
     }
 
+    /// Registered kinds sorted by name, with the fields each reads (`None`: any field is accepted).
+    pub fn kinds(&self) -> impl Iterator<Item = (&'static str, Option<Fields>)> {
+        let mut kinds: Vec<_> = self.0.iter().map(|(kind, entry)| (*kind, entry.1)).collect();
+        kinds.sort_by_key(|k| k.0);
+        kinds.into_iter()
+    }
+
     /// Validates the names and types of the fields of a `respond` object. `null` counts as absent.
     pub fn check_fields(&self, kind: &str, spec: &Value) -> Result<(), String> {
         let Some((_, Some(fields))) = self.0.get(kind) else { return Ok(()) };
         for (name, value) in spec.as_object().into_iter().flatten() {
-            if value.is_null() || COMMON_FIELDS.contains(&name.as_str()) {
+            if value.is_null() {
                 continue;
             }
-            let Some((_, field)) = fields.iter().find(|f| f.0 == name) else {
-                let known: Vec<_> = fields.iter().map(|f| f.0).chain(COMMON_FIELDS).collect();
+            let Some((_, field)) = fields.iter().chain(COMMON_FIELDS).find(|f| f.0 == name) else {
+                let known: Vec<_> = fields.iter().map(|f| f.0).chain(COMMON_FIELDS.iter().map(|f| f.0)).collect();
                 return Err(format!("unknown field `{name}`, expected one of `{}`", known.join("`, `")));
             };
             let (ok, wanted) = match field {
@@ -60,6 +73,7 @@ impl Registry {
                 Field::Int => (value.is_i64() || value.is_u64(), "an integer"),
                 Field::Bool => (value.is_boolean(), "true or false"),
                 Field::Array => (value.is_array(), "an array"),
+                Field::Object => (value.is_object(), "an object"),
                 Field::Any => (true, ""),
             };
             if !ok {
