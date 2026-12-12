@@ -6,7 +6,7 @@ use crate::{body, log, registration, Shared, MAX_BODY_ENV};
 use axum::{
     body::{to_bytes, Body},
     extract::State,
-    http::{HeaderMap, Method, Uri},
+    http::{HeaderMap, HeaderName, Method, Uri},
     response::Response,
 };
 use mokksy_core::engine::Found;
@@ -14,9 +14,19 @@ use mokksy_core::plan::Plan;
 use mokksy_core::request::Request;
 use mokksy_core::stub::Stub;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::time::sleep;
+
+/// Repeated headers are combined in arrival order: `, ` (RFC 9110 5.3), `; ` for `cookie` (RFC 9113 8.2.3).
+fn headers_of(headers: &HeaderMap) -> HashMap<String, String> {
+    let combined = |name: &HeaderName| {
+        let values: Vec<_> = headers.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes())).collect();
+        values.join(if name == "cookie" { "; " } else { ", " })
+    };
+    headers.keys().map(|name| (name.as_str().to_owned(), combined(name))).collect()
+}
 
 pub(crate) async fn handle(
     State(s): State<Shared>,
@@ -39,10 +49,7 @@ pub(crate) async fn handle(
         method: method.to_string(),
         path: path.into(),
         scope: scope.map(String::from),
-        headers: headers
-            .iter()
-            .filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_string())))
-            .collect(),
+        headers: headers_of(&headers),
         query: uri.query().map(String::from),
         body: Value::Null,
         text: String::new(),
@@ -125,4 +132,25 @@ fn json_response(status: u16, body: Value) -> Response {
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))
         .unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn repeated_and_non_utf8_headers_are_combined() {
+        // [SRV-136]
+        let mut h = HeaderMap::new();
+        h.append("x-tag", HeaderValue::from_static("a"));
+        h.append("x-tag", HeaderValue::from_static("b"));
+        h.append("cookie", HeaderValue::from_static("k=1"));
+        h.append("cookie", HeaderValue::from_static("j=2"));
+        h.insert("x-raw", HeaderValue::from_bytes(b"caf\xe9").unwrap());
+        let got = headers_of(&h);
+        assert_eq!(got["x-tag"], "a, b");
+        assert_eq!(got["cookie"], "k=1; j=2");
+        assert_eq!(got["x-raw"], "caf\u{fffd}");
+    }
 }

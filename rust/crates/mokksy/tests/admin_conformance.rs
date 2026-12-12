@@ -159,3 +159,24 @@ async fn unchecked_kind_lists_only_common_fields() {
     let names: Vec<_> = custom.fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["delayMs", "chunkDelayMs", "headers"]);
 }
+
+#[tokio::test]
+async fn journal_combines_repeated_headers_and_stamps_receive_time() {
+    // [SRV-96, SRV-136]
+    let c = client().await;
+    c.add_stub(None, &stub("/tagged")).await.unwrap();
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    reqwest::Client::new()
+        .post(format!("{}/tagged", c.baseurl()))
+        .header("x-tag", "a")
+        .header("x-tag", "b")
+        .json(&json!({"model": "m"}))
+        .send()
+        .await
+        .unwrap();
+
+    let all = c.list_requests(None, None).await.unwrap().into_inner();
+    let e = all.iter().find(|e| e.path == "/tagged").unwrap();
+    assert_eq!(e.headers["x-tag"], "a, b");
+    assert!(now() - e.received_at_ms < 60_000);
+}
