@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["mokksy/src/**/*.ts", "mokksy/test/provider-types.ts"]
+  "include": ["mokksy/src/**/*.ts", "mokksy/test/provider-types.ts", "mokksy/test/client.test.ts"]
 }

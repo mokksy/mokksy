@@ -53,9 +53,10 @@ Tests that share a server can each take a scope, with private stubs and a privat
 
 ```ts
 const scope = mokksy.scope();
-const id = await scope.openaiChat().replyText("Hello");
+const hello = await scope.openaiChat().replyText("Hello"); // a RegisteredStub
 // point the OpenAI SDK at `${scope.baseUrl}/v1`
-await scope.requests(id); // what that stub received
+await hello.verify({ times: 1 }); // throws an AssertionError listing near misses
+(await hello.requests())[0].body("/messages/0/content"); // what that stub received
 await scope.reset();
 ```
 

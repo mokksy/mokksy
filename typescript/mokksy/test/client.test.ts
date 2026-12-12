@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
+import { AssertionError } from "node:assert";
 import { MokksyClient, MokksyServer } from "../src/index.ts";
 
 let server: MokksyServer;
@@ -30,7 +31,7 @@ test("once stubs serve a single request, then 404 is journaled", async () => {
     assert.equal((await chat(s.baseUrl, model, "1")).status, 200);
     assert.equal((await chat(s.baseUrl, model, "2")).status, 404);
     const unmatched = await s.unmatchedRequests();
-    assert.ok(unmatched.some((r: any) => r.body.model === model));
+    assert.ok(unmatched.some((r) => r.body("/model") === model));
     await s.reset();
     await s.verifyNoUnexpectedRequests();
   } finally {
@@ -40,9 +41,9 @@ test("once stubs serve a single request, then 404 is journaled", async () => {
 
 test("removeStub and unknown kind", async () => {
   const model = `gpt-${crypto.randomUUID()}`;
-  const id = await mokksy.openaiChat().model(model).replyText("x");
-  assert.equal(await mokksy.removeStub(id), true);
-  assert.equal(await mokksy.removeStub(id), false);
+  const stub = await mokksy.openaiChat().model(model).replyText("x");
+  assert.equal(await stub.remove(), true);
+  assert.equal(await stub.remove(), false);
   await assert.rejects(mokksy.register({ path: "/x", respond: { kind: "nope" } }), /unknown respond.kind/);
 });
 
@@ -104,4 +105,116 @@ test("unmatched stubs are reported", async () => {
 
   await fetch(`${isolated.baseUrl}/ping`);
   await isolated.verifyNoUnmatchedStubs();
+});
+
+test("verify passes for the expected count and fails with the near misses", async () => {
+  // [CLIENT-31, CLIENT-34]
+  const model = `gpt-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    const stub = await s.openaiChat().model(model).replyText("hi");
+    await stub.verify({ times: 0 });
+    assert.equal((await chat(s.baseUrl, model, "1")).status, 200);
+    await stub.verify({ times: 1 });
+    // a request to the stub's path that fails one condition: the model
+    await chat(s.baseUrl, "other-model", "2");
+    await assert.rejects(stub.verify({ times: 2 }), (e: unknown) => {
+      assert.ok(e instanceof AssertionError);
+      assert.equal(e.actual, 1);
+      assert.equal(e.expected, 2);
+      assert.match(e.message, /POST \/v1\/chat\/completions/);
+      assert.match(e.message, /model/);
+      return true;
+    });
+    await assert.rejects(stub.verify({ times: -1 }), TypeError);
+    await assert.rejects(stub.verify({ times: 1.5 }), TypeError);
+  } finally {
+    await s.reset();
+  }
+});
+
+test("verify says when nothing came close", async () => {
+  // [CLIENT-34]
+  const s = mokksy.scope();
+  try {
+    const stub = await s.openaiChat().model(`gpt-${crypto.randomUUID()}`).replyText("hi");
+    await assert.rejects(stub.verify({ times: 1 }), /no unmatched request came close to this stub/);
+  } finally {
+    await s.reset();
+  }
+});
+
+test("a consumed once stub is still counted", async () => {
+  // [CLIENT-31]
+  const model = `gpt-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    const stub = await s.openaiChat().model(model).once().replyText("once");
+    await chat(s.baseUrl, model, "1");
+    assert.equal(await stub.matchCount(), 1);
+    assert.equal((await stub.requests()).length, 1);
+    await stub.verify({ times: 1 });
+  } finally {
+    await s.reset();
+  }
+});
+
+test("a recorded request resolves RFC 6901 body pointers", async () => {
+  // [CLIENT-35]
+  const model = `gpt-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    const stub = await s.openaiChat().model(model).replyText("hi");
+    await chat(s.baseUrl, model, "Tallinn");
+    const [recorded] = await stub.requests();
+    assert.equal(recorded.method, "POST");
+    assert.equal(recorded.matchedStub, stub.id);
+    assert.equal(recorded.scope, s.baseUrl.split("/").pop());
+    assert.equal(recorded.body("/messages/0/content"), "Tallinn");
+    assert.equal(recorded.body("/model"), model);
+    assert.equal(recorded.body("/messages/5"), undefined);
+    assert.equal(recorded.body("/messages/length"), undefined);
+    assert.equal(recorded.body("/messages/00"), undefined);
+    assert.equal(recorded.body("/nope/deeper"), undefined);
+    assert.equal(recorded.body("/__proto__"), undefined);
+    assert.equal(recorded.body("/mo~del"), undefined);
+    assert.deepEqual(recorded.body(""), recorded.body());
+  } finally {
+    await s.reset();
+  }
+});
+
+test("verifyNoUnexpectedRequests throws an AssertionError listing the requests", async () => {
+  // [CLIENT-40]
+  const s = mokksy.scope();
+  try {
+    await s.verifyNoUnexpectedRequests();
+    await fetch(`${s.baseUrl}/nothing-here?x=1`);
+    await assert.rejects(s.verifyNoUnexpectedRequests(), (e: unknown) => {
+      assert.ok(e instanceof AssertionError);
+      assert.equal(e.actual, 1);
+      assert.equal(e.expected, 0);
+      assert.match(e.message, /GET \/nothing-here\?x=1/);
+      return true;
+    });
+  } finally {
+    await s.reset();
+  }
+});
+
+test("verifyNoUnmatchedStubs throws an AssertionError for a stub that matched nothing", async () => {
+  // [CLIENT-41]
+  const s = mokksy.scope();
+  try {
+    const stub = await s.openaiChat().model(`gpt-${crypto.randomUUID()}`).replyText("hi");
+    await assert.rejects(s.verifyNoUnmatchedStubs(), (e: unknown) => {
+      assert.ok(e instanceof AssertionError);
+      assert.equal(e.actual, 1);
+      assert.equal(e.expected, 0);
+      assert.ok(e.message.includes(stub.id));
+      return true;
+    });
+  } finally {
+    await s.reset();
+  }
 });

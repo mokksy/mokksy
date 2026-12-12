@@ -20,6 +20,8 @@ These requirements apply to both public clients. Kotlin also supports them on ma
 - **CLIENT-31** MUST — `matchCount()` and `requests()` cover only the requests that stub served.
 - **CLIENT-32** MUST — `remove()` and `removeStub(id)` return `false` when the stub is already gone.
 - **CLIENT-33** MUST — Remove a stub whose id contains URL-reserved or non-ASCII characters.
+- **CLIENT-34** MUST — `RegisteredStub.verify(times)` counts through the request journal (so a consumed `once` stub still counts) and throws `AssertionError` (with actual and expected counts) when the count differs. Its message lists the unmatched requests whose closest stub was this one (SRV-143), with method, path and failed conditions, or says that none came close.
+- **CLIENT-35** MUST — Journal reads return typed requests (`method`, `path`, `headers`, `query`, `scope`, `matchedStub`, `closestStub`, `receivedAtMs`) whose `body()` returns the parsed body and whose `body(pointer)` resolves an RFC 6901 JSON pointer into it, yielding nothing for an absent path, an invalid escape or an array member that is not a plain index.
 - **CLIENT-40** MUST — `verifyNoUnexpectedRequests()` throws `AssertionError` listing the unmatched requests, if any.
 - **CLIENT-41** MUST — `verifyNoUnmatchedStubs()` throws `AssertionError` when a registered stub has not matched since the journal was cleared.
 - **CLIENT-42** MUST — `reset()` removes stubs and requests, and throws `IllegalStateException` when the server refuses.

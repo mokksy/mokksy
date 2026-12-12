@@ -1,11 +1,58 @@
+import { AssertionError } from "node:assert";
+import { describeMisses, type RecordedRequest } from "./journal.ts";
+
 export type Fields = Record<string, unknown>;
+
+/** What a registered stub needs from the client: the journal of its own requests, and removal. */
+export interface StubAdmin {
+  requests(stubId: string): Promise<RecordedRequest[]>;
+  matchCount(stubId: string): Promise<number>;
+  /** Unmatched requests, or only those whose closest stub is `closestStubId`. */
+  unmatchedRequests(closestStubId?: string): Promise<RecordedRequest[]>;
+  removeStub(id: string): Promise<boolean>;
+}
 
 /** The one thing a stub needs from the client: registering itself in the server's JSON format. */
 export interface StubRegistry {
-  register(stub: object): Promise<string>;
+  register(stub: object): Promise<RegisteredStub>;
 }
 
-/** A `POST` stub under construction; a `reply*` method registers it and returns its id. */
+/** A stub registered on the server. Counts come from the journal, so they survive a `once` stub being consumed. */
+export class RegisteredStub {
+  readonly id: string;
+  readonly name?: string;
+  #admin: StubAdmin;
+
+  /** @internal Built by {@link MokksyClient.register}. */
+  constructor(admin: StubAdmin, id: string, name?: string) {
+    this.#admin = admin;
+    this.id = id;
+    this.name = name;
+  }
+
+  /** How many requests this stub served. */
+  matchCount(): Promise<number> { return this.#admin.matchCount(this.id); }
+  /** The requests this stub served. */
+  requests(): Promise<RecordedRequest[]> { return this.#admin.requests(this.id); }
+  /** Removes the stub; false if it was already gone. */
+  remove(): Promise<boolean> { return this.#admin.removeStub(this.id); }
+
+  /** Throws an `AssertionError` unless the stub served exactly `times` requests, listing the near misses. */
+  async verify({ times }: { times: number }): Promise<void> {
+    if (!Number.isInteger(times) || times < 0) throw new TypeError(`times must be a non-negative integer, got ${times}`);
+    const actual = await this.matchCount();
+    if (actual === times) return;
+    const misses = describeMisses(await this.#admin.unmatchedRequests(this.id));
+    const near = misses ? `Unmatched requests that came closest:\n${misses}` : "no unmatched request came close to this stub";
+    const who = this.name ? `${this.id} (${this.name})` : this.id;
+    throw new AssertionError({
+      message: `Stub ${who} served ${actual} request(s), expected ${times}; ${near}`,
+      actual, expected: times, operator: "verify",
+    });
+  }
+}
+
+/** A `POST` stub under construction; a `reply*` method registers it and returns the {@link RegisteredStub}. */
 export class Stub {
   #client: StubRegistry;
   #path: string;
@@ -35,11 +82,11 @@ export class Stub {
   /** Serve a single request, then remove the stub. */
   once(): this { this.#once = true; return this; }
 
-  replyError(status: number, body: string, contentType = "application/json"): Promise<string> {
+  replyError(status: number, body: string, contentType = "application/json"): Promise<RegisteredStub> {
     return this.reply("raw", { status, body, contentType });
   }
 
-  protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = []): Promise<string> {
+  protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = []): Promise<RegisteredStub> {
     return this.#client.register({
       method: "POST", path: this.#path + pathSuffix, headers: Object.fromEntries(this.#headers),
       match: [...this.#match, ...extraMatch], once: this.#once,
