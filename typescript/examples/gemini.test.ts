@@ -47,6 +47,35 @@ test("streams text across chunks, then an empty chunk with the finish reason [SR
   assert.deepEqual(finishes, [undefined, undefined, undefined, FinishReason.STOP]);
 });
 
+test("generateContent returns a function call [SRV-78]", async () => {
+  const model = newModel();
+  await mokksy.gemini(model).functionCall("get_weather", { city: "Tallinn" }).replyFunctionCalls();
+
+  const response = await gemini.models.generateContent({ model, contents: "weather?" });
+
+  assert.deepEqual(response.functionCalls?.map((c) => [c.name, c.args]), [["get_weather", { city: "Tallinn" }]]);
+  assert.equal(response.text, undefined);
+  assert.equal(response.candidates?.[0].finishReason, FinishReason.STOP);
+});
+
+test("a stream sends the function call in its final chunk [SRV-78]", async () => {
+  const model = newModel();
+  await mokksy.gemini(model).functionCall("get_weather", { city: "Tallinn" }).replyStream(["Checking"]);
+
+  const calls: unknown[] = [];
+  const texts: (string | undefined)[] = [];
+  const finishes: (string | undefined)[] = [];
+  for await (const part of await gemini.models.generateContentStream({ model, contents: "weather?" })) {
+    texts.push(part.text);
+    finishes.push(part.candidates?.[0].finishReason);
+    calls.push(...(part.functionCalls ?? []).map((c) => [c.name, c.args]));
+  }
+
+  assert.deepEqual(texts, ["Checking", undefined], "the final chunk carries the call instead of empty text");
+  assert.deepEqual(finishes, [undefined, FinishReason.STOP]);
+  assert.deepEqual(calls, [["get_weather", { city: "Tallinn" }]]);
+});
+
 test("chat sends the latest user message", async () => {
   const model = newModel();
   await mokksy.gemini(model).userMessageContains("second").replyText("2nd");

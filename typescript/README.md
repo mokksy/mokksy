@@ -37,6 +37,7 @@ Gemini (the model is part of the path):
 // new GoogleGenAI({ apiKey: "test", httpOptions: { baseUrl: mokksy.baseUrl, apiVersion: "v1beta" } })
 await mokksy.gemini("gemini-2.0-flash").topK(40).systemMessageContains("pirate").finishReason("MAX_TOKENS").replyText("Arr");
 await mokksy.gemini("gemini-2.0-flash").replyStream(["1", "2", "3"]);
+await mokksy.gemini("gemini-2.0-flash").functionCall("get_weather", { city: "Tallinn" }).replyFunctionCalls();
 ```
 
 Ollama (`new Ollama({ host: mokksy.baseUrl })`; `replyText` answers `stream: false`, the SDK default; `replyStream` answers `stream: true` or omitted):

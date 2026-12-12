@@ -211,6 +211,7 @@ export class ChatStub extends Stub {
 export class GeminiStub extends Stub {
   #model: string;
   #finish: Fields = {};
+  #functionCalls: object[] = [];
 
   constructor(client: MokksyClient, path: string, model: string) {
     super(client, path);
@@ -227,8 +228,15 @@ export class GeminiStub extends Stub {
   /** `STOP` by default; any other `FinishReason` name, e.g. `MAX_TOKENS`. */
   finishReason(v: string) { this.#finish = { finishReason: v }; return this; }
 
+  /** Adds a function call to the reply (`args` is an object); a stream sends it in its final chunk. */
+  functionCall(name: string, args: object) { this.#functionCalls.push({ name, args }); return this; }
+
   replyText(text: string) {
-    return this.reply("gemini.generate", { text, model: this.#model, ...this.#finish }, ":generateContent");
+    return this.reply("gemini.generate", { text, ...this.#options() }, ":generateContent");
+  }
+  /** Replies with the function calls and no text. For a stream, use `replyStream([])`. */
+  replyFunctionCalls() {
+    return this.reply("gemini.generate", this.#options(), ":generateContent");
   }
   /** Answers `generateContent`. */
   override replyError(status: number, body: string, contentType = "application/json") {
@@ -236,7 +244,11 @@ export class GeminiStub extends Stub {
   }
   /** The server appends an empty-text chunk that carries the finish reason. */
   replyStream(chunks: string[]) {
-    return this.reply("gemini.generate.stream", { chunks, model: this.#model, ...this.#finish }, ":streamGenerateContent");
+    return this.reply("gemini.generate.stream", { chunks, ...this.#options() }, ":streamGenerateContent");
+  }
+
+  #options(): Fields {
+    return { model: this.#model, ...this.#finish, ...(this.#functionCalls.length > 0 && { functionCalls: [...this.#functionCalls] }) };
   }
 }
 
