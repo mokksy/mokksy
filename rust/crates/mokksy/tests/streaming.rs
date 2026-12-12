@@ -270,3 +270,16 @@ async fn removing_a_live_stub_ends_its_streams() {
     let body = tokio::time::timeout(Duration::from_secs(5), response.text()).await.expect("body ends after removal");
     assert_eq!(body.unwrap(), "");
 }
+
+#[tokio::test]
+async fn streams_over_cleartext_http2() {
+    // [SRV-137, SRV-74]
+    let c = client().await;
+    register(&c, "/h2", json!({"kind": "sse", "frames": [{"data": "a"}]})).await;
+    let h2 = reqwest::Client::builder().http2_prior_knowledge().build().unwrap();
+
+    let response = h2.get(format!("{}/h2", c.baseurl())).send().await.unwrap();
+
+    assert_eq!(response.version(), reqwest::Version::HTTP_2);
+    assert_eq!(response.text().await.unwrap(), "data: a\n\n");
+}

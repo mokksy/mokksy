@@ -6,6 +6,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 ## Startup
 
 - **SRV-1** MUST — Listen on `127.0.0.1:4242` by default; `--host` and `--port` override it, and port `0` picks a free port.
+- **SRV-137** MUST — Serve HTTP/1.1 and cleartext HTTP/2 (prior knowledge) on the same port.
 - **SRV-2** MUST — Print `MOKKSY_LISTENING http://<host>:<port>` to stdout once the port is bound.
 - **SRV-3** MUST — Exit with code 1 and a message on stderr when the port cannot be bound.
 - **SRV-4** MUST — With `--exit-on-stdin-eof`, exit when stdin closes.
