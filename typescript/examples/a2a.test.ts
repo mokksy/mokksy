@@ -7,12 +7,12 @@ import { mokksy } from "./mokksy.ts";
 
 // The SDK rejects a reply or event whose JSON-RPC id differs from its request's, so a parsed result proves the id echo.
 // Stubs are immutable on a shared server, so each test serves its own agent card and endpoint.
-async function connect(binding = "JSONRPC") {
+async function connect(binding = "JSONRPC", capabilities = {}) {
   const prefix = `/a2a-${crypto.randomUUID()}`;
   await mokksy.agentCard({
     name: "Joker", description: "tells jokes", version: "1.0.0",
     supportedInterfaces: [{ url: mokksy.baseUrl + prefix, protocolBinding: binding, protocolVersion: "1.0" }],
-    capabilities: { streaming: true, pushNotifications: true }, defaultInputModes: ["text/plain"], defaultOutputModes: ["text/plain"], skills: [],
+    capabilities: { streaming: true, pushNotifications: true, ...capabilities }, defaultInputModes: ["text/plain"], defaultOutputModes: ["text/plain"], skills: [],
   }, prefix);
   const client = await new ClientFactory().createFromUrl(`${mokksy.baseUrl}${prefix}/.well-known/agent-card.json`, "");
   return { client, a2a: (path = "") => mokksy.a2a(prefix + path) };
@@ -117,4 +117,68 @@ test("a push notification config is created and read back", async () => {
 
   assert.equal(created.url, "https://example.com/hook");
   assert.equal(fetched.token, "secret");
+});
+
+test("resubscribeTask streams the stubbed task events [SRV-88]", async () => {
+  const { client, a2a } = await connect();
+  await a2a().method("SubscribeToTask").matchEquals("/params/id", "t-1").replyEvents(streamEvents);
+
+  const events = [];
+  for await (const event of client.resubscribeTask({ tenant: "", id: "t-1" })) events.push(event);
+
+  assert.deepEqual(events.map((e) => e.payload?.$case), ["task", "statusUpdate", "artifactUpdate", "statusUpdate"]);
+  const last = events.at(-1)?.payload;
+  assert.ok(last?.$case === "statusUpdate");
+  assert.equal(last.value.status?.state, TaskState.TASK_STATE_COMPLETED);
+});
+
+test("listTasks returns the stubbed page [SRV-88]", async () => {
+  const { client, a2a } = await connect();
+  await a2a().method("ListTasks").matchEquals("/params/contextId", "c-1").replyResult({
+    tasks: [
+      { id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_WORKING" } },
+      { id: "t-2", contextId: "c-1", status: { state: "TASK_STATE_COMPLETED" } },
+    ],
+    nextPageToken: "page-2", pageSize: 2, totalSize: 3,
+  });
+
+  const page = await client.listTasks({
+    tenant: "", contextId: "c-1", status: TaskState.TASK_STATE_UNSPECIFIED, pageToken: "", statusTimestampAfter: undefined,
+  });
+
+  assert.deepEqual(page.tasks.map((t) => t.id), ["t-1", "t-2"]);
+  assert.equal(page.tasks[1].status?.state, TaskState.TASK_STATE_COMPLETED);
+  assert.equal(page.nextPageToken, "page-2");
+  assert.deepEqual([page.pageSize, page.totalSize], [2, 3]);
+});
+
+test("a push notification config is listed, then deleted [SRV-88]", async () => {
+  const { client, a2a } = await connect();
+  const config = { taskId: "t-1", id: "cfg-1", url: "https://example.com/hook", token: "secret" };
+  await a2a().method("ListTaskPushNotificationConfigs").matchEquals("/params/taskId", "t-1")
+    .replyResult({ configs: [config], nextPageToken: "" });
+  const deleteStub = await a2a().method("DeleteTaskPushNotificationConfig")
+    .matchEquals("/params/taskId", "t-1").matchEquals("/params/id", "cfg-1").replyResult({});
+
+  const listed = await client.listTaskPushNotificationConfig({ tenant: "", taskId: "t-1", pageSize: 0, pageToken: "" });
+  await client.deleteTaskPushNotificationConfig({ tenant: "", taskId: "t-1", id: "cfg-1" });
+
+  assert.equal((await mokksy.requests(deleteStub)).length, 1);
+  assert.equal(listed.configs[0].id, "cfg-1");
+  assert.equal(listed.configs[0].url, "https://example.com/hook");
+});
+
+// The client has no getExtendedAgentCard(); getAgentCard() fetches it only when the card sets capabilities.extendedAgentCard.
+test("getAgentCard fetches the extended card when the card advertises it [SRV-88]", async () => {
+  const { client, a2a } = await connect("JSONRPC", { extendedAgentCard: true });
+  await a2a().method("GetExtendedAgentCard").replyResult({
+    name: "Joker (extended)", description: "tells jokes", version: "1.0.0", supportedInterfaces: [],
+    capabilities: { extendedAgentCard: true }, defaultInputModes: [], defaultOutputModes: [],
+    skills: [{ id: "pun", name: "Puns", description: "wordplay", tags: [] }],
+  });
+
+  const card = await client.getAgentCard();
+
+  assert.equal(card.name, "Joker (extended)");
+  assert.equal(card.skills[0].id, "pun");
 });
