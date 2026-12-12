@@ -14,7 +14,7 @@ pub struct Found {
 }
 
 /// Registered stubs. A stub of the request's scope beats a shared one; then the most specific match wins, then the
-/// higher priority, then the earliest registered.
+/// higher priority, then an exact path over a regex path, then the earliest registered.
 #[derive(Default)]
 pub(crate) struct StubStore {
     // ponytail: RwLock<Vec> scan per request; index by path if thousands of stubs matter.
@@ -79,7 +79,7 @@ impl StubStore {
             .iter()
             .enumerate()
             .filter_map(|(i, st)| {
-                let rank = (st.scope.is_some(), matching::score(st, req)?, st.priority);
+                let rank = (st.scope.is_some(), matching::score(st, req)?, st.priority, st.path_regex.is_none());
                 Some(((rank, Reverse(i)), st.clone()))
             })
             .collect();

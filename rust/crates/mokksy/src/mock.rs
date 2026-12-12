@@ -30,6 +30,9 @@ pub(crate) async fn handle(
         return json_response(404, json!({"error": format!("unknown admin endpoint {method} {}", uri.path())}));
     }
     let (scope, path) = split_scope(uri.path());
+    if scope == Some("") {
+        return json_response(404, json!({"error": format!("empty scope id in {}", uri.path())}));
+    }
     let bytes = to_bytes(body, s.max_body_bytes).await;
     let content_type = headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let mut req = Request {

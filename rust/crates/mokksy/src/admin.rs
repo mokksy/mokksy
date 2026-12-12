@@ -6,7 +6,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        Path, Query, State,
+        FromRequestParts, Path, Query, State,
     },
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -28,6 +28,23 @@ struct Filter {
     path: Option<String>,
 }
 
+/// Rejects an empty `scope` with 400 `Error`, once for every endpoint that takes a [Filter].
+impl<S: Send + Sync> FromRequestParts<S> for Filter {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut axum::http::request::Parts, state: &S) -> Result<Self, Response> {
+        let Query(filter) = Query::<Filter>::from_request_parts(parts, state)
+            .await
+            .map_err(|e| (StatusCode::BAD_REQUEST, Json(Error { error: e.body_text() })).into_response())?;
+        match filter.scope.as_deref() {
+            Some("") => {
+                Err((StatusCode::BAD_REQUEST, Json(Error { error: "scope must not be empty".into() })).into_response())
+            }
+            _ => Ok(filter),
+        }
+    }
+}
+
 pub(crate) fn routes() -> Router<Shared> {
     Router::new()
         .route("/__mokksy/health", get(|| async { "ok" }))
@@ -43,11 +60,7 @@ pub(crate) fn routes() -> Router<Shared> {
 }
 
 /// 201 `StubCreated`, or 400/413 `Error`; axum serializes only the populated side.
-async fn add_stub(
-    State(s): State<Shared>,
-    Query(filter): Query<Filter>,
-    payload: Result<Json<Stub>, JsonRejection>,
-) -> Response {
+async fn add_stub(State(s): State<Shared>, filter: Filter, payload: Result<Json<Stub>, JsonRejection>) -> Response {
     let stub = match payload {
         Ok(Json(stub)) => stub,
         // axum's own reply is 422 plain text; the spec promises an `Error` body, 400 unless the body is too big
@@ -65,7 +78,7 @@ async fn add_stub(
     }
 }
 
-async fn stubs(State(s): State<Shared>, Query(filter): Query<Filter>) -> Json<Vec<StubInfo>> {
+async fn stubs(State(s): State<Shared>, filter: Filter) -> Json<Vec<StubInfo>> {
     let counts = s.engine.match_counts();
     let info = |stub: std::sync::Arc<mokksy_core::stub::Stub>| {
         let id = stub.id.clone().unwrap_or_default();
@@ -81,7 +94,7 @@ async fn stubs(State(s): State<Shared>, Query(filter): Query<Filter>) -> Json<Ve
     Json(s.engine.stubs(filter.scope.as_deref()).into_iter().map(info).collect())
 }
 
-async fn clear_requests(State(s): State<Shared>, Query(filter): Query<Filter>) -> StatusCode {
+async fn clear_requests(State(s): State<Shared>, filter: Filter) -> StatusCode {
     s.engine.clear_requests(filter.scope.as_deref());
     StatusCode::NO_CONTENT
 }
@@ -90,7 +103,7 @@ fn error(msg: String) -> Response {
     (StatusCode::BAD_REQUEST, Json(Error { error: msg })).into_response()
 }
 
-async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, Query(filter): Query<Filter>) -> StatusCode {
+async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, filter: Filter) -> StatusCode {
     if s.engine.remove(&id, filter.scope.as_deref()) {
         s.streams.close_stub(&id);
         StatusCode::NO_CONTENT
@@ -99,20 +112,20 @@ async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, Query(filt
     }
 }
 
-async fn clear_stubs(State(s): State<Shared>, Query(filter): Query<Filter>) -> StatusCode {
+async fn clear_stubs(State(s): State<Shared>, filter: Filter) -> StatusCode {
     s.engine.clear_stubs(filter.scope.as_deref());
     s.streams.close(filter.scope.as_deref());
     StatusCode::NO_CONTENT
 }
 
-async fn reset(State(s): State<Shared>, Query(filter): Query<Filter>) -> StatusCode {
+async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
     s.engine.reset(filter.scope.as_deref());
     s.streams.close(filter.scope.as_deref());
     StatusCode::NO_CONTENT
 }
 
 /// The count is repeated in a header, so a client without a JSON parser can read it.
-async fn requests(State(s): State<Shared>, Query(filter): Query<Filter>) -> Response {
+async fn requests(State(s): State<Shared>, filter: Filter) -> Response {
     let mut entries = s.engine.requests(filter.scope.as_deref());
     if filter.stub.is_some() {
         entries.retain(|e| e.matched_stub == filter.stub);
@@ -121,7 +134,7 @@ async fn requests(State(s): State<Shared>, Query(filter): Query<Filter>) -> Resp
     (count, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
 }
 
-async fn unmatched(State(s): State<Shared>, Query(filter): Query<Filter>) -> Json<Vec<JournalEntry>> {
+async fn unmatched(State(s): State<Shared>, filter: Filter) -> Json<Vec<JournalEntry>> {
     let entries = s.engine.requests(filter.scope.as_deref());
     Json(entries.into_iter().filter(|e| e.matched_stub.is_none()).map(to_wire).collect())
 }
@@ -153,7 +166,7 @@ async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {
     Json(kinds.collect())
 }
 
-async fn streams(State(s): State<Shared>, Query(filter): Query<Filter>) -> Json<Vec<StreamInfo>> {
+async fn streams(State(s): State<Shared>, filter: Filter) -> Json<Vec<StreamInfo>> {
     let open = s.streams.list(filter.scope.as_deref(), filter.path.as_deref());
     Json(open.into_iter().map(|(id, path, stub_id)| StreamInfo { id, path, stub_id }).collect())
 }

@@ -8,6 +8,11 @@ mod registration;
 mod scope;
 mod stream;
 
+/// Silences the request log on stderr (`--quiet`).
+pub fn set_quiet(quiet: bool) {
+    log::QUIET.store(quiet, std::sync::atomic::Ordering::Relaxed);
+}
+
 use axum::{extract::DefaultBodyLimit, Router};
 use mokksy_core::engine::Engine;
 use mokksy_core::registry::Registry;

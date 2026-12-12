@@ -169,7 +169,7 @@ public final class MokksyServer implements Server {
   public LiveStream awaitLiveStream(String path, java.time.Duration timeout) {
     var deadline = System.nanoTime() + timeout.toNanos();
     var id = java.util.regex.Pattern.compile("\"id\":\"([^\"]+)\"");
-    var query = "/__mokksy/streams?path=" + java.net.URLEncoder.encode(path, java.nio.charset.StandardCharsets.UTF_8);
+    var query = "/__mokksy/streams?path=" + URLEncoder.encode(path, StandardCharsets.UTF_8);
     long remaining;
     while ((remaining = deadline - System.nanoTime()) > 0) {
       var pending = http.sendAsync(request("GET", query, null), HttpResponse.BodyHandlers.ofString());
@@ -192,7 +192,8 @@ public final class MokksyServer implements Server {
   }
 
   void streamCommand(String id, String commandJson) {
-    var r = send("POST", "/__mokksy/streams/" + id + "/commands", commandJson);
+    var path = "/__mokksy/streams/" + URLEncoder.encode(id, StandardCharsets.UTF_8).replace("+", "%20") + "/commands";
+    var r = send("POST", path, commandJson);
     if (r.statusCode() != 204) {
       throw new IllegalStateException("Stream command rejected: " + r.statusCode() + " " + r.body());
     }

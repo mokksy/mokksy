@@ -2,12 +2,17 @@ use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() {
-    // usage: mokksy [--port N] [--host H] [--config FILE] [--exit-on-stdin-eof] [--version]   (port 0 = ephemeral)
+    // usage: mokksy [--port N] [--host H] [--config FILE] [--exit-on-stdin-eof] [--quiet] [--version]   (port 0 = ephemeral)
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--version") {
         println!("mokksy {}", env!("CARGO_PKG_VERSION"));
         return;
     }
+    if let Err(e) = check_args(&args) {
+        eprintln!("mokksy: {e}\n{USAGE}");
+        std::process::exit(1);
+    }
+    mokksy::set_quiet(args.iter().any(|a| a == "--quiet"));
     let arg = |name: &str, default: &str| arg(&args, name, default);
     let addr = bind_addr(&args);
     let limit = std::env::var(mokksy::MAX_BODY_ENV).ok();
@@ -34,6 +39,24 @@ async fn main() {
     // clients parse this line to discover the port
     println!("MOKKSY_LISTENING http://{}", listener.local_addr().unwrap());
     axum::serve(listener, app).await.unwrap();
+}
+
+const USAGE: &str = "usage: mokksy [--port N] [--host H] [--config FILE] [--exit-on-stdin-eof] [--quiet] [--version]";
+
+/// Rejects unknown flags and a `--port`, `--host` or `--config` without a value.
+fn check_args(args: &[String]) -> Result<(), String> {
+    let mut rest = args.iter().skip(1);
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--exit-on-stdin-eof" | "--quiet" | "--version" => {}
+            "--port" | "--host" | "--config" => match rest.next() {
+                Some(v) if !v.starts_with("--") => {}
+                _ => return Err(format!("{a} needs a value")),
+            },
+            _ => return Err(format!("unknown argument '{a}'")),
+        }
+    }
+    Ok(())
 }
 
 fn arg(args: &[String], name: &str, default: &str) -> String {
@@ -68,5 +91,16 @@ mod tests {
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(super::bind_addr(&args(&["mokksy"])), "127.0.0.1:4242");
         assert_eq!(super::bind_addr(&args(&["mokksy", "--host", "0.0.0.0", "--port", "9"])), "0.0.0.0:9");
+    }
+
+    #[test]
+    fn rejects_unknown_flags_and_flags_without_a_value() {
+        // [SRV-8]
+        let args =
+            |a: &[&str]| std::iter::once("mokksy").chain(a.iter().copied()).map(String::from).collect::<Vec<_>>();
+        assert!(super::check_args(&args(&["--port", "0", "--quiet", "--exit-on-stdin-eof"])).is_ok());
+        for bad in [&["--prot", "1"][..], &["--port"], &["--host", "--quiet"], &["stray"]] {
+            assert!(super::check_args(&args(bad)).is_err(), "{bad:?}");
+        }
     }
 }
