@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.Flow
  * Client for the [A2A 1.0.0](https://a2a-protocol.org/latest/specification/) JSON-RPC binding.
  *
  * ```kotlin
- * val client = A2AClientFactory.create("http://localhost:8080")
+ * val client = A2AClientFactory.create("http://localhost:4242")
  * val reply = client.sendMessage(SendMessageParams(message))
  * ```
  */

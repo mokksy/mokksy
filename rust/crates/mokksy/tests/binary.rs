@@ -158,7 +158,7 @@ fn unavailable_port_is_reported_as_a_startup_error() {
 
 #[tokio::test]
 async fn port_zero_picks_a_free_port() {
-    // [SRV-1] the defaults are unit-tested in main.rs, without binding 8080
+    // [SRV-1] the defaults are unit-tested in main.rs, without binding 4242
     let server = Server::start(&mut mokksy());
     let port = server.url.strip_prefix("http://127.0.0.1:").expect(&server.url).parse::<u16>().unwrap();
     assert_ne!(port, 0);
