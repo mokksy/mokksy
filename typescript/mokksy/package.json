@@ -1,9 +1,35 @@
 {
   "name": "@mokksy/mokksy",
-  "version": "2.0.0-SNAPSHOT",
+  "version": "1.0.0-rc.1",
   "description": "Start the Mokksy mock server and register stubs from tests",
   "type": "module",
-  "exports": "./src/index.ts",
-  "engines": { "node": ">=24" },
-  "license": "Elastic-2.0"
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "mokksy-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepack": "npm run build && cp ../../LICENSE LICENSE",
+    "test:package": "npm run build && sh scripts/smoke.sh"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "license": "Elastic-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mokksy/mokksy.git",
+    "directory": "typescript/mokksy"
+  },
+  "homepage": "https://mokksy.dev"
 }

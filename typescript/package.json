@@ -6,7 +6,7 @@
     "examples"
   ],
   "scripts": {
-    "test": "npm run typecheck && node --test mokksy/test/*.test.ts examples/*.test.ts",
+    "test": "npm run typecheck && node --conditions=mokksy-source --test mokksy/test/*.test.ts examples/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

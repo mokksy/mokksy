@@ -62,4 +62,8 @@ await scope.reset();
 
 For a server that is already running, use `await MokksyClient.connect(url)`.
 
-Run the tests and examples from the repository root with `make ts-test` (Node 24+, Rust toolchain).
+Run the tests and examples from the repository root with `make ts-test` (Node 22.18+, Rust toolchain).
+
+The package ships compiled JavaScript and type declarations in `dist/` (built by `npm run build -w mokksy`, which
+`npm pack` and `npm run test:package` run first; tests and examples use the source), so it imports from plain Node 22.18+ once installed from npm. `npm run test:package -w mokksy`
+builds, packs the tarball, installs it in a temp directory and imports and typechecks it. The package is ESM-only.

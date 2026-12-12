@@ -31,6 +31,7 @@ These requirements apply to both public clients. Kotlin also supports them on ma
 
 - **CLIENT-50** MUST — `scope()` returns a client whose `baseUrl()` and admin calls are limited to a new, unique scope (SRV-100, SRV-103).
 - **CLIENT-51** MUST — Closing a scope removes its stubs and requests and leaves the server running.
+- **CLIENT-64** MUST — The TypeScript package ships compiled JavaScript and type declarations (`dist/`), so the installed tarball imports from plain Node 22.18+ outside the workspace.
 
 ## Scripted and live streams
 
