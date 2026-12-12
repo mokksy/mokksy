@@ -1,11 +1,10 @@
 package dev.mokksy.client.kt.smoke
 
-import dev.mokksy.client.kt.mokksy
+import dev.mokksy.client.kt.ScopedMokksyTest
 import dev.mokksy.client.kt.responds
 import dev.mokksy.client.kt.respondsStream
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.reactor.awaitSingle
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.ai.chat.client.ChatClient
 import org.springframework.ai.openai.OpenAiChatModel
@@ -13,7 +12,7 @@ import org.springframework.ai.openai.OpenAiChatOptions
 import org.springframework.ai.openai.api.OpenAiApi
 import kotlin.random.Random
 
-internal class OpenaiSpringAiSmokeTest {
+internal class OpenaiSpringAiSmokeTest : ScopedMokksyTest() {
     private val modelName = "gpt-springai-${Random.nextInt(100000)}"
     private val chatClient =
         ChatClient.builder(
@@ -25,9 +24,6 @@ internal class OpenaiSpringAiSmokeTest {
     private fun request(system: String) =
         chatClient.prompt().system(system).user("Just say 'Hello!'")
             .options(OpenAiChatOptions.builder().model(modelName).build())
-
-    @AfterEach
-    suspend fun afterEach() = mokksy.verifyNoUnexpectedRequests()
 
     @Test
     suspend fun `should respond to chat completion`() {

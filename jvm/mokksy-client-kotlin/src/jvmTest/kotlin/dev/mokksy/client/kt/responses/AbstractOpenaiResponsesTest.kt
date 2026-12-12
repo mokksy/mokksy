@@ -10,7 +10,6 @@ import io.kotest.matchers.string.shouldStartWith
 import dev.mokksy.client.kt.AbstractOpenaiTest
 import dev.mokksy.client.kt.MokksyServer
 import dev.mokksy.client.kt.openai.ResponsesSpec
-import dev.mokksy.client.kt.mokksy
 import dev.mokksy.client.kt.openai.responses
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.junit.jupiter.api.BeforeEach
