@@ -198,4 +198,51 @@ mod tests {
         assert!(holds(&near(0.5559474303093578), &body));
         assert!(!holds(&near(0.56), &body));
     }
+
+    #[test]
+    fn one_failing_condition_prevents_a_match() {
+        // [SRV-40]
+        let spec: StubSpec = serde_json::from_value(json!({
+            "method": "POST", "path": "/m", "headers": {"x-k": "v"}, "query": {"q": "1"}, "cookies": {"id": "1"},
+            "bodyContains": ["needle"], "match": [{"path": "/n", "equals": 1}], "respond": {"kind": "raw"}
+        }))
+        .unwrap();
+        let stub = Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap();
+        let ok = || Request {
+            method: "POST".into(),
+            path: "/m".into(),
+            headers: [("x-k".to_string(), "v".to_string()), ("cookie".to_string(), "id=1".to_string())].into(),
+            query: Some("q=1".into()),
+            body: json!({"n": 1}),
+            text: "needle".into(),
+            scope: None,
+        };
+        assert_eq!(score(&stub, &ok()), Some(7));
+        let breakers: [fn(&mut Request); 7] = [
+            |r| r.method = "GET".into(),
+            |r| r.path = "/other".into(),
+            |r| r.headers.insert("x-k".into(), "w".into()).map(drop).unwrap(),
+            |r| r.query = Some("q=2".into()),
+            |r| r.headers.insert("cookie".into(), "id=2".into()).map(drop).unwrap(),
+            |r| r.text = "hay".into(),
+            |r| r.body = json!({"n": 2}),
+        ];
+        for (i, breaker) in breakers.iter().enumerate() {
+            let mut req = ok();
+            breaker(&mut req);
+            assert_eq!(score(&stub, &req), None, "breaker {i}");
+        }
+    }
+
+    #[test]
+    fn equals_compares_numbers_by_value() {
+        // [SRV-49]
+        let eq =
+            |want: Value| Matcher { path: "/t".into(), equals: Some(want), contains: None, near: None, epsilon: None };
+        let body: Value = serde_json::from_str(r#"{"t": 1.0}"#).unwrap();
+        assert!(holds(&eq(json!(1)), &body));
+        assert!(holds(&eq(serde_json::from_str("1e0").unwrap()), &body));
+        assert!(!holds(&eq(json!(2)), &body));
+        assert!(holds(&eq(json!(1.0)), &json!({"t": 1})));
+    }
 }

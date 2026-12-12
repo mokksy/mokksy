@@ -103,3 +103,19 @@ async fn foreign_delete_is_ignored_and_a_matched_id_stays_reserved_until_history
         client.delete(format!("{base}/__mokksy/requests?scope=a")).send().await.unwrap().error_for_status().unwrap();
     }
 }
+
+#[tokio::test]
+async fn another_scopes_stub_is_not_offered_as_the_closest_in_a_404() {
+    // [SRV-65]
+    let base = serve(mokksy::app()).await;
+    let id = add(&base, "?scope=a", "A", json!({"method": "POST"})).await;
+    let closest = |url: String| async move { list_one(url).await.get("closestStub").cloned() };
+
+    assert_eq!(closest(format!("{base}/__scope/a/x")).await.unwrap()["id"], id.as_str());
+    assert_eq!(closest(format!("{base}/__scope/b/x")).await, None);
+    assert_eq!(closest(format!("{base}/x")).await, None);
+}
+
+async fn list_one(url: String) -> Value {
+    reqwest::get(url).await.unwrap().json().await.unwrap()
+}

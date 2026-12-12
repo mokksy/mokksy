@@ -247,3 +247,28 @@ async fn clearing_stubs_preserves_the_request_journal() {
     assert_eq!(history.as_array().unwrap().len(), 1);
     assert_eq!(history[0]["path"], "/saved");
 }
+
+#[tokio::test]
+async fn stubs_are_listed_in_registration_order_with_their_match_counts() {
+    // [SRV-91]
+    let base = serve(mokksy::app()).await;
+    for id in ["b", "a", "c"] {
+        add(&base, json!({"id": id, "path": format!("/{id}"), "respond": raw("")})).await;
+    }
+    for path in ["/c", "/a", "/c"] {
+        reqwest::get(format!("{base}{path}")).await.unwrap();
+    }
+    let list = || async {
+        let stubs = get_json(format!("{base}/__mokksy/stubs")).await;
+        stubs
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| (s["id"].as_str().unwrap().to_string(), s["matchCount"].as_u64().unwrap()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(list().await, [("b".into(), 0), ("a".into(), 1), ("c".into(), 2)]);
+
+    reqwest::Client::new().delete(format!("{base}/__mokksy/requests")).send().await.unwrap();
+    assert_eq!(list().await, [("b".into(), 0), ("a".into(), 0), ("c".into(), 0)]);
+}
