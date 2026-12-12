@@ -14,29 +14,35 @@
 ![Kotlin API](https://img.shields.io/badge/Kotlin-2.4-%237F52FF.svg?logo=kotlin&logoColor=white)
 ![Java](https://img.shields.io/badge/JVM-17-%23ED8B00.svg)
 
-[Mokksy](https://mokksy.dev/) is a mock server with support for response streaming and Server-Sent Events (SSE).
-This repository mocks LLM and agent APIs with it, for tests and development.
+<img src="docs/mokksy-mascot-256.png" alt="Mokksy mascot" width="256" align="right">
+
+[Mokksy](https://mokksy.dev/) is a mock HTTP server with true response streaming and Server-Sent Events (SSE),
+built for testing LLM and agent clients where WireMock-style mocks fall short. One standalone Rust binary serves
+the mocks; thin Java, Kotlin and TypeScript clients register stubs, and the real provider SDK under test talks to it.
+
+Full documentation: https://mokksy.dev/. If you are an LLM or agent, read https://mokksy.dev/llms.txt.
 
 [![Buy me a Coffee](https://cdn.buymeacoffee.com/buttons/default-orange.png)](https://buymeacoffee.com/mailsk)
 
 ## Supported APIs
 
-Mokksy mocks the following AI services:
 1. [OpenAI](https://platform.openai.com/docs/api-reference/)
 2. [Anthropic](https://docs.anthropic.com/en/api)
 3. [Google Gemini (Gen AI SDK, Vertex AI and Gemini API)](https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference)
 4. [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md)
 5. [Agent-to-Agent (A2A) Protocol](https://a2a-protocol.org/latest/specification/)
+6. [Model Context Protocol (MCP)](https://modelcontextprotocol.io/specification)
 
-## Feature Support Matrix
+| Feature              | OpenAI         | Anthropic | Gemini | Ollama   | A2A                    | MCP              |
+|----------------------|----------------|-----------|--------|----------|------------------------|------------------|
+| **Chat / messages**  | ✅              | ✅         | ✅      | ✅        | ✅ (any JSON-RPC method) | ✅ (results, errors) |
+| **Streaming**        | ✅              | ✅         | ✅      | ✅ NDJSON | ✅ SSE events           | ✅ SSE `message`  |
+| **Tool calls**       | ✅              | ✅         | ✅      | ✅        | -                      | `tools/call`     |
+| **Embeddings**       | ✅              | -         | ❌      | ✅        | -                      | -                |
+| **Moderation**       | ✅              | -         | -      | -        | -                      | -                |
+| **Additional APIs**  | Responses (sync and SSE) | -  | -      | Generate | Agent card             | -                |
 
-| Feature              | OpenAI    | Anthropic | Gemini  | Ollama   | A2A                                  |
-|----------------------|-----------|-----------|--------|----------|--------------------------------------|
-| **Chat Completions** | ✅         | ✅         | ✅      | ✅        | ✅                                    |
-| **Streaming**        | ✅         | ✅         | ✅      | ✅        | ✅                                    |
-| **Embeddings**       | ✅         | ❌         | ❌      | ✅        | ❌                                    |
-| **Moderation**       | ✅         | ❌         | ❌      | ❌        | ❌                                    |
-| **Additional APIs**  | Responses | -         | -      | Generate | Full A2A Protocol<br/>(11 endpoints) |
+Plain HTTP, generic SSE and scripted or live streams work for any API without a dedicated provider.
 
 
 ## Mokksy server
@@ -91,7 +97,7 @@ Java client, and every call that talks to the server is `suspend`:
 ```kotlin
 // In common code, connect to a server you started separately (see "Remote server").
 // On the JVM, MokksyServer.start() launches one for you.
-val mokksy = MokksyServer.connect("http://127.0.0.1:8080")
+val mokksy = MokksyServer.connect("http://127.0.0.1:4242")
 
 mokksy.openai().chat().model("gpt-4o").userMessageContains("stream me") respondsStream {
     chunks = listOf("All", " we", " need")
@@ -150,18 +156,18 @@ tar -xzf mokksy-<version>-<platform>.tar.gz
 Run the server anywhere, from the binary or the jar:
 
 ```shell
-mokksy --host 0.0.0.0 --port 8080
-java -jar mokksy-server.jar --host 0.0.0.0 --port 8080
+mokksy --host 0.0.0.0 --port 4242
+java -jar mokksy-server.jar --host 0.0.0.0 --port 4242
 ```
 
 Then connect to it instead of starting one:
 
 ```java
-var mokksy = MokksyServer.connect("http://mokksy.internal:8080"); // Java; in Kotlin, a suspend call
+var mokksy = MokksyServer.connect("http://mokksy.internal:4242"); // Java; in Kotlin, a suspend call
 ```
 
 ```ts
-const mokksy = await MokksyClient.connect("http://mokksy.internal:8080");
+const mokksy = await MokksyClient.connect("http://mokksy.internal:4242");
 ```
 
 `close()` leaves a remote server running. Its stubs and journal are shared, so `reset()` and
@@ -327,18 +333,6 @@ live.chunk("hello").error("slow down");
 live.close();
 ```
 
-### Rust server support
-
-| Feature              | OpenAI       | Anthropic | Gemini | Ollama      | A2A |
-|----------------------|--------------|-----------|-------|-------------|-----|
-| **Chat Completions** | ✅            | ✅         | ✅     | ✅           | ✅   |
-| **Streaming**        | ✅            | ✅         | ✅     | ✅           | ✅   |
-| **Embeddings**       | ✅            | -         | ❌     | ✅           | -   |
-| **Moderation**       | ✅            | -         | -     | -           | -   |
-| **Additional APIs**  | Responses ✅  | -         | -     | Generate ✅  | -   |
-
-Plain HTTP and generic SSE stubs (`raw`, `sse`) work for any API that has no dedicated provider yet.
-
 ### A2A
 
 `mokksy.a2a()` mocks Agent2Agent JSON-RPC (`POST /`); `mokksy.agentCard(json)` serves the agent card. The server only
@@ -404,6 +398,8 @@ Rust and client targets:
 
 The client tests start the real `mokksy` binary and drive it with the official OpenAI and Anthropic SDKs.
 Requires a Rust toolchain (`cargo`), JDK 17+ and Node 24+.
+`make ci` (what CI runs) also needs `cargo-deny` and `cargo-llvm-cov`; `make rust-tools` installs them (`rustup component add llvm-tools-preview`, then
+`cargo install cargo-deny cargo-llvm-cov --locked`). `make ci` stops early if either is missing.
 
 ## License
 
@@ -415,4 +411,3 @@ Release archives list the licenses of the bundled third-party crates in `NOTICES
 ## Contributing
 
 I do welcome contributions! Please see the [Contributing Guidelines](CONTRIBUTING.md) for details.
-
