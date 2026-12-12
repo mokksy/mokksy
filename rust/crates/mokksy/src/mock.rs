@@ -19,6 +19,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::time::sleep;
 
+const STREAM_ID_HEADER: &str = "x-mokksy-stream-id";
+
 /// Repeated headers are combined in arrival order: `, ` (RFC 9110 5.3), `; ` for `cookie` (RFC 9113 8.2.3).
 fn headers_of(headers: &HeaderMap) -> HashMap<String, String> {
     let combined = |name: &HeaderName| {
@@ -68,6 +70,7 @@ pub(crate) async fn handle(
             return json_response(413, json!({"error": hint}));
         }
     }
+    let lifecycle = s.lifecycle.read().await;
     let found = s.engine.serve(&req);
     let Some(Found { stub, tied_with }) = found else {
         let mut reply = json!({"error": "no matching stub", "path": req.path});
@@ -85,10 +88,12 @@ pub(crate) async fn handle(
         format!(" (warning: {other} matches equally well; {id} was registered first)")
     });
     log::request(&req, true, &format!("matched {id}{name}{tie}"));
-    let mut response = respond(&s, &stub, &req).await;
-    for (name, value) in &registration::response_headers(&stub) {
-        response.headers_mut().insert(name.clone(), value.clone());
+    let mut response = respond(&s, &stub, &req, lifecycle).await;
+    let mut headers = registration::response_headers(&stub.respond).expect("headers validated at registration");
+    if response.headers().contains_key(STREAM_ID_HEADER) {
+        headers.remove(STREAM_ID_HEADER);
     }
+    response.headers_mut().extend(headers);
     response
 }
 
@@ -98,11 +103,16 @@ fn closest_stub(s: &Shared, req: &Request) -> Option<Value> {
     Some(json!({"id": stub.id, "name": stub.name, "failed": e.failed}))
 }
 
-async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
+async fn respond(s: &Shared, stub: &Stub, req: &Request, lifecycle: tokio::sync::RwLockReadGuard<'_, ()>) -> Response {
     let spec = &stub.respond;
     let ms = |k: &str| Duration::from_millis(spec.get(k).and_then(Value::as_u64).unwrap_or(0));
-    match (stub.encoder)(spec, req, s.response_ids.fetch_add(1, Ordering::Relaxed)) {
+    let plan = (stub.encoder)(spec, req, s.response_ids.fetch_add(1, Ordering::Relaxed)).and_then(|plan| {
+        registration::check_plan(&plan)?;
+        Ok(plan)
+    });
+    match plan {
         Ok(Plan::Body { status, content_type, body }) => {
+            drop(lifecycle);
             sleep(ms("delayMs")).await;
             log::response(&body);
             Response::builder().status(status).header("content-type", content_type).body(Body::from(body)).unwrap()
@@ -111,8 +121,6 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
             wire::script(framing, status, steps, ms("delayMs"), ms("chunkDelayMs"))
         }
         Ok(Plan::Live { framing, status }) => {
-            // ponytail: a request matched just before reset/remove can register its stream after `Streams::close`;
-            // it then ends when the client disconnects. Close under the engine lock if this matters.
             let (sender, commands) = tokio::sync::mpsc::unbounded_channel();
             let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
             s.streams.register(
@@ -121,7 +129,7 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
             );
             let mut response =
                 wire::live(framing, status, commands, ms("delayMs"), Registration { state: s.clone(), id: id.clone() });
-            response.headers_mut().insert("x-mokksy-stream-id", id.parse().expect("ascii id"));
+            response.headers_mut().insert(STREAM_ID_HEADER, id.parse().expect("ascii id"));
             response
         }
         Err(e) => json_response(500, json!({"error": e})),
@@ -154,5 +162,22 @@ mod tests {
         assert_eq!(got["x-tag"], "a, b");
         assert_eq!(got["cookie"], "k=1; j=2");
         assert_eq!(got["x-raw"], "caf\u{fffd}");
+    }
+
+    #[tokio::test]
+    async fn request_dependent_encoder_status_is_checked_before_rendering() {
+        // [SRV-135]
+        let mut registry = mokksy_core::registry::Registry::core();
+        registry.add("test.echo-status", |_, req, _| {
+            let status = req.headers.get("x-status").map_or(Ok(200), |value| value.parse::<u16>());
+            Ok(Plan::json(status.map_err(|e| e.to_string())?, &json!({})))
+        });
+        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES);
+        let stub = serde_json::from_value(json!({"path": "/status", "respond": {"kind": "test.echo-status"}})).unwrap();
+        registration::register(&state, stub, None).unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert("x-status", HeaderValue::from_static("1000"));
+        let reply = handle(State(state), Method::GET, "/status".parse().unwrap(), headers, Body::empty()).await;
+        assert_eq!(reply.status(), 500);
     }
 }

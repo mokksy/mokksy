@@ -117,6 +117,7 @@ fn error(msg: String) -> Response {
 }
 
 async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, filter: Filter) -> StatusCode {
+    let _lifecycle = s.lifecycle.write().await;
     if s.engine.remove(&id, filter.scope()) {
         s.streams.close_stub(&id);
         StatusCode::NO_CONTENT
@@ -126,14 +127,18 @@ async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, filter: Fi
 }
 
 async fn clear_stubs(State(s): State<Shared>, filter: Filter) -> StatusCode {
-    s.engine.clear_stubs(filter.scope());
-    s.streams.close(filter.scope());
+    let _lifecycle = s.lifecycle.write().await;
+    let scope = filter.scope();
+    s.engine.clear_stubs(scope);
+    s.streams.close(scope);
     StatusCode::NO_CONTENT
 }
 
 async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
-    s.engine.reset(filter.scope());
-    s.streams.close(filter.scope());
+    let _lifecycle = s.lifecycle.write().await;
+    let scope = filter.scope();
+    s.engine.reset(scope);
+    s.streams.close(scope);
     StatusCode::NO_CONTENT
 }
 
@@ -220,5 +225,51 @@ async fn relay(s: Shared, id: String, mut socket: WebSocket) {
         if !delivered && socket.send(Message::Text(r#"{"error":"command rejected"}"#.into())).await.is_err() {
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mokksy_core::plan::{Framing, Plan};
+    use mokksy_core::registry::Registry;
+    use std::sync::{Barrier, LazyLock};
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn reset_waits_for_a_matched_live_stream_to_register() {
+        // [SRV-115]
+        static ENCODING: LazyLock<Barrier> = LazyLock::new(|| Barrier::new(2));
+        static RESUME: LazyLock<Barrier> = LazyLock::new(|| Barrier::new(2));
+
+        let mut registry = Registry::core();
+        registry.add("test.live", |_, req, _| {
+            if req.path == "/live" {
+                ENCODING.wait();
+                RESUME.wait();
+            }
+            Ok(Plan::Live { framing: Framing::Sse, status: None })
+        });
+        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES);
+        let stub =
+            serde_json::from_value(serde_json::json!({"path": "/live", "respond": {"kind": "test.live"}})).unwrap();
+        registration::register(&state, stub, None).unwrap();
+        let open = tokio::spawn(crate::mock::handle(
+            State(state.clone()),
+            axum::http::Method::GET,
+            "/live".parse().unwrap(),
+            axum::http::HeaderMap::new(),
+            axum::body::Body::empty(),
+        ));
+
+        ENCODING.wait();
+        let mut reset = std::pin::pin!(reset(State(state.clone()), Filter::default()));
+        let early = futures_util::poll!(&mut reset);
+        RESUME.wait();
+
+        assert!(early.is_pending(), "reset completed before the stream registered");
+        assert_eq!(reset.await, StatusCode::NO_CONTENT);
+        let response = open.await.unwrap();
+        assert!(response.headers().contains_key("x-mokksy-stream-id"));
+        assert!(state.streams.list(ScopeFilter::All, None).is_empty());
     }
 }

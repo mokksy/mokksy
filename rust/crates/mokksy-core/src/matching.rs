@@ -72,10 +72,10 @@ pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
                 .or_else(|| m.near.map(|n| format!("near {n}")))
                 .unwrap_or_default();
             match target(&m.path) {
-                ("header", name) => format!("header '{name}': mismatch"), // SRV-66: no expected header values
-                ("body", path) => format!("body '{path}': {want}"),
-                (kind @ ("path" | "method"), _) => format!("{kind}: {want}"),
-                (kind, name) => format!("{kind} '{name}': {want}"),
+                Some(("header", name)) => format!("header '{name}': mismatch"), // SRV-66: no expected header values
+                Some((kind, "")) if kind == "path" || kind == "method" => format!("{kind}: {want}"),
+                Some((kind, name)) => format!("{kind} '{name}': {want}"),
+                None => format!("invalid matcher target '{}'", m.path),
             }
         });
     }
@@ -86,28 +86,31 @@ fn cookie<'a>(req: &'a Request, name: &str) -> Option<&'a str> {
     req.headers.get("cookie")?.split(';').filter_map(|c| c.trim().split_once('=')).find(|c| c.0 == name).map(|c| c.1)
 }
 
-/// Splits a matcher `path` into its target kind and name; an empty or `/`-leading path addresses the body.
-pub fn target(path: &str) -> (&str, &str) {
+/// Parses a matcher target. An empty or `/`-leading path addresses the body.
+pub(crate) fn target(path: &str) -> Option<(&str, &str)> {
     if path.is_empty() || path.starts_with('/') {
-        ("body", path)
-    } else {
-        path.split_once(':').unwrap_or((path, ""))
+        return Some(("body", path));
     }
+    if matches!(path, "path" | "method") {
+        return Some((path, ""));
+    }
+    path.split_once(':').filter(|(kind, name)| matches!(*kind, "header" | "query" | "cookie") && !name.is_empty())
 }
 
 /// The values a matcher's target selects from the request.
 fn values<'a>(path: &str, req: &'a Request) -> Vec<Cow<'a, Value>> {
     let text = |s: &str| Cow::Owned(Value::String(s.to_owned()));
     match target(path) {
-        ("header", name) => req.headers.get(&name.to_ascii_lowercase()).map(|v| text(v)).into_iter().collect(),
-        ("query", name) => form_urlencoded::parse(req.query.as_deref().unwrap_or("").as_bytes())
+        Some(("header", name)) => req.headers.get(&name.to_ascii_lowercase()).map(|v| text(v)).into_iter().collect(),
+        Some(("query", name)) => form_urlencoded::parse(req.query.as_deref().unwrap_or("").as_bytes())
             .filter(|(n, _)| n == name)
             .map(|(_, v)| text(&v))
             .collect(),
-        ("cookie", name) => cookie(req, name).map(text).into_iter().collect(),
-        ("path", _) => vec![text(&req.path)],
-        ("method", _) => vec![text(&req.method)],
-        _ => resolve(path, &req.body).into_iter().map(Cow::Borrowed).collect(),
+        Some(("cookie", name)) => cookie(req, name).map(text).into_iter().collect(),
+        Some(("path", _)) => vec![text(&req.path)],
+        Some(("method", _)) => vec![text(&req.method)],
+        Some(("body", pointer)) => resolve(pointer, &req.body).into_iter().map(Cow::Borrowed).collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -320,6 +323,7 @@ mod tests {
         let hit = |m: Value| score(&compiled(m), &req).is_some();
         assert!(hit(json!({"path": "header:X-Tenant", "equals": "acme"})));
         assert!(hit(json!({"path": "header:x-tenant", "matches": "ac.*"})));
+        assert!(hit(json!({"path": "header:x-tenant", "matches": "(?x) acme # tenant"})));
         assert!(!hit(json!({"path": "header:x-tenant", "matches": "ac"})));
         assert!(!hit(json!({"path": "header:x-tenant", "equals": "other"})));
         assert!(hit(json!({"path": "header:x-absent", "equalsOrMissing": "v"})));
@@ -334,6 +338,22 @@ mod tests {
         req.headers.insert("cookie".into(), "sid=abc".into());
         assert!(score(&compiled(json!({"path": "cookie:sid", "matches": "a.c"})), &req).is_some());
         assert!(score(&compiled(json!({"path": "cookie:other", "contains": "a"})), &req).is_none());
+    }
+
+    #[test]
+    fn invalid_matcher_targets_and_patterns_are_rejected() {
+        // [SRV-27, SRV-29]
+        for matcher in [
+            json!({"path": "body", "equals": 1}),
+            json!({"path": "body:/field", "equals": 1}),
+            json!({"path": "path:", "equals": "/p"}),
+            json!({"path": "method:", "equals": "GET"}),
+            json!({"path": "method", "matches": "GET)|(?:POST"}),
+        ] {
+            let spec: StubSpec =
+                serde_json::from_value(json!({"path": "/p", "match": [matcher], "respond": {"kind": "raw"}})).unwrap();
+            assert!(Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).is_err(), "{matcher}");
+        }
     }
 
     #[test]

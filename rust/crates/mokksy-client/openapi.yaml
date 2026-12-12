@@ -59,7 +59,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/StubCreated"
         "400":
-          description: Malformed stub, empty `scope`, unknown `respond.kind` or invalid `respond` payload
+          description: Malformed stub, invalid scope filter, unknown `respond.kind` or invalid `respond` payload
           content:
             application/json:
               schema:
@@ -73,7 +73,7 @@ paths:
     delete:
       operationId: clearStubs
       summary: Remove all stubs
-      description: Also ends the open live streams of the scope (every scope without `scope`).
+      description: Also ends open live streams in the selected scopes.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -99,7 +99,7 @@ paths:
           description: Stub removed
         "400":
           description: >
-            Empty `scope`, with an `Error` body (not declared here: the generator allows one error body type and
+            Invalid scope filter, with an `Error` body (not declared here: the generator allows one error body type and
             the 404 has none)
         "404":
           description: No such stub
@@ -160,7 +160,7 @@ paths:
     post:
       operationId: reset
       summary: Remove all stubs and clear the journal
-      description: Also ends the open live streams of the scope (every scope without `scope`).
+      description: Also ends open live streams in the selected scopes.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -233,7 +233,7 @@ paths:
 components:
   responses:
     BadScope:
-      description: Empty `scope`, or `scope` combined with `unscoped`
+      description: Empty `scope`, `scope` combined with `unscoped=true`, or a malformed scope filter
       content:
         application/json:
           schema:
@@ -244,15 +244,16 @@ components:
       in: query
       description: >
         Limits the call to one scope. A stub registered with it matches only requests whose path starts with
-        `/__scope/{scope}`. Without it the call covers every scope. An empty value is rejected with `400`.
+        `/__scope/{scope}`. Listing, removal, clearing and reset cover every scope when neither
+        `scope` nor `unscoped=true` is set. An empty scope is rejected with `400`.
       schema:
         type: string
     Unscoped:
       name: unscoped
       in: query
       description: >
-        Limit the call to stubs, requests and streams registered or received without a scope.
-        Cannot be combined with `scope`.
+        Set to true to limit the call to stubs, requests and streams registered or received without a scope.
+        `unscoped=true` cannot be combined with `scope`. False has the same effect as omitting the parameter.
       schema:
         type: boolean
     StubId:

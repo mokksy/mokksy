@@ -87,7 +87,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 - **SRV-90** MUST — Answer `GET /__mokksy/health` with `200` and `ok`.
 - **SRV-91** MUST — List stubs in registration order with their `matchCount` since the journal was last cleared.
-- **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent from the requested scope, or from the server without `?scope` (SRV-103).
+- **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent from the scopes selected by SRV-103.
 - **SRV-93** MUST — On `DELETE /__mokksy/stubs`, remove stubs and keep the journal.
 - **SRV-94** MUST — On `DELETE /__mokksy/requests`, clear the journal and match counts and keep the stubs.
 - **SRV-95** MUST — On `POST /__mokksy/reset`, remove stubs and journal entries.
@@ -113,7 +113,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-112** MUST — Accept `chunk`, `error`, `close` and `abort` on `POST /__mokksy/streams/{id}/commands`, answering `204`.
 - **SRV-113** MUST — Answer `404` to a command for a stream that is not open.
 - **SRV-114** MUST — Accept the same commands as text messages on the WebSocket `/__mokksy/streams/{id}/ws`.
-- **SRV-115** MUST — On `POST /__mokksy/reset` and `DELETE /__mokksy/stubs`, end the open live streams of the affected scope (every scope without `?scope`); on `DELETE /__mokksy/stubs/{id}`, end that stub's streams.
+- **SRV-115** MUST — On `POST /__mokksy/reset` and `DELETE /__mokksy/stubs`, end the open live streams in the scopes selected by SRV-103; on `DELETE /__mokksy/stubs/{id}`, end that stub's streams.
 
 ## Request log
 

@@ -102,14 +102,16 @@ impl Stub {
             .and_then(|plan| validate(&plan, &spec.respond))
             .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
         spec.matchers.iter().try_for_each(check_matcher)?;
-        let anchored = |p: &str| Regex::new(&format!("^(?:{p})$")).map_err(|e| format!("invalid regex '{p}': {e}"));
         let mut matchers = spec.matchers;
         for m in &mut matchers {
-            m.regex = m.matches.as_deref().map(anchored).transpose()?;
+            m.regex = m.matches.as_deref().map(whole_regex).transpose()?;
         }
-        let path_regex = spec.path_is_regex.then(|| anchored(&spec.path)).transpose()?;
-        let cookie_regexes =
-            spec.cookie_patterns.iter().map(|(n, p)| Ok((n.clone(), anchored(p)?))).collect::<Result<_, String>>()?;
+        let path_regex = spec.path_is_regex.then(|| whole_regex(&spec.path)).transpose()?;
+        let cookie_regexes = spec
+            .cookie_patterns
+            .iter()
+            .map(|(n, p)| Ok((n.clone(), whole_regex(p)?)))
+            .collect::<Result<_, String>>()?;
         Ok(Self {
             id: spec.id,
             name: spec.name,
@@ -156,17 +158,25 @@ pub struct Matcher {
     pub regex: Option<Regex>,
 }
 
-/// A matcher without a condition, or with a relative path, would silently match far more than intended.
+fn whole_regex(pattern: &str) -> Result<Regex, String> {
+    let error = |e| format!("invalid regex '{pattern}': {e}");
+    // Validate the original pattern so it cannot close or balance the enclosing group.
+    Regex::new(pattern).map_err(error)?;
+    Regex::new(&format!(r"\A(?:{pattern})\z"))
+        .or_else(|_| {
+            // End a trailing comment in verbose mode before closing the group.
+            Regex::new(&format!("\\A(?:{pattern}\n)\\z"))
+        })
+        .map_err(error)
+}
+
+/// Validates a matcher's target and conditions.
 fn check_matcher(m: &Matcher) -> Result<(), String> {
-    match crate::matching::target(&m.path) {
-        ("body", _) | ("path" | "method", "") => {}
-        ("header" | "query" | "cookie", name) if !name.is_empty() => {}
-        _ => {
-            return Err(format!(
-                "matcher path '{}' must be empty, start with '/', or be header:<name>, query:<name>, cookie:<name>, path or method",
-                m.path
-            ));
-        }
+    if crate::matching::target(&m.path).is_none() {
+        return Err(format!(
+            "matcher path '{}' must be empty, start with '/', or be header:<name>, query:<name>, cookie:<name>, path or method",
+            m.path
+        ));
     }
     let others = m.equals.is_some() || m.contains.is_some() || m.matches.is_some() || m.near.is_some();
     if m.equals_or_missing.is_some() && others {

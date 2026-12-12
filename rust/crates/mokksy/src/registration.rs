@@ -15,35 +15,26 @@ pub(crate) fn register(
         .and_then(serde_json::from_value::<StubSpec>)
         .map_err(|e| format!("invalid stub: {e}"))?;
     let stub = Stub::compile(spec, scope, &state.registry, |plan, respond| {
-        check_plan(plan).and_then(|()| check_headers(respond))
+        check_plan(plan)?;
+        response_headers(respond).map(drop)
     })?;
     state.engine.register(stub)
 }
 
-/// The headers of the stub's `respond.headers`, to set on its reply.
-pub(crate) fn response_headers(stub: &Stub) -> HeaderMap {
+/// Parses the headers of `respond.headers`.
+pub(crate) fn response_headers(respond: &Value) -> Result<HeaderMap, String> {
     let mut headers = HeaderMap::new();
-    for (name, value) in stub.respond.get("headers").and_then(Value::as_object).into_iter().flatten() {
-        // `check_headers` validated every name and value when the stub was registered
-        let name = HeaderName::from_bytes(name.as_bytes()).expect("validated at registration");
-        let value = value.as_str().and_then(|v| v.parse().ok()).expect("validated at registration");
-        headers.insert(name, value);
-    }
-    headers
-}
-
-fn check_headers(respond: &Value) -> Result<(), String> {
-    let Some(headers) = respond.get("headers").and_then(Value::as_object) else { return Ok(()) };
-    for (name, value) in headers {
-        HeaderName::from_bytes(name.as_bytes()).map_err(|_| format!("invalid header name {name:?}"))?;
+    for (name, value) in respond.get("headers").and_then(Value::as_object).into_iter().flatten() {
+        let key = HeaderName::from_bytes(name.as_bytes()).map_err(|_| format!("invalid header name {name:?}"))?;
         let value = value.as_str().ok_or_else(|| format!("header {name:?} must be a string"))?;
-        HeaderValue::from_str(value).map_err(|_| format!("invalid value of header {name:?}"))?;
+        let value = HeaderValue::from_str(value).map_err(|_| format!("invalid value of header {name:?}"))?;
+        headers.insert(key, value);
     }
-    Ok(())
+    Ok(headers)
 }
 
-/// Rejects what could only fail once a request arrives: a status or header HTTP cannot carry.
-fn check_plan(plan: &Plan) -> Result<(), String> {
+/// Checks that the status and content type can be carried over HTTP.
+pub(crate) fn check_plan(plan: &Plan) -> Result<(), String> {
     let status = match plan {
         Plan::Body { status, .. } => Some(*status),
         Plan::Script { status, .. } | Plan::Live { status, .. } => *status,
