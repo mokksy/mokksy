@@ -15,6 +15,8 @@ pub type Encoder = fn(spec: &Value, req: &Request, id: u64) -> Result<Plan, Stri
 pub enum Field {
     Str,
     Int,
+    /// A non-negative integer (published as `integer`).
+    UInt,
     Bool,
     Array,
     Object,
@@ -26,7 +28,7 @@ pub type Fields = &'static [(&'static str, Field)];
 
 /// Fields the server itself reads, so every kind accepts them.
 pub const COMMON_FIELDS: Fields =
-    &[("kind", Field::Str), ("delayMs", Field::Int), ("chunkDelayMs", Field::Int), ("headers", Field::Object)];
+    &[("kind", Field::Str), ("delayMs", Field::UInt), ("chunkDelayMs", Field::UInt), ("headers", Field::Object)];
 
 #[derive(Default)]
 pub struct Registry(HashMap<&'static str, (Encoder, Option<Fields>)>);
@@ -61,18 +63,24 @@ impl Registry {
 
     /// Validates the names and types of the fields of a `respond` object. `null` counts as absent.
     pub fn check_fields(&self, kind: &str, spec: &Value) -> Result<(), String> {
-        let Some((_, Some(fields))) = self.0.get(kind) else { return Ok(()) };
+        // unchecked kinds accept unknown fields, but a common field still has its type
+        let fields = self.0.get(kind).and_then(|entry| entry.1);
         for (name, value) in spec.as_object().into_iter().flatten() {
             if value.is_null() {
                 continue;
             }
-            let Some((_, field)) = fields.iter().chain(COMMON_FIELDS).find(|f| f.0 == name) else {
-                let known: Vec<_> = fields.iter().map(|f| f.0).chain(COMMON_FIELDS.iter().map(|f| f.0)).collect();
+            let Some((_, field)) = fields.into_iter().flatten().chain(COMMON_FIELDS).find(|f| f.0 == name) else {
+                if fields.is_none() {
+                    continue;
+                }
+                let known: Vec<_> =
+                    fields.into_iter().flatten().map(|f| f.0).chain(COMMON_FIELDS.iter().map(|f| f.0)).collect();
                 return Err(format!("unknown field `{name}`, expected one of `{}`", known.join("`, `")));
             };
             let (ok, wanted) = match field {
                 Field::Str => (value.is_string(), "a string"),
                 Field::Int => (value.is_i64() || value.is_u64(), "an integer"),
+                Field::UInt => (value.is_u64(), "a non-negative integer"),
                 Field::Bool => (value.is_boolean(), "true or false"),
                 Field::Array => (value.is_array(), "an array"),
                 Field::Object => (value.is_object(), "an object"),
@@ -103,6 +111,16 @@ mod tests {
         assert!(r.get("gemini.generate").is_none());
         r.add("gemini.generate", |_, _, _| Ok(Plan::sse(vec![])));
         assert!(r.get("gemini.generate").is_some() && r.get("raw").is_some());
+    }
+
+    #[test]
+    fn unchecked_kind_types_common_fields_but_accepts_unknown_ones() {
+        // [SRV-26, SRV-132]
+        let mut r = Registry::core();
+        r.add("loose", |_, _, _| Ok(Plan::sse(vec![])));
+        assert!(r.check_fields("loose", &serde_json::json!({"anything": 1, "headers": {}})).is_ok());
+        assert!(r.check_fields("loose", &serde_json::json!({"headers": "x"})).is_err());
+        assert!(r.check_fields("loose", &serde_json::json!({"delayMs": -1})).is_err());
     }
 
     #[test]

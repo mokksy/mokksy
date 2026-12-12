@@ -23,7 +23,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-12** MUST — Warn and start without stubs when the `MOKKSY_CONFIG` file does not exist.
 - **SRV-13** MUST — Fail to start on the first invalid stub in the file, naming it.
 - **SRV-14** MUST — For a legacy entry, reject a `sse` or `stream` response that has no chunks or sets a `status` other than 200.
-- **SRV-15** MUST — Default a config stub's method to `GET`.
+- **SRV-15** MUST — Default a legacy config entry's method to `GET`; an admin-format entry follows `Stub` (no method matches any).
 - **SRV-16** MUST — Accept, in the file's `stubs` list, stubs in the admin API `Stub` format (any entry with `respond`), next to legacy entries (with `response`).
 
 ## Stub registration
@@ -37,7 +37,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-26** MUST — Reject a `respond` field that its `kind` does not use, has the wrong type, or is required and missing.
 - **SRV-27** MUST — Reject a matcher whose non-empty `path` does not start with `/`.
 - **SRV-28** MUST — Reject a matcher that has none of `equals`, `equalsOrMissing`, `contains` and `near`. When used, `equalsOrMissing` must be the only condition.
-- **SRV-29** MUST — Reject an invalid regular expression, response status, content type or response header at registration.
+- **SRV-29** MUST — Reject an invalid regular expression, a response status outside 200-599, content type or response header at registration.
 - **SRV-30** MUST — Answer `413` to a stub larger than the body limit (SRV-6).
 
 ## Matching
@@ -93,7 +93,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-97** MUST — Filter `GET /__mokksy/requests` by `stub`, and return the number of entries in `x-mokksy-count`.
 - **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
 - **SRV-99** MUST — Answer an unknown `/__mokksy/*` URL with `404` without journaling it.
-- **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; reject a common field (`delayMs`, `chunkDelayMs`, `headers`) of the wrong type on a checked kind.
+- **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; reject a common field of the wrong type (`delayMs` and `chunkDelayMs` must be non-negative integers, `headers` an object) on every kind.
 
 ## Scopes
 

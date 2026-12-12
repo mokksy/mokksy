@@ -111,6 +111,8 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
             wire::script(framing, status, steps, ms("delayMs"), ms("chunkDelayMs"))
         }
         Ok(Plan::Live { framing, status }) => {
+            // ponytail: a request matched just before reset/remove can register its stream after `Streams::close`;
+            // it then ends when the client disconnects. Close under the engine lock if this matters.
             let (sender, commands) = tokio::sync::mpsc::unbounded_channel();
             let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
             s.streams.register(

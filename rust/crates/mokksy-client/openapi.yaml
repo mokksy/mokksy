@@ -36,6 +36,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/StubInfo"
+        "400":
+          $ref: "#/components/responses/BadScope"
     post:
       operationId: addStub
       summary: Register a stub
@@ -55,7 +57,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/StubCreated"
         "400":
-          description: Malformed stub, unknown `respond.kind` or invalid `respond` payload
+          description: Malformed stub, empty `scope`, unknown `respond.kind` or invalid `respond` payload
           content:
             application/json:
               schema:
@@ -75,6 +77,8 @@ paths:
       responses:
         "204":
           description: Stubs removed
+        "400":
+          $ref: "#/components/responses/BadScope"
   /__mokksy/stubs/{id}:
     delete:
       operationId: removeStub
@@ -89,6 +93,8 @@ paths:
       responses:
         "204":
           description: Stub removed
+        "400":
+          description: Empty `scope` (no body here, like the 404)
         "404":
           description: No such stub
   /__mokksy/requests:
@@ -112,6 +118,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/JournalEntry"
+        "400":
+          $ref: "#/components/responses/BadScope"
     delete:
       operationId: clearRequests
       summary: Clear the journal and match counts, keeping the stubs
@@ -120,6 +128,8 @@ paths:
       responses:
         "204":
           description: Journal cleared
+        "400":
+          $ref: "#/components/responses/BadScope"
   /__mokksy/unmatched:
     get:
       operationId: listUnmatched
@@ -135,6 +145,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/JournalEntry"
+        "400":
+          $ref: "#/components/responses/BadScope"
   /__mokksy/reset:
     post:
       operationId: reset
@@ -145,6 +157,8 @@ paths:
       responses:
         "204":
           description: Server reset
+        "400":
+          $ref: "#/components/responses/BadScope"
   /__mokksy/kinds:
     get:
       operationId: listKinds
@@ -177,6 +191,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/StreamInfo"
+        "400":
+          $ref: "#/components/responses/BadScope"
   /__mokksy/streams/{id}/commands:
     post:
       operationId: sendStreamCommand
@@ -204,13 +220,20 @@ paths:
         "404":
           description: No such open stream (never opened, or the client has gone)
 components:
+  responses:
+    BadScope:
+      description: Empty `scope`
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   parameters:
     Scope:
       name: scope
       in: query
       description: >
         Limits the call to one scope. A stub registered with it matches only requests whose path starts with
-        `/__scope/{scope}`. Without it the call covers every scope.
+        `/__scope/{scope}`. Without it the call covers every scope. An empty value is rejected with `400`.
       schema:
         type: string
     StubId:
