@@ -1,8 +1,9 @@
-import { Stub, type Fields, type StubRegistry } from "./stub.ts";
+import { Stub, streamIs, type Fields, type StubRegistry } from "./stub.ts";
 
 /** Ollama chat and generate: `replyText` answers `stream: false`, `replyStream` answers `stream: true` or omitted. */
 abstract class OllamaStub extends Stub {
   #kind: string;
+  protected override errorPriority = 1;
 
   constructor(client: StubRegistry, path: string, kind: string) {
     super(client, path);
@@ -19,13 +20,11 @@ abstract class OllamaStub extends Stub {
   protected fields(): Fields { return {}; }
 
   replyText(text: string) {
-    return this.reply(this.#kind, { text, ...this.fields() }, "", [{ path: "/stream", equals: false }]);
+    return this.reply(this.#kind, { text, ...this.fields() }, "", [streamIs(false, true)]);
   }
   /** NDJSON: one line per chunk, then a final line with `done: true`. */
   replyStream(chunks: string[]) {
-    return this.reply(`${this.#kind}.stream`, { chunks, ...this.fields() }, "", [
-      { path: "/stream", equalsOrMissing: true },
-    ]);
+    return this.reply(`${this.#kind}.stream`, { chunks, ...this.fields() }, "", [streamIs(true, true)]);
   }
 }
 

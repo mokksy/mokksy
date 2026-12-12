@@ -1,6 +1,11 @@
-import type { ChatApi } from "./chat.ts";
+import { ChatStub, type ChatApi } from "./chat.ts";
 
 /** Anthropic messages, served by {@link ChatStub}. */
 export const anthropicMessagesApi: ChatApi = {
   kind: "anthropic.messages", finishKey: "finishReason", systemPath: "/system", maxTokensPath: "/max_tokens",
 };
+
+/** Anthropic messages; unlike other {@link ChatStub}s it can match `top_k`. */
+export class AnthropicMessagesStub extends ChatStub {
+  topK(v: number) { return this.matchEquals("/top_k", v); }
+}

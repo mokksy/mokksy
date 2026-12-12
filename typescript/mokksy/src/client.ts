@@ -2,12 +2,12 @@ import { RegisteredStub, type StubAdmin } from "./stub.ts";
 import { AssertionError } from "node:assert";
 import { describeMisses, RecordedRequest, type WireJournalEntry } from "./journal.ts";
 import { A2AStub } from "./a2a.ts";
-import { anthropicMessagesApi } from "./anthropic.ts";
+import { AnthropicMessagesStub, anthropicMessagesApi } from "./anthropic.ts";
 import { ChatStub } from "./chat.ts";
 import { GeminiStub } from "./gemini.ts";
 import { McpStub } from "./mcp.ts";
 import { OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub } from "./ollama.ts";
-import { EmbeddingsStub, ModerationStub, openaiChatApi, ResponsesStub } from "./openai.ts";
+import { EmbeddingsStub, ModerationStub, OpenAIChatStub, openaiChatApi, ResponsesStub } from "./openai.ts";
 
 /** Registers stubs and reads the request journal of a running `mokksy`. */
 export class MokksyClient implements StubAdmin {
@@ -41,16 +41,16 @@ export class MokksyClient implements StubAdmin {
     return client;
   }
 
-  openaiChat(): ChatStub {
-    return new ChatStub(this, "/v1/chat/completions", openaiChatApi);
+  openaiChat(): OpenAIChatStub {
+    return new OpenAIChatStub(this, "/v1/chat/completions", openaiChatApi);
   }
 
   openaiResponses(): ResponsesStub { return new ResponsesStub(this, "/v1/responses"); }
   openaiEmbeddings(): EmbeddingsStub { return new EmbeddingsStub(this, "/v1/embeddings"); }
   openaiModeration(): ModerationStub { return new ModerationStub(this, "/v1/moderations"); }
 
-  anthropicMessages(): ChatStub {
-    return new ChatStub(this, "/v1/messages", anthropicMessagesApi);
+  anthropicMessages(): AnthropicMessagesStub {
+    return new AnthropicMessagesStub(this, "/v1/messages", anthropicMessagesApi);
   }
 
   /** Ollama `/api/chat`: `replyText` answers `stream: false` (the SDK default); `replyStream` answers `stream: true` or omitted. */
