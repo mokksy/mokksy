@@ -375,6 +375,10 @@ export class A2AStub extends Stub {
   replyRpcError(code: number, message: string) { return this.reply("a2a.error", { code, message, ...this.#id }); }
   /** Streams one SSE event per element. */
   replyEvents(events: unknown[]) { return this.reply("a2a.stream", { events, ...(this.#bare && { bare: true }), ...this.#id }); }
+  /** Streams the events, then a JSON-RPC error that ends the stream; not with `bareEvents()`. */
+  replyEventsThenError(events: unknown[], code: number, message: string) {
+    return this.reply("a2a.stream", { events, error: { code, message }, ...(this.#bare && { bare: true }), ...this.#id });
+  }
   /** Sends stream events without the JSON-RPC envelope, as the HTTP+JSON binding does; affects `replyEvents` only. */
   bareEvents() { this.#bare = true; return this; }
 }

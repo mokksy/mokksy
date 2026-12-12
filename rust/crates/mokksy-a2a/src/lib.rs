@@ -5,7 +5,8 @@
 //! - `a2a.result`: `{result}` -> JSON-RPC result, echoing the request `id` unless the spec sets `id`.
 //! - `a2a.error`: `{code, message, data?}` -> JSON-RPC error.
 //! - `a2a.stream`: `{events:[...], bare?}` -> SSE, one `data:` JSON-RPC result per event; `bare: true` sends each event
-//!   unwrapped, as the HTTP+JSON binding streams them (`POST /message:stream`).
+//!   unwrapped, as the HTTP+JSON binding streams them (`POST /message:stream`). `error: {code, message, data?}` appends a
+//!   JSON-RPC error event after the events (not with `bare`).
 //!
 //! Method names and payloads come from the stub, so 1.0.0 (`SendMessage`) and legacy 0.3.0 (`message/send`) both work.
 use mokksy_core::plan::Plan;
@@ -25,7 +26,8 @@ fn envelope(spec: &Value, req: &Value, key: &str, payload: Value) -> Value {
 const RESULT_FIELDS: &[(&str, Field)] = &[("result", Field::Any), ("id", Field::Any)];
 const ERROR_FIELDS: &[(&str, Field)] =
     &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any), ("id", Field::Any)];
-const STREAM_FIELDS: &[(&str, Field)] = &[("events", Field::Array), ("bare", Field::Bool), ("id", Field::Any)];
+const STREAM_FIELDS: &[(&str, Field)] =
+    &[("events", Field::Array), ("bare", Field::Bool), ("error", Field::Any), ("id", Field::Any)];
 
 pub fn register(r: &mut Registry) {
     r.add_checked("a2a.result", RESULT_FIELDS, |spec, req, _| {
@@ -39,7 +41,17 @@ pub fn register(r: &mut Registry) {
         let events = spec.get("events").and_then(Value::as_array).ok_or("a2a.stream needs `events`")?;
         let bare = spec.get("bare").and_then(Value::as_bool).unwrap_or(false);
         let data = |e: &Value| if bare { e.to_string() } else { envelope(spec, req, "result", e.clone()).to_string() };
-        Ok(Plan::Sse(events.iter().map(|e| (None, data(e))).collect()))
+        let mut frames: Vec<_> = events.iter().map(|e| (None, data(e))).collect();
+        if let Some(err) = spec.get("error").filter(|e| !e.is_null()) {
+            if bare {
+                return Err("a2a.stream `error` needs the JSON-RPC mode, not `bare`".into());
+            }
+            if err.get("code").is_some_and(|c| !c.is_i64()) {
+                return Err("a2a.stream `error.code` must be an integer".into());
+            }
+            frames.push((None, envelope(spec, req, "error", rpc_error(err, "a2a.stream error")?).to_string()));
+        }
+        Ok(Plan::Sse(frames))
     });
 }
 
@@ -77,6 +89,32 @@ mod tests {
             serde_json::from_str::<Value>(&f[1].1).unwrap(),
             json!({"jsonrpc": "2.0", "id": 5, "result": {"statusUpdate": {}}})
         );
+    }
+
+    // [SRV-77]
+    #[test]
+    fn stream_error_ends_with_a_jsonrpc_error() {
+        let Plan::Sse(f) = run(
+            "a2a.stream",
+            json!({"events": [{"task": {}}], "error": {"code": -32001, "message": "gone", "data": {"k": 1}}}),
+            json!({"id": 5}),
+        ) else {
+            panic!()
+        };
+        assert_eq!(f.len(), 2);
+        assert_eq!(
+            serde_json::from_str::<Value>(&f[1].1).unwrap(),
+            json!({"jsonrpc": "2.0", "id": 5, "error": {"code": -32001, "message": "gone", "data": {"k": 1}}})
+        );
+        let mut r = Registry::core();
+        register(&mut r);
+        let spec = json!({"bare": true, "events": [], "error": {"code": 1, "message": "m"}});
+        assert!(r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).is_err());
+        let spec = json!({"events": [], "error": {"code": "x", "message": "m"}});
+        assert!(r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).is_err());
+        let spec = json!({"events": [{}], "error": null});
+        let Plan::Sse(f) = r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).unwrap() else { panic!() };
+        assert_eq!(f.len(), 1);
     }
 
     #[test]

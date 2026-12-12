@@ -96,6 +96,18 @@ test("sendMessageStream reads unwrapped events over HTTP+JSON [SRV-89]", async (
   assert.deepEqual(events.map((e) => e.payload?.$case), ["task", "statusUpdate", "artifactUpdate", "statusUpdate"]);
 });
 
+test("sendMessageStream yields the events, then rejects with the stream error [SRV-77]", async () => {
+  const { client, a2a } = await connect();
+  await a2a().method("SendStreamingMessage").replyEventsThenError(streamEvents.slice(0, 2), -32001, "Task vanished");
+
+  const events = [];
+  await assert.rejects(
+    async () => { for await (const event of client.sendMessageStream(userHi)) events.push(event); },
+    (e) => e.cause instanceof TaskNotFoundError && e.cause.message.includes("Task vanished"),
+  );
+  assert.deepEqual(events.map((e) => e.payload?.$case), ["task", "statusUpdate"]);
+});
+
 test("a JSON-RPC error rejects with TaskNotFoundError", async () => {
   const { client, a2a } = await connect();
   await a2a().method("GetTask").replyRpcError(-32001, "Task not found");
