@@ -95,6 +95,7 @@ async fn stubs_that_would_misbehave_are_rejected() {
         json!({"path": "/a", "respond": {"kind": "raw", "status": 1000}}),
         json!({"path": "/a", "respond": {"kind": "raw", "status": 65736}}),
         json!({"path": "/a", "respond": {"kind": "raw", "contentType": "a\nb"}}),
+        json!({"path": "/a", "respond": {"kind": "raw", "delayMs": "5"}}),
         json!({"path": "/a", "respond": {"kind": "openai.chat.stream", "chunk": ["typo"]}}),
     ];
     for stub in bad {
@@ -125,4 +126,36 @@ async fn a_raised_limit_accepts_big_requests_and_big_stubs() {
     let http = reqwest::Client::new();
     assert_eq!(http.post(format!("{url}/__mokksy/stubs")).json(&stub).send().await.unwrap().status(), 201);
     assert_eq!(http.post(format!("{url}/big")).body(big).send().await.unwrap().status(), 200);
+}
+
+#[tokio::test]
+async fn kinds_list_the_fields_each_kind_reads() {
+    // [SRV-132]
+    let kinds = client().await.list_kinds().await.unwrap().into_inner();
+    let names: Vec<_> = kinds.iter().map(|k| k.kind.as_str()).collect();
+    assert!(names.windows(2).all(|w| w[0] < w[1]), "sorted: {names:?}");
+    assert!(names.contains(&"openai.chat"));
+
+    let raw = kinds.iter().find(|k| k.kind == "raw").unwrap();
+    assert!(raw.checked);
+    let type_of = |n: &str| raw.fields.iter().find(|f| f.name == n).map(|f| f.type_.clone());
+    assert_eq!(type_of("status").as_deref(), Some("integer"));
+    assert_eq!(type_of("body").as_deref(), Some("any"));
+    assert_eq!(type_of("contentType").as_deref(), Some("string"));
+    assert_eq!(type_of("delayMs").as_deref(), Some("integer"));
+    assert_eq!(type_of("headers").as_deref(), Some("object"));
+}
+
+#[tokio::test]
+async fn unchecked_kind_lists_only_common_fields() {
+    // [SRV-132]
+    let mut registry = mokksy::default_registry();
+    registry.add("custom.any", |_, _, _| Ok(mokksy_core::plan::Plan::sse(vec![])));
+    let c = Client::new(&serve(mokksy::app_with(registry)).await);
+
+    let kinds = c.list_kinds().await.unwrap().into_inner();
+    let custom = kinds.iter().find(|k| k.kind == "custom.any").unwrap();
+    assert!(!custom.checked);
+    let names: Vec<_> = custom.fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["delayMs", "chunkDelayMs", "headers"]);
 }
