@@ -38,6 +38,8 @@ pub(crate) struct State {
     pub registry: Registry,
     pub engine: Engine,
     pub streams: live::Streams,
+    /// Orders matching and live stream registration against stub removal and reset.
+    pub lifecycle: tokio::sync::RwLock<()>,
     /// Unique ids handed to encoders (response ids).
     pub response_ids: AtomicU64,
     /// Largest accepted request body, for stubs and mocked requests alike.
@@ -84,6 +86,7 @@ fn new_state(registry: Registry, max_body_bytes: usize) -> Shared {
         registry,
         engine: Engine::default(),
         streams: live::Streams::default(),
+        lifecycle: tokio::sync::RwLock::default(),
         response_ids: AtomicU64::new(0),
         max_body_bytes,
     })

@@ -190,11 +190,18 @@ async fn sse_frames_split_multi_line_data_into_data_lines() {
 
 #[tokio::test]
 async fn streamed_replies_answer_with_the_given_status() {
-    // [SRV-131]
+    // [SRV-110, SRV-131]
     let c = client().await;
     register(&c, "/limited", json!({"kind": "stream", "status": 429, "steps": [{"error": "slow down"}]})).await;
     register(&c, "/down", json!({"kind": "sse", "status": 503, "frames": [{"data": "x"}]})).await;
-    register(&c, "/created", json!({"kind": "live", "status": 201})).await;
+    register(
+        &c,
+        "/created",
+        json!({
+            "kind": "live", "status": 201, "headers": {"x-mokksy-stream-id": "fixed"}
+        }),
+    )
+    .await;
 
     let limited = reqwest::get(format!("{}/limited", c.baseurl())).await.unwrap();
     assert_eq!(limited.status(), 429);
@@ -204,7 +211,8 @@ async fn streamed_replies_answer_with_the_given_status() {
 
     let mut created = reqwest::get(format!("{}/created", c.baseurl())).await.unwrap();
     assert_eq!(created.status(), 201);
-    command(&c, &only_stream(&c).await, json!({"action": "close"})).await;
+    let id = created.headers()["x-mokksy-stream-id"].to_str().unwrap();
+    command(&c, id, json!({"action": "close"})).await;
     assert!(created.chunk().await.unwrap().is_none());
 }
 
