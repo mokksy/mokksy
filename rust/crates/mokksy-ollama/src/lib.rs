@@ -57,17 +57,17 @@ pub fn register(r: &mut Registry) {
         Ok(Plan::Body {
             status: 200,
             content_type: "application/json".into(),
-            body: line(spec, req, ("message", chat_message(spec, text)), true),
+            body: line(spec, &req.body, ("message", chat_message(spec, text)), true),
         })
     });
     r.add_checked("ollama.chat.stream", CHAT_STREAM_FIELDS, |spec, req, _| {
         let msg = |t: &str| json!({"role": "assistant", "content": t});
-        let mut lines = vec![line(spec, req, ("message", msg("")), false)];
-        lines.extend(chunks_of(spec)?.iter().map(|c| line(spec, req, ("message", msg(c)), false)));
+        let mut lines = vec![line(spec, &req.body, ("message", msg("")), false)];
+        lines.extend(chunks_of(spec)?.iter().map(|c| line(spec, &req.body, ("message", msg(c)), false)));
         if spec.get("toolCalls").is_some() {
-            lines.push(line(spec, req, ("message", chat_message(spec, "")), false));
+            lines.push(line(spec, &req.body, ("message", chat_message(spec, "")), false));
         }
-        lines.push(line(spec, req, ("message", msg("")), true));
+        lines.push(line(spec, &req.body, ("message", msg("")), true));
         Ok(Plan::lines(lines))
     });
     r.add_checked("ollama.generate", GENERATE_FIELDS, |spec, req, _| {
@@ -75,20 +75,20 @@ pub fn register(r: &mut Registry) {
         Ok(Plan::Body {
             status: 200,
             content_type: "application/json".into(),
-            body: line(spec, req, ("response", json!(text)), true),
+            body: line(spec, &req.body, ("response", json!(text)), true),
         })
     });
     r.add_checked("ollama.generate.stream", STREAM_FIELDS, |spec, req, _| {
-        let mut lines = vec![line(spec, req, ("response", json!("")), false)];
-        lines.extend(chunks_of(spec)?.iter().map(|c| line(spec, req, ("response", json!(c)), false)));
-        let mut last: Value = serde_json::from_str(&line(spec, req, ("response", json!("")), true)).unwrap();
+        let mut lines = vec![line(spec, &req.body, ("response", json!("")), false)];
+        lines.extend(chunks_of(spec)?.iter().map(|c| line(spec, &req.body, ("response", json!(c)), false)));
+        let mut last: Value = serde_json::from_str(&line(spec, &req.body, ("response", json!("")), true)).unwrap();
         last["context"] = json!([1, 2, 3]);
         lines.push(last.to_string());
         Ok(Plan::lines(lines))
     });
     r.add_checked("ollama.embed", EMBED_FIELDS, |spec, req, _| {
         let rows = spec.get("embeddings").ok_or("ollama.embed needs `embeddings`")?;
-        let body = json!({"model": model_of(spec, req), "created_at": rfc3339(now()), "embeddings": rows, "total_duration": 1, "load_duration": 1, "prompt_eval_count": 1});
+        let body = json!({"model": model_of(spec, &req.body), "created_at": rfc3339(now()), "embeddings": rows, "total_duration": 1, "load_duration": 1, "prompt_eval_count": 1});
         Ok(Plan::json(200, &body))
     });
 }

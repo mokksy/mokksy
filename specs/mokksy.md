@@ -75,6 +75,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-75** MUST — For `stream`, play `steps` in order, each after its own `delayMs`, with `chunkDelayMs` (SRV-71) between steps: `chunk` sends a frame, `error` sends an `error` event and continues, `abort` drops the connection.
 - **SRV-76** MUST — Frame `stream` and `live` output as `sse` (default), `ndjson` or `raw`.
 - **SRV-131** MUST — For `sse`, `stream` and `live`, answer with `status` (default 200).
+- **SRV-135** MUST — Give encoders the whole request: method, path, headers, query and parsed body.
 
 Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 

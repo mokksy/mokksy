@@ -76,7 +76,7 @@ pub fn register(r: &mut Registry) {
     r.add_checked("openai.embeddings", EMBEDDINGS_FIELDS, |spec, req, _| {
         let rows = spec.get("embeddings").and_then(Value::as_array).ok_or("openai.embeddings needs `embeddings`")?;
         // like the real API: `base64` (the SDKs' default) is little-endian f32 bytes, anything else float arrays
-        let base64 = req["encoding_format"] == "base64";
+        let base64 = req.body["encoding_format"] == "base64";
         let data = rows
             .iter()
             .enumerate()
@@ -95,7 +95,7 @@ pub fn register(r: &mut Registry) {
             })
             .collect::<Result<Vec<Value>, String>>()?;
         let n = rows.len();
-        let body = json!({"object": "list", "data": data, "model": model_of(spec, req), "usage": {"prompt_tokens": n, "total_tokens": n}});
+        let body = json!({"object": "list", "data": data, "model": model_of(spec, &req.body), "usage": {"prompt_tokens": n, "total_tokens": n}});
         Ok(Plan::json(200, &body))
     });
     r.add_checked("openai.moderation", MODERATION_FIELDS, |spec, req, id| {
@@ -116,14 +116,14 @@ pub fn register(r: &mut Registry) {
                 .and_then(|g| g.get("inputTypes").cloned())
                 .unwrap_or_else(|| json!([if c == "violence/graphic" { "image" } else { "text" }]));
         }
-        let body = json!({"id": format!("modr-{id}"), "model": model_of(spec, req), "results": [{
+        let body = json!({"id": format!("modr-{id}"), "model": model_of(spec, &req.body), "results": [{
             "flagged": spec.get("flagged").and_then(Value::as_bool).unwrap_or(false),
             "categories": flags, "category_scores": scores, "category_applied_input_types": types}]});
         Ok(Plan::json(200, &body))
     });
     r.add_checked("openai.responses", RESPONSES_FIELDS, |spec, req, id| {
         let text = str_of(spec, "text").ok_or("openai.responses needs `text`")?;
-        Ok(Plan::json(200, &response(spec, req, id, text, true, now())))
+        Ok(Plan::json(200, &response(spec, &req.body, id, text, true, now())))
     });
     r.add_checked("openai.responses.stream", RESPONSES_STREAM_FIELDS, |spec, req, id| {
         let chunks = chunks_of(spec)?;
@@ -131,7 +131,7 @@ pub fn register(r: &mut Registry) {
         let (item, part) = (format!("msg_{id:x}"), json!({"type": "output_text", "text": "", "annotations": []}));
         let message = |status: &str, content: Value| json!({"id": item, "type": "message", "role": "assistant", "status": status, "content": content});
         let created_at = now();
-        let started = |text: &str, done: bool| response(spec, req, id, text, done, created_at);
+        let started = |text: &str, done: bool| response(spec, &req.body, id, text, done, created_at);
         let mut events = vec![
             ("response.created", json!({"response": started("", false)})),
             ("response.in_progress", json!({"response": started("", false)})),
@@ -167,7 +167,7 @@ pub fn register(r: &mut Registry) {
             message["tool_calls"] = calls.iter().map(|c| function_call(c, c.arguments.to_string())).collect();
         }
         let body = json!({
-            "id": completion_id(spec, id), "object": "chat.completion", "created": now(), "model": model_of(spec, req),
+            "id": completion_id(spec, id), "object": "chat.completion", "created": now(), "model": model_of(spec, &req.body),
             "choices": [{"index": 0, "message": message, "finish_reason": finish_reason(spec, &calls)}],
             "usage": {"prompt_tokens": 1, "completion_tokens": words, "total_tokens": 1 + words}
         });
@@ -176,7 +176,7 @@ pub fn register(r: &mut Registry) {
     r.add_checked("openai.chat.stream", CHAT_STREAM_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "call", id)?;
         let chunks = if spec.get("chunks").is_none() && !calls.is_empty() { Vec::new() } else { chunks_of(spec)? };
-        let model = model_of(spec, req);
+        let model = model_of(spec, &req.body);
         let chunk = |choices: Value, usage: Option<Value>| {
             let mut v = json!({"id": completion_id(spec, id), "object": "chat.completion.chunk", "created": now(), "model": model, "choices": choices});
             if let Some(u) = usage {
@@ -196,7 +196,7 @@ pub fn register(r: &mut Registry) {
             f.push(delta(json!({"tool_calls": [arguments]}), Value::Null));
         }
         f.push(delta(json!({}), json!(finish_reason(spec, &calls))));
-        if req.pointer("/stream_options/include_usage") == Some(&Value::Bool(true)) {
+        if req.body.pointer("/stream_options/include_usage") == Some(&Value::Bool(true)) {
             let n = tokens(&chunks.concat());
             f.push(chunk(json!([]), Some(json!({"prompt_tokens": 1, "completion_tokens": n, "total_tokens": 1 + n}))));
         }

@@ -71,7 +71,8 @@ pub fn register(r: &mut Registry) {
         let mut parts: Vec<Value> = text.iter().map(|t| json!({"text": t})).collect();
         parts.extend(calls);
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
-        let body = response(spec, prompt_tokens(req), text.map_or(0, tokens), parts, Some(&finish), &format!("{id:x}"));
+        let body =
+            response(spec, prompt_tokens(&req.body), text.map_or(0, tokens), parts, Some(&finish), &format!("{id:x}"));
         Ok(Plan::json(200, &body))
     };
     let stream: Encoder = |spec, req, id| {
@@ -82,7 +83,7 @@ pub fn register(r: &mut Registry) {
         // The legacy mock closes every stream with an empty-text chunk; clients rely on seeing it.
         // Only that final chunk carries the finish reason, as the real API does, and the function calls.
         let last = chunks.len();
-        let prompt = prompt_tokens(req);
+        let prompt = prompt_tokens(&req.body);
         let (mut output, mut in_word) = (0, false);
         let frames = chunks.iter().map(String::as_str).chain([""]).enumerate().map(|(i, t)| {
             let parts = if i == last && !calls.is_empty() { calls.clone() } else { vec![json!({"text": t})] };
@@ -112,7 +113,12 @@ mod tests {
         let mut r = Registry::core();
         register(&mut r);
         let f = mokksy_core::testing::frames(
-            r.get("gemini.generate.stream").unwrap()(&json!({"chunks": ["a", "b"]}), &Value::Null, 1).unwrap(),
+            r.get("gemini.generate.stream").unwrap()(
+                &json!({"chunks": ["a", "b"]}),
+                &mokksy_core::testing::request(Value::Null),
+                1,
+            )
+            .unwrap(),
         );
         assert_eq!(f.len(), 3);
         assert_eq!(serde_json::from_str::<Value>(&f[2].1).unwrap()["candidates"][0]["content"]["parts"][0]["text"], "");

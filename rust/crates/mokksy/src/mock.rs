@@ -94,7 +94,7 @@ fn closest_stub(s: &Shared, req: &Request) -> Option<Value> {
 async fn respond(s: &Shared, stub: &Stub, req: &Request) -> Response {
     let spec = &stub.respond;
     let ms = |k: &str| Duration::from_millis(spec.get(k).and_then(Value::as_u64).unwrap_or(0));
-    match (stub.encoder)(spec, &req.body, s.response_ids.fetch_add(1, Ordering::Relaxed)) {
+    match (stub.encoder)(spec, req, s.response_ids.fetch_add(1, Ordering::Relaxed)) {
         Ok(Plan::Body { status, content_type, body }) => {
             sleep(ms("delayMs")).await;
             log::response(&body);

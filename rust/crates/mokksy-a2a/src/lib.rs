@@ -32,15 +32,16 @@ const STREAM_FIELDS: &[(&str, Field)] =
 pub fn register(r: &mut Registry) {
     r.add_checked("a2a.result", RESULT_FIELDS, |spec, req, _| {
         let result = spec.get("result").cloned().ok_or("a2a.result needs `result`")?;
-        Ok(Plan::json(200, &envelope(spec, req, "result", result)))
+        Ok(Plan::json(200, &envelope(spec, &req.body, "result", result)))
     });
     r.add_checked("a2a.error", ERROR_FIELDS, |spec, req, _| {
-        Ok(Plan::json(200, &envelope(spec, req, "error", rpc_error(spec, "a2a.error")?)))
+        Ok(Plan::json(200, &envelope(spec, &req.body, "error", rpc_error(spec, "a2a.error")?)))
     });
     r.add_checked("a2a.stream", STREAM_FIELDS, |spec, req, _| {
         let events = spec.get("events").and_then(Value::as_array).ok_or("a2a.stream needs `events`")?;
         let bare = spec.get("bare").and_then(Value::as_bool).unwrap_or(false);
-        let data = |e: &Value| if bare { e.to_string() } else { envelope(spec, req, "result", e.clone()).to_string() };
+        let data =
+            |e: &Value| if bare { e.to_string() } else { envelope(spec, &req.body, "result", e.clone()).to_string() };
         let mut frames: Vec<_> = events.iter().map(|e| (None, data(e))).collect();
         if let Some(err) = spec.get("error").filter(|e| !e.is_null()) {
             if bare {
@@ -49,7 +50,7 @@ pub fn register(r: &mut Registry) {
             if err.get("code").is_some_and(|c| !c.is_i64()) {
                 return Err("a2a.stream `error.code` must be an integer".into());
             }
-            frames.push((None, envelope(spec, req, "error", rpc_error(err, "a2a.stream error")?).to_string()));
+            frames.push((None, envelope(spec, &req.body, "error", rpc_error(err, "a2a.stream error")?).to_string()));
         }
         Ok(Plan::sse(frames))
     });
@@ -64,7 +65,7 @@ mod tests {
     fn run(kind: &str, spec: Value, req: Value) -> Plan {
         let mut r = Registry::core();
         register(&mut r);
-        r.get(kind).unwrap()(&spec, &req, 0).unwrap()
+        r.get(kind).unwrap()(&spec, &mokksy_core::testing::request(req), 0).unwrap()
     }
 
     #[test]
@@ -106,11 +107,12 @@ mod tests {
         let mut r = Registry::core();
         register(&mut r);
         let spec = json!({"bare": true, "events": [], "error": {"code": 1, "message": "m"}});
-        assert!(r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).is_err());
+        assert!(r.get("a2a.stream").unwrap()(&spec, &mokksy_core::testing::request(json!({"id": 5})), 0).is_err());
         let spec = json!({"events": [], "error": {"code": "x", "message": "m"}});
-        assert!(r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).is_err());
+        assert!(r.get("a2a.stream").unwrap()(&spec, &mokksy_core::testing::request(json!({"id": 5})), 0).is_err());
         let spec = json!({"events": [{}], "error": null});
-        let f = frames(r.get("a2a.stream").unwrap()(&spec, &json!({"id": 5}), 0).unwrap());
+        let f =
+            frames(r.get("a2a.stream").unwrap()(&spec, &mokksy_core::testing::request(json!({"id": 5})), 0).unwrap());
         assert_eq!(f.len(), 1);
     }
 
@@ -125,6 +127,6 @@ mod tests {
     fn error_needs_message() {
         let mut r = Registry::core();
         register(&mut r);
-        assert!(r.get("a2a.error").unwrap()(&json!({}), &Value::Null, 0).is_err());
+        assert!(r.get("a2a.error").unwrap()(&json!({}), &mokksy_core::testing::request(Value::Null), 0).is_err());
     }
 }

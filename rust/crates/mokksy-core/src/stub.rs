@@ -98,7 +98,7 @@ impl Stub {
         let encoder = registry.get(&kind).ok_or_else(|| format!("unknown respond.kind '{kind}'"))?;
         registry
             .check_fields(&kind, &spec.respond)
-            .and_then(|()| encoder(&spec.respond, &Value::Null, 0))
+            .and_then(|()| encoder(&spec.respond, &Default::default(), 0))
             .and_then(|plan| validate(&plan, &spec.respond))
             .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
         spec.matchers.iter().try_for_each(check_matcher)?;
