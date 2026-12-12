@@ -192,4 +192,20 @@ class ScopeTest {
       assertThat(response.get().body().toList()).containsAll(List.of("data: hello"));
     }
   }
+
+  @Test
+  void replyErrorUsesTheGivenStatusBodyAndContentType() throws Exception {
+    // [CLIENT-23]
+    try (var scope = mokksy.scope()) {
+      scope.stream("/broken").replyError(418, "short and stout", "text/plain");
+
+      var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(scope.baseUrl() + "/broken"))
+          .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+      var reply = java.net.http.HttpClient.newHttpClient().send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+
+      assertThat(reply.statusCode()).isEqualTo(418);
+      assertThat(reply.body()).isEqualTo("short and stout");
+      assertThat(reply.headers().firstValue("content-type")).contains("text/plain");
+    }
+  }
 }

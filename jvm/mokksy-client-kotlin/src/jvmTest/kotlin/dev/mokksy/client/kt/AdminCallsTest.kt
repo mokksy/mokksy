@@ -1,0 +1,123 @@
+package dev.mokksy.client.kt
+
+import com.sun.net.httpserver.HttpServer
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.ktor.client.HttpClient
+import io.ktor.client.request.post
+import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import java.net.InetSocketAddress
+import kotlin.random.Random
+import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.seconds
+
+internal class AdminCallsTest {
+    /** Looks healthy and holds one live stream, but refuses every other admin call. */
+    private suspend fun withRefusingServer(block: suspend (MokksyServer) -> Unit) {
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/") { exchange ->
+            val path = exchange.requestURI.path
+            val status = if (path == "/__mokksy/health" || path == "/__mokksy/streams") 200 else 500
+            val body = (if (path == "/__mokksy/streams") """[{"id":"s1"}]""" else "refused").toByteArray()
+            exchange.sendResponseHeaders(status, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.close()
+        }
+        http.start()
+        try {
+            MokksyServer.connect("http://127.0.0.1:${http.address.port}").use { block(it) }
+        } finally {
+            http.stop(0)
+        }
+    }
+
+    @Test
+    suspend fun `reset removes stubs and requests`() {
+        // [CLIENT-42]
+        // own server: reset covers every client of it
+        MokksyServer.start().use { server ->
+            server.register("""{"path":"/ping","respond":{"kind":"raw","body":"hi"}}""")
+            HttpClient().use { http ->
+                http.post("${server.baseUrl()}/ping").bodyAsText() shouldBe "hi"
+                server.requests() shouldNotBe "[]"
+
+                server.reset()
+
+                server.requests() shouldBe "[]"
+                http.post("${server.baseUrl()}/ping").status.value shouldBe 404
+            }
+        }
+    }
+
+    @Test
+    suspend fun `reset fails when the server refuses`() {
+        // [CLIENT-42]
+        withRefusingServer { server ->
+            shouldThrow<IllegalStateException> { server.reset() }.message shouldContain "500"
+        }
+    }
+
+    @Test
+    suspend fun `live stream sends error frames`() {
+        // [CLIENT-63]
+        val path = "/live-error-${Random.nextInt(100000)}"
+        mokksy.stream(path).replyLive()
+        HttpClient().use { http ->
+            coroutineScope {
+                val body = async { http.post(mokksy.baseUrl() + path).bodyAsText() }
+
+                mokksy.awaitLiveStream(path, 5.seconds).chunk("a").error("boom").close()
+
+                withTimeout(5.seconds) { body.await() } shouldBe "data: a\n\nevent: error\ndata: boom\n\n"
+            }
+        }
+    }
+
+    @Test
+    suspend fun `live stream abort breaks the connection`() {
+        // [CLIENT-63]
+        val path = "/live-abort-${Random.nextInt(100000)}"
+        mokksy.stream(path).replyLive()
+        HttpClient().use { http ->
+            coroutineScope {
+                val body = async { runCatching { http.post(mokksy.baseUrl() + path).bodyAsText() } }
+
+                mokksy.awaitLiveStream(path, 5.seconds).abort()
+
+                withTimeout(5.seconds) { body.await() }.isFailure shouldBe true
+            }
+        }
+    }
+
+    @Test
+    suspend fun `close releases the HTTP client`() {
+        // [KT-13]
+        val client = MokksyServer.connect(mokksy.baseUrl())
+
+        client.close()
+
+        // the client shuts down asynchronously
+        withTimeout(5.seconds) {
+            while (runCatching { client.requests() }.isSuccess) delay(20)
+        }
+    }
+
+    @Test
+    suspend fun `live stream commands fail when the server rejects them`() {
+        // [CLIENT-63]
+        withRefusingServer { server ->
+            val live = server.awaitLiveStream("/events", 5.seconds)
+
+            shouldThrow<IllegalStateException> { live.chunk("x") }
+            shouldThrow<IllegalStateException> { live.error("x") }
+            shouldThrow<IllegalStateException> { live.close() }
+            shouldThrow<IllegalStateException> { live.abort() }
+        }
+    }
+}

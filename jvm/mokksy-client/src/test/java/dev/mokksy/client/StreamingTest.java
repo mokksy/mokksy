@@ -71,4 +71,30 @@ class StreamingTest {
 
     assertThat(new String(response.body().readAllBytes())).isEqualTo("{\"n\":1}\n{\"n\":2}\n");
   }
+
+  @Test
+  void liveStreamSendsErrorFrames() throws Exception {
+    // [CLIENT-63]
+    var path = "/live-error-" + UUID.randomUUID();
+    mokksy.stream(path).replyLive();
+    var response = open(path);
+    var live = mokksy.awaitLiveStream(path, Duration.ofSeconds(5));
+
+    live.chunk("a").error("boom");
+    live.close();
+
+    assertThat(new String(response.body().readAllBytes())).isEqualTo("data: a\n\nevent: error\ndata: boom\n\n");
+  }
+
+  @Test
+  void liveStreamAbortBreaksTheConnection() throws Exception {
+    // [CLIENT-63]
+    var path = "/live-abort-" + UUID.randomUUID();
+    mokksy.stream(path).replyLive();
+    var response = open(path);
+
+    mokksy.awaitLiveStream(path, Duration.ofSeconds(5)).abort();
+
+    assertThatThrownBy(response.body()::readAllBytes).isInstanceOf(IOException.class);
+  }
 }
