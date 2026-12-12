@@ -110,3 +110,41 @@ fn anthropic_stream_with_only_a_tool_call_has_no_text_block() {
         expected
     );
 }
+
+fn rejected(spec: Value) -> String {
+    let kind = spec["kind"].as_str().unwrap().to_string();
+    registry().get(&kind).unwrap()(&spec, &testing::request(json!({})), 7).err().unwrap()
+}
+
+#[test]
+fn finish_reason_is_canonical_and_stop_reason_still_works() {
+    // [SRV-84, SRV-85]
+    for key in ["finishReason", "stopReason"] {
+        let spec = json!({"kind": "anthropic.messages", "text": "Hi", key: "max_tokens"});
+        assert_eq!(body(spec)["stop_reason"], "max_tokens");
+    }
+}
+
+#[test]
+fn finish_reason_with_stop_reason_is_rejected() {
+    // [SRV-85]
+    let both = json!({"finishReason": "a", "stopReason": "b"});
+    for (kind, own) in
+        [("anthropic.messages", json!({"text": "Hi"})), ("anthropic.messages.stream", json!({"chunks": ["Hi"]}))]
+    {
+        let mut spec = both.clone();
+        spec["kind"] = json!(kind);
+        spec.as_object_mut().unwrap().extend(own.as_object().unwrap().clone());
+        assert_eq!(rejected(spec), "set `finishReason` or the deprecated `stopReason`, not both");
+    }
+}
+
+#[test]
+fn stream_finish_reason_reaches_the_message_delta() {
+    // [SRV-84, SRV-85]
+    for key in ["finishReason", "stopReason"] {
+        let spec = json!({"kind": "anthropic.messages.stream", "chunks": ["Hi"], key: "max_tokens"});
+        let delta = events(spec, json!({"model": "m"})).into_iter().find(|e| e.0.as_deref() == Some("message_delta"));
+        assert_eq!(delta.unwrap().1["delta"]["stop_reason"], "max_tokens");
+    }
+}

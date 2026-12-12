@@ -6,6 +6,9 @@ type JsonObject = { readonly [key: string]: JsonValue };
 export type GeminiFunctionCall = { readonly name: string; readonly args?: JsonObject };
 type ReplyOptions = { readonly functionCalls?: readonly GeminiFunctionCall[] };
 
+const wire = (calls: readonly GeminiFunctionCall[]) => calls.map(({ name, args }) => ({ name, arguments: args }));
+const calls = ({ functionCalls }: ReplyOptions) => (functionCalls ? { toolCalls: wire(functionCalls) } : {});
+
 /** Gemini `generateContent` and `streamGenerateContent`; the model is part of the path. */
 export class GeminiStub extends Stub {
   #model: string;
@@ -27,11 +30,11 @@ export class GeminiStub extends Stub {
   finishReason(v: string) { this.#finish = { finishReason: v }; return this; }
 
   replyText(text: string, options: ReplyOptions = {}) {
-    return this.reply("gemini.generate", { text, ...options, ...this.#options() }, ":generateContent");
+    return this.reply("gemini.generate", { text, ...calls(options), ...this.#options() }, ":generateContent");
   }
   /** Replies with one or more function calls. */
   replyFunctionCalls(first: GeminiFunctionCall, ...rest: GeminiFunctionCall[]) {
-    return this.reply("gemini.generate", { functionCalls: [first, ...rest], ...this.#options() }, ":generateContent");
+    return this.reply("gemini.generate", { toolCalls: wire([first, ...rest]), ...this.#options() }, ":generateContent");
   }
   /** Answers `generateContent`. */
   override replyError(status: number, body: string, contentType = "application/json") {
@@ -39,7 +42,7 @@ export class GeminiStub extends Stub {
   }
   /** The final frame carries the finish reason and any function calls. */
   replyStream(chunks: readonly string[], options: ReplyOptions = {}) {
-    return this.reply("gemini.generate.stream", { chunks, ...options, ...this.#options() }, ":streamGenerateContent");
+    return this.reply("gemini.generate.stream", { chunks, ...calls(options), ...this.#options() }, ":streamGenerateContent");
   }
 
   #options(): Fields {

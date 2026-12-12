@@ -6,7 +6,7 @@ import dev.mokksy.client.MokksyServer;
 /** Anthropic {@code /v1/messages} stub. */
 public final class AnthropicMessagesStub extends ChatStub<AnthropicMessagesStub> {
   AnthropicMessagesStub(MokksyServer server) {
-    super(server, "/v1/messages", "anthropic.messages", "stopReason", "/system", "/max_tokens");
+    super(server, "/v1/messages", "anthropic.messages", "finishReason", "/system", "/max_tokens");
   }
 
   public AnthropicMessagesStub topK(long v) { return matchEquals("/top_k", String.valueOf(v)); }

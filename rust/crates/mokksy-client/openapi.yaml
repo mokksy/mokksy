@@ -312,6 +312,12 @@ components:
         type:
           type: string
           description: JSON type of the value. Clients should treat a type they do not know as `any`.
+        deprecated:
+          type: boolean
+          description: Present and true for a deprecated alias of another field; it has that field's type.
+        aliasOf:
+          type: string
+          description: The canonical field a deprecated alias stands for.
     StreamInfo:
       type: object
       required: [id, path]

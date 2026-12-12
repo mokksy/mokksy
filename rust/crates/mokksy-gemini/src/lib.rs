@@ -2,25 +2,44 @@
 //! Routes embed project, location and model, so stubs carry the concrete path and need no path patterns.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Encoder, Field, Registry};
-use mokksy_core::spec::{check_keys, chunks_of, str_of, tokens};
+use mokksy_core::spec::{aliased, check_keys, chunks_of, str_of, tokens, tool_calls_of};
 use serde_json::{json, Value};
 
-/// The optional `functionCalls` array `[{name, args?}]` as `functionCall` parts.
+/// The optional `toolCalls` array `[{name, arguments?, id?}]` as `functionCall` parts; `id` is sent only if set.
+/// The deprecated `functionCalls` `[{name, args?}]` is still read.
 fn function_calls(spec: &Value) -> Result<Vec<Value>, String> {
-    let calls = spec.get("functionCalls").and_then(Value::as_array);
-    calls
+    aliased(spec, "toolCalls", "functionCalls")?;
+    if let Some(legacy) = spec.get("functionCalls").and_then(Value::as_array) {
+        return legacy
+            .iter()
+            .map(|c| {
+                check_keys(c, &["name", "args"], "a function call")?;
+                let name = str_of(c, "name").ok_or("a function call needs a `name`")?;
+                let args = c.get("args").cloned().unwrap_or_else(|| json!({}));
+                if !args.is_object() {
+                    return Err(format!("function call `args` must be a JSON object, got {args}"));
+                }
+                Ok(json!({"functionCall": {"name": name, "args": args}}))
+            })
+            .collect();
+    }
+    let given = spec.get("toolCalls").and_then(Value::as_array).into_iter().flatten();
+    tool_calls_of(spec, "call", 0)?
         .into_iter()
-        .flatten()
-        .map(|c| {
-            check_keys(c, &["name", "args"], "a function call")?;
-            let name = str_of(c, "name").ok_or("a function call needs a `name`")?;
-            let args = c.get("args").cloned().unwrap_or_else(|| json!({}));
-            if !args.is_object() {
-                return Err(format!("function call `args` must be a JSON object, got {args}"));
+        .zip(given)
+        .map(|(c, given)| {
+            let mut call = json!({"name": c.name, "args": c.arguments});
+            if given.get("id").is_some() {
+                call["id"] = json!(c.id);
             }
-            Ok(json!({"functionCall": {"name": name, "args": args}}))
+            Ok(json!({"functionCall": call}))
         })
         .collect()
+}
+
+/// Stubs may pin `messageId`; otherwise `responseId` derives from the request counter.
+fn response_id(spec: &Value, id: u64) -> String {
+    str_of(spec, "messageId").map_or_else(|| format!("{id:x}"), String::from)
 }
 
 /// Mock tokens in the request's `contents` text parts.
@@ -56,28 +75,46 @@ fn response(
     })
 }
 
-const GENERATE_FIELDS: &[(&str, Field)] =
-    &[("text", Field::Str), ("functionCalls", Field::Array), ("finishReason", Field::Str), ("model", Field::Str)];
-const STREAM_FIELDS: &[(&str, Field)] =
-    &[("chunks", Field::Array), ("functionCalls", Field::Array), ("finishReason", Field::Str), ("model", Field::Str)];
+const GENERATE_FIELDS: &[(&str, Field)] = &[
+    ("text", Field::Str),
+    ("toolCalls", Field::Array),
+    ("functionCalls", Field::Alias("toolCalls")),
+    ("finishReason", Field::Str),
+    ("model", Field::Str),
+    ("messageId", Field::Str),
+];
+const STREAM_FIELDS: &[(&str, Field)] = &[
+    ("chunks", Field::Array),
+    ("toolCalls", Field::Array),
+    ("functionCalls", Field::Alias("toolCalls")),
+    ("finishReason", Field::Str),
+    ("model", Field::Str),
+    ("messageId", Field::Str),
+];
 
 pub fn register(r: &mut Registry) {
     let generate: Encoder = |spec, req, id| {
         let calls = function_calls(spec)?;
         let text = str_of(spec, "text");
         if text.is_none() && calls.is_empty() {
-            return Err("gemini.generate needs `text` or `functionCalls`".into());
+            return Err("gemini.generate needs `text` or `toolCalls`".into());
         }
         let mut parts: Vec<Value> = text.iter().map(|t| json!({"text": t})).collect();
         parts.extend(calls);
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
-        let body =
-            response(spec, prompt_tokens(&req.body), text.map_or(0, tokens), parts, Some(&finish), &format!("{id:x}"));
+        let body = response(
+            spec,
+            prompt_tokens(&req.body),
+            text.map_or(0, tokens),
+            parts,
+            Some(&finish),
+            &response_id(spec, id),
+        );
         Ok(Plan::json(200, &body))
     };
     let stream: Encoder = |spec, req, id| {
         let finish = str_of(spec, "finishReason").unwrap_or("STOP").to_uppercase();
-        let rid = format!("{id:x}");
+        let rid = response_id(spec, id);
         let chunks = chunks_of(spec)?;
         let calls = function_calls(spec)?;
         // The legacy mock closes every stream with an empty-text chunk; clients rely on seeing it.

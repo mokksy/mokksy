@@ -152,6 +152,17 @@ async fn kinds_list_the_fields_each_kind_reads() {
 }
 
 #[tokio::test]
+async fn kinds_mark_deprecated_aliases() {
+    // [SRV-132]
+    let kinds = client().await.list_kinds().await.unwrap().into_inner();
+    let anthropic = kinds.iter().find(|k| k.kind == "anthropic.messages").unwrap();
+    let field = |n: &str| anthropic.fields.iter().find(|f| f.name == n).unwrap();
+    assert_eq!((field("stopReason").type_.as_str(), field("stopReason").deprecated), ("string", Some(true)));
+    assert_eq!(field("stopReason").alias_of.as_deref(), Some("finishReason"));
+    assert_eq!((field("finishReason").deprecated, field("finishReason").alias_of.clone()), (None, None));
+}
+
+#[tokio::test]
 async fn unchecked_kind_lists_only_common_fields() {
     // [SRV-132]
     let mut registry = mokksy::default_registry();
