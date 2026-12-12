@@ -254,6 +254,9 @@ In TypeScript `reply*` returns the stub id: `await mokksy.requests(id)`.
 
 ### Admin API
 
+The contract is the OpenAPI 3 document [`openapi.yaml`](rust/crates/mokksy-client/openapi.yaml), published at
+<https://mokksy.github.io/mokksy/api/mokksy.oas3.yaml>.
+
 | Endpoint                         | Purpose                                                                |
 |----------------------------------|------------------------------------------------------------------------|
 | `POST /__mokksy/stubs`           | Register a stub (`{method, path, match, once, respond}`); returns `id`  |
