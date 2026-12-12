@@ -23,7 +23,9 @@ abstract class OllamaStub extends Stub {
   }
   /** NDJSON: one line per chunk, then a final line with `done: true`. */
   replyStream(chunks: string[]) {
-    return this.reply(`${this.#kind}.stream`, { chunks, ...this.fields() });
+    return this.reply(`${this.#kind}.stream`, { chunks, ...this.fields() }, "", [
+      { path: "/stream", equalsOrMissing: true },
+    ]);
   }
 }
 

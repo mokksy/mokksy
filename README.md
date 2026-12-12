@@ -132,6 +132,10 @@ The JVM clients run the first server binary they find:
 In this repository, run `cargo build` in `rust/` once and JUnit tests start straight from the IDE (rebuild after
 changing Rust code).
 
+For Gemini, use `gemini()` in Java and Kotlin and `gemini.generate` or `gemini.generate.stream` in raw stubs.
+Existing clients can still use the deprecated `genai()` entry point and the `genai.generate` and
+`genai.generate.stream` response kinds.
+
 ### Install the server
 
 JVM users can skip this: the jar already contains the server. Otherwise, with Homebrew (macOS and Linux):

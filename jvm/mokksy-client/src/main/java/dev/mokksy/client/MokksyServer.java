@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import dev.mokksy.client.a2a.A2AStub;
 import dev.mokksy.client.anthropic.Anthropic;
 import dev.mokksy.client.gemini.Gemini;
+import dev.mokksy.client.genai.Genai;
 import dev.mokksy.client.mcp.McpStub;
 import dev.mokksy.client.ollama.Ollama;
 import dev.mokksy.client.openai.OpenAi;
@@ -146,6 +147,12 @@ public final class MokksyServer implements Server {
   /** Gemini stubs, e.g. {@code gemini().generate(path).replyText("Hi")}. */
   public Gemini gemini() {
     return new Gemini(this);
+  }
+
+  /** @deprecated Use {@link #gemini()} with the same endpoint paths. */
+  @Deprecated
+  public Genai genai() {
+    return new Genai(this);
   }
 
   /** Ollama stubs, e.g. {@code ollama().generate().promptContains("joke").replyText("Knock knock")}. */

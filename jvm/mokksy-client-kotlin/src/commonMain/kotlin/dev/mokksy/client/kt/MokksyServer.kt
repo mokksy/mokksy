@@ -3,6 +3,7 @@ package dev.mokksy.client.kt
 import dev.mokksy.client.kt.a2a.A2AStub
 import dev.mokksy.client.kt.anthropic.Anthropic
 import dev.mokksy.client.kt.gemini.Gemini
+import dev.mokksy.client.kt.genai.Genai
 import dev.mokksy.client.kt.mcp.McpStub
 import dev.mokksy.client.kt.ollama.Ollama
 import dev.mokksy.client.kt.openai.OpenAi
@@ -119,6 +120,10 @@ public class MokksyServer private constructor(
 
     /** Gemini stubs, for example `gemini().generate(path).replyText("Hi")`. */
     public fun gemini(): Gemini = Gemini(this)
+
+    /** Legacy Gemini stubs. Use [gemini] with the same endpoint paths. */
+    @Deprecated("Use gemini()", ReplaceWith("gemini()"))
+    public fun genai(): Genai = Genai(this)
 
     /** Ollama stubs, for example `ollama().generate().promptContains("joke").replyText("Knock knock")`. */
     public fun ollama(): Ollama = Ollama(this)
