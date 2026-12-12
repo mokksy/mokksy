@@ -24,7 +24,9 @@ test:
 .PHONY: apidocs
 apidocs:
 	rm -rf docs/public/apidocs && \
-	$(GRADLE) :docs:dokkaGenerate
+	$(GRADLE) :docs:dokkaGenerate && \
+	mkdir -p docs/public/apidocs/api && \
+	cp rust/crates/mokksy-client/openapi.yaml docs/public/apidocs/api/mokksy.oas3.yaml
 
 .PHONY: knit
 knit:

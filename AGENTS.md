@@ -66,6 +66,15 @@ development purposes.
 - Use the provided `.editorconfig` for consistent formatting
 - For Java code, prefer fluent DSL style over standard bean getters and setter methods
 
+### Requirements
+
+- Requirements live in `specs/*.md` as `- **ID** LEVEL — text` lines (e.g. `SRV-131`, `CLIENT-25`).
+- Use the `spec17` skill (or the `spec17` MCP tools) if available, to find, trace and check requirements.
+- Before adding a requirement, check that its ID is unused in every `specs/*.md` file, and prefer extending
+  an existing requirement over adding a near-duplicate.
+- Tag every test you add or touch with the requirements it covers: `// [SRV-12, SRV-13]` as the first line
+  of the test body (Rust, Kotlin, Java, TS).
+
 ### Testing
 
 - Write comprehensive tests for new features
