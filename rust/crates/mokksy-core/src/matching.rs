@@ -72,6 +72,7 @@ pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
                 .equals
                 .as_ref()
                 .map(|v| format!("equals {v}"))
+                .or_else(|| m.equals_or_missing.as_ref().map(|v| format!("equals {v} or is missing")))
                 .or_else(|| m.contains.as_ref().map(|c| format!("contains '{c}'")))
                 .or_else(|| m.near.map(|n| format!("near {n}")))
                 .unwrap_or_default();
@@ -82,7 +83,11 @@ pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
 }
 
 fn holds(m: &Matcher, body: &Value) -> bool {
-    resolve(&m.path, body).iter().any(|v| {
+    let values = resolve(&m.path, body);
+    if let Some(expected) = &m.equals_or_missing {
+        return values.is_empty() || values.iter().any(|v| json_eq(v, expected));
+    }
+    values.iter().any(|v| {
         m.equals.as_ref().is_none_or(|e| json_eq(v, e))
             && m.contains.as_ref().is_none_or(|c| leaf_contains(v, c))
             && m.near.is_none_or(|n| v.as_f64().is_some_and(|x| (x - n).abs() <= m.epsilon.unwrap_or(1e-6)))
@@ -172,6 +177,7 @@ mod tests {
         let m = |path: &str, c: &str| Matcher {
             path: path.into(),
             equals: None,
+            equals_or_missing: None,
             contains: Some(c.into()),
             near: None,
             epsilon: None,
@@ -186,14 +192,14 @@ mod tests {
         let parts = json!({"messages":[{"role":"user","content":[{"type":"text","text":"say \"hi\"\nnow"}]}]});
         assert!(holds(&m("/messages/[role=user]/content", "say \"hi\"\nnow"), &parts));
         assert!(holds(&m("", "now"), &parts));
-        let eq = Matcher { path: "/t".into(), equals: Some(json!(0.5)), contains: None, near: None, epsilon: None };
+        let eq: Matcher = serde_json::from_value(json!({"path": "/t", "equals": 0.5})).unwrap();
         assert!(holds(&eq, &json!({"t": 0.5})));
     }
 
     #[test]
     fn near_tolerates_f32_rounding() {
         // [SRV-51]
-        let near = |n: f64| Matcher { path: "/t".into(), equals: None, contains: None, near: Some(n), epsilon: None };
+        let near = |n: f64| serde_json::from_value(json!({"path": "/t", "near": n})).unwrap();
         let body = json!({"t": 0.5559474f32 as f64});
         assert!(holds(&near(0.5559474303093578), &body));
         assert!(!holds(&near(0.56), &body));
@@ -237,12 +243,20 @@ mod tests {
     #[test]
     fn equals_compares_numbers_by_value() {
         // [SRV-49]
-        let eq =
-            |want: Value| Matcher { path: "/t".into(), equals: Some(want), contains: None, near: None, epsilon: None };
+        let eq = |want: Value| serde_json::from_value(json!({"path": "/t", "equals": want})).unwrap();
         let body: Value = serde_json::from_str(r#"{"t": 1.0}"#).unwrap();
         assert!(holds(&eq(json!(1)), &body));
         assert!(holds(&eq(serde_json::from_str("1e0").unwrap()), &body));
         assert!(!holds(&eq(json!(2)), &body));
         assert!(holds(&eq(json!(1.0)), &json!({"t": 1})));
+    }
+
+    #[test]
+    fn equals_or_missing_distinguishes_omission_from_null() {
+        let m = serde_json::from_value(json!({"path": "/stream", "equalsOrMissing": false})).unwrap();
+        assert!(holds(&m, &json!({})));
+        assert!(holds(&m, &json!({"stream": false})));
+        assert!(!holds(&m, &json!({"stream": true})));
+        assert!(!holds(&m, &json!({"stream": null})));
     }
 }

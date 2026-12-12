@@ -77,15 +77,23 @@ pub fn register(r: &mut Registry) {
         let rows = spec.get("embeddings").and_then(Value::as_array).ok_or("openai.embeddings needs `embeddings`")?;
         // like the real API: `base64` (the SDKs' default) is little-endian f32 bytes, anything else float arrays
         let base64 = req["encoding_format"] == "base64";
-        let encode = |e: &Value| -> Result<Value, String> {
-            if !base64 {
-                return Ok(e.clone());
-            }
-            let floats = e.as_array().ok_or("an embedding must be an array of numbers")?;
-            let bytes: Option<Vec<u8>> = floats.iter().map(|f| f.as_f64().map(|f| (f as f32).to_le_bytes())).collect::<Option<Vec<_>>>().map(|v| v.concat());
-            Ok(json!(STANDARD.encode(bytes.ok_or("an embedding must be an array of numbers")?)))
-        };
-        let data = rows.iter().enumerate().map(|(i, e)| Ok(json!({"object": "embedding", "index": i, "embedding": encode(e)?}))).collect::<Result<Vec<Value>, String>>()?;
+        let data = rows
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let invalid = || format!("embedding {i} must be an array of finite f32 numbers");
+                let values = row.as_array().ok_or_else(invalid)?;
+                let mut bytes = base64.then(|| Vec::with_capacity(values.len() * size_of::<f32>()));
+                for value in values {
+                    let number = value.as_f64().map(|n| n as f32).filter(|n| n.is_finite()).ok_or_else(invalid)?;
+                    if let Some(bytes) = &mut bytes {
+                        bytes.extend_from_slice(&number.to_le_bytes());
+                    }
+                }
+                let embedding = bytes.map_or_else(|| row.clone(), |bytes| json!(STANDARD.encode(bytes)));
+                Ok(json!({"object": "embedding", "index": i, "embedding": embedding}))
+            })
+            .collect::<Result<Vec<Value>, String>>()?;
         let n = rows.len();
         let body = json!({"object": "list", "data": data, "model": model_of(spec, req), "usage": {"prompt_tokens": n, "total_tokens": n}});
         Ok(Plan::json(200, &body))

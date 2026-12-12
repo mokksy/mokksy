@@ -120,6 +120,16 @@ test("embeddings as floats [SRV-82]", async () => {
   assert.deepEqual(result.data[0].embedding, [0.25, 0.5]);
 });
 
+test("rejects invalid embedding vectors at registration", async () => {
+  const model = newModel();
+  await assert.rejects(mokksy.openaiEmbeddings().model(model).replyEmbeddings([NaN]), /finite f32/);
+  await assert.rejects(mokksy.openaiEmbeddings().model(model).replyEmbeddings([1e100]), /finite f32/);
+  await assert.rejects(mokksy.register({
+    method: "POST", path: "/v1/embeddings",
+    respond: { kind: "openai.embeddings", embeddings: [1] },
+  }), /finite f32/);
+});
+
 test("moderation [SRV-82]", async () => {
   const model = newModel();
   await mokksy.openaiModeration().model(model).category("violence", 0.9, ["text", "image"]).replyFlagged(true);
@@ -143,9 +153,15 @@ test("responses [SRV-82]", async () => {
   assert.deepEqual([response.usage?.input_tokens, response.usage?.output_tokens], [5, 1]);
 });
 
-test("responses stream [SRV-79]", async () => {
+test("responses stream and buffered stubs coexist for the same model [SRV-79]", async () => {
   const model = newModel();
+  await mokksy.openaiResponses().model(model).inputContains("hello").replyText("Hello!");
   await mokksy.openaiResponses().model(model).replyStream(["Ar", "r!"]);
+
+  for (const stream of [undefined, false] as const) {
+    const response = await openai.responses.create({ model, input: "hello", stream });
+    assert.equal(response.output_text, "Hello!");
+  }
 
   const stream = openai.responses.stream({ model, input: "hello" });
   const deltas: string[] = [];

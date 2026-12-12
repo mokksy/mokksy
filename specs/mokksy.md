@@ -32,7 +32,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-25** MUST — Reject an unknown `respond.kind`.
 - **SRV-26** MUST — Reject a `respond` field that its `kind` does not use, has the wrong type, or is required and missing.
 - **SRV-27** MUST — Reject a matcher whose non-empty `path` does not start with `/`.
-- **SRV-28** MUST — Reject a matcher that has none of `equals`, `contains` and `near`.
+- **SRV-28** MUST — Reject a matcher that has none of `equals`, `equalsOrMissing`, `contains` and `near`. When used, `equalsOrMissing` must be the only condition.
 - **SRV-29** MUST — Reject an invalid regular expression, response status, content type or response header at registration.
 - **SRV-30** MUST — Answer `413` to a stub larger than the body limit (SRV-6).
 
@@ -47,7 +47,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-46** MUST — Require every `bodyContains` string to occur in the raw body.
 - **SRV-47** MUST — Resolve a matcher `path` as slash-separated object keys and zero-based array indices where `*` selects every array element and `[key=value]` selects elements whose string `key` equals `value`. An empty path is the whole body.
 - **SRV-48** MUST — Hold a matcher when any value its path selects satisfies it.
-- **SRV-49** MUST — Compare `equals` numbers by numeric value.
+- **SRV-49** MUST — Compare `equals` and `equalsOrMissing` numbers by numeric value. `equalsOrMissing` also matches when the path is absent.
 - **SRV-50** MUST — Apply `contains` to any string or scalar leaf under the selected value.
 - **SRV-51** MUST — Accept a number for `near` within `epsilon`, default `1e-6`.
 - **SRV-52** MUST — Match URL-encoded and multipart bodies by field name; a repeated name becomes an array, and a file part exposes `filename`, `contentType`, `text` and `size`.

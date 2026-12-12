@@ -136,6 +136,8 @@ pub struct Matcher {
     pub path: String,
     #[serde(default)]
     pub equals: Option<Value>,
+    #[serde(default, rename = "equalsOrMissing")]
+    pub equals_or_missing: Option<Value>,
     #[serde(default)]
     pub contains: Option<String>,
     /// Numeric match within `epsilon` (default 1e-6), for values the client sends as 32-bit floats.
@@ -150,8 +152,11 @@ fn check_matcher(m: &Matcher) -> Result<(), String> {
     if !m.path.is_empty() && !m.path.starts_with('/') {
         return Err(format!("matcher path '{}' must be empty or start with '/'", m.path));
     }
-    if m.equals.is_none() && m.contains.is_none() && m.near.is_none() {
-        return Err(format!("matcher '{}' needs `equals` (not null), `contains` or `near`", m.path));
+    if m.equals_or_missing.is_some() && (m.equals.is_some() || m.contains.is_some() || m.near.is_some()) {
+        return Err(format!("matcher '{}' must use `equalsOrMissing` on its own", m.path));
+    }
+    if m.equals.is_none() && m.equals_or_missing.is_none() && m.contains.is_none() && m.near.is_none() {
+        return Err(format!("matcher '{}' needs `equals`, `equalsOrMissing`, `contains` or `near`", m.path));
     }
     Ok(())
 }

@@ -88,7 +88,7 @@ test("sendMessageStream yields the events in order [SRV-88]", async () => {
 
 test("sendMessageStream reads unwrapped events over HTTP+JSON [SRV-89]", async () => {
   const { client, a2a } = await connect("HTTP+JSON");
-  await a2a("/message:stream").bareEvents().replyEvents(streamEvents);
+  await a2a("/message:stream").replyBareEvents(streamEvents);
 
   const events = [];
   for await (const event of client.sendMessageStream(userHi)) events.push(event);

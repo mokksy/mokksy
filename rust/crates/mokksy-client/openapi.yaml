@@ -328,12 +328,14 @@ components:
       description: >
         `path` is a JSON pointer extended with `*` (any array element) and `[key=value]`
         (array elements whose `key` equals `value`). It is empty (the whole body) or starts with `/`.
-        At least one of `equals` (not null), `contains` or `near` is required.
+        At least one of `equals`, `equalsOrMissing`, `contains` or `near` is required.
       required: [path]
       properties:
         path:
           type: string
         equals: {}
+        equalsOrMissing:
+          description: Matches the given non-null value or a path that resolves to no values.
         contains:
           type: string
           nullable: true

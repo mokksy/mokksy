@@ -1,10 +1,15 @@
 import { Stub, type Fields, type StubRegistry } from "./stub.ts";
 
+type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
+type JsonObject = { readonly [key: string]: JsonValue };
+
+export type GeminiFunctionCall = { readonly name: string; readonly args?: JsonObject };
+type ReplyOptions = { readonly functionCalls?: readonly GeminiFunctionCall[] };
+
 /** Gemini `generateContent` and `streamGenerateContent`; the model is part of the path. */
 export class GeminiStub extends Stub {
   #model: string;
   #finish: Fields = {};
-  #functionCalls: object[] = [];
 
   constructor(client: StubRegistry, path: string, model: string) {
     super(client, path);
@@ -21,26 +26,23 @@ export class GeminiStub extends Stub {
   /** `STOP` by default; any other `FinishReason` name, e.g. `MAX_TOKENS`. */
   finishReason(v: string) { this.#finish = { finishReason: v }; return this; }
 
-  /** Adds a function call to the reply (`args` is an object); a stream sends it in its final chunk. */
-  functionCall(name: string, args: object) { this.#functionCalls.push({ name, args }); return this; }
-
-  replyText(text: string) {
-    return this.reply("gemini.generate", { text, ...this.#options() }, ":generateContent");
+  replyText(text: string, options: ReplyOptions = {}) {
+    return this.reply("gemini.generate", { text, ...options, ...this.#options() }, ":generateContent");
   }
-  /** Replies with the function calls and no text. For a stream, use `replyStream([])`. */
-  replyFunctionCalls() {
-    return this.reply("gemini.generate", this.#options(), ":generateContent");
+  /** Replies with one or more function calls. */
+  replyFunctionCalls(first: GeminiFunctionCall, ...rest: GeminiFunctionCall[]) {
+    return this.reply("gemini.generate", { functionCalls: [first, ...rest], ...this.#options() }, ":generateContent");
   }
   /** Answers `generateContent`. */
   override replyError(status: number, body: string, contentType = "application/json") {
     return this.reply("raw", { status, body, contentType }, ":generateContent");
   }
-  /** The server appends an empty-text chunk that carries the finish reason. */
-  replyStream(chunks: string[]) {
-    return this.reply("gemini.generate.stream", { chunks, ...this.#options() }, ":streamGenerateContent");
+  /** The final frame carries the finish reason and any function calls. */
+  replyStream(chunks: readonly string[], options: ReplyOptions = {}) {
+    return this.reply("gemini.generate.stream", { chunks, ...options, ...this.#options() }, ":streamGenerateContent");
   }
 
   #options(): Fields {
-    return { model: this.#model, ...this.#finish, ...(this.#functionCalls.length > 0 && { functionCalls: [...this.#functionCalls] }) };
+    return { model: this.#model, ...this.#finish };
   }
 }
