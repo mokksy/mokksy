@@ -3,6 +3,7 @@
     "module": "NodeNext",
     "target": "ESNext",
     "strict": true,
+    "customConditions": ["mokksy-source"],
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "types": ["node"]

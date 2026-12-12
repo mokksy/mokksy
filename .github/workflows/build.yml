@@ -96,6 +96,14 @@ jobs:
           rustup component add llvm-tools-preview
           make rust-lint rust-deny rust-coverage ts-test
 
+      - name: Set up Node 22 for the package smoke test
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.18
+
+      - name: Smoke test the packed TypeScript package on Node 22
+        run: cd typescript && npm run test:package -w mokksy
+
       - name: Publish Test Report
         uses: mikepenz/action-junit-report@v6
         if: ${{ !cancelled() }} # always run even if the previous step fails
