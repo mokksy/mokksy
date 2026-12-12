@@ -92,7 +92,7 @@ mod tie_tests {
     use super::*;
     use crate::registry::Registry;
     use crate::stub::StubSpec;
-    use serde_json::{json, Value};
+    use serde_json::json;
 
     #[test]
     fn a_tie_is_reported_unless_the_winner_is_once() {
@@ -103,15 +103,7 @@ mod tie_tests {
                 serde_json::from_value(json!({"path": "/x", "once": once, "respond": {"kind": "raw"}})).unwrap();
             engine.register(Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()).unwrap()
         };
-        let request = Request {
-            method: "POST".into(),
-            path: "/x".into(),
-            headers: Default::default(),
-            query: None,
-            body: Value::Null,
-            text: String::new(),
-            scope: None,
-        };
+        let request = Request { method: "POST".into(), path: "/x".into(), ..Default::default() };
         let tied = |engine: &Engine| engine.serve(&request).unwrap().tied_with.and_then(|s| s.id.clone());
 
         add(true);
@@ -134,15 +126,7 @@ mod tie_tests {
         };
         add(".*", true);
         let exact = add("/x", false);
-        let request = Request {
-            method: "GET".into(),
-            path: "/x".into(),
-            headers: Default::default(),
-            query: None,
-            body: Value::Null,
-            text: String::new(),
-            scope: None,
-        };
+        let request = Request { method: "GET".into(), path: "/x".into(), ..Default::default() };
         let found = engine.serve(&request).unwrap();
         assert_eq!(found.stub.id, Some(exact));
         assert!(found.tied_with.is_none());
@@ -157,15 +141,7 @@ mod tie_tests {
                 serde_json::from_value(json!({"id": "X", "path": "/x", "respond": {"kind": "raw"}})).unwrap();
             Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()
         };
-        let request = Request {
-            method: "GET".into(),
-            path: "/x".into(),
-            headers: Default::default(),
-            query: None,
-            body: Value::Null,
-            text: String::new(),
-            scope: None,
-        };
+        let request = Request { method: "GET".into(), path: "/x".into(), ..Default::default() };
 
         engine.register(stub()).unwrap();
         assert!(engine.serve(&request).is_some());

@@ -42,7 +42,7 @@ pub fn register(r: &mut Registry) {
         let mut content: Vec<Value> = text.iter().map(|t| json!({"type": "text", "text": t})).collect();
         content.extend(calls.iter().map(|c| tool_use(c, c.arguments.clone())));
         let body = json!({
-            "id": msg_id(spec, id), "type": "message", "role": "assistant", "model": model_of(spec, req),
+            "id": msg_id(spec, id), "type": "message", "role": "assistant", "model": model_of(spec, &req.body),
             "content": content,
             "stop_reason": stop_reason(spec, &calls), "stop_sequence": null,
             "usage": {"input_tokens": 1, "output_tokens": text.map_or(0, tokens)}
@@ -52,7 +52,7 @@ pub fn register(r: &mut Registry) {
     r.add_checked("anthropic.messages.stream", STREAM_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "toolu", id)?;
         let chunks = if spec.get("chunks").is_none() && !calls.is_empty() { Vec::new() } else { chunks_of(spec)? };
-        let model = model_of(spec, req);
+        let model = model_of(spec, &req.body);
         let ev = |name: &str, v: Value| (Some(name.to_string()), v.to_string());
         let block_start = |index: usize, block: Value| {
             ev("content_block_start", json!({"type": "content_block_start", "index": index, "content_block": block}))

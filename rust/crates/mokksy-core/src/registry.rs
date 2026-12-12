@@ -2,11 +2,13 @@
 //! (e.g. `"openai.chat.stream"`). Encoders turn the stub's `respond` spec + the request
 //! into a [`Plan`]; the engine owns all timing, framing and I/O, so providers never sleep.
 use crate::plan::Plan;
+use crate::request::Request;
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// `spec` is the stub's `respond` object, `req` the parsed request JSON, `id` a unique counter.
-pub type Encoder = fn(spec: &Value, req: &Value, id: u64) -> Result<Plan, String>;
+/// `spec` is the stub's `respond` object, `req` the whole request (method, path, headers, query, parsed body),
+/// `id` a unique counter.
+pub type Encoder = fn(spec: &Value, req: &Request, id: u64) -> Result<Plan, String>;
 
 /// JSON type of a `respond` field.
 #[derive(Clone, Copy, Debug)]
@@ -101,5 +103,17 @@ mod tests {
         assert!(r.get("gemini.generate").is_none());
         r.add("gemini.generate", |_, _, _| Ok(Plan::sse(vec![])));
         assert!(r.get("gemini.generate").is_some() && r.get("raw").is_some());
+    }
+
+    #[test]
+    fn encoders_see_the_whole_request() {
+        // [SRV-135]
+        let mut r = Registry::core();
+        r.add("echo", |_, req, _| Ok(Plan::json(200, &serde_json::json!({"path": req.path, "x": req.headers["x-a"]}))));
+        let req = Request { path: "/p".into(), headers: [("x-a".into(), "1".into())].into(), ..Default::default() };
+        let Plan::Body { body, .. } = r.get("echo").unwrap()(&serde_json::json!({}), &req, 0).unwrap() else {
+            panic!("expected a body")
+        };
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), serde_json::json!({"path": "/p", "x": "1"}));
     }
 }

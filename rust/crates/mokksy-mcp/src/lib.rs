@@ -20,11 +20,11 @@ const RESULT_FIELDS: &[(&str, Field)] = &[("result", Field::Any)];
 const ERROR_FIELDS: &[(&str, Field)] = &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any)];
 
 pub fn register(r: &mut Registry) {
-    r.add_checked("mcp.result", RESULT_FIELDS, |spec, req, _| result(spec, req).map(|v| Plan::json(200, &v)));
-    r.add_checked("mcp.error", ERROR_FIELDS, |spec, req, _| error(spec, req).map(|v| Plan::json(200, &v)));
+    r.add_checked("mcp.result", RESULT_FIELDS, |spec, req, _| result(spec, &req.body).map(|v| Plan::json(200, &v)));
+    r.add_checked("mcp.error", ERROR_FIELDS, |spec, req, _| error(spec, &req.body).map(|v| Plan::json(200, &v)));
     // Streamable HTTP may answer with a single SSE `message` event instead of a JSON body.
     r.add_checked("mcp.result.sse", RESULT_FIELDS, |spec, req, _| {
-        result(spec, req).map(|v| Plan::sse(vec![(Some("message".into()), v.to_string())]))
+        result(spec, &req.body).map(|v| Plan::sse(vec![(Some("message".into()), v.to_string())]))
     });
 }
 
@@ -36,7 +36,7 @@ mod tests {
     fn run(kind: &str, spec: Value, req: Value) -> Plan {
         let mut r = Registry::core();
         register(&mut r);
-        r.get(kind).unwrap()(&spec, &req, 0).unwrap()
+        r.get(kind).unwrap()(&spec, &mokksy_core::testing::request(req), 0).unwrap()
     }
 
     #[test]
@@ -68,6 +68,6 @@ mod tests {
     fn missing_result_is_rejected() {
         let mut r = Registry::core();
         register(&mut r);
-        assert!(r.get("mcp.result").unwrap()(&json!({}), &Value::Null, 0).is_err());
+        assert!(r.get("mcp.result").unwrap()(&json!({}), &mokksy_core::testing::request(Value::Null), 0).is_err());
     }
 }
