@@ -44,6 +44,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-40** MUST — Match a stub only when all of its conditions hold.
 - **SRV-41** MUST — Match `path` exactly, or as a regular expression over the whole path when `pathIsRegex` is true.
 - **SRV-42** MUST — Compare `method` and header names without regard to case, and header values exactly.
+- **SRV-136** MUST — Combine repeated request headers in arrival order with `, ` (`; ` for `cookie`) and keep non-UTF-8 header values lossily, for matching and the journal alike.
 - **SRV-43** MUST — Match each `query` and `cookies` entry by exact value.
 - **SRV-44** MUST — Match each `cookiePatterns` entry as a regular expression over the whole cookie value.
 - **SRV-45** MUST — Fail a stub when the request sends a cookie listed in `absentCookies`.
@@ -87,7 +88,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-93** MUST — On `DELETE /__mokksy/stubs`, remove stubs and keep the journal.
 - **SRV-94** MUST — On `DELETE /__mokksy/requests`, clear the journal and match counts and keep the stubs.
 - **SRV-95** MUST — On `POST /__mokksy/reset`, remove stubs and journal entries.
-- **SRV-96** MUST — Journal every mock request, matched or not, including one rejected with `413`. Entries record method, normalized path, headers, raw query, parsed body and the matched stub ID (if any).
+- **SRV-96** MUST — Journal every mock request, matched or not, including one rejected with `413`. Entries record method, normalized path, receive time (`receivedAtMs`), headers, raw query, parsed body and the matched stub ID (if any).
 - **SRV-97** MUST — Filter `GET /__mokksy/requests` by `stub`, and return the number of entries in `x-mokksy-count`.
 - **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
 - **SRV-99** MUST — Answer an unknown `/__mokksy/*` URL with `404` without journaling it.

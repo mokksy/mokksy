@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::RwLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// One received request and the stub that served it, if any.
 #[derive(Debug, Clone, Serialize)]
@@ -13,6 +14,8 @@ pub struct JournalEntry {
     pub method: String,
     /// Request path.
     pub path: String,
+    /// When the request was received, in milliseconds since the Unix epoch.
+    pub received_at_ms: u64,
     /// Request headers.
     pub headers: HashMap<String, String>,
     /// Raw query string, if any.
@@ -34,6 +37,7 @@ impl Journal {
         self.0.write().unwrap().push(JournalEntry {
             method: req.method.clone(),
             path: req.path.clone(),
+            received_at_ms: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
             headers: req.headers.clone(),
             query: req.query.clone(),
             body: req.body.clone(),

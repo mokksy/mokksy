@@ -425,12 +425,17 @@ components:
           type: string
     JournalEntry:
       type: object
-      required: [method, path, headers, body]
+      required: [method, path, receivedAtMs, headers, body]
       properties:
         method:
           type: string
         path:
           type: string
+        receivedAtMs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: When the request was received, in milliseconds since the Unix epoch.
         headers:
           type: object
           additionalProperties:
