@@ -12,6 +12,8 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-5** MUST — With `--version`, print `mokksy <version>` and exit without listening.
 - **SRV-6** MUST — Limit request bodies, stub registrations included, to 2 MiB, or to `MOKKSY_MAX_BODY_BYTES` when set.
 - **SRV-7** MUST — Exit with code 1 when `MOKKSY_MAX_BODY_BYTES` is not a number of bytes.
+- **SRV-8** MUST — Exit with code 1 and a usage message on stderr for an unknown flag, or for `--port`, `--host` or `--config` without a value.
+- **SRV-9** SHOULD — With `--quiet`, do not log requests and responses on stderr.
 
 ## Config file
 
@@ -55,7 +57,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 
 ## Stub selection
 
-- **SRV-60** MUST — Among matching stubs, prefer in order: the request's scope over shared, more conditions, higher `priority` (default 0), earlier registration.
+- **SRV-60** MUST — Among matching stubs, prefer in order: the request's scope over shared, more conditions, higher `priority` (default 0), an exact path over a regex path (`pathIsRegex`), earlier registration.
 - **SRV-61** MUST — Serve a `once` stub to exactly one request, also under concurrency, then remove it.
 - **SRV-62** SHOULD — Log a warning when only registration order decided between stubs that are not `once`.
 - **SRV-63** MUST — Answer `404` when no stub matches.
@@ -96,6 +98,8 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-101** MUST — Match a stub registered with `?scope={id}` only to requests of that scope.
 - **SRV-102** MUST — Match a stub registered without a scope to requests of every scope.
 - **SRV-103** MUST — With `?scope={id}`, limit listing, removal, clearing and reset to that scope.
+- **SRV-133** MUST — Answer a request to `/__scope//<path>` (empty scope id) with `404` and an `Error` body, without journaling it.
+- **SRV-134** MUST — Answer an admin call with an empty `?scope=` with `400` and an `Error` body.
 
 ## Live streams
 
@@ -108,7 +112,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 ## Request log
 
-- **SRV-120** MUST — Log each mock request's method, path, outcome and body to stderr.
+- **SRV-120** MUST — Log each mock request's method, path, outcome and body to stderr, unless `--quiet` (SRV-9).
 - **SRV-121** MUST — Keep request header values and query strings out of the log (SRV-66).
 - **SRV-122** MUST — Truncate a logged body after 2000 characters.
 - **SRV-123** SHOULD — Color the log when stderr is a terminal; `NO_COLOR` disables color and `FORCE_COLOR` forces it. (manual)

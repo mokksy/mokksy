@@ -119,3 +119,19 @@ async fn another_scopes_stub_is_not_offered_as_the_closest_in_a_404() {
 async fn list_one(url: String) -> Value {
     reqwest::get(url).await.unwrap().json().await.unwrap()
 }
+
+#[tokio::test]
+async fn an_empty_scope_id_is_rejected() {
+    // [SRV-133, SRV-134]
+    let base = serve(mokksy::app()).await;
+    let r = reqwest::get(format!("{base}/__scope//x")).await.unwrap();
+    assert_eq!(r.status(), 404);
+    assert!(r.json::<Value>().await.unwrap()["error"].as_str().unwrap().contains("empty scope id"));
+    assert!(list(format!("{base}/__mokksy/unmatched")).await.is_empty(), "not journaled");
+
+    for url in [format!("{base}/__mokksy/stubs?scope="), format!("{base}/__mokksy/requests?scope=")] {
+        let r = reqwest::get(url).await.unwrap();
+        assert_eq!(r.status(), 400);
+        assert_eq!(r.json::<Value>().await.unwrap()["error"], "scope must not be empty");
+    }
+}

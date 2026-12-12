@@ -132,6 +132,25 @@ fn version_can_be_queried_without_starting_a_server() {
 }
 
 #[test]
+fn unknown_flags_and_missing_values_stop_the_start_with_usage() {
+    // [SRV-8]
+    for args in [&["--bogus"][..], &["--port"]] {
+        let out = mokksy().args(args).output().unwrap();
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("usage: mokksy"));
+        assert!(out.stdout.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn quiet_silences_the_request_log() {
+    // [SRV-9]
+    let server = Server::start(mokksy().arg("--quiet"));
+    assert_eq!(reqwest::get(format!("{}/nothing", server.url)).await.unwrap().status(), 404);
+    assert_eq!(server.finish(), "");
+}
+
+#[test]
 fn unavailable_port_is_reported_as_a_startup_error() {
     // [SRV-3]
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

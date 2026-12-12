@@ -122,6 +122,33 @@ mod tie_tests {
     }
 
     #[test]
+    fn an_exact_path_beats_a_regex_path_without_a_tie() {
+        // [SRV-60, SRV-62]
+        let engine = Engine::default();
+        let registry = Registry::core();
+        let add = |path: &str, regex: bool| {
+            let spec: StubSpec =
+                serde_json::from_value(json!({"path": path, "pathIsRegex": regex, "respond": {"kind": "raw"}}))
+                    .unwrap();
+            engine.register(Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()).unwrap()
+        };
+        add(".*", true);
+        let exact = add("/x", false);
+        let request = Request {
+            method: "GET".into(),
+            path: "/x".into(),
+            headers: Default::default(),
+            query: None,
+            body: Value::Null,
+            text: String::new(),
+            scope: None,
+        };
+        let found = engine.serve(&request).unwrap();
+        assert_eq!(found.stub.id, Some(exact));
+        assert!(found.tied_with.is_none());
+    }
+
+    #[test]
     fn a_removed_stub_id_is_reusable_only_after_its_requests_are_cleared() {
         let engine = Engine::default();
         let registry = Registry::core();

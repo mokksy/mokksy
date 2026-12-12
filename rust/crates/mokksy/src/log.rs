@@ -2,11 +2,18 @@
 use crate::scope::SCOPE_PREFIX;
 use mokksy_core::request::Request;
 use std::io::{IsTerminal, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+
+/// Set by `--quiet`: the request log stays silent.
+pub(crate) static QUIET: AtomicBool = AtomicBool::new(false);
 
 /// Prints the request to stderr; stdout carries only the line that clients read the port from.
 /// Headers are left out, so API keys stay out of test logs.
 pub(crate) fn request(req: &Request, ok: bool, outcome: &str) {
+    if QUIET.load(Ordering::Relaxed) {
+        return;
+    }
     let body = show(&req.text);
     let newline = if body.is_empty() { "" } else { "\n" };
     let scope = req.scope.as_ref().map(|s| format!("{SCOPE_PREFIX}{s}")).unwrap_or_default();
@@ -27,6 +34,9 @@ pub(crate) fn request(req: &Request, ok: bool, outcome: &str) {
 
 /// Prints a buffered response body; streamed bodies are not logged.
 pub(crate) fn response(body: &str) {
+    if QUIET.load(Ordering::Relaxed) {
+        return;
+    }
     let _ = writeln!(std::io::stderr(), "{}\n{}", paint("2", "mokksy: <- response"), show(body));
 }
 

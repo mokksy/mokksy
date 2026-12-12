@@ -182,7 +182,7 @@ public class MokksyServer private constructor(
         id: String,
         commandJson: String,
     ) {
-        val response = send(HttpMethod.Post, "/__mokksy/streams/$id/commands", commandJson)
+        val response = send(HttpMethod.Post, "/__mokksy/streams/${id.encodeURLParameter()}/commands", commandJson)
         check(response.status == HttpStatusCode.NoContent) {
             "Stream command rejected: ${response.status.value} ${response.bodyAsText()}"
         }

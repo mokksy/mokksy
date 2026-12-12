@@ -15,7 +15,6 @@ mokksy-mcp.workspace = true
 mokksy-gemini.workspace = true
 mokksy-a2a.workspace = true
 serde_json.workspace = true
-reqwest = { version = "0.12", default-features = false, features = ["json"] }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { version = "1", features = ["full"] }
 async-stream = "0.3"
@@ -25,6 +24,7 @@ serde.workspace = true
 serde_yaml = "0.9"
 
 [dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tempfile = "3"
 tokio-tungstenite = "0.26"
 futures-util = "0.3"
