@@ -49,7 +49,7 @@ private const val SCOPE_ID_RADIX = 36
  * Use [connect] on any platform; on the JVM, `MokksyServer.start()` also launches a local server.
  *
  * ```kotlin
- * val mokksy = MokksyServer.connect("http://127.0.0.1:8080")
+ * val mokksy = MokksyServer.connect("http://127.0.0.1:4242")
  * mokksy.openai().chat().userMessageContains("hi") responds { text = "Hello" }
  * ```
  *

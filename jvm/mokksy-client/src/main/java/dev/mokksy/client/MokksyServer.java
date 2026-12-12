@@ -83,7 +83,7 @@ public final class MokksyServer implements Server {
    * it running. {@link #reset()} and {@link #verifyNoUnexpectedRequests()} cover all of its clients.
    *
    * <pre>{@code
-   * var mokksy = MokksyServer.connect("http://mokksy.internal:8080");
+   * var mokksy = MokksyServer.connect("http://mokksy.internal:4242");
    * }</pre>
    */
   public static MokksyServer connect(String baseUrl) {

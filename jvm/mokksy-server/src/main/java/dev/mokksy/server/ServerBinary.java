@@ -15,10 +15,10 @@ import java.util.Optional;
 
 /**
  * Finds the native {@code mokksy}; this jar ships it for Linux, macOS and Windows. Run it with
- * {@code java -jar mokksy-server.jar --host 0.0.0.0 --port 8080}, or get its path:
+ * {@code java -jar mokksy-server.jar --host 0.0.0.0 --port 4242}, or get its path:
  *
  * <pre>{@code
- * new ProcessBuilder(ServerBinary.path(), "--port", "8080").inheritIO().start();
+ * new ProcessBuilder(ServerBinary.path(), "--port", "4242").inheritIO().start();
  * }</pre>
  */
 public final class ServerBinary {

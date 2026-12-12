@@ -41,7 +41,7 @@ fn arg(args: &[String], name: &str, default: &str) -> String {
 }
 
 fn bind_addr(args: &[String]) -> String {
-    format!("{}:{}", arg(args, "--host", "127.0.0.1"), arg(args, "--port", "8080"))
+    format!("{}:{}", arg(args, "--host", "127.0.0.1"), arg(args, "--port", "4242"))
 }
 
 /// `--config` must exist; a missing `MOKKSY_CONFIG` file only warns, so an image can set a default path.
@@ -63,10 +63,10 @@ fn build_app(flag: &str, max_body_bytes: usize) -> Result<axum::Router, String> 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn binds_loopback_8080_unless_host_and_port_say_otherwise() {
+    fn binds_loopback_4242_unless_host_and_port_say_otherwise() {
         // [SRV-1]
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(super::bind_addr(&args(&["mokksy"])), "127.0.0.1:8080");
+        assert_eq!(super::bind_addr(&args(&["mokksy"])), "127.0.0.1:4242");
         assert_eq!(super::bind_addr(&args(&["mokksy", "--host", "0.0.0.0", "--port", "9"])), "0.0.0.0:9");
     }
 }

@@ -48,3 +48,8 @@ tasks.test {
     // re-run tests when the Rust binary changes
     inputs.file(providers.environmentVariable("MOKKSY_BIN").orElse(rootDir.resolve("../rust/target/debug/mokksy").path))
 }
+
+// The fluent builders are self-describing; keep doclint's other checks (broken tags, bad HTML), drop "missing @param/@return/comment".
+tasks.javadoc {
+    (options as StandardJavadocDocletOptions).addStringOption("Xdoclint:all,-missing", "-quiet")
+}
