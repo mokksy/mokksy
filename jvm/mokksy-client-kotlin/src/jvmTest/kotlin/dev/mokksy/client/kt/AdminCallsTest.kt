@@ -103,9 +103,16 @@ internal class AdminCallsTest {
         client.close()
 
         // the client shuts down asynchronously
-        withTimeout(5.seconds) {
-            while (runCatching { client.requests() }.isSuccess) delay(20)
-        }
+        val failure =
+            withTimeout(5.seconds) {
+                var error: Throwable? = null
+                while (error == null) {
+                    error = runCatching { client.requests() }.exceptionOrNull()
+                    if (error == null) delay(20)
+                }
+                error
+            }
+        failure shouldNotBe null
     }
 
     @Test
