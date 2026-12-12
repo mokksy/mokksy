@@ -34,9 +34,9 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-23** MUST — Reject a non-blank `name` already used by a stub in the same scope.
 - **SRV-24** MUST — Answer `400` with an `error` message for a malformed stub or an unknown top-level field.
 - **SRV-25** MUST — Reject an unknown `respond.kind`.
-- **SRV-26** MUST — Reject a `respond` field that its `kind` does not use, has the wrong type, or is required and missing.
-- **SRV-27** MUST — Reject a matcher whose non-empty `path` does not start with `/`.
-- **SRV-28** MUST — Reject a matcher that has none of `equals`, `equalsOrMissing`, `contains` and `near`. When used, `equalsOrMissing` must be the only condition.
+- **SRV-26** MUST — Reject a `respond` field that its `kind` does not use, has the wrong type, or is required and missing. Check the common fields on every kind: `delayMs` and `chunkDelayMs` are non-negative integers, `headers` is an object.
+- **SRV-27** MUST — Reject a matcher whose non-empty `path` neither starts with `/` nor names a target of SRV-138 (with a non-empty name for `header:`, `query:` and `cookie:`).
+- **SRV-28** MUST — Reject a matcher that has none of `equals`, `equalsOrMissing`, `contains`, `matches` and `near`. When used, `equalsOrMissing` must be the only condition.
 - **SRV-29** MUST — Reject an invalid regular expression, a response status outside 200-599, content type or response header at registration.
 - **SRV-30** MUST — Answer `413` to a stub larger than the body limit (SRV-6).
 
@@ -58,7 +58,6 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-52** MUST — Match URL-encoded and multipart bodies by field name; a repeated name becomes an array, and a file part exposes `filename`, `contentType`, `text` and `size`.
 - **SRV-138** MUST — Select a matcher's target by its `path`: `header:<name>` (name without regard to case), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` or `method` address that part of the request as strings, and an absent header, parameter or cookie has no values; an empty path or one starting with `/` addresses the body.
 - **SRV-139** MUST — Hold a `matches` matcher when a selected string value matches its regular expression over the whole value; a non-string value does not.
-- **SRV-140** MUST — Reject at registration a matcher path with an unknown target or an empty name, and a `matches` that is not a valid regular expression.
 
 ## Stub selection
 
@@ -96,17 +95,16 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-97** MUST — Filter `GET /__mokksy/requests` by `stub`, and return the number of entries in `x-mokksy-count`.
 - **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
 - **SRV-99** MUST — Answer an unknown `/__mokksy/*` URL with `404` without journaling it.
-- **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; reject a common field of the wrong type (`delayMs` and `chunkDelayMs` must be non-negative integers, `headers` an object) on every kind.
+- **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected.
 
 ## Scopes
 
 - **SRV-100** MUST — Treat a request to `/__scope/{id}/<path>` as a request for `<path>` in scope `{id}`.
 - **SRV-101** MUST — Match a stub registered with `?scope={id}` only to requests of that scope.
 - **SRV-102** MUST — Match a stub registered without a scope to requests of every scope.
-- **SRV-103** MUST — With `?scope={id}`, limit listing, removal, clearing and reset to that scope.
+- **SRV-103** MUST — With `?scope={id}`, limit listing, removal, clearing and reset to that scope; with `?unscoped=true`, to stubs, requests and streams without a scope.
 - **SRV-133** MUST — Answer a request to `/__scope//<path>` (empty scope id) with `404` and an `Error` body, without journaling it.
-- **SRV-134** MUST — Answer an admin call with an empty `?scope=` with `400` and an `Error` body.
-- **SRV-141** MUST — With `?unscoped=true`, limit listing, removal, clearing and reset to stubs, requests and streams without a scope; reject it together with `scope` with `400`.
+- **SRV-134** MUST — Answer an admin call with an empty `?scope=`, or with both `scope` and `unscoped=true`, with `400` and an `Error` body.
 
 ## Live streams
 

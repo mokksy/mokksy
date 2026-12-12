@@ -138,7 +138,7 @@ async fn an_empty_scope_id_is_rejected() {
 
 #[tokio::test]
 async fn unscoped_reset_and_listing_leave_scoped_stubs_alone() {
-    // [SRV-141]
+    // [SRV-95, SRV-103]
     let base = serve(mokksy::app()).await;
     add(&base, "", "shared", json!({})).await;
     add(&base, "?scope=a", "A", json!({})).await;
@@ -159,7 +159,7 @@ async fn unscoped_reset_and_listing_leave_scoped_stubs_alone() {
 
 #[tokio::test]
 async fn scope_combined_with_unscoped_is_rejected() {
-    // [SRV-141]
+    // [SRV-134]
     let base = serve(mokksy::app()).await;
     let r = reqwest::get(format!("{base}/__mokksy/stubs?scope=a&unscoped=true")).await.unwrap();
     assert_eq!(r.status(), 400);

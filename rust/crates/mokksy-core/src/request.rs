@@ -47,7 +47,7 @@ mod scope_filter_tests {
 
     #[test]
     fn admits_by_scope() {
-        // [SRV-103, SRV-141]
+        // [SRV-103]
         assert!(ScopeFilter::All.admits(None) && ScopeFilter::All.admits(Some("a")));
         assert!(ScopeFilter::Default.admits(None) && !ScopeFilter::Default.admits(Some("a")));
         assert!(ScopeFilter::Only("a").admits(Some("a")));
