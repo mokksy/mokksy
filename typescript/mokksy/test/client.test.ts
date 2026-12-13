@@ -55,13 +55,18 @@ test("open rejects an unreachable environment URL", async () => {
 test("open explicit binary overrides the environment binary and owns the process", async () => {
   // [CLIENT-12, CLIENT-13]
   const moduleUrl = new URL("../src/client.ts", import.meta.url).href;
-  const script = `import { MokksyClient } from ${JSON.stringify(moduleUrl)};
+  const script = `import assert from "node:assert/strict";
+    import { MokksyClient } from ${JSON.stringify(moduleUrl)};
     const client = await MokksyClient.open({ binary: process.argv[1] });
-    console.log((await fetch(client.baseUrl + "/__mokksy/health")).status); client.close();`;
+    try {
+      const response = await fetch(client.baseUrl + "/__mokksy/health");
+      assert.equal(response.status, 200);
+    } finally {
+      client.close();
+    }`;
   const env: NodeJS.ProcessEnv = { ...process.env, MOKKSY_BIN: "/no/such/mokksy" };
   delete env.MOKKSY_URL;
-  const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script, BIN], { env });
-  assert.equal(stdout.trim(), "200");
+  await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script, BIN], { env });
 });
 
 const chat = (baseUrl: string, model: string, user: string) =>
