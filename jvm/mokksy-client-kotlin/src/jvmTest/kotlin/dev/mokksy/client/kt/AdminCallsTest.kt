@@ -63,6 +63,7 @@ internal class AdminCallsTest {
         }
     }
 
+    @Suppress("StringShouldBeRawString") // SSE frames end in blank lines, clearer escaped
     @Test
     suspend fun `live stream sends error frames`() {
         // [CLIENT-63]

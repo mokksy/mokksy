@@ -1,6 +1,5 @@
 package dev.mokksy.aimocks.a2a.model
 
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test

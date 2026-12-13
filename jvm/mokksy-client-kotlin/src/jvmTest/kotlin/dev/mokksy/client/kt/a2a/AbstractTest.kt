@@ -1,7 +1,6 @@
 package dev.mokksy.client.kt.a2a
 
 import dev.mokksy.a2a.client.A2AClientFactory
-import dev.mokksy.client.kt.a2a.A2aMock
 import dev.mokksy.client.kt.mokksy
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.request.header
