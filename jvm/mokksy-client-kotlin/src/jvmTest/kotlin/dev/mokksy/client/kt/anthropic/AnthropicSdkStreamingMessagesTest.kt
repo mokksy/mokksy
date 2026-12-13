@@ -2,8 +2,6 @@ package dev.mokksy.client.kt.anthropic
 
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.Metadata
-import dev.mokksy.client.kt.anthropic.messages
-import dev.mokksy.client.kt.responds
 import dev.mokksy.client.kt.respondsStream
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
