@@ -39,7 +39,7 @@ knit = "0.5.1"
 vanniktechMavenPublish = "0.37.0"
 
 [libraries]
-gson = { module = "com.google.code.gson:gson", version = "2.12.1" }
+gson = { module = "com.google.code.gson:gson", version = "2.15.0" }
 # build-logic dependencies
 dokka-gradle-plugin = { module = "org.jetbrains.dokka:dokka-gradle-plugin", version.ref = "dokka" }
 gradle-maven-publish-plugin = { module = "com.vanniktech:gradle-maven-publish-plugin", version.ref = "vanniktechMavenPublish" }
