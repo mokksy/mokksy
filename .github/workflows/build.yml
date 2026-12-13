@@ -99,7 +99,7 @@ jobs:
       - name: Set up Node 22 for the package smoke test
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 22.18
+          node-version: 22.24
 
       - name: Smoke test the packed TypeScript package on Node 22
         run: cd typescript && npm run test:package -w mokksy
