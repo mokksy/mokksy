@@ -131,6 +131,8 @@ fn ollama_rejects_a_tool_call_id_and_mixed_shapes() {
         registry().get("ollama.chat").unwrap()(&spec, &testing::request(json!({})), 7).err().unwrap()
     };
     assert_eq!(reject(json!([{"name": "a", "id": "x"}])), "Ollama tool calls have no `id`");
+    let raw_with_id = json!([{"id": "x", "function": {"name": "a", "arguments": {}}}]);
+    assert_eq!(reject(raw_with_id), "Ollama tool calls have no `id`");
     let mixed = json!([{"name": "a"}, {"function": {"name": "b", "arguments": {}}}]);
     assert!(reject(mixed).contains("mixes"));
 }

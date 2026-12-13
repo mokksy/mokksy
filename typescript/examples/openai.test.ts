@@ -173,6 +173,7 @@ test("responses stream and buffered stubs coexist for the same model [SRV-79]", 
 });
 
 test("scopes keep identical stubs apart", async () => {
+  // [SRV-101, CLIENT-31]
   const model = newModel();
   const [a, b] = [mokksy.scope(), mokksy.scope()];
   const stubA = await a.openaiChat().model(model).header("authorization", "Bearer test-key").replyText("A");

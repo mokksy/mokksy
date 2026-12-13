@@ -182,6 +182,7 @@ test("a push notification config is listed, then deleted [SRV-88]", async () => 
 
 // The client has no getExtendedAgentCard(); getAgentCard() fetches it only when the card sets capabilities.extendedAgentCard.
 test("getAgentCard fetches the extended card when the card advertises it [SRV-88]", async () => {
+  // [SRV-88]
   const { client, a2a } = await connect("JSONRPC", { extendedAgentCard: true });
   await a2a().method("GetExtendedAgentCard").replyResult({
     name: "Joker (extended)", description: "tells jokes", version: "1.0.0", supportedInterfaces: [],

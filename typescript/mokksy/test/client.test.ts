@@ -24,6 +24,7 @@ const chat = (baseUrl: string, model: string, user: string) =>
   });
 
 test("once stubs serve a single request, then 404 is journaled", async () => {
+  // [SRV-61]
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
@@ -40,6 +41,7 @@ test("once stubs serve a single request, then 404 is journaled", async () => {
 });
 
 test("removeStub and unknown kind", async () => {
+  // [CLIENT-32]
   const model = `gpt-${crypto.randomUUID()}`;
   const stub = await mokksy.openaiChat().model(model).replyText("x");
   assert.equal(await stub.remove(), true);
@@ -295,6 +297,20 @@ test("a specific replyError beats a generic replyText for the same model", async
     const ask = (content: string) => post(url, { model, messages: [{ role: "user", content }] });
     assert.equal((await ask("boom")).status, 500);
     assert.equal((await ask("fine")).status, 200);
+  } finally {
+    await s.reset();
+  }
+});
+
+test("replyError with the same filters beats replyText and replyStream", async () => {
+  // [CLIENT-36]
+  const model = `gpt-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    await s.openaiChat().model(model).replyText("fine");
+    await s.openaiChat().model(model).replyError(500, "{}");
+    const status = (await post(`${s.baseUrl}/v1/chat/completions`, { model, messages: [] })).status;
+    assert.equal(status, 500);
   } finally {
     await s.reset();
   }

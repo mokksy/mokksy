@@ -90,7 +90,9 @@ export class Stub {
   protected errorPriority = 0;
 
   replyError(status: number, body: string, contentType = "application/json"): Promise<RegisteredStub> {
-    return this.reply("raw", { status, body, contentType }, "", [], this.errorPriority);
+    // Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
+    const offsetsStream = this.errorPriority > 0 ? [{ path: "method", equals: "POST" }] : [];
+    return this.reply("raw", { status, body, contentType }, "", offsetsStream, this.errorPriority);
   }
 
   protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = [], priority = 0): Promise<RegisteredStub> {
