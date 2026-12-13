@@ -1,3 +1,4 @@
+/// <reference lib="esnext.disposable" preserve="true" />
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 

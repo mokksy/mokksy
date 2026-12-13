@@ -109,10 +109,14 @@ export class MokksyClient implements StubAdmin {
   /** How many requests the stub with `stubId` served; unlike the stub itself, this still counts after it is consumed. */
   async matchCount(stubId: string): Promise<number> {
     const r = await this.#send("GET", `/__mokksy/requests?stub=${encodeURIComponent(stubId)}`);
-    if (!r.ok) throw new Error(`Cannot read requests: ${r.status} ${await r.text()}`);
-    const count = r.headers.get("x-mokksy-count");
-    if (count === null || !/^\d+$/.test(count)) throw new Error(`The server sent no valid x-mokksy-count header: ${count}`);
-    return parseInt(count, 10);
+    try {
+      if (!r.ok) throw new Error(`Cannot read requests: ${r.status} ${await r.text()}`);
+      const count = r.headers.get("x-mokksy-count");
+      if (count === null || !/^\d+$/.test(count)) throw new Error(`The server sent no valid x-mokksy-count header: ${count}`);
+      return parseInt(count, 10);
+    } finally {
+      await r.body?.cancel().catch(() => {});
+    }
   }
 
   /** Requests no stub matched, or only those whose closest stub was `closestStubId`. */

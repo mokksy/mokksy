@@ -106,12 +106,15 @@ fn stub_info(counts: &HashMap<String, u64>, stub: Arc<mokksy_core::stub::Stub>) 
 }
 
 async fn stubs(State(s): State<Shared>, filter: Filter) -> Json<Vec<StubInfo>> {
+    // reset/clear take the write lock; reading under the read lock keeps stubs and counts consistent
+    let _lifecycle = s.lifecycle.read().await;
     let counts = s.engine.match_counts();
     Json(s.engine.stubs(filter.scope()).into_iter().map(|stub| stub_info(&counts, stub)).collect())
 }
 
 /// 200 `StubInfo`, or 404 if no stub with this id is in the selected scopes.
 async fn stub(State(s): State<Shared>, Path(id): Path<String>, filter: Filter) -> Response {
+    let _lifecycle = s.lifecycle.read().await;
     let counts = s.engine.match_counts();
     match s.engine.stubs(filter.scope()).into_iter().find(|stub| stub.id.as_deref() == Some(&id)) {
         Some(stub) => Json(stub_info(&counts, stub)).into_response(),

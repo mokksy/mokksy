@@ -48,6 +48,7 @@ async fn invalid_respond_is_a_documented_400() {
 
 #[tokio::test]
 async fn journal_and_reset_match_the_spec() {
+    // [SRV-95, SRV-97, SRV-98]
     let c = client().await;
     c.add_stub(None, None, &stub("/hit")).await.unwrap();
     let base = c.baseurl().to_string();
