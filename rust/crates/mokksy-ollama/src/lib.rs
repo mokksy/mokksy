@@ -40,9 +40,6 @@ fn line(spec: &Value, req: &Value, field: (&str, Value), done: bool) -> String {
 /// `[{function: {name, arguments}}]` passes through unchanged. Ollama has no tool call `id`.
 fn tool_calls(spec: &Value) -> Result<Vec<Value>, String> {
     let given = spec.get("toolCalls").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-    if given.iter().any(|c| c.get("id").is_some()) {
-        return Err("Ollama tool calls have no `id`".into());
-    }
     let raw = given.iter().filter(|c| c.get("function").is_some()).count();
     if raw == given.len() {
         if raw > 0 {
@@ -50,6 +47,9 @@ fn tool_calls(spec: &Value) -> Result<Vec<Value>, String> {
         }
     } else if raw > 0 {
         return Err("`toolCalls` mixes `{name, arguments}` and raw `{function}` elements".into());
+    }
+    if given.iter().any(|c| c.get("id").is_some()) {
+        return Err("Ollama tool calls have no `id`".into());
     }
     Ok(tool_calls_of(spec, "", 0)?
         .into_iter()
