@@ -1,8 +1,6 @@
 package dev.mokksy.server;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -48,13 +46,39 @@ public final class ServerBinary {
         builder.environment().putIfAbsent("FORCE_COLOR", "1");
       }
       var process = builder.start();
-      forwardLog(process);
-      var line = new BufferedReader(new InputStreamReader(process.getInputStream())).readLine();
-      if (line == null || !line.startsWith("MOKKSY_LISTENING ")) {
+      // a hung binary: destroying it closes stdout, which ends the blocking readLine below
+      var ready = new java.util.concurrent.CompletableFuture<Void>();
+      ready.orTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+          .exceptionally(timeout -> {
+            // a wrapper script keeps stdout open through its child, so kill that too
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+            return null;
+          });
+      // the server prints nothing else to stdout after this line; keep it that way, the pipe is closed here
+      try (var readiness = process.inputReader(StandardCharsets.UTF_8)) {
+        forwardLog(process);
+        var line = readiness.readLine();
+        if (!ready.complete(null)) {
+          // the watchdog killed the process just after it printed the line
+          throw new IllegalStateException("mokksy did not report a listening address within 30s");
+        }
+        if (line == null || !line.startsWith("MOKKSY_LISTENING ")) {
+          throw new IllegalStateException("Unexpected mokksy startup output: " + line);
+        }
+        return new LocalServer(process, line.substring("MOKKSY_LISTENING ".length()).trim());
+      } catch (IOException | RuntimeException e) {
+        ready.complete(null);
+        var timedOut = ready.isCompletedExceptionally();
         process.destroy();
-        throw new IllegalStateException("Unexpected mokksy startup output: " + line);
+        if (timedOut) {
+          throw new IllegalStateException("mokksy did not report a listening address within 30s", e);
+        }
+        if (e instanceof IOException io) {
+          throw new IllegalStateException("Cannot read the startup output of " + binary, io);
+        }
+        throw (RuntimeException) e;
       }
-      return new LocalServer(process, line.substring("MOKKSY_LISTENING ".length()).trim());
     } catch (IOException e) {
       throw new IllegalStateException(
           "Cannot start " + binary + ". Set -Dmokksy.bin or MOKKSY_BIN to a mokksy binary"
@@ -66,9 +90,13 @@ public final class ServerBinary {
   // Redirect.INHERIT would bypass System.err, which is what Gradle and IDEs capture
   private static void forwardLog(Process process) {
     var thread = new Thread(
-        () -> new BufferedReader(new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))
-            .lines()
-            .forEach(line -> System.err.println(line)),
+        () -> {
+          try (var log = process.errorReader(StandardCharsets.UTF_8)) {
+            log.lines().forEach(line -> System.err.println(line));
+          } catch (IOException | UncheckedIOException e) {
+            // the process ended and closed its stderr
+          }
+        },
         "mokksy-log");
     thread.setDaemon(true);
     thread.start();
@@ -80,6 +108,7 @@ public final class ServerBinary {
    * jar; {@code mokksy} on {@code PATH}.
    */
   public static String path() {
+    // [CLIENT-13, JAVA-11]
     var configured = System.getProperty("mokksy.bin", System.getenv("MOKKSY_BIN"));
     if (configured != null) {
       return configured;

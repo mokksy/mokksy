@@ -1,15 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApiError, FinishReason, GoogleGenAI } from "@google/genai";
-import { mokksy } from "./mokksy.ts";
+import { test } from "./mokksy.ts";
 
 const geminiAt = (baseUrl: string, timeout?: number) =>
   new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl, apiVersion: "v1beta", timeout } });
-const gemini = geminiAt(mokksy.baseUrl);
 const newModel = () => `gemini-${crypto.randomUUID()}`;
 const weatherCall = { name: "get_weather", args: { city: "Tallinn" } };
 
-test("generateContent text, finish reason and matching [SRV-87]", async () => {
+test("generateContent text, finish reason and matching", async (mokksy) => {
+  // [SRV-87]
+  const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).temperature(0.5).topP(0.25).topK(40).seed(42).maxOutputTokens(100)
     .systemMessageContains("pirate").userMessageContains("hello").replyText("Hello!");
@@ -24,7 +24,9 @@ test("generateContent text, finish reason and matching [SRV-87]", async () => {
   assert.equal(response.modelVersion, model);
 });
 
-test("a custom finish reason surfaces as the SDK enum [SRV-87]", async () => {
+test("a custom finish reason surfaces as the SDK enum", async (mokksy) => {
+  // [SRV-87]
+  const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).finishReason("MAX_TOKENS").replyText("Cut o");
 
@@ -33,7 +35,9 @@ test("a custom finish reason surfaces as the SDK enum [SRV-87]", async () => {
   assert.equal(response.candidates?.[0].finishReason, FinishReason.MAX_TOKENS);
 });
 
-test("streams text across chunks, then an empty chunk with the finish reason [SRV-87]", async () => {
+test("streams text across chunks, then an empty chunk with the finish reason", async (mokksy) => {
+  // [SRV-87]
+  const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
 
@@ -48,7 +52,9 @@ test("streams text across chunks, then an empty chunk with the finish reason [SR
   assert.deepEqual(finishes, [undefined, undefined, undefined, FinishReason.STOP]);
 });
 
-test("usageMetadata counts request and reply words [SRV-130]", async () => {
+test("usageMetadata counts request and reply words", async (mokksy) => {
+  // [SRV-130]
+  const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).replyText("Hello there world");
 
@@ -60,7 +66,9 @@ test("usageMetadata counts request and reply words [SRV-130]", async () => {
   );
 });
 
-test("generateContent returns a function call [SRV-78]", async () => {
+test("generateContent returns a function call", async (mokksy) => {
+  // [SRV-78]
+  const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).replyFunctionCalls(weatherCall);
 
@@ -71,7 +79,9 @@ test("generateContent returns a function call [SRV-78]", async () => {
   assert.equal(response.candidates?.[0].finishReason, FinishReason.STOP);
 });
 
-test("a stream sends the function call in its final chunk [SRV-78]", async () => {
+test("a stream sends the function call in its final chunk", async (mokksy) => {
+  // [SRV-78]
+  const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).replyStream(["Checking"], { functionCalls: [weatherCall] });
 
@@ -89,7 +99,9 @@ test("a stream sends the function call in its final chunk [SRV-78]", async () =>
   assert.deepEqual(calls, [["get_weather", { city: "Tallinn" }]]);
 });
 
-test("chat sends the latest user message", async () => {
+test("chat sends the latest user message", async (mokksy) => {
+  // [SRV-87]
+  const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).userMessageContains("second").replyText("2nd");
   const chat = gemini.chats.create({ model, history: [{ role: "user", parts: [{ text: "first" }] }, { role: "model", parts: [{ text: "1st" }] }] });
@@ -100,7 +112,9 @@ test("chat sends the latest user message", async () => {
 });
 
 for (const [status, code] of [[400, "INVALID_ARGUMENT"], [429, "RESOURCE_EXHAUSTED"], [500, "INTERNAL"]] as const) {
-  test(`HTTP ${status} becomes ApiError`, async () => {
+  test(`HTTP ${status} becomes ApiError`, async (mokksy) => {
+    // [SRV-73]
+    const gemini = geminiAt(mokksy.baseUrl);
     const model = newModel();
     await mokksy.gemini(model).replyError(status, JSON.stringify({ error: { code: status, message: "nope", status: code } }));
 
@@ -111,7 +125,8 @@ for (const [status, code] of [[400, "INVALID_ARGUMENT"], [429, "RESOURCE_EXHAUST
   });
 }
 
-test("a reply slower than the SDK timeout aborts with AbortError [SRV-70]", async () => {
+test("a reply slower than the SDK timeout aborts with AbortError", async (mokksy) => {
+  // [SRV-70]
   const model = newModel();
   const s = mokksy.scope();
   try {

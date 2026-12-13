@@ -29,7 +29,7 @@ class ToolCallTest {
 
   @BeforeAll
   static void start() {
-    mokksy = MokksyServer.start();
+    mokksy = MokksyServer.shared().scope();
   }
 
   @AfterAll

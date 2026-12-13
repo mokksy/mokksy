@@ -15,7 +15,7 @@ import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
 
-/** The shared server: started by the tests on the JVM, found through `MOKKSY_URL` elsewhere. */
+/** The shared server selected by the platform test fixture. */
 internal expect suspend fun testServer(): MokksyServer
 
 /** Runs on every target; `runTest` is what multiplatform users write, so its virtual clock must be harmless. */
@@ -23,15 +23,17 @@ internal class MokksyServerCommonTest {
     @Test
     fun `should register a stub and serve it`() =
         runTest {
-            val mokksy = testServer()
-            val model = "gpt-${Random.nextInt(100000)}"
-            mokksy.openai().chat().model(model).userMessageContains("common") responds { text = "Hello, KMP" }
+            // [KT-30, SRV-80]
+            testServer().withScope { mokksy ->
+                val model = "gpt-${Random.nextInt(100000)}"
+                mokksy.openai().chat().model(model).userMessageContains("common") responds { text = "Hello, KMP" }
 
-            HttpClient().use { http ->
-                http
-                    .post("${mokksy.baseUrl()}/v1/chat/completions") {
-                        setBody("""{"model":"$model","messages":[{"role":"user","content":"common"}]}""")
-                    }.bodyAsText() shouldContain "Hello, KMP"
+                HttpClient().use { http ->
+                    http
+                        .post("${mokksy.baseUrl()}/v1/chat/completions") {
+                            setBody("""{"model":"$model","messages":[{"role":"user","content":"common"}]}""")
+                        }.bodyAsText() shouldContain "Hello, KMP"
+                }
             }
         }
 
@@ -39,15 +41,16 @@ internal class MokksyServerCommonTest {
     fun `should feed a live stream`() =
         runTest {
             // [CLIENT-61]
-            val mokksy = testServer()
-            val path = "/live-${Random.nextInt(100000)}"
-            mokksy.stream(path).replyLive()
+            testServer().withScope { mokksy ->
+                val path = "/live-${Random.nextInt(100000)}"
+                mokksy.stream(path).replyLive()
 
-            HttpClient().use { http ->
-                val body = async { http.post(mokksy.baseUrl() + path).bodyAsText() }
-                mokksy.awaitLiveStream(path, 5.seconds).chunk("first").close()
+                HttpClient().use { http ->
+                    val body = async { http.post(mokksy.baseUrl() + path).bodyAsText() }
+                    mokksy.awaitLiveStream(path, 5.seconds).chunk("first").close()
 
-                body.await() shouldContain "data: first"
+                    body.await() shouldContain "data: first"
+                }
             }
         }
 
@@ -68,7 +71,7 @@ internal class MokksyServerCommonTest {
     @Test
     fun `should fail to connect when nothing listens`() =
         runTest {
-            // [KT-11, CLIENT-10]
+            // [CLIENT-10]
             val e = shouldThrow<IllegalStateException> { MokksyServer.connect("http://127.0.0.1:9/") }
 
             e.message shouldBe "Cannot reach mokksy at http://127.0.0.1:9/"

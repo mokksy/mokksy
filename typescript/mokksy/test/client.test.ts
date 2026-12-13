@@ -5,6 +5,8 @@ import { request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { AssertionError } from "node:assert";
 import { MokksyClient, MokksyServer } from "../src/index.ts";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 let server: MokksyServer;
 let mokksy: MokksyClient;
@@ -15,6 +17,52 @@ before(async () => {
   mokksy = new MokksyClient(server.baseUrl);
 });
 after(() => server.close());
+
+test("open connects to an explicit URL and does not own it", async () => {
+  // [CLIENT-12]
+  const client = await MokksyClient.open({ url: server.baseUrl, binary: "/no/such/mokksy" });
+  client.close();
+  assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
+});
+
+test("open rejects invalid URLs", async () => {
+  // [CLIENT-12]
+  await assert.rejects(MokksyClient.open({ url: "" }));
+});
+
+test("open reads environment settings and explicit URL wins", async () => {
+  // [CLIENT-12]
+  const moduleUrl = new URL("../src/client.ts", import.meta.url).href;
+  const script = `import { MokksyClient } from ${JSON.stringify(moduleUrl)};
+    const client = await MokksyClient.open({ url: process.argv[1] });
+    console.log(client.baseUrl); client.close();`;
+  const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script, server.baseUrl], {
+    env: { ...process.env, MOKKSY_URL: "http://127.0.0.1:1", MOKKSY_BIN: "/no/such/mokksy" },
+  });
+  assert.equal(stdout.trim(), server.baseUrl);
+  assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
+});
+
+test("open rejects an unreachable environment URL", async () => {
+  // [CLIENT-12]
+  const moduleUrl = new URL("../src/client.ts", import.meta.url).href;
+  const script = `import { MokksyClient } from ${JSON.stringify(moduleUrl)}; await MokksyClient.open();`;
+  await assert.rejects(promisify(execFile)(process.execPath, ["--input-type=module", "-e", script], {
+    env: { ...process.env, MOKKSY_URL: "http://127.0.0.1:1", MOKKSY_BIN: BIN },
+  }));
+});
+
+test("open explicit binary overrides the environment binary and owns the process", async () => {
+  // [CLIENT-12, CLIENT-13]
+  const moduleUrl = new URL("../src/client.ts", import.meta.url).href;
+  const script = `import { MokksyClient } from ${JSON.stringify(moduleUrl)};
+    const client = await MokksyClient.open({ binary: process.argv[1] });
+    console.log((await fetch(client.baseUrl + "/__mokksy/health")).status); client.close();`;
+  const env: NodeJS.ProcessEnv = { ...process.env, MOKKSY_BIN: "/no/such/mokksy" };
+  delete env.MOKKSY_URL;
+  const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script, BIN], { env });
+  assert.equal(stdout.trim(), "200");
+});
 
 const chat = (baseUrl: string, model: string, user: string) =>
   fetch(`${baseUrl}/v1/chat/completions`, {
@@ -314,4 +362,14 @@ test("replyError with the same filters beats replyText and replyStream", async (
   } finally {
     await s.reset();
   }
+});
+
+test("shared reuses one server until stopShared", async () => {
+  // [CLIENT-65]
+  const first = await MokksyClient.shared({ url: server.baseUrl });
+  const second = await MokksyClient.shared();
+  assert.equal(second.baseUrl, first.baseUrl);
+  first.close();
+  assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
+  await MokksyClient.stopShared();
 });

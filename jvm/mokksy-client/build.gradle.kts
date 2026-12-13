@@ -47,6 +47,12 @@ tasks.test {
     dependsOn("cargoBuild")
     // re-run tests when the Rust binary changes
     inputs.file(providers.environmentVariable("MOKKSY_BIN").orElse(rootDir.resolve("../rust/target/debug/mokksy").path))
+    val remoteUrl = providers.environmentVariable("MOKKSY_URL")
+    inputs.property("mokksyUrl", remoteUrl).optional(true)
+    if (remoteUrl.isPresent) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("The remote Mokksy server can change independently") { true }
+    }
 }
 
 // The fluent builders are self-describing; keep doclint's other checks (broken tags, bad HTML), drop "missing @param/@return/comment".

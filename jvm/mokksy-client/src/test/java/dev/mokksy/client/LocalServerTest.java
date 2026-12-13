@@ -36,7 +36,7 @@ class LocalServerTest {
 
   @Test
   void aBinaryThatCannotBeLaunchedFails() {
-    // [JAVA-12]
+    // [JAVA-12, CLIENT-13]
     assertThatThrownBy(() -> MokksyServer.start("/no/such/mokksy"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("/no/such/mokksy");

@@ -1,15 +1,27 @@
-// One server per test file, shared by its tests.
-import { after } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { after, test as nodeTest, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { MokksyClient } from "@mokksy/mokksy";
 
-const binary = process.env.MOKKSY_BIN ?? new URL("../../rust/target/debug/mokksy", import.meta.url).pathname;
-const server = await MokksyServer.start(binary);
-export const mokksy = new MokksyClient(server.baseUrl);
-
-after(async () => {
-  try {
-    await mokksy.verifyNoUnexpectedRequests();
-  } finally {
-    server.close();
-  }
+// Share the server and give each example its own scope.
+const server = await MokksyClient.open({
+  binary: process.env.MOKKSY_BIN ?? fileURLToPath(new URL("../../rust/target/debug/mokksy", import.meta.url)),
 });
+
+after(() => server.close());
+
+export function test(name: string, run: (mokksy: MokksyClient, context: TestContext) => Promise<void>): void {
+  nodeTest(name, async (context) => {
+    const scope = server.scope();
+    try {
+      await run(scope, context);
+    } finally {
+      context.after(async () => {
+        try {
+          await scope.verifyNoUnexpectedRequests();
+        } finally {
+          await scope.reset();
+        }
+      });
+    }
+  });
+}

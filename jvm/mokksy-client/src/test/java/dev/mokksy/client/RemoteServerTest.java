@@ -13,6 +13,37 @@ import org.junit.jupiter.api.Test;
 
 class RemoteServerTest {
   @Test
+  void openUsesExplicitUrlAndLeavesServerRunning() throws Exception {
+    // [CLIENT-12]
+    try (var server = MokksyServer.start()) {
+      try (var remote = MokksyServer.open(server.baseUrl(), "/no/such/mokksy")) {
+        assertThat(remote.baseUrl()).isEqualTo(server.baseUrl());
+      }
+      assertThat(HttpClient.newHttpClient().send(
+          HttpRequest.newBuilder(URI.create(server.baseUrl() + "/__mokksy/health")).build(),
+          HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+    }
+  }
+
+  @Test
+  void sharedViewsUseOneServerAndClosingOneLeavesItRunning() throws Exception {
+    // [CLIENT-65]
+    var first = MokksyServer.shared();
+    var second = MokksyServer.shared();
+    assertThat(second.baseUrl()).isEqualTo(first.baseUrl());
+    first.close();
+    assertThat(HttpClient.newHttpClient().send(
+        HttpRequest.newBuilder(URI.create(second.baseUrl() + "/__mokksy/health")).build(),
+        HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void openRejectsInvalidUrl() {
+    // [CLIENT-12]
+    assertThatThrownBy(() -> MokksyServer.open("", null)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void aConnectedClientRegistersStubsAndLeavesTheServerRunning() throws Exception {
     // [CLIENT-11]
     try (var server = MokksyServer.start()) {

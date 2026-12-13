@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class AnthropicErrorsTest {
 
-    private static final MokksyServer MOCK = MokksyServer.start();
+    private static final MokksyServer MOCK = MokksyServer.shared().scope();
 
     public static final Duration TIMEOUT = Duration.ofSeconds(3);
 
@@ -33,6 +33,11 @@ class AnthropicErrorsTest {
         .logRequests(true)
         .logResponses(true)
         .build();
+
+    @org.junit.jupiter.api.AfterAll
+    static void stop() {
+        MOCK.close();
+    }
 
     @AfterEach
     void afterEach() {

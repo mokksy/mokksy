@@ -19,12 +19,12 @@ class ScopeTest {
 
   @BeforeAll
   static void start() {
-    mokksy = MokksyServer.start();
+    mokksy = MokksyServer.shared();
   }
 
   @AfterAll
   static void stop() {
-    mokksy.close();
+    if (mokksy != null) mokksy.close();
   }
 
   private static String ask(MokksyServer server, String question) {
@@ -36,6 +36,7 @@ class ScopeTest {
   /** Every repetition registers the same matchers, and they run in parallel. */
   @RepeatedTest(8)
   void parallelTestsWithIdenticalStubsGetTheirOwnReplies() {
+    // [CLIENT-50, CLIENT-12]
     try (var scope = mokksy.scope()) {
       var reply = "reply of " + scope.baseUrl();
       var stub = scope.openai().chat().model("gpt-4o").replyText(reply);
@@ -93,7 +94,7 @@ class ScopeTest {
   @Test
   @org.junit.jupiter.api.Timeout(10)
   void pollingDeadlineIncludesAStalledResponseBody() throws Exception {
-    // [JAVA-62, CLIENT-62]
+    // [CLIENT-62]
     var http = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     var release = new java.util.concurrent.CountDownLatch(1);
     http.createContext("/__mokksy/health", exchange -> {
@@ -155,12 +156,10 @@ class ScopeTest {
   @Test
   void scopeVerificationIgnoresSharedStubs() {
     // [CLIENT-41]
-    var shared = mokksy.stream("/unused-shared-stub").replyLive();
-    try (var scope = mokksy.scope()) {
+    try (var local = MokksyServer.start(); var scope = local.scope()) {
+      local.stream("/unused-shared-stub").replyLive();
       scope.verifyNoUnmatchedStubs();
-      assertThatThrownBy(mokksy::verifyNoUnmatchedStubs).isInstanceOf(AssertionError.class);
-    } finally {
-      shared.remove();
+      assertThatThrownBy(local::verifyNoUnmatchedStubs).isInstanceOf(AssertionError.class);
     }
   }
 

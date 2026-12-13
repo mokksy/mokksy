@@ -1,13 +1,13 @@
-import { test } from "node:test";
+import type { MokksyClient } from "@mokksy/mokksy";
 import assert from "node:assert/strict";
 import { ClientFactory } from "@a2a-js/sdk/client";
 import { Role, TaskState } from "@a2a-js/sdk";
 import { TaskNotFoundError } from "@a2a-js/sdk/errors";
-import { mokksy } from "./mokksy.ts";
+import { test } from "./mokksy.ts";
 
 // The SDK rejects a reply or event whose JSON-RPC id differs from its request's, so a parsed result proves the id echo.
 // Stubs are immutable on a shared server, so each test serves its own agent card and endpoint.
-async function connect(binding = "JSONRPC", capabilities = {}) {
+async function connect(mokksy: MokksyClient, binding = "JSONRPC", capabilities = {}) {
   const prefix = `/a2a-${crypto.randomUUID()}`;
   await mokksy.agentCard({
     name: "Joker", description: "tells jokes", version: "1.0.0",
@@ -28,8 +28,9 @@ const streamEvents = [
   statusUpdate("TASK_STATE_COMPLETED"),
 ];
 
-test("sendMessage returns an agent message", async () => {
-  const { client, a2a } = await connect();
+test("sendMessage returns an agent message", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   await a2a().method("SendMessage").replyResult({
     message: { messageId: "m-2", role: "ROLE_AGENT", parts: [{ text: "Why did the chicken cross the road?" }] },
   });
@@ -41,8 +42,9 @@ test("sendMessage returns an agent message", async () => {
   assert.deepEqual(reply.parts[0].content, { $case: "text", value: "Why did the chicken cross the road?" });
 });
 
-test("sendMessage returns a completed task with an artifact", async () => {
-  const { client, a2a } = await connect();
+test("sendMessage returns a completed task with an artifact", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   await a2a().method("SendMessage").replyResult({
     task: {
       id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_COMPLETED" },
@@ -58,8 +60,9 @@ test("sendMessage returns a completed task with an artifact", async () => {
   assert.deepEqual(task.artifacts[0].parts[0].content, { $case: "text", value: "Knock knock" });
 });
 
-test("getTask and cancelTask return the stubbed task [SRV-88]", async () => {
-  const { client, a2a } = await connect();
+test("getTask and cancelTask return the stubbed task", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   await a2a().method("GetTask").matchEquals("/params/id", "t-1")
     .replyResult({ id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_WORKING" } });
   await a2a().method("CancelTask").matchEquals("/params/id", "t-1")
@@ -73,8 +76,9 @@ test("getTask and cancelTask return the stubbed task [SRV-88]", async () => {
   assert.equal(canceled.status?.state, TaskState.TASK_STATE_CANCELED);
 });
 
-test("sendMessageStream yields the events in order [SRV-88]", async () => {
-  const { client, a2a } = await connect();
+test("sendMessageStream yields the events in order", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   await a2a().method("SendStreamingMessage").replyEvents(streamEvents);
 
   const events = [];
@@ -86,8 +90,9 @@ test("sendMessageStream yields the events in order [SRV-88]", async () => {
   assert.equal(last.value.status?.state, TaskState.TASK_STATE_COMPLETED);
 });
 
-test("sendMessageStream reads unwrapped events over HTTP+JSON [SRV-89]", async () => {
-  const { client, a2a } = await connect("HTTP+JSON");
+test("sendMessageStream reads unwrapped events over HTTP+JSON", async (mokksy) => {
+  // [SRV-89]
+  const { client, a2a } = await connect(mokksy, "HTTP+JSON");
   await a2a("/message:stream").replyBareEvents(streamEvents);
 
   const events = [];
@@ -96,8 +101,9 @@ test("sendMessageStream reads unwrapped events over HTTP+JSON [SRV-89]", async (
   assert.deepEqual(events.map((e) => e.payload?.$case), ["task", "statusUpdate", "artifactUpdate", "statusUpdate"]);
 });
 
-test("sendMessageStream yields the events, then rejects with the stream error [SRV-77]", async () => {
-  const { client, a2a } = await connect();
+test("sendMessageStream yields the events, then rejects with the stream error", async (mokksy) => {
+  // [SRV-77]
+  const { client, a2a } = await connect(mokksy);
   await a2a().method("SendStreamingMessage").replyEventsThenError(streamEvents.slice(0, 2), -32001, "Task vanished");
 
   const events = [];
@@ -108,8 +114,9 @@ test("sendMessageStream yields the events, then rejects with the stream error [S
   assert.deepEqual(events.map((e) => e.payload?.$case), ["task", "statusUpdate"]);
 });
 
-test("a JSON-RPC error rejects with TaskNotFoundError", async () => {
-  const { client, a2a } = await connect();
+test("a JSON-RPC error rejects with TaskNotFoundError", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   await a2a().method("GetTask").replyRpcError(-32001, "Task not found");
 
   await assert.rejects(
@@ -118,8 +125,9 @@ test("a JSON-RPC error rejects with TaskNotFoundError", async () => {
   );
 });
 
-test("a push notification config is created and read back", async () => {
-  const { client, a2a } = await connect();
+test("a push notification config is created and read back", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   const config = { taskId: "t-1", id: "cfg-1", url: "https://example.com/hook", token: "secret" };
   await a2a().method("CreateTaskPushNotificationConfig").matchEquals("/params/taskId", "t-1").replyResult(config);
   await a2a().method("GetTaskPushNotificationConfig").matchEquals("/params/id", "cfg-1").replyResult(config);
@@ -131,8 +139,9 @@ test("a push notification config is created and read back", async () => {
   assert.equal(fetched.token, "secret");
 });
 
-test("resubscribeTask streams the stubbed task events [SRV-88]", async () => {
-  const { client, a2a } = await connect();
+test("resubscribeTask streams the stubbed task events", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   await a2a().method("SubscribeToTask").matchEquals("/params/id", "t-1").replyEvents(streamEvents);
 
   const events = [];
@@ -144,8 +153,9 @@ test("resubscribeTask streams the stubbed task events [SRV-88]", async () => {
   assert.equal(last.value.status?.state, TaskState.TASK_STATE_COMPLETED);
 });
 
-test("listTasks returns the stubbed page [SRV-88]", async () => {
-  const { client, a2a } = await connect();
+test("listTasks returns the stubbed page", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   await a2a().method("ListTasks").matchEquals("/params/contextId", "c-1").replyResult({
     tasks: [
       { id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_WORKING" } },
@@ -164,8 +174,9 @@ test("listTasks returns the stubbed page [SRV-88]", async () => {
   assert.deepEqual([page.pageSize, page.totalSize], [2, 3]);
 });
 
-test("a push notification config is listed, then deleted [SRV-88]", async () => {
-  const { client, a2a } = await connect();
+test("a push notification config is listed, then deleted", async (mokksy) => {
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy);
   const config = { taskId: "t-1", id: "cfg-1", url: "https://example.com/hook", token: "secret" };
   await a2a().method("ListTaskPushNotificationConfigs").matchEquals("/params/taskId", "t-1")
     .replyResult({ configs: [config], nextPageToken: "" });
@@ -181,9 +192,10 @@ test("a push notification config is listed, then deleted [SRV-88]", async () => 
 });
 
 // The client has no getExtendedAgentCard(); getAgentCard() fetches it only when the card sets capabilities.extendedAgentCard.
-test("getAgentCard fetches the extended card when the card advertises it [SRV-88]", async () => {
+test("getAgentCard fetches the extended card when the card advertises it", async (mokksy) => {
   // [SRV-88]
-  const { client, a2a } = await connect("JSONRPC", { extendedAgentCard: true });
+  // [SRV-88]
+  const { client, a2a } = await connect(mokksy, "JSONRPC", { extendedAgentCard: true });
   await a2a().method("GetExtendedAgentCard").replyResult({
     name: "Joker (extended)", description: "tells jokes", version: "1.0.0", supportedInterfaces: [],
     capabilities: { extendedAgentCard: true }, defaultInputModes: [], defaultOutputModes: [],

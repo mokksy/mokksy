@@ -2,6 +2,13 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 
+// kill alone leaves a wrapper's child holding the pipes; closing them gives it stdin EOF and frees Node's handles
+function abort(child: ChildProcess): void {
+  child.kill();
+  child.stdin?.destroy();
+  child.stdout?.destroy();
+}
+
 /** A local `mokksy` process. Use `MokksyClient` to register stubs on it. */
 export class MokksyServer {
   readonly baseUrl: string;
@@ -14,19 +21,32 @@ export class MokksyServer {
 
   /** Launches the binary (`MOKKSY_BIN`, default `mokksy` on `PATH`) on an ephemeral port. */
   static async start(binary: string = process.env.MOKKSY_BIN ?? "mokksy"): Promise<MokksyServer> {
+    // [CLIENT-13]
     const child = spawn(binary, ["--port", "0", "--exit-on-stdin-eof"], { stdio: ["pipe", "pipe", "inherit"] });
     const lines = createInterface({ input: child.stdout! });
+    let timer: NodeJS.Timeout | undefined;
     const line = await new Promise<string>((resolve, reject) => {
+      timer = setTimeout(() => {
+        abort(child);
+        reject(new Error("mokksy did not report a listening address within 30s"));
+      }, 30_000);
       child.once("error", reject);
       child.once("exit", () => reject(new Error("mokksy exited before listening")));
-      lines.once("line", resolve);
-    });
+      lines.once("line", (l) => resolve(l));
+    }).finally(() => clearTimeout(timer));
     if (!line.startsWith("MOKKSY_LISTENING ")) {
-      child.kill();
+      abort(child);
       throw new Error(`Unexpected mokksy startup output: ${line}`);
     }
     child.removeAllListeners("exit");
     return new MokksyServer(child, line.slice("MOKKSY_LISTENING ".length).trim());
+  }
+
+  /** Lets the Node process exit while the server runs; the server stops with it (stdin EOF). */
+  unref(): void {
+    this.#process.unref();
+    (this.#process.stdin as { unref?: () => void } | null)?.unref?.();
+    (this.#process.stdout as { unref?: () => void } | null)?.unref?.();
   }
 
   close(): void {

@@ -79,6 +79,47 @@ public final class MokksyServer implements Server {
     return new MokksyServer(ServerBinary.start(binary));
   }
 
+  /** Connects to {@code MOKKSY_URL} when set, otherwise starts a local server. */
+  public static MokksyServer open() {
+    return open(null, null);
+  }
+
+  /** Uses explicit settings before environment settings. Closing a remote connection leaves its server running. */
+  public static MokksyServer open(String url, String binary) {
+    // [CLIENT-12]
+    var selectedUrl = url != null ? url : System.getenv("MOKKSY_URL");
+    if (selectedUrl != null) return connect(selectedUrl);
+    return binary != null ? start(binary) : start();
+  }
+
+  private static MokksyServer shared;
+  private static boolean sharedHookRegistered;
+
+  /**
+   * The one server of this JVM, started by {@link #open()} on first use and shared by every caller, for
+   * example all test classes of a suite. It stops on {@link #stopShared()} or when the JVM exits. The
+   * returned view is cheap, and its {@link #close()} leaves the server running.
+   */
+  public static synchronized MokksyServer shared() {
+    if (shared == null) {
+      shared = open();
+      if (!sharedHookRegistered) {
+        sharedHookRegistered = true;
+        Runtime.getRuntime().addShutdownHook(new Thread(MokksyServer::stopShared, "mokksy-shared-stop"));
+      }
+    }
+    return new MokksyServer(new Remote(shared.baseUrl()), shared.http, null);
+  }
+
+  /** Stops the server of {@link #shared()}, if it was started; the next {@code shared()} starts a new one. */
+  public static synchronized void stopShared() {
+    if (shared != null) {
+      var server = shared;
+      shared = null;
+      server.close();
+    }
+  }
+
   /**
    * Connects to a server that is already running, for example in a container. {@link #close()} leaves
    * it running. {@link #reset()} and {@link #verifyNoUnexpectedRequests()} cover all of its clients.

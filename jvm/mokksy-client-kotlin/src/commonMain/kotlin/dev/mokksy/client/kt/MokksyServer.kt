@@ -63,6 +63,7 @@ public class MokksyServer private constructor(
     /** `null` for the whole server. */
     private val scope: String?,
     private val http: HttpClient,
+    private val ownsHttp: Boolean = true,
 ) : AutoCloseable {
     internal constructor(url: String, onClose: () -> Unit = {}) : this(
         url,
@@ -70,6 +71,9 @@ public class MokksyServer private constructor(
         null,
         HttpClient { install(HttpTimeout) { requestTimeoutMillis = ADMIN_TIMEOUT_MS } },
     )
+
+    /** The whole server through the same client; [close] leaves both running. */
+    internal fun sharedView(): MokksyServer = MokksyServer(url, {}, null, http, ownsHttp = false)
 
     /** Where to point the SDK under test, e.g. `http://127.0.0.1:54321`. */
     public fun baseUrl(): String = if (scope == null) url else "$url/__scope/$scope"
@@ -238,7 +242,7 @@ public class MokksyServer private constructor(
             runBlocking { reset() }
             return
         }
-        http.close()
+        if (ownsHttp) http.close()
         onClose()
     }
 

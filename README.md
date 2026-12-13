@@ -174,6 +174,12 @@ var mokksy = MokksyServer.connect("http://mokksy.internal:4242"); // Java; in Ko
 const mokksy = await MokksyClient.connect("http://mokksy.internal:4242");
 ```
 
+For test suites that can run either way, use `MokksyServer.open()` in Java or Kotlin/JVM, or
+`await MokksyClient.open()` in TypeScript. Set `MOKKSY_URL` to connect to a caller-managed server. When it is
+unset, the client starts a local process using `MOKKSY_BIN` or the launcher's default binary lookup. The
+`open()` arguments `url` and `binary` override their respective environment variables. A selected URL takes
+precedence over launching the binary.
+
 `close()` leaves a remote server running. Its stubs and journal are shared, so `reset()` and
 `verifyNoUnexpectedRequests()` affect everyone using it. The admin API has **no authentication**: expose it only on a
 trusted network. Use the same version of server and client.

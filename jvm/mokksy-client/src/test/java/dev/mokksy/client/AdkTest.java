@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AdkTest {
 
-    private static final MokksyServer server = MokksyServer.start();
+    private static final MokksyServer server = MokksyServer.shared().scope();
 
     private final String projectId = "987654321";
     private final String location = "galaxy-west2";

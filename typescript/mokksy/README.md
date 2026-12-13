@@ -3,4 +3,7 @@
 Start the [Mokksy](https://mokksy.dev) mock server and register stubs for OpenAI, Anthropic, Gemini, Ollama, MCP and
 A2A from tests. Requires Node 22.18+ and a `mokksy` binary (`MOKKSY_BIN`, or on `PATH`).
 
+`await MokksyClient.open()` connects to `MOKKSY_URL` or launches a local server with `MOKKSY_BIN` or
+`mokksy` on `PATH`. Pass `{ url, binary }` to override those settings. Closing the client stops only a server it started.
+
 See the [TypeScript guide](https://github.com/mokksy/mokksy/tree/main/typescript#readme) for usage.

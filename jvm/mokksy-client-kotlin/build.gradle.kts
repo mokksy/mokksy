@@ -71,10 +71,17 @@ kotlin {
     }
 }
 
+val testServerUrl = providers.environmentVariable("MOKKSY_URL")
+
 tasks.named<Test>("jvmTest") {
     dependsOn(":mokksy-client:cargoBuild")
     // re-run tests when the Rust binary changes
     inputs.file(providers.environmentVariable("MOKKSY_BIN").orElse(rootDir.resolve("../rust/target/debug/mokksy").path))
+    inputs.property("mokksyUrl", testServerUrl).optional(true)
+    if (testServerUrl.isPresent) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("The remote Mokksy server can change independently") { true }
+    }
 }
 
 // Native tests cannot launch a process, so the build runs a server for them.
@@ -108,9 +115,19 @@ val mokksyTestServer =
     }
 
 tasks.withType<KotlinNativeTest>().configureEach {
-    dependsOn(":mokksy-client:cargoBuild")
-    inputs.file(nativeTestBinary)
-    usesService(mokksyTestServer)
-    val server = mokksyTestServer
-    doFirst { (this as KotlinNativeTest).environment("MOKKSY_URL", server.get().url) }
+    // [CLIENT-12, CLIENT-13]
+    if (testServerUrl.isPresent) {
+        val url = testServerUrl.get()
+        inputs.property("mokksyUrl", url)
+        // The server can change independently of the Gradle inputs.
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("The remote Mokksy server can change independently") { true }
+        environment("MOKKSY_URL", url)
+    } else {
+        dependsOn(":mokksy-client:cargoBuild")
+        inputs.file(nativeTestBinary)
+        usesService(mokksyTestServer)
+        val server = mokksyTestServer
+        doFirst { (this as KotlinNativeTest).environment("MOKKSY_URL", server.get().url) }
+    }
 }

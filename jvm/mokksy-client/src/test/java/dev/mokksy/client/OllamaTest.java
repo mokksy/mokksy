@@ -19,7 +19,7 @@ class OllamaTest {
 
   @BeforeAll
   static void start() {
-    mokksy = MokksyServer.start();
+    mokksy = MokksyServer.shared().scope();
   }
 
   @AfterAll

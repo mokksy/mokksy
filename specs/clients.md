@@ -1,17 +1,23 @@
-# Shared Java and Kotlin client contract
+# Client contracts
 
-These requirements apply to both public clients. Kotlin also supports them on macOS ARM64. The [server contract](mokksy.md) defines matching and wire behavior.
+The shared requirements apply to Java and Kotlin. The Python spec identifies the shared and TypeScript requirements it adopts. [Java client](java-client.md) · [Kotlin client](kotlin-client.md) · [Python client](python-client.md) · [Server contract](mokksy.md)
 
 ## Start and connect
 
 - **CLIENT-10** MUST — `connect(url)` checks health with a 5 s timeout and throws `IllegalStateException` when the check fails.
 - **CLIENT-11** MUST — `close()` stops a server this client started and leaves a connected remote server running.
+- **CLIENT-13** MUST — Java, Kotlin/JVM, TypeScript and Python local launchers honor `MOKKSY_BIN` before their default executable lookup. An explicit binary argument takes precedence. An unusable selected override fails the launch. Apply JAVA-11 on the JVM.
+
+## Integration-test fixtures
+
+- **CLIENT-12** MUST — Java, Kotlin/JVM, TypeScript and Python expose `open()` with optional `url` and `binary` settings. Resolve each explicit setting before its environment counterpart (`MOKKSY_URL` or `MOKKSY_BIN`). If a URL was supplied, connect and report an invalid or unreachable URL as a setup error. Otherwise launch locally under CLIENT-13. Closing that client stops only a server it started. Shared integration fixtures using caller-managed servers register, verify and clean up within per-test scopes. `start()` always launches locally and `connect(url)` always uses its explicit URL.
+- **CLIENT-65** MUST — Java, Kotlin/JVM and TypeScript expose `shared()`, which starts one server per process on first use under CLIENT-12 and returns a view of it to every caller. Closing that view leaves the server running. `stopShared()` stops the server, after which the next `shared()` starts a new one, and the server also stops when the process exits.
 
 ## HTTP stubs
 
-- **CLIENT-26** MUST — Offer `stub(method, path)` for GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. Support a 200 text reply, a status-only reply, and a body reply with a content type and optional headers (SRV-72, SRV-73). Body replies require a status that permits content. Raw registration remains available for deliberately malformed payloads.
+- **CLIENT-26** MUST — Offer `stub(method, path)` for GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. Support a 200 text reply, a status-only reply, and a body reply with a content type and optional headers (SRV-72, SRV-73). Body replies require a status that permits content.
 - **CLIENT-21** MUST — Expose `header`, `bodyContains`, `once` and `delay` on HTTP, stream and provider builders. `matchEquals` takes a JSON literal, `matchContains` searches selected scalar leaves and `matchNear` compares numbers.
-- **CLIENT-22** MUST — `register(json)` sends a raw stub, returns its id, and throws `IllegalStateException` with the server's answer when rejected.
+- **CLIENT-22** MUST — `register(json)` submits raw stub JSON for server validation, including deliberately malformed payloads. Return the stub ID on success or throw `IllegalStateException` with the server's response on rejection.
 - **CLIENT-23** MUST — `replyError` replies with the given status, body and content type.
 
 ## Registration and verification
@@ -20,9 +26,6 @@ These requirements apply to both public clients. Kotlin also supports them on ma
 - **CLIENT-31** MUST — `matchCount()` and `requests()` cover only the requests that stub served.
 - **CLIENT-32** MUST — `remove()` and `removeStub(id)` return `false` when the stub is already gone.
 - **CLIENT-33** MUST — Remove a stub whose id contains URL-reserved or non-ASCII characters.
-- **CLIENT-34** MUST — The TypeScript client's `RegisteredStub.verify(times)` counts through the request journal (so a consumed `once` stub still counts) and throws `AssertionError` (with actual and expected counts) when the count differs. Its message lists the unmatched requests whose closest stub was this one (SRV-143), with method, path and failed conditions, or says that none came close.
-- **CLIENT-35** MUST — The TypeScript client's journal reads return typed requests (`method`, `path`, `headers`, `query`, `scope`, `matchedStub`, `closestStub`, `receivedAtMs`) whose `body()` returns the parsed body and whose `body(pointer)` resolves an RFC 6901 JSON pointer into it, yielding nothing for an absent path, an invalid escape or an array member that is not a plain index.
-- **CLIENT-36** MUST — TypeScript provider builders match float sampling parameters (`temperature`, `topP`, and Gemini `topK`) with `matchNear` and integer ones (`seed`, `maxTokens`, Ollama and Anthropic `topK`) with `matchEquals`, and offer only parameters the provider's API has (no `seed` on Anthropic, no `topK` on OpenAI). Where the API has a `stream` flag, `replyText` and `replyStream` stubs for one request never collide: each matches the flag, counting an absent flag as the API's default, and `replyError` has `priority` 1 so it still beats a reply of equal specificity.
 - **CLIENT-40** MUST — `verifyNoUnexpectedRequests()` throws `AssertionError` listing the unmatched requests, if any.
 - **CLIENT-41** MUST — `verifyNoUnmatchedStubs()` throws `AssertionError` when a registered stub has not matched since the journal was cleared.
 - **CLIENT-42** MUST — `reset()` removes stubs and requests, and throws `IllegalStateException` when the server refuses.
@@ -31,14 +34,20 @@ These requirements apply to both public clients. Kotlin also supports them on ma
 
 - **CLIENT-50** MUST — `scope()` returns a client whose `baseUrl()` and admin calls are limited to a new, unique scope (SRV-100, SRV-103).
 - **CLIENT-51** MUST — Closing a scope removes its stubs and requests and leaves the server running.
-- **CLIENT-64** MUST — The TypeScript package ships compiled JavaScript and type declarations (`dist/`), so the installed tarball imports from plain Node 22.18+ outside the workspace.
 
 ## Scripted and live streams
 
 - **CLIENT-60** MUST — `replyScript` sends the chunks, errors and aborts of a `StreamScript` with their delays.
 - **CLIENT-61** MUST — `awaitLiveStream(path, timeout)` returns a handle once a stream is open on `path`.
-- **CLIENT-62** MUST — `awaitLiveStream(path, timeout)` throws `IllegalStateException` after `timeout`.
+- **CLIENT-62** MUST — `awaitLiveStream(path, timeout)` throws `IllegalStateException` when the deadline expires. The timeout covers the entire wait, including a stalled server response.
 - **CLIENT-63** MUST — `LiveStream` sends `chunk`, `error`, `close` and `abort`, and throws `IllegalStateException` when the server rejects the command.
+
+## TypeScript
+
+- **CLIENT-34** MUST — `RegisteredStub.verify(times)` counts journal entries, including matches from consumed `once` stubs. On a mismatch, throw `AssertionError` with expected and actual counts. List unmatched requests that name this stub as closest (SRV-143), including method, path and failed conditions, or report that none came close.
+- **CLIENT-35** MUST — Journal reads return typed requests with `method`, `path`, `headers`, `query`, `scope`, `matchedStub`, `closestStub` and `receivedAtMs`. `body()` returns the parsed body. `body(pointer)` resolves an RFC 6901 JSON pointer and returns `undefined` for a missing path, invalid escape or invalid array index.
+- **CLIENT-36** MUST — Provider builders expose only the provider's sampling parameters. Use `matchNear` for `temperature`, `topP` and Gemini `topK`. Use `matchEquals` for `seed`, `maxTokens` and Ollama and Anthropic `topK`. Where the provider accepts a `stream` flag, `replyText` and `replyStream` select their respective values and use the provider's default if the flag is absent. Give `replyError` priority 1 so it wins against an equally specific reply.
+- **CLIENT-64** MUST — Include compiled JavaScript and type declarations in `dist/` so Node 22.18+ can import the installed tarball outside the workspace.
 
 ## Former requirement IDs
 
@@ -46,7 +55,7 @@ The generated language specifications used separate IDs for these shared require
 
 | Current | Former Java | Former Kotlin |
 | --- | --- | --- |
-| CLIENT-10 | JAVA-15 | — |
+| CLIENT-10 | JAVA-15 | KT-11 |
 | CLIENT-11 | JAVA-16, JAVA-17 | — |
 | CLIENT-20 | JAVA-20 | KT-20 |
 | CLIENT-21 | JAVA-21 | KT-21 |
@@ -65,4 +74,5 @@ The generated language specifications used separate IDs for these shared require
 | CLIENT-51 | JAVA-51 | KT-72 |
 | CLIENT-60 | JAVA-60 | KT-80 |
 | CLIENT-61 | JAVA-61 | KT-81 |
+| CLIENT-62 | JAVA-62 | — |
 | CLIENT-63 | JAVA-63 | KT-83 |
