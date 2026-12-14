@@ -143,7 +143,7 @@ class MokksyClient:
         r = self._send(
             "POST",
             f"/__mokksy/streams/{quote(id, safe='')}/commands",
-            content=json.dumps(body),
+            content=json.dumps(body, allow_nan=False),
             headers={"content-type": "application/json"},
         )
         if r.status_code != 204:
@@ -174,18 +174,21 @@ class MokksyClient:
         return A2AStub(self, path)
 
     def agent_card(self, card: Mapping[str, JsonValue], *, prefix: str = "", delay: float = 0) -> RegisteredStub:
-        """Serves the agent card at `<prefix>/.well-known/agent-card.json`."""
+        """Serves the agent card at `<prefix>/.well-known/agent-card.json`; raises `ValueError` for NaN or infinity."""
         return self.register(
             {
                 "method": "GET",
                 "path": f"{prefix}/.well-known/agent-card.json",
-                "respond": {"kind": "raw", "body": json.dumps(dict(card)), "delayMs": to_ms(delay)},
+                "respond": {"kind": "raw", "body": json.dumps(dict(card), allow_nan=False), "delayMs": to_ms(delay)},
             }
         )
 
     def register(self, stub: Mapping[str, JsonValue] | str) -> RegisteredStub:
-        """Registers a stub in the server's JSON format; text is sent verbatim so the server validates it."""
-        text = stub if isinstance(stub, str) else json.dumps(dict(stub))
+        """Registers a stub in the server's JSON format; text is sent verbatim so the server validates it.
+
+        Raises `ValueError` for a mapping holding NaN or infinity, before any admin request.
+        """
+        text = stub if isinstance(stub, str) else json.dumps(dict(stub), allow_nan=False)
         r = self._send("POST", "/__mokksy/stubs", content=text, headers={"content-type": "application/json"})
         if r.status_code != 201:
             raise MokksyError(f"Stub rejected: {r.status_code} {r.text}")
