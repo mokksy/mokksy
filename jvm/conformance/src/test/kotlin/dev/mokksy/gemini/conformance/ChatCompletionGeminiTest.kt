@@ -1,8 +1,8 @@
 package dev.mokksy.gemini.conformance
 
 import io.kotest.matchers.shouldBe
-import dev.mokksy.client.kt.gemini.responds
-import dev.mokksy.client.kt.gemini.respondsStream
+import dev.mokksy.kotlin.gemini.responds
+import dev.mokksy.kotlin.gemini.respondsStream
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.milliseconds
 

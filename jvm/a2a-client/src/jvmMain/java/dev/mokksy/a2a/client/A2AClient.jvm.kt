@@ -1,7 +1,7 @@
 package dev.mokksy.a2a.client
 
-import dev.mokksy.aimocks.a2a.model.SendMessageParams
-import dev.mokksy.aimocks.a2a.model.StreamResponse
+import dev.mokksy.a2a.models.SendMessageParams
+import dev.mokksy.a2a.models.StreamResponse
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.buffer

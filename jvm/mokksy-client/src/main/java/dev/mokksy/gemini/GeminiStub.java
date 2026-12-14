@@ -1,0 +1,85 @@
+package dev.mokksy.gemini;
+
+import dev.mokksy.MokksyServer;
+import dev.mokksy.RegisteredStub;
+import dev.mokksy.Stub;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.ArrayList;
+
+/**
+ * Gemini {@code generateContent} / {@code streamGenerateContent} stubs. Obtain by model with
+ * {@link Gemini#model(String)}, or with a concrete path (see {@link #vertexPath}) that already names the action.
+ */
+public final class GeminiStub extends Stub<GeminiStub> {
+  private String finishReason;
+  private String modelVersion;
+  private Duration chunkDelay = Duration.ZERO;
+  private final boolean byModel;
+  private final List<String> toolCalls = new ArrayList<>();
+
+  GeminiStub(MokksyServer server, String path) {
+    super(server, path);
+    this.byModel = false;
+  }
+
+  GeminiStub(MokksyServer server, String path, String model) {
+    super(server, path);
+    this.byModel = true;
+    this.modelVersion = model;
+  }
+
+  /** Vertex AI route, e.g. {@code /v1beta1/projects/p/locations/l/publishers/google/models/m:generateContent}. */
+  public static String vertexPath(String apiVersion, String project, String location, String model, String action) {
+    return "/" + apiVersion + "/projects/" + project + "/locations/" + location + "/publishers/google/models/" + model + ":" + action;
+  }
+
+  public GeminiStub temperature(double v) { return matchNear("/generationConfig/temperature", v); }
+  public GeminiStub topP(double v) { return matchNear("/generationConfig/topP", v); }
+  public GeminiStub topK(double v) { return matchNear("/generationConfig/topK", v); }
+  public GeminiStub seed(long v) { return matchEquals("/generationConfig/seed", String.valueOf(v)); }
+  public GeminiStub maxOutputTokens(long v) { return matchEquals("/generationConfig/maxOutputTokens", String.valueOf(v)); }
+  public GeminiStub systemMessageContains(String text) { return matchContains("/systemInstruction", text); }
+  public GeminiStub userMessageContains(String text) { return matchContains("/contents/[role=user]/parts", text); }
+
+  public GeminiStub finishReason(String v) { this.finishReason = v; return this; }
+  public GeminiStub modelVersion(String v) { this.modelVersion = v; return this; }
+  public GeminiStub delayBetweenChunks(Duration v) { this.chunkDelay = v; return this; }
+
+  /** Adds a function call with JSON object arguments, e.g. {@code toolCall("weather", "{}")}. */
+  public GeminiStub toolCall(String name, String argumentsJson) {
+    toolCalls.add("{\"name\":" + json(name) + ",\"arguments\":" + argumentsJson + "}");
+    return this;
+  }
+
+  /** Replies with the calls added by {@link #toolCall(String, String)}. */
+  public RegisteredStub replyToolCalls() {
+    if (toolCalls.isEmpty()) throw new IllegalStateException("call toolCall(...) before replyToolCalls()");
+    return send("gemini.generate", extras().substring(1), suffix(":generateContent"), 0);
+  }
+
+  public RegisteredStub replyText(String text) {
+    return send("gemini.generate", "\"text\":" + json(text) + extras(), suffix(":generateContent"), 0);
+  }
+
+  /** Answers {@code generateContent}; priority 1 wins against an equally specific reply. */
+  @Override
+  public RegisteredStub replyError(int status, String body, String contentType) {
+    return send("raw", rawFields(status, body, contentType, java.util.Map.of()), suffix(":generateContent"), 1);
+  }
+
+  public RegisteredStub replyStream(List<String> chunks) {
+    var arr = json(chunks);
+    return send("gemini.generate.stream", "\"chunks\":" + arr + extras() + chunkDelayField(chunkDelay),
+        suffix(":streamGenerateContent"), 0);
+  }
+
+  private String suffix(String action) { return byModel ? action : ""; }
+
+  private String extras() {
+    return (toolCalls.isEmpty() ? "" : ",\"toolCalls\":[" + String.join(",", toolCalls) + "]")
+        + (finishReason == null ? "" : ",\"finishReason\":" + json(finishReason))
+        + (modelVersion == null ? "" : ",\"model\":" + json(modelVersion));
+  }
+}

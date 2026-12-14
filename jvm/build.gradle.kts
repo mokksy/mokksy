@@ -36,7 +36,7 @@ dependencies {
     kover(project(":mokksy-client-kotlin"))
     kover(project(":conformance"))
     kover(project(":test-utils"))
-    kover(project(":ai-mocks-a2a-models"))
+    kover(project(":a2a-models"))
 }
 
 kover {

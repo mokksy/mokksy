@@ -4,10 +4,10 @@ import dev.mokksy.aimocks.core.EmbeddingUtils
 import dev.mokksy.aimocks.shim.ShimServer
 import dev.mokksy.aimocks.shim.collectBlocking
 import dev.mokksy.aimocks.shim.java
-import dev.mokksy.client.ollama.OllamaChatStub
-import dev.mokksy.client.ollama.OllamaEmbedStub
-import dev.mokksy.client.ollama.OllamaGenerateStub
-import dev.mokksy.client.ollama.OllamaStub
+import dev.mokksy.ollama.OllamaChatStub
+import dev.mokksy.ollama.OllamaEmbedStub
+import dev.mokksy.ollama.OllamaGenerateStub
+import dev.mokksy.ollama.OllamaStub
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement

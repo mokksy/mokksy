@@ -8,11 +8,11 @@ import com.google.genai.types.Content
 import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
-import dev.mokksy.client.kt.MokksyServer
-import dev.mokksy.client.kt.gemini.GeminiStub
-import dev.mokksy.client.kt.gemini.responds
-import dev.mokksy.client.kt.gemini.respondsStream
-import dev.mokksy.client.kt.start
+import dev.mokksy.kotlin.MokksyServer
+import dev.mokksy.kotlin.gemini.GeminiStub
+import dev.mokksy.kotlin.gemini.responds
+import dev.mokksy.kotlin.gemini.respondsStream
+import dev.mokksy.kotlin.start
 import io.kotest.assertions.throwables.shouldThrowExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterAll

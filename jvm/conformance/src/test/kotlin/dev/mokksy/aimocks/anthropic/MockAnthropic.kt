@@ -3,7 +3,7 @@ package dev.mokksy.aimocks.anthropic
 import dev.mokksy.aimocks.shim.ShimServer
 import dev.mokksy.aimocks.shim.collectBlocking
 import dev.mokksy.aimocks.shim.java
-import dev.mokksy.client.anthropic.AnthropicMessagesStub
+import dev.mokksy.anthropic.AnthropicMessagesStub
 import kotlinx.coroutines.flow.Flow
 import java.util.function.Consumer
 import kotlin.time.Duration

@@ -17,7 +17,7 @@ kotlin {
         commonMain {
             dependencies {
                 // A2A DSL serializes the 1.0.0 models; the Rust server itself is version-agnostic
-                api(project(":ai-mocks-a2a-models"))
+                api(project(":a2a-models"))
                 api(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
                 implementation(project.dependencies.platform(libs.ktor.bom))
@@ -131,3 +131,6 @@ tasks.withType<KotlinNativeTest>().configureEach {
         doFirst { (this as KotlinNativeTest).environment("MOKKSY_URL", server.get().url) }
     }
 }
+
+// published as dev.mokksy:mokksy-kotlin
+mavenPublishing { coordinates(artifactId = "mokksy-kotlin") }

@@ -6,7 +6,7 @@ rootProject.name = "mokksy"
 
 include(
     ":a2a-client",
-    ":ai-mocks-a2a-models",
+    ":a2a-models",
     ":conformance",
     ":mokksy-client-kotlin",
     ":mokksy-client",

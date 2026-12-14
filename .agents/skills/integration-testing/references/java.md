@@ -5,4 +5,4 @@
 - Prefer the native provider SDK. Give it a test credential and configure retries explicitly when request counts matter. Use the official SDK's exception type and status where the test covers an HTTP error.
 - Keep process-failure and launcher cases in the launcher tests. Reuse the existing `@TempDir` and child-process fixtures for those cases.
 
-Examples in this repository. [Scope and stalled response tests](../../../../jvm/mokksy-client/src/test/java/dev/mokksy/client/ScopeTest.java) · [Launcher tests](../../../../jvm/mokksy-client/src/test/java/dev/mokksy/client/LocalServerTest.java)
+Examples in this repository. [Scope and stalled response tests](../../../../jvm/mokksy-client/src/test/java/dev/mokksy/ScopeTest.java) · [Launcher tests](../../../../jvm/mokksy-client/src/test/java/dev/mokksy/LocalServerTest.java)

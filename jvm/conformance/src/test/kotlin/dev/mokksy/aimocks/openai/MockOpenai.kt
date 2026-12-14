@@ -4,10 +4,10 @@ import dev.mokksy.aimocks.openai.model.moderation.InputType
 import dev.mokksy.aimocks.shim.ShimServer
 import dev.mokksy.aimocks.shim.collectBlocking
 import dev.mokksy.aimocks.shim.java
-import dev.mokksy.client.openai.OpenaiChatStub
-import dev.mokksy.client.openai.EmbeddingsStub
-import dev.mokksy.client.openai.ModerationStub
-import dev.mokksy.client.openai.ResponsesStub
+import dev.mokksy.openai.OpenaiChatStub
+import dev.mokksy.openai.EmbeddingsStub
+import dev.mokksy.openai.ModerationStub
+import dev.mokksy.openai.ResponsesStub
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 

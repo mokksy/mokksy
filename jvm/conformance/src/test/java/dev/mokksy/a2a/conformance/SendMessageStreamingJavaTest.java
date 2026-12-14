@@ -5,12 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.mokksy.a2a.client.A2AClient;
 import dev.mokksy.a2a.client.A2AClientFactory;
-import dev.mokksy.aimocks.a2a.model.Message;
-import dev.mokksy.aimocks.a2a.model.Part;
-import dev.mokksy.aimocks.a2a.model.Role;
-import dev.mokksy.aimocks.a2a.model.SendMessageParams;
-import dev.mokksy.aimocks.a2a.model.StreamResponse;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.a2a.models.Message;
+import dev.mokksy.a2a.models.Part;
+import dev.mokksy.a2a.models.Role;
+import dev.mokksy.a2a.models.SendMessageParams;
+import dev.mokksy.a2a.models.StreamResponse;
+import dev.mokksy.MokksyServer;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;

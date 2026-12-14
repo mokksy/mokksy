@@ -1,6 +1,6 @@
 package dev.mokksy.aimocks.shim
 
-import dev.mokksy.client.MokksyServer
+import dev.mokksy.MokksyServer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
