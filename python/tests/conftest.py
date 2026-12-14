@@ -8,19 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from mokksy import MokksyClient
-
-
-@pytest.fixture(scope="session")
-def mokksy_server() -> Iterator[MokksyClient]:
-    with MokksyClient.open() as server:
-        yield server
-
-
-@pytest.fixture
-def mokksy(mokksy_server: MokksyClient) -> Iterator[MokksyClient]:
-    with mokksy_server.scope() as scope:
-        yield scope
+# Dev loads the plugin explicitly; the pytest11 entry point (same name) needs an installed wheel.
+pytest_plugins = ["mokksy.pytest_plugin", "pytester"]
 
 
 @pytest.fixture

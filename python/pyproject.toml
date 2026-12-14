@@ -9,6 +9,9 @@ requires-python = ">=3.13"
 dependencies = ["httpx>=0.27"]
 dynamic = ["version"]
 
+[project.entry-points.pytest11]
+"mokksy.pytest_plugin" = "mokksy.pytest_plugin"
+
 # Dev only: `uv sync` never builds the Rust binary (the maturin wheel is finalized in the packaging slice).
 [tool.uv]
 package = false
