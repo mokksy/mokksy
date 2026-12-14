@@ -9,9 +9,16 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
+from mokksy._a2a import A2AStub
+from mokksy._anthropic import Anthropic
+from mokksy._duration import to_ms
 from mokksy._errors import MokksyError
+from mokksy._gemini import Gemini
 from mokksy._journal import RecordedRequest, describe_misses
 from mokksy._json import JsonValue
+from mokksy._mcp import McpStub
+from mokksy._ollama import Ollama
+from mokksy._openai import OpenAI
 from mokksy._stub import HttpStub, Method, RegisteredStub
 
 
@@ -92,9 +99,43 @@ class MokksyClient:
     def stub(self, method: Method, path: str) -> HttpStub:
         return HttpStub(self, method, path)
 
+    @property
+    def openai(self) -> OpenAI:
+        return OpenAI(self)
+
+    @property
+    def anthropic(self) -> Anthropic:
+        return Anthropic(self)
+
+    @property
+    def gemini(self) -> Gemini:
+        return Gemini(self)
+
+    @property
+    def ollama(self) -> Ollama:
+        return Ollama(self)
+
+    def mcp(self, path: str = "/mcp") -> McpStub:
+        """MCP stubs (stateless JSON-RPC; the request `id` is echoed)."""
+        return McpStub(self, path)
+
+    def a2a(self, path: str = "/") -> A2AStub:
+        """A2A JSON-RPC stubs on `POST <path>`; give each test its own path to share one server."""
+        return A2AStub(self, path)
+
+    def agent_card(self, card: Mapping[str, JsonValue], *, prefix: str = "", delay: float = 0) -> RegisteredStub:
+        """Serves the agent card at `<prefix>/.well-known/agent-card.json`."""
+        return self.register(
+            {
+                "method": "GET",
+                "path": f"{prefix}/.well-known/agent-card.json",
+                "respond": {"kind": "raw", "body": json.dumps(dict(card)), "delayMs": to_ms(delay)},
+            }
+        )
+
     def register(self, stub: Mapping[str, JsonValue] | str) -> RegisteredStub:
         """Registers a stub in the server's JSON format; text is sent verbatim so the server validates it."""
-        text = stub if isinstance(stub, str) else json.dumps(stub)
+        text = stub if isinstance(stub, str) else json.dumps(dict(stub))
         r = self._send("POST", "/__mokksy/stubs", content=text, headers={"content-type": "application/json"})
         if r.status_code != 201:
             raise MokksyError(f"Stub rejected: {r.status_code} {r.text}")
