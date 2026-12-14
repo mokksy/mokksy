@@ -45,7 +45,7 @@ internal class OllamaSmokeTest : ScopedMokksyTest() {
         emitted shouldBe 2
 
         val text = springRequest("You are flow stream").stream().chatResponse().collectList().awaitSingle()
-            .mapNotNull { it.result.output.text }.joinToString("")
+            .mapNotNull { it.result?.output?.text }.joinToString("")
 
         text shouldBe "from a flow"
     }
@@ -55,7 +55,7 @@ internal class OllamaSmokeTest : ScopedMokksyTest() {
             SpringOllamaChatModel.builder()
                 .ollamaApi(OllamaApi.builder().baseUrl(mokksy.baseUrl()).build()).build(),
         ).build().prompt().system(system).user("Just say 'Hello!'")
-            .options(OllamaChatOptions.builder().model(modelName).build())
+            .options(OllamaChatOptions.builder().model(modelName))
 
     @Test
     suspend fun `spring ai should respond to chat`() {
@@ -73,7 +73,7 @@ internal class OllamaSmokeTest : ScopedMokksyTest() {
         }
 
         val text = springRequest("You are SpringAI stream").stream().chatResponse().collectList().awaitSingle()
-            .mapNotNull { it.result.output.text }.joinToString("")
+            .mapNotNull { it.result?.output?.text }.joinToString("")
 
         text shouldBe "Ahoy matey"
     }

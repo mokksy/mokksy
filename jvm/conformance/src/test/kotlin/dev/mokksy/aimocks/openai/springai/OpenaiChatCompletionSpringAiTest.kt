@@ -24,9 +24,6 @@ internal class OpenaiChatCompletionSpringAiTest : AbstractSpringAiTest() {
             maxTokens = maxCompletionTokensValue
             systemMessageContains("SpringAI chat merchant")
             userMessageContains("say 'Hello!'")
-            requestMatchesPredicate {
-                !it.stream
-            }
         } responds {
             assistantContent = "Hello there! Welcome to our shop! How can I assist you today?"
             finishReason = "stop"
@@ -76,9 +73,9 @@ internal class OpenaiChatCompletionSpringAiTest : AbstractSpringAiTest() {
                 .collectList()
                 .awaitSingle()
 
-        chunks shouldHaveSize (4 + 2) // 4 data chunks + opening and closing chunks
+        chunks shouldHaveSize (4 + 3) // 4 data chunks + opening, closing and usage chunks
         chunks
-            .mapNotNull { it.result.output.text }
+            .mapNotNull { it.result?.output?.text }
             .joinToString("") shouldBe "Ahoy there, matey! Hello!"
     }
 

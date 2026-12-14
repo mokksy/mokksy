@@ -12,7 +12,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
-import io.ktor.utils.io.readUTF8Line
+import io.ktor.utils.io.readLine
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
@@ -125,7 +125,7 @@ internal class OllamaStreamingGenerateCompletionTest : AbstractOllamaKtorTest() 
                         ?.withoutParameters()
                 val channel = response.bodyAsChannel()
                 while (!channel.isClosedForRead) {
-                    val line = channel.readUTF8Line() ?: break
+                    val line = channel.readLine() ?: break
                     if (line.isNotBlank()) {
                         responses.add(json.decodeFromString(line))
                     }

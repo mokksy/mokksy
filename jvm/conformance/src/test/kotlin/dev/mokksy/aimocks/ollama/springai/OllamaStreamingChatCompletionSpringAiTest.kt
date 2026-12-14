@@ -43,7 +43,7 @@ internal class OllamaStreamingChatCompletionSpringAiTest : AbstractSpringAiTest(
 
         chunks shouldHaveSize (4 + 2) // 4 data chunks + opening and closing chunks
         chunks
-            .mapNotNull { it.result.output.text }
+            .mapNotNull { it.result?.output?.text }
             .joinToString("") shouldBe "Ahoy there, matey! Hello!"
     }
 }
