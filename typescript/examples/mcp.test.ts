@@ -25,14 +25,14 @@ async function connect(mokksy: MokksyClient, t: TestContext) {
 }
 
 test("the handshake reports the stubbed server info and capabilities", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client } = await connect(mokksy, t);
   assert.deepEqual(client.getServerVersion(), { name: "mokksy", version: "1.2.3" });
   assert.deepEqual(client.getServerCapabilities(), { tools: {}, resources: {}, prompts: {} });
 });
 
 test("structured tool output is validated against its outputSchema", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   const outputSchema = { type: "object", properties: { temp: { type: "number" } }, required: ["temp"] };
   const inputSchema = { type: "object" };
@@ -54,7 +54,7 @@ test("structured tool output is validated against its outputSchema", async (mokk
 });
 
 test("calls a tool by name", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("weather").replyToolText("Sunny");
 
@@ -65,7 +65,7 @@ test("calls a tool by name", async (mokksy, t) => {
 });
 
 test("a tool error result is returned, not thrown", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("flaky").replyResult({ content: [{ type: "text", text: "boom" }], isError: true });
 
@@ -76,7 +76,7 @@ test("a tool error result is returned, not thrown", async (mokksy, t) => {
 });
 
 test("lists and reads resources by uri", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("resources/list").replyResult({ resources: [{ uri: "file:///a.txt", name: "a" }] });
   await mcp().method("resources/read").resourceUri("file:///a.txt")
@@ -90,7 +90,7 @@ test("lists and reads resources by uri", async (mokksy, t) => {
 });
 
 test("lists and gets prompts by name", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("prompts/list").replyResult({ prompts: [{ name: "greet" }] });
   await mcp().method("prompts/get").promptName("greet")
@@ -104,7 +104,7 @@ test("lists and gets prompts by name", async (mokksy, t) => {
 });
 
 test("a result delivered as an SSE message event is parsed", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("stream").replyResultAsSse({ content: [{ type: "text", text: "via sse" }] });
 
@@ -115,7 +115,7 @@ test("a result delivered as an SSE message event is parsed", async (mokksy, t) =
 });
 
 test("a JSON-RPC error becomes McpError with its code", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("bad").replyRpcError(-32602, "Invalid params");
 
@@ -126,7 +126,7 @@ test("a JSON-RPC error becomes McpError with its code", async (mokksy, t) => {
 });
 
 test("ping resolves with an empty result", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("ping").replyResult({});
 
@@ -134,7 +134,7 @@ test("ping resolves with an empty result", async (mokksy, t) => {
 });
 
 test("an HTTP 500 rejects the call with StreamableHTTPError", async (mokksy, t) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("down").replyError(500, "upstream down", "text/plain");
 
@@ -145,7 +145,7 @@ test("an HTTP 500 rejects the call with StreamableHTTPError", async (mokksy, t) 
 });
 
 test("a reply slower than the request timeout rejects with RequestTimeout", async (mokksy, t) => {
-  // [SRV-70]
+  // [SRV-70, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("slow").delay(500).replyToolText("late");
   // on timeout the SDK sends a notification/cancelled

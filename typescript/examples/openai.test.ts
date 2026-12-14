@@ -24,7 +24,7 @@ test("chat completion text and finish reason", async (mokksy) => {
 });
 
 test("chat completion tool call", async (mokksy) => {
-  // [SRV-80, SRV-85]
+  // [SRV-80, SRV-85, CLIENT-24]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiChat().model(model).toolCall("get_weather", weather).replyToolCalls();
@@ -83,7 +83,7 @@ for (const [status, type, error] of [
   [500, "server_error", OpenAI.InternalServerError],
 ] as const) {
   test(`HTTP ${status} becomes ${error.name}`, async (mokksy) => {
-    // [SRV-73]
+    // [SRV-73, CLIENT-23]
     const openai = openaiAt(mokksy.baseUrl);
     const model = newModel();
     await mokksy.openaiChat().model(model).replyError(status, JSON.stringify({ error: { message: "nope", type } }));
@@ -194,8 +194,7 @@ test("responses stream and buffered stubs coexist for the same model", async (mo
 });
 
 test("scopes keep identical stubs apart", async (mokksy) => {
-  // [CLIENT-50, SRV-101]
-  // [SRV-101, CLIENT-31]
+  // [CLIENT-50, SRV-101, CLIENT-31]
   const model = newModel();
   const [a, b] = [mokksy.scope(), mokksy.scope()];
   const stubA = await a.openaiChat().model(model).header("authorization", "Bearer test-key").replyText("A");

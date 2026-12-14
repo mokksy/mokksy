@@ -26,6 +26,7 @@ public final class ResponsesStub extends Stub<ResponsesStub> {
   public ResponsesStub inputContains(String text) { return matchContains("/input", text); }
 
   public RegisteredStub replyText(String text) {
-    return send("openai.responses", "\"text\":" + json(text));
+    return send("openai.responses", "\"text\":" + json(text), "", 0,
+        java.util.List.of("{\"path\":\"/stream\",\"equalsOrMissing\":false}"));
   }
 }

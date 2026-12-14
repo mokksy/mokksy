@@ -7,22 +7,12 @@ import com.google.genai.types.Content
 import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
-import dev.mokksy.client.kt.gemini.GeminiSpec
-import dev.mokksy.client.kt.MokksyServer
-import dev.mokksy.client.kt.gemini.generateContent
-import dev.mokksy.client.kt.gemini.generateContentStream
+import dev.mokksy.client.kt.gemini.GeminiStub
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import java.time.Instant
 import kotlin.random.Random
-
-/** Keeps the legacy `gemini.generateContent { }` call shape so ported tests differ only in setup. */
-internal class GeminiFacade(private val server: MokksyServer) {
-    fun generateContent(block: GeminiSpec.() -> Unit) = server.gemini().generateContent(block)
-
-    fun generateContentStream(block: GeminiSpec.() -> Unit) = server.gemini().generateContentStream(block)
-}
 
 internal fun geminiClient(
     baseUrl: String,
@@ -46,7 +36,7 @@ internal val geminiModels = arrayOf(
 )
 
 internal abstract class AbstractGeminiTest {
-    protected val gemini = GeminiFacade(mokksy)
+    protected val gemini = mokksy.gemini()
     protected val logger = KotlinLogging.logger(name = javaClass.canonicalName!!)
     protected val projectId: String = "1234567890"
     protected val locationId: String = "amsterdam-central1"
@@ -73,6 +63,9 @@ internal abstract class AbstractGeminiTest {
 
     @AfterEach
     suspend fun afterEach() = mokksy.verifyNoUnexpectedRequests()
+
+    protected fun vertexPath(action: String): String =
+        GeminiStub.vertexPath("v1beta1", projectId, locationId, modelName, action)
 
     protected fun generateContentConfig(systemPrompt: String): GenerateContentConfig.Builder =
         GenerateContentConfig

@@ -64,7 +64,7 @@ test("overlapping stubs serve their own stream modes", async (mokksy) => {
 });
 
 test("chat native tool call", async (mokksy) => {
-  // [SRV-86]
+  // [SRV-86, CLIENT-24]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   await mokksy.ollamaChat().model(model).toolCall("get_weather", weather).replyToolCalls();
@@ -130,7 +130,7 @@ test("embed", async (mokksy) => {
 
 for (const status of [404, 500]) {
   test(`HTTP ${status} becomes ResponseError`, async (mokksy) => {
-    // [SRV-73]
+    // [SRV-73, CLIENT-23]
     const ollama = new Ollama({ host: mokksy.baseUrl });
     const model = newModel();
     await mokksy.ollamaChat().model(model).replyError(status, '{"error":"model not found"}');

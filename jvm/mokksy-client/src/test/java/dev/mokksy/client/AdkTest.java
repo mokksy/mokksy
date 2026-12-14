@@ -68,6 +68,7 @@ class AdkTest {
      */
     @Test()
     void shouldCallAgent() {
+        // [CLIENT-29]
         final var rootAgent = initAgent();
 
         InMemoryRunner runner = new InMemoryRunner(rootAgent);

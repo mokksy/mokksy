@@ -13,7 +13,10 @@ public final class OllamaChatStub extends OllamaStub<OllamaChatStub> {
   public OllamaChatStub userMessageContains(String text) { return matchContains("/messages/[role=user]/content", text); }
   public OllamaChatStub systemMessageContains(String text) { return matchContains("/messages/[role=system]/content", text); }
 
-  /** Raw JSON array of {@code tool_calls} to attach to the assistant message. */
+  /**
+   * Native tool calls to attach to the assistant message: a JSON array of {@code {name, arguments?, id?}} objects
+   * ({@code arguments} is an object; {@code id} is optional and sent when set).
+   */
   public OllamaChatStub toolCalls(String json) {
     this.toolCallsJson = json;
     return this;

@@ -36,24 +36,22 @@ fn line(spec: &Value, req: &Value, field: (&str, Value), done: bool) -> String {
     v.to_string()
 }
 
-/// `toolCalls` as Ollama `tool_calls`: `[{name, arguments?}]` is rendered; the legacy raw
-/// `[{function: {name, arguments}}]` passes through unchanged. Ollama has no tool call `id`.
+/// `toolCalls` as Ollama `tool_calls`, preserving an optional call ID.
 fn tool_calls(spec: &Value) -> Result<Vec<Value>, String> {
     let given = spec.get("toolCalls").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-    let raw = given.iter().filter(|c| c.get("function").is_some()).count();
-    if raw == given.len() {
-        if raw > 0 {
-            return Ok(given.to_vec());
-        }
-    } else if raw > 0 {
-        return Err("`toolCalls` mixes `{name, arguments}` and raw `{function}` elements".into());
-    }
-    if given.iter().any(|c| c.get("id").is_some()) {
-        return Err("Ollama tool calls have no `id`".into());
+    if given.iter().any(|call| call.get("id").is_some_and(|id| !id.is_string())) {
+        return Err("tool call `id` must be a string".into());
     }
     Ok(tool_calls_of(spec, "", 0)?
         .into_iter()
-        .map(|c| json!({"function": {"name": c.name, "arguments": c.arguments}}))
+        .zip(given)
+        .map(|(c, input)| {
+            let mut call = json!({"function": {"name": c.name, "arguments": c.arguments}});
+            if let Some(id) = input.get("id") {
+                call["id"] = id.clone();
+            }
+            call
+        })
         .collect())
 }
 

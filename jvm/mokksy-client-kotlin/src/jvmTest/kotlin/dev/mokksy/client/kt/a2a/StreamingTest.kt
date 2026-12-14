@@ -68,6 +68,7 @@ internal class StreamingTest : AbstractTest() {
 
     @Test
     suspend fun `Should stream through a custom HttpClient without a default URL`() {
+        // [KT-40, CLIENT-20]
         a2aServer.subscribeToTask() responds { responseFlow = events }
         val httpClient =
             HttpClient {

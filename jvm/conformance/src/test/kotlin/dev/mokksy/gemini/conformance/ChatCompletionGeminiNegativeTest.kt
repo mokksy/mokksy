@@ -9,14 +9,15 @@ import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
 import dev.mokksy.client.kt.MokksyServer
+import dev.mokksy.client.kt.gemini.GeminiStub
+import dev.mokksy.client.kt.gemini.responds
+import dev.mokksy.client.kt.gemini.respondsStream
 import dev.mokksy.client.kt.start
 import io.kotest.assertions.throwables.shouldThrowExactly
 import io.kotest.matchers.shouldBe
-import dev.mokksy.client.kt.gemini.responds
-import dev.mokksy.client.kt.gemini.respondsStream
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import kotlin.random.Random
@@ -26,7 +27,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class ChatCompletionGeminiNegativeTest {
     // Negative scenarios produce unmatched requests, so this test owns an isolated server.
     private val mock = MokksyServer.start()
-    private val gemini = GeminiFacade(mock)
+    private val gemini = mock.gemini()
 
     private val projectId = "1234567890"
     private val locationId = "amsterdam-central1"
@@ -76,19 +77,15 @@ internal class ChatCompletionGeminiNegativeTest {
         mutator: GenerateContentConfig.Builder.() -> Unit,
     ) {
         val systemMessage = "You are a helpful pirate."
-        gemini.generateContent {
-            temperature = temperatureValue
-            seed = seedValue
-            topK = topKValue
-            topP = topPValue
-            model = modelName
-            project = projectId
-            location = locationId
-            apiVersion = "v1beta1"
-            maxOutputTokens(maxCompletionTokensValue)
-            systemMessageContains(systemMessage)
-            userMessageContains("Just say 'Hello!'")
-        } responds {
+        gemini
+            .generate(GeminiStub.vertexPath("v1beta1", projectId, locationId, modelName, "generateContent"))
+            .temperature(temperatureValue)
+            .seed(seedValue.toLong())
+            .topK(topKValue.toDouble())
+            .topP(topPValue)
+            .maxOutputTokens(maxCompletionTokensValue)
+            .systemMessageContains(systemMessage)
+            .userMessageContains("Just say 'Hello!'") responds {
             content = "Ahoy there, matey! Hello!"
             delay = 60.milliseconds
         }

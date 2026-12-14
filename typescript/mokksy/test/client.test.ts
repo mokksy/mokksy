@@ -1,15 +1,26 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { request } from "node:http";
+import { createServer as createHttpServer, request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { AssertionError } from "node:assert";
 import { MokksyClient, MokksyServer } from "../src/index.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { Stub, type RegisteredStub } from "../src/stub.ts";
 
 let server: MokksyServer;
 let mokksy: MokksyClient;
+
+test("near matcher omits only the default epsilon", async () => {
+  // [CLIENT-28, SRV-51]
+  let sent: object = {};
+  const stub = new Stub({ register: async (value) => { sent = value; return {} as RegisteredStub; } }, "/test");
+  await stub.matchNear("/a", 1).matchNear("/b", 1, 1e-6).matchNear("/c", 1, 0).replyError(400, "bad");
+  assert.deepEqual((sent as { match: object[] }).match, [
+    { path: "/a", near: 1 }, { path: "/b", near: 1 }, { path: "/c", near: 1, epsilon: 0 },
+  ]);
+});
 const BIN = process.env.MOKKSY_BIN ?? new URL("../../../rust/target/debug/mokksy", import.meta.url).pathname;
 
 before(async () => {
@@ -77,7 +88,7 @@ const chat = (baseUrl: string, model: string, user: string) =>
   });
 
 test("once stubs serve a single request, then 404 is journaled", async () => {
-  // [SRV-61]
+  // [SRV-61, CLIENT-21]
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
@@ -94,7 +105,7 @@ test("once stubs serve a single request, then 404 is journaled", async () => {
 });
 
 test("removeStub and unknown kind", async () => {
-  // [CLIENT-32]
+  // [CLIENT-22, CLIENT-32]
   const model = `gpt-${crypto.randomUUID()}`;
   const stub = await mokksy.openaiChat().model(model).replyText("x");
   assert.equal(await stub.remove(), true);
@@ -103,6 +114,7 @@ test("removeStub and unknown kind", async () => {
 });
 
 test("a header named __proto__ is required like any other header", async () => {
+  // [CLIENT-21]
   const scoped = mokksy.scope();
   const path = "/headers";
   try {
@@ -124,7 +136,8 @@ test("a header named __proto__ is required like any other header", async () => {
   }
 });
 
-test("echoes a string JSON-RPC id [SRV-88]", async () => {
+test("echoes a string JSON-RPC id", async () => {
+  // [SRV-88, CLIENT-20]
   const path = `/mcp-${crypto.randomUUID()}`;
   await mokksy.mcp(path).method("resources/read").replyRpcError(-32002, "Resource not found");
   const res = await fetch(mokksy.baseUrl + path, {
@@ -136,6 +149,7 @@ test("echoes a string JSON-RPC id [SRV-88]", async () => {
 });
 
 test("a client connects to a running server by URL", async () => {
+  // [CLIENT-10]
   const path = `/remote-${crypto.randomUUID()}`;
   const remote = await MokksyClient.connect(`${mokksy.baseUrl}/`);
   await remote.register({ method: "GET", path, respond: { kind: "raw", body: "hi" } });
@@ -143,6 +157,7 @@ test("a client connects to a running server by URL", async () => {
 });
 
 test("connecting to nothing fails", async () => {
+  // [CLIENT-10]
   // a port that was just free; fetch refuses low ports like 1 without even trying
   const server = createServer().listen(0);
   await once(server, "listening");
@@ -153,6 +168,7 @@ test("connecting to nothing fails", async () => {
 });
 
 test("unmatched stubs are reported", async () => {
+  // [CLIENT-41]
   using own = await MokksyServer.start(BIN);
   const isolated = new MokksyClient(own.baseUrl);
   await isolated.register({ path: "/ping", respond: { kind: "raw" } });
@@ -163,7 +179,7 @@ test("unmatched stubs are reported", async () => {
 });
 
 test("verify passes for the expected count and fails with the near misses", async () => {
-  // [CLIENT-31, CLIENT-34]
+  // [CLIENT-30, CLIENT-31, CLIENT-34]
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
@@ -200,7 +216,7 @@ test("verify says when nothing came close", async () => {
 });
 
 test("a consumed once stub is still counted", async () => {
-  // [CLIENT-31]
+  // [CLIENT-30, CLIENT-31, CLIENT-34]
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
@@ -377,4 +393,62 @@ test("shared reuses one server until stopShared", async () => {
   first.close();
   assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
   await MokksyClient.stopShared();
+});
+
+test("gemini stubs by model on v1beta routes, with replyError winning", async () => {
+  // [CLIENT-27, CLIENT-28, CLIENT-29, CLIENT-23, CLIENT-36]
+  const model = `gemini-${crypto.randomUUID()}`;
+  const s = mokksy.scope();
+  try {
+    const text = await s.gemini(model).replyText("ahoy");
+    const stream = await s.gemini(model).replyStream(["he", "llo"]);
+    await s.gemini(model, "v1").replyText("v1");
+    const body = { contents: [{ role: "user", parts: [{ text: "hi" }] }] };
+    const generate = await post(`${s.baseUrl}/v1beta/models/${model}:generateContent`, body);
+    assert.equal(generate.status, 200);
+    assert.match(await generate.text(), /ahoy/);
+    assert.equal((await post(`${s.baseUrl}/v1beta/models/${model}:streamGenerateContent?alt=sse`, body)).status, 200);
+    assert.equal((await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body)).status, 200);
+    await text.verify({ times: 1 });
+    await stream.verify({ times: 1 });
+
+    await s.gemini(model).replyError(500, "{}");
+    assert.equal((await post(`${s.baseUrl}/v1beta/models/${model}:generateContent`, body)).status, 500);
+  } finally {
+    await s.reset();
+  }
+});
+
+test("closing a client connected to a remote server leaves it running", async () => {
+  // [CLIENT-11]
+  const remote = await MokksyClient.connect(server.baseUrl);
+  remote.close();
+  assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
+});
+
+test("agentCard serves the card on the well-known path under the prefix", async () => {
+  // [CLIENT-25]
+  const prefix = `/agent-${crypto.randomUUID()}`;
+  await mokksy.agentCard({ name: "Joker" }, prefix);
+  const res = await fetch(`${mokksy.baseUrl}${prefix}/.well-known/agent-card.json`);
+  assert.deepEqual(await res.json(), { name: "Joker" });
+});
+
+test("a stub whose id has URL-reserved and non-ASCII characters can be removed", async () => {
+  // [CLIENT-33]
+  const id = `a/b ü?#${crypto.randomUUID()}`;
+  await mokksy.register({ id, path: "/odd", respond: { kind: "raw", body: "x" } });
+  assert.equal(await mokksy.removeStub(id), true);
+});
+
+test("reset fails when the server refuses", async () => {
+  // [CLIENT-42]
+  const refusing = createHttpServer((_, res) => res.writeHead(500).end("no")).listen(0);
+  await once(refusing, "listening");
+  try {
+    const { port } = refusing.address() as AddressInfo;
+    await assert.rejects(new MokksyClient(`http://127.0.0.1:${port}`).reset(), /Reset failed: 500/);
+  } finally {
+    refusing.close();
+  }
 });

@@ -134,8 +134,6 @@ In this repository, run `cargo build` in `rust/` once and JUnit tests start stra
 changing Rust code).
 
 For Gemini, use `gemini()` in Java and Kotlin and `gemini.generate` or `gemini.generate.stream` in raw stubs.
-Existing clients can still use the deprecated `genai()` entry point and the `genai.generate` and
-`genai.generate.stream` response kinds.
 
 Python ([guide](python/README.md)):
 
@@ -331,11 +329,9 @@ mokksy.openai().chat().userMessageContains("weather")
 `anthropic().messages()` has the same methods; match its tool result with `matchContains("", "tool_result")`. The Kotlin
 and TypeScript clients have `toolCall` and `replyToolCalls` too. In raw JSON the field is `"toolCalls": [{"name": "get_weather", "arguments": {...}}]`, with an
 optional `id`, on `openai.chat`, `anthropic.messages`, `gemini.generate`, `ollama.chat` and their `.stream` kinds
-(Gemini sends an `id` only when set; Ollama has no call id and rejects it). Every LLM kind uses the same reply field names: `text`,
+(Gemini and Ollama send an `id` only when set). Every LLM kind uses the same reply field names: `text`,
 `chunks`, `toolCalls`, `finishReason`, `messageId`, `model`; a kind rejects a field it cannot honour. The finish reason
-defaults to `tool_calls` or `tool_use` (OpenAI, Anthropic); Gemini defaults to `STOP` and Ollama to `stop`. Deprecated aliases still work: Anthropic `stopReason` (for `finishReason`) and
-Gemini `functionCalls` with `args` (for `toolCalls` with `arguments`); setting both is rejected. Ollama
-`ollama().chat().toolCalls(json)` also still takes the provider's own `tool_calls` array.
+defaults to `tool_calls` or `tool_use` (OpenAI, Anthropic); Gemini defaults to `STOP` and Ollama to `stop`.
 
 ### Config file
 
@@ -355,10 +351,8 @@ stubs:
       text: Hello
 ```
 
-An entry with `response` instead of `respond` is the deprecated legacy format of
-[Mokksy's file-based configuration](https://mokksy.dev/docs/mokksy/file-config/).
-In legacy entries `sse` and `stream` responses are always `200`: any other `status` on them is rejected at startup.
-Admin-format entries may set `status` on `sse`, `stream` and `live` (default `200`).
+An entry without `respond` (including the removed legacy `response` format) stops the start. `sse`, `stream` and
+`live` accept `status` (default `200`).
 
 ### Scripted and live streams
 

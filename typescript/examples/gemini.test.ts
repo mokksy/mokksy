@@ -8,7 +8,7 @@ const newModel = () => `gemini-${crypto.randomUUID()}`;
 const weatherCall = { name: "get_weather", args: { city: "Tallinn" } };
 
 test("generateContent text, finish reason and matching", async (mokksy) => {
-  // [SRV-87]
+  // [SRV-87, CLIENT-29]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).temperature(0.5).topP(0.25).topK(40).seed(42).maxOutputTokens(100)
@@ -25,7 +25,7 @@ test("generateContent text, finish reason and matching", async (mokksy) => {
 });
 
 test("a custom finish reason surfaces as the SDK enum", async (mokksy) => {
-  // [SRV-87]
+  // [SRV-87, CLIENT-29]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).finishReason("MAX_TOKENS").replyText("Cut o");
@@ -36,7 +36,7 @@ test("a custom finish reason surfaces as the SDK enum", async (mokksy) => {
 });
 
 test("streams text across chunks, then an empty chunk with the finish reason", async (mokksy) => {
-  // [SRV-87]
+  // [SRV-87, CLIENT-29]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
@@ -53,7 +53,7 @@ test("streams text across chunks, then an empty chunk with the finish reason", a
 });
 
 test("usageMetadata counts request and reply words", async (mokksy) => {
-  // [SRV-130]
+  // [SRV-130, CLIENT-29]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).replyText("Hello there world");
@@ -67,7 +67,7 @@ test("usageMetadata counts request and reply words", async (mokksy) => {
 });
 
 test("generateContent returns a function call", async (mokksy) => {
-  // [SRV-78]
+  // [SRV-78, CLIENT-29]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).replyFunctionCalls(weatherCall);
@@ -80,7 +80,7 @@ test("generateContent returns a function call", async (mokksy) => {
 });
 
 test("a stream sends the function call in its final chunk", async (mokksy) => {
-  // [SRV-78]
+  // [SRV-78, CLIENT-29]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).replyStream(["Checking"], { functionCalls: [weatherCall] });
@@ -100,7 +100,7 @@ test("a stream sends the function call in its final chunk", async (mokksy) => {
 });
 
 test("chat sends the latest user message", async (mokksy) => {
-  // [SRV-87]
+  // [SRV-87, CLIENT-29]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.gemini(model).userMessageContains("second").replyText("2nd");
@@ -113,7 +113,7 @@ test("chat sends the latest user message", async (mokksy) => {
 
 for (const [status, code] of [[400, "INVALID_ARGUMENT"], [429, "RESOURCE_EXHAUSTED"], [500, "INTERNAL"]] as const) {
   test(`HTTP ${status} becomes ApiError`, async (mokksy) => {
-    // [SRV-73]
+    // [SRV-73, CLIENT-29, CLIENT-23]
     const gemini = geminiAt(mokksy.baseUrl);
     const model = newModel();
     await mokksy.gemini(model).replyError(status, JSON.stringify({ error: { code: status, message: "nope", status: code } }));
@@ -126,7 +126,7 @@ for (const [status, code] of [[400, "INVALID_ARGUMENT"], [429, "RESOURCE_EXHAUST
 }
 
 test("a reply slower than the SDK timeout aborts with AbortError", async (mokksy) => {
-  // [SRV-70]
+  // [SRV-70, CLIENT-29]
   const model = newModel();
   const s = mokksy.scope();
   try {

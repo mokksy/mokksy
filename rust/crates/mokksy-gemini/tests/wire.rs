@@ -10,7 +10,7 @@ fn registry() -> Registry {
 }
 
 fn weather() -> Value {
-    json!([{"name": "get_weather", "args": {"city": "Tallinn"}}])
+    json!([{"name": "get_weather", "arguments": {"city": "Tallinn"}}])
 }
 
 fn call_part() -> Value {
@@ -18,19 +18,10 @@ fn call_part() -> Value {
 }
 
 #[test]
-fn legacy_response_kinds_use_the_same_encoders() {
-    let registry = registry();
-    let body = |kind| testing::body(&registry, json!({"kind": kind, "text": "hello"}));
-    assert_eq!(body("genai.generate"), body("gemini.generate"));
-    let events = |kind| testing::events(&registry, json!({"kind": kind, "chunks": ["hello"]}), json!({}));
-    assert_eq!(events("genai.generate.stream"), events("gemini.generate.stream"));
-}
-
-#[test]
 fn gemini_generate_with_a_function_call() {
     // [SRV-78]
     let body =
-        testing::body(&registry(), json!({"kind": "gemini.generate", "text": "Checking", "functionCalls": weather()}));
+        testing::body(&registry(), json!({"kind": "gemini.generate", "text": "Checking", "toolCalls": weather()}));
     assert_eq!(body["candidates"][0]["content"]["parts"], json!([{"text": "Checking"}, call_part()]));
     assert_eq!(body["candidates"][0]["finishReason"], "STOP");
 }
@@ -40,7 +31,7 @@ fn gemini_stream_sends_function_calls_in_the_final_frame() {
     // [SRV-78]
     let events = testing::events(
         &registry(),
-        json!({"kind": "gemini.generate.stream", "chunks": ["a"], "functionCalls": weather()}),
+        json!({"kind": "gemini.generate.stream", "chunks": ["a"], "toolCalls": weather()}),
         json!({}),
     );
     let parts: Vec<&Value> = events.iter().map(|(_, d)| &d["candidates"][0]["content"]["parts"]).collect();
@@ -63,33 +54,11 @@ fn gemini_usage_counts_words_buffered_and_streamed() {
     let usages: Vec<Value> =
         testing::events(&registry(), spec, request.clone()).iter().map(|(_, d)| d["usageMetadata"].clone()).collect();
     assert_eq!(usages, [usage(3, 1, 4), usage(3, 1, 4), usage(3, 1, 4), usage(3, 3, 6), usage(3, 3, 6)]);
-    let spec = json!({"kind": "gemini.generate", "functionCalls": weather()});
+    let spec = json!({"kind": "gemini.generate", "toolCalls": weather()});
     let mokksy_core::plan::Plan::Body { body, .. } = testing::plan(&registry(), spec, request) else {
         panic!("expected a body")
     };
     assert_eq!(testing::parse(&body)["usageMetadata"]["candidatesTokenCount"], 0);
-}
-
-fn canonical() -> Value {
-    json!([{"name": "get_weather", "arguments": {"city": "Tallinn"}}])
-}
-
-#[test]
-fn tool_calls_are_canonical_and_function_calls_still_work() {
-    // [SRV-78, SRV-85]
-    let body = |field: &str, calls: Value| {
-        testing::body(&registry(), json!({"kind": "gemini.generate", "text": "Checking", field: calls}))
-    };
-    assert_eq!(body("toolCalls", canonical())["candidates"][0]["content"]["parts"][1], call_part());
-    assert_eq!(body("functionCalls", weather())["candidates"][0]["content"]["parts"][1], call_part());
-}
-
-#[test]
-fn tool_calls_with_function_calls_are_rejected() {
-    // [SRV-78, SRV-85]
-    let spec = json!({"kind": "gemini.generate", "toolCalls": canonical(), "functionCalls": weather()});
-    let err = registry().get("gemini.generate").unwrap()(&spec, &testing::request(json!({})), 7).err().unwrap();
-    assert_eq!(err, "set `toolCalls` or the deprecated `functionCalls`, not both");
 }
 
 #[test]

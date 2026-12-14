@@ -26,6 +26,6 @@ public final class ModerationStub extends Stub<ModerationStub> {
   }
 
   public RegisteredStub replyFlagged(boolean flagged) {
-    return send("openai.moderation", "\"flagged\":" + flagged + ",\"categories\":[" + String.join(",", categories) + "]");
+    return send("openai.moderation", (flagged ? "\"flagged\":true," : "") + "\"categories\":[" + String.join(",", categories) + "]");
   }
 }

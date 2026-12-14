@@ -118,7 +118,7 @@ def test_send_message_returns_an_agent_message(agent: Agent) -> None:
 
 
 def test_send_message_returns_a_completed_task_with_an_artifact(agent: Agent) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     stub = agent.rpc("SendMessage").reply_result(
         {
             "task": {
@@ -140,7 +140,7 @@ def test_send_message_returns_a_completed_task_with_an_artifact(agent: Agent) ->
 
 
 def test_get_task_and_cancel_task_return_the_stubbed_task(agent: Agent) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     get = agent.rpc("GetTask").match_equals("/params/id", "t-1").reply_result(
         {"id": "t-1", "contextId": "c-1", "status": {"state": "TASK_STATE_WORKING"}}
     )
@@ -161,7 +161,7 @@ def test_get_task_and_cancel_task_return_the_stubbed_task(agent: Agent) -> None:
 
 
 def test_send_message_stream_yields_the_events_in_order(agent: Agent) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     stub = agent.rpc("SendStreamingMessage").reply_events(STREAM_EVENTS)
 
     events = agent.call(lambda client: collect(client.send_message(USER_HI)))
@@ -172,7 +172,7 @@ def test_send_message_stream_yields_the_events_in_order(agent: Agent) -> None:
 
 
 def test_send_message_stream_reads_unwrapped_events_over_http_json(mokksy: MokksyClient) -> None:
-    # [PY-70, SRV-89]
+    # [PY-70, SRV-89, CLIENT-20]
     rest = Agent(mokksy, HTTP_JSON)
     stub = rest.stub("/message:stream").reply_bare_events(STREAM_EVENTS)
 
@@ -183,7 +183,7 @@ def test_send_message_stream_reads_unwrapped_events_over_http_json(mokksy: Mokks
 
 
 def test_send_message_stream_yields_the_events_then_raises_the_stream_error(agent: Agent) -> None:
-    # [PY-70, SRV-77]
+    # [PY-70, SRV-77, CLIENT-20]
     stub = agent.rpc("SendStreamingMessage").reply_events_then_error(STREAM_EVENTS[:2], TASK_NOT_FOUND, "Task vanished")
     received: list[StreamResponse] = []
 
@@ -199,7 +199,7 @@ def test_send_message_stream_yields_the_events_then_raises_the_stream_error(agen
 
 
 def test_a_json_rpc_error_raises_task_not_found(agent: Agent) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     stub = agent.rpc("GetTask").reply_rpc_error(TASK_NOT_FOUND, "Task not found")
 
     with pytest.raises(TaskNotFoundError, match="Task not found"):
@@ -209,7 +209,7 @@ def test_a_json_rpc_error_raises_task_not_found(agent: Agent) -> None:
 
 
 def test_a_push_notification_config_is_created_and_read_back(agent: Agent) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     create = agent.rpc("CreateTaskPushNotificationConfig").match_equals("/params/taskId", "t-1").reply_result(PUSH_CONFIG)
     get = agent.rpc("GetTaskPushNotificationConfig").match_equals("/params/id", "cfg-1").reply_result(PUSH_CONFIG)
 
@@ -231,7 +231,7 @@ def test_a_push_notification_config_is_created_and_read_back(agent: Agent) -> No
 
 
 def test_subscribe_streams_the_stubbed_task_events(agent: Agent) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     stub = agent.rpc("SubscribeToTask").match_equals("/params/id", "t-1").reply_events(STREAM_EVENTS)
 
     events = agent.call(lambda client: collect(client.subscribe(SubscribeToTaskRequest(id="t-1"))))
@@ -242,7 +242,7 @@ def test_subscribe_streams_the_stubbed_task_events(agent: Agent) -> None:
 
 
 def test_list_tasks_returns_the_stubbed_page(agent: Agent) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     stub = agent.rpc("ListTasks").match_equals("/params/contextId", "c-1").reply_result(
         {
             "tasks": [
@@ -265,7 +265,7 @@ def test_list_tasks_returns_the_stubbed_page(agent: Agent) -> None:
 
 
 def test_a_push_notification_config_is_listed_then_deleted(agent: Agent) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     listing = agent.rpc("ListTaskPushNotificationConfigs").match_equals("/params/taskId", "t-1").reply_result(
         {"configs": [PUSH_CONFIG], "nextPageToken": ""}
     )
@@ -293,7 +293,7 @@ def test_a_push_notification_config_is_listed_then_deleted(agent: Agent) -> None
 
 # The SDK fetches the extended card only when the served card sets capabilities.extendedAgentCard.
 def test_get_extended_agent_card_fetches_the_extended_card_when_the_card_advertises_it(mokksy: MokksyClient) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     extended = Agent(mokksy, extendedAgentCard=True)
     stub = extended.rpc("GetExtendedAgentCard").reply_result(
         {
@@ -316,7 +316,7 @@ def test_get_extended_agent_card_fetches_the_extended_card_when_the_card_adverti
 
 
 def test_a_delayed_agent_card_outlasts_a_short_client_timeout(mokksy: MokksyClient) -> None:
-    # [PY-70, CLIENT-25, SRV-70]
+    # [PY-70, CLIENT-25, SRV-70, CLIENT-20]
     prefix = f"/a2a-{uuid4().hex}"
     stub = mokksy.agent_card(card(prefix, mokksy.base_url, JSONRPC), prefix=prefix, delay=SLOW_REPLY)
 

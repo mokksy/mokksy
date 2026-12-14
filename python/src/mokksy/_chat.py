@@ -57,9 +57,12 @@ class ToolCallsStub(StreamAwareStub):
         super().__init__(admin, path)
         self._tool_calls: list[JsonValue] = []
 
-    def tool_call(self, name: str, arguments: Mapping[str, JsonValue] | None = None) -> Self:
+    def tool_call(self, name: str, arguments: Mapping[str, JsonValue] | None = None, *, id: str | None = None) -> Self:
         """Adds a tool call to the reply."""
-        self._tool_calls.append({"name": name, "arguments": dict(arguments or {})})
+        call: dict[str, JsonValue] = {"name": name, "arguments": dict(arguments or {})}
+        if id is not None:
+            call["id"] = id
+        self._tool_calls.append(call)
         return self
 
     def reply_tool_calls(self) -> RegisteredStub:

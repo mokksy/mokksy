@@ -44,8 +44,8 @@ public final class A2AStub extends Stub<A2AStub> {
 
   /** Replies with an SSE stream, one event per JSON object. */
   public RegisteredStub replyEvents(List<String> eventsJson) {
-    return send("a2a.stream", idField() + "\"bare\":" + bare + ",\"chunkDelayMs\":" + chunkDelay.toMillis()
-        + ",\"events\":[" + String.join(",", eventsJson) + "]");
+    return send("a2a.stream", idField() + (bare ? "\"bare\":true," : "") + "\"events\":[" + String.join(",", eventsJson) + "]"
+        + chunkDelayField(chunkDelay));
   }
 
   private String idField() {

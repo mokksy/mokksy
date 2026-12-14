@@ -89,8 +89,13 @@ public abstract class ChatStub<S : ChatStub<S>> internal constructor(
         return self()
     }
 
+    init {
+        errorPriority = 1
+        errorMatch = listOf(matcher("method", "equals", JsonPrimitive("POST")))
+    }
+
     public suspend fun replyText(text: String): RegisteredStub {
-        return send(kind) {
+        return send(kind, extraMatch = listOf(streamMatch("equalsOrMissing", false))) {
             put("text", text)
             putOptions()
         }
@@ -99,16 +104,21 @@ public abstract class ChatStub<S : ChatStub<S>> internal constructor(
     /** Replies with the tool calls added by [toolCall] and no text. For a stream, use `replyStream(emptyList())`. */
     public suspend fun replyToolCalls(): RegisteredStub {
         check(toolCalls.isNotEmpty()) { "call toolCall(...) before replyToolCalls()" }
-        return send(kind) { putOptions() }
+        return send(kind, extraMatch = listOf(streamMatch("equalsOrMissing", false))) { putOptions() }
     }
 
     public suspend fun replyStream(chunks: List<String>): RegisteredStub {
-        return send("$kind.stream") {
+        return send("$kind.stream", extraMatch = listOf(streamMatch("equals", true))) {
             put("chunks", strings(chunks))
             putOptions()
-            put("chunkDelayMs", chunkDelay.inWholeMilliseconds)
+            putChunkDelay(chunkDelay)
         }
     }
+
+    private fun streamMatch(
+        condition: String,
+        value: Boolean,
+    ) = matcher("/stream", condition, JsonPrimitive(value))
 
     private fun JsonObjectBuilder.putOptions() {
         if (toolCalls.isNotEmpty()) put("toolCalls", JsonArray(toolCalls.toList()))

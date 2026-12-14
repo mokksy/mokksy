@@ -1,0 +1,5 @@
+{
+  "method": "POST",
+  "path": "/v1beta/models/gemini-2.0-flash:generateContent",
+  "respond": {"kind": "gemini.generate", "text": "Hello", "model": "gemini-2.0-flash"}
+}

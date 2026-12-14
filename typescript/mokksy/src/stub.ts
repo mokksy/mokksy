@@ -76,13 +76,13 @@ export class Stub {
   matchContains(path: string, contains: string): this { this.#match.push({ path, contains }); return this; }
   /** Matches a number within `epsilon` (default `1e-6`) of `near`, tolerating float rounding such as `0.7` sent as an f32. */
   matchNear(path: string, near: number, epsilon?: number): this {
-    this.#match.push({ path, near, ...(epsilon !== undefined && { epsilon }) });
+    this.#match.push({ path, near, ...(epsilon !== undefined && epsilon !== 1e-6 && { epsilon }) });
     return this;
   }
   /** Requires a request header with exactly this value; the name is case-insensitive. */
   header(name: string, value: string): this { this.#headers.set(name, value); return this; }
-  delay(ms: number): this { this.#delayMs = ms; return this; }
-  delayBetweenChunks(ms: number): this { this.#chunkDelayMs = ms; return this; }
+  delay(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); this.#delayMs = ms; return this; }
+  delayBetweenChunks(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); this.#chunkDelayMs = ms; return this; }
   /** Serve a single request, then remove the stub. */
   once(): this { this.#once = true; return this; }
 
@@ -92,14 +92,24 @@ export class Stub {
   replyError(status: number, body: string, contentType = "application/json"): Promise<RegisteredStub> {
     // Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
     const offsetsStream = this.errorPriority > 0 ? [{ path: "method", equals: "POST" }] : [];
-    return this.reply("raw", { status, body, contentType }, "", offsetsStream, this.errorPriority);
+    return this.reply("raw", {
+      ...(status !== 200 && { status }), body, ...(contentType !== "application/json" && { contentType }),
+    }, "", offsetsStream, this.errorPriority);
   }
 
   protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = [], priority = 0): Promise<RegisteredStub> {
+    const headers = Object.fromEntries(this.#headers);
     return this.#client.register({
-      method: "POST", path: this.#path + pathSuffix, headers: Object.fromEntries(this.#headers),
-      match: [...this.#match, ...extraMatch], once: this.#once, priority,
-      respond: { kind, delayMs: this.#delayMs, chunkDelayMs: this.#chunkDelayMs, ...fields },
+      method: "POST", path: this.#path + pathSuffix,
+      ...(Object.keys(headers).length > 0 && { headers }),
+      ...(this.#match.length + extraMatch.length > 0 && { match: [...this.#match, ...extraMatch] }),
+      ...(this.#once && { once: true }), ...(priority !== 0 && { priority }),
+      respond: {
+        kind,
+        ...(this.#delayMs !== 0 && { delayMs: this.#delayMs }),
+        ...(this.#chunkDelayMs !== 0 && { chunkDelayMs: this.#chunkDelayMs }),
+        ...fields,
+      },
     });
   }
 }

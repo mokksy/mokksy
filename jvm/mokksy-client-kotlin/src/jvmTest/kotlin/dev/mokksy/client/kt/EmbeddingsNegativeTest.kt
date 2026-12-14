@@ -12,6 +12,7 @@ import kotlin.random.Random
 internal class EmbeddingsNegativeTest {
     @Test
     suspend fun `should respond 404 to embeddings request when input not matched`() {
+        // [CLIENT-27]
         // Unmatched requests would fail verifyNoUnexpectedRequests on the shared server, so this test owns one.
         MokksyServer.start().use { server ->
             server.openai().embeddings().model("text-embedding-3-small").inputContains("Hello2") responds {

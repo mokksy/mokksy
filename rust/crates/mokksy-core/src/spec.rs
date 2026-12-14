@@ -39,15 +39,6 @@ pub fn tool_calls_of(spec: &Value, prefix: &str, response: u64) -> Result<Vec<To
         .collect()
 }
 
-/// A field under its canonical name or a deprecated `alias`; setting both is an error. `null` counts as absent.
-pub fn aliased<'a>(spec: &'a Value, canonical: &str, alias: &str) -> Result<Option<&'a Value>, String> {
-    let get = |key: &str| spec.get(key).filter(|v| !v.is_null());
-    match (get(canonical), get(alias)) {
-        (Some(_), Some(_)) => Err(format!("set `{canonical}` or the deprecated `{alias}`, not both")),
-        (c, a) => Ok(c.or(a)),
-    }
-}
-
 /// Mock token count: whitespace-separated words.
 pub fn tokens(text: &str) -> u64 {
     text.split_whitespace().count() as u64

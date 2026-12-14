@@ -64,6 +64,7 @@ class AnthropicErrorsTest {
         "529, overloaded_error, dev.langchain4j.exception.InternalServerException",
     })
     void shouldHandleErrorResponse(int httpStatusCode, String type, Class<LangChain4jException> exceptionType) {
+        // [CLIENT-23]
         final var question = "Respond with error " + httpStatusCode + ": " + type;
         final var errorMessage = "Error: " + type;
 
@@ -111,6 +112,7 @@ class AnthropicErrorsTest {
 
     @Test
     void shouldHandleTimeout() {
+        // [CLIENT-21]
         // given
         final var question = "Simulate timeout " + System.currentTimeMillis();
         MOCK.anthropic().messages()

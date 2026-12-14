@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class AnthropicSdkMessagesTest : AbstractAnthropicTest() {
     @Test
     suspend fun `Should respond with a message`() {
+        // [CLIENT-27]
         val messageIdValue = "msg_" + System.currentTimeMillis()
 
         mokksy.anthropic().messages {

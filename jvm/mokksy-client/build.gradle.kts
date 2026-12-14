@@ -34,6 +34,7 @@ dependencies {
     testImplementation(libs.openai.java)
     testImplementation(libs.anthropic.java)
     testImplementation(libs.google.adk)
+    testImplementation(libs.google.genai)
     testImplementation(libs.langchain4j.anthropic)
     testImplementation(libs.junit.jupiter.params)
     testImplementation(platform(libs.langchain4j.bom))

@@ -11,6 +11,7 @@ import kotlin.time.measureTimedValue
 internal class ResponsesTextTest : AbstractOpenaiResponsesTest() {
     @Test
     suspend fun `Should respond to Responses`() {
+        // [CLIENT-27]
         val instructions = "Please be ultra-brief in your response."
         val expectedInstructions = "be ultra-brief"
         val userInput = "How to start business?"

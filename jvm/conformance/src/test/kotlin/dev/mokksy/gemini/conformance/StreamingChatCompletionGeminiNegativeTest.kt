@@ -9,16 +9,17 @@ import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
 import dev.mokksy.client.kt.MokksyServer
+import dev.mokksy.client.kt.gemini.GeminiStub
+import dev.mokksy.client.kt.gemini.responds
+import dev.mokksy.client.kt.gemini.respondsStream
 import dev.mokksy.client.kt.start
 import io.kotest.assertions.throwables.shouldThrowExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
-import dev.mokksy.client.kt.gemini.responds
-import dev.mokksy.client.kt.gemini.respondsStream
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import kotlin.random.Random
@@ -28,7 +29,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class StreamingChatCompletionGeminiNegativeTest {
     // Negative scenarios produce unmatched requests, so this test owns an isolated server.
     private val mock = MokksyServer.start()
-    private val gemini = GeminiFacade(mock)
+    private val gemini = mock.gemini()
 
     private val projectId = "1234567890"
     private val locationId = "amsterdam-central1"
@@ -77,19 +78,15 @@ internal class StreamingChatCompletionGeminiNegativeTest {
     suspend fun `Should miss response when request does not match`(
         mutator: GenerateContentConfig.Builder.() -> Unit,
     ) {
-        gemini.generateContentStream {
-            apiVersion = "v1beta1"
-            location = locationId
-            maxOutputTokens(maxCompletionTokensValue)
-            model = modelName
-            project = projectId
-            seed = seedValue
-            systemMessageContains("You are a helpful pirate")
-            temperature = temperatureValue
-            topK = topKValue
-            topP = topPValue
-            userMessageContains("Just say 'Hello!'")
-        } respondsStream {
+        gemini
+            .stream(GeminiStub.vertexPath("v1beta1", projectId, locationId, modelName, "streamGenerateContent"))
+            .maxOutputTokens(maxCompletionTokensValue)
+            .seed(seedValue.toLong())
+            .systemMessageContains("You are a helpful pirate")
+            .temperature(temperatureValue)
+            .topK(topKValue.toDouble())
+            .topP(topPValue)
+            .userMessageContains("Just say 'Hello!'") respondsStream {
             responseFlow =
                 flow {
                     emit("Ahoy")

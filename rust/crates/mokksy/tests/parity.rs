@@ -141,60 +141,7 @@ async fn match_counts_reset_without_dropping_stubs_and_misses_are_explained() {
 }
 
 #[tokio::test]
-async fn yaml_config_registers_stubs() {
-    // [SRV-14, SRV-15]
-    let yaml = r#"
-stubs:
-  - name: ping
-    path: /ping
-    response:
-      body: Pong
-      status: 201
-      headers:
-        Location: /ping/1
-  - method: post
-    path: /sse
-    match:
-      bodyContains: ["go"]
-    response:
-      type: sse
-      chunks: [One, Two]
-  - path: /feed
-    response:
-      type: stream
-      contentType: text/plain
-      chunks: ["a", "b"]
-  - path: /text
-    response:
-      contentType: text/csv
-      headers:
-        Content-Type: text/html
-      body: a,b
-"#;
-    let app = mokksy::app_with_config(mokksy::default_registry(), 1024, yaml).unwrap();
-    let base = serve(app).await;
-
-    let ping = reqwest::get(format!("{base}/ping")).await.unwrap();
-    assert_eq!((ping.status().as_u16(), ping.headers()["location"].to_str().unwrap()), (201, "/ping/1"));
-    let sse = reqwest::Client::new().post(format!("{base}/sse")).body("go").send().await.unwrap();
-    assert_eq!(sse.text().await.unwrap(), "data: One\n\ndata: Two\n\n");
-    let feed = reqwest::get(format!("{base}/feed")).await.unwrap();
-    assert_eq!(feed.headers()["content-type"], "text/plain");
-    assert_eq!(feed.text().await.unwrap(), "ab");
-
-    assert_eq!(reqwest::get(format!("{base}/text")).await.unwrap().headers()["content-type"], "text/csv");
-
-    for bad in [
-        "stubs: [{path: /a, response: {type: sse, chunks: [a], status: 500}}]",
-        "stubs: [{path: /a, method: BREW, response: {}}]",
-        "stubs: [{path: /a, response: {type: sse}}]",
-    ] {
-        assert!(mokksy::app_with_config(mokksy::default_registry(), 1024, bad).is_err(), "{bad}");
-    }
-}
-
-#[tokio::test]
-async fn config_mixes_api_stubs_and_legacy_stubs() {
+async fn config_registers_api_stubs() {
     // [SRV-16]
     let yaml = r#"
 stubs:
@@ -207,9 +154,10 @@ stubs:
     respond:
       kind: openai.chat
       text: Hello
-  - path: /legacy
-    response:
-      body: Old
+  - path: /plain
+    respond:
+      kind: raw
+      body: Plain
 "#;
     let base = serve(mokksy::app_with_config(mokksy::default_registry(), 1024, yaml).unwrap()).await;
 
@@ -228,11 +176,11 @@ stubs:
         .await
         .unwrap();
     assert_eq!(other.status().as_u16(), 404, "the `match` of the file stub applies");
-    assert_eq!(reqwest::get(format!("{base}/legacy")).await.unwrap().text().await.unwrap(), "Old");
+    assert_eq!(reqwest::get(format!("{base}/plain")).await.unwrap().text().await.unwrap(), "Plain");
 
     for (bad, named) in [
         ("stubs: [{name: neither, path: /a}]", "neither"),
-        ("stubs: [{name: both, path: /a, respond: {kind: raw}, response: {}}]", "both"),
+        ("stubs: [{name: legacy, path: /a, response: {}}]", "legacy"),
         ("stubs: [{name: unknown, path: /a, respond: {kind: no.such.kind}}]", "unknown"),
     ] {
         let err = mokksy::app_with_config(mokksy::default_registry(), 1024, bad).unwrap_err();

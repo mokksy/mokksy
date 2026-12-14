@@ -14,6 +14,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
     @Test
     suspend fun `Should respond to Streaming Messages Completion with chunk list`() {
+        // [CLIENT-27]
         val tokens = listOf("All", " we", " need", " is", " Love")
         mokksy.anthropic().messages {
             temperature = temperatureValue
@@ -25,7 +26,7 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
             responseChunks = tokens
             delay = 50.milliseconds
             delayBetweenChunks = 10.milliseconds
-            stopReason = "end_turn"
+            finishReason = "end_turn"
         }
 
         verifyStreamingCall(tokens)
@@ -33,7 +34,7 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
 
     @Test
     suspend fun `Should respond to Streaming Chat Completion with Flow`() {
-        // [KT-32]
+        // [KT-32, CLIENT-27]
         var emitted = 0
         val tokens =
             listOf(
@@ -67,7 +68,7 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
                 }.buffer(Channel.UNLIMITED)
             delay = 60.milliseconds
             delayBetweenChunks = 10.milliseconds
-            stopReason = "end_turn"
+            finishReason = "end_turn"
         }
 
         emitted shouldBe tokens.size

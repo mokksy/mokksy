@@ -21,6 +21,7 @@ internal class OllamaSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `langchain4j should respond to chat`() {
+        // [CLIENT-27]
         mokksy.ollama().chat().model(modelName).userMessageContains("Lc4j chat smoke") responds { text = "Hello" }
         val model = OllamaChatModel.builder().baseUrl(mokksy.baseUrl()).modelName(modelName).build()
 
@@ -30,7 +31,7 @@ internal class OllamaSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `should stream a response flow`() {
-        // [KT-32]
+        // [KT-32, CLIENT-27]
         var emitted = 0
         mokksy.ollama().chat().model(modelName).systemMessageContains("flow stream") respondsStream {
             responseFlow =
@@ -58,6 +59,7 @@ internal class OllamaSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `spring ai should respond to chat`() {
+        // [CLIENT-27]
         mokksy.ollama().chat().model(modelName).systemMessageContains("SpringAI chat") responds { text = "Hi there" }
 
         springRequest("You are SpringAI chat").call().chatResponse()?.result?.output?.text shouldBe "Hi there"
@@ -65,6 +67,7 @@ internal class OllamaSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `spring ai should stream chat`() {
+        // [CLIENT-27]
         mokksy.ollama().chat().model(modelName).systemMessageContains("SpringAI stream") respondsStream {
             chunks = listOf("Ahoy", " matey")
         }

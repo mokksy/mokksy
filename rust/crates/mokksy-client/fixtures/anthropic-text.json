@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/v1/messages",
+  "match": [
+    {"path": "/model", "equals": "claude-sonnet-4-5"},
+    {"path": "/stream", "equalsOrMissing": false}
+  ],
+  "respond": {"kind": "anthropic.messages", "text": "Hello"}
+}

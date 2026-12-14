@@ -48,6 +48,7 @@ internal class ScopeTest {
     /** Every repetition registers the same matchers, and they run in parallel. */
     @RepeatedTest(8)
     suspend fun `identical stubs in parallel scopes do not collide`() {
+        // [CLIENT-50, CLIENT-30]
         mokksy.withScope { scope ->
             val reply = "reply of ${scope.baseUrl()}"
             val stub = scope.openai().chat().model("gpt-4o") responds { text = reply }

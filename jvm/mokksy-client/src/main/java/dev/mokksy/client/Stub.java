@@ -15,6 +15,7 @@ public abstract class Stub<S extends Stub<S>> {
   private final String path;
   private final List<String> matchers = new ArrayList<>();
   private final List<String> headers = new ArrayList<>();
+  private final List<String> bodyContains = new ArrayList<>();
   private boolean once;
   private Duration delay = Duration.ZERO;
 
@@ -81,9 +82,10 @@ public abstract class Stub<S extends Stub<S>> {
     return self();
   }
 
-  /** Requires the whole request body (as JSON text) to contain {@code text}. */
+  /** Requires the raw, unescaped request body text to contain {@code text}; JSON escapes such as {@code \n} are not decoded. */
   public S bodyContains(String text) {
-    return matchContains("", text);
+    bodyContains.add(Json.str(text));
+    return self();
   }
 
   /** Serves a single request, then removes the stub. */
@@ -103,19 +105,47 @@ public abstract class Stub<S extends Stub<S>> {
   }
 
   final RegisteredStub raw(int status, String body, String contentType, java.util.Map<String, String> headers) {
+    return send("raw", rawFields(status, body, contentType, headers));
+  }
+
+  /** The {@code raw} reply members; {@code status} and {@code contentType} are left out at their defaults (200, JSON). */
+  protected static String rawFields(int status, String body, String contentType, java.util.Map<String, String> headers) {
     var responseHeaders = new com.google.gson.JsonObject();
     headers.forEach(responseHeaders::addProperty);
-    return send("raw", "\"status\":" + status + ",\"body\":" + Json.str(body) + ",\"contentType\":" + Json.str(contentType)
-        + ",\"headers\":" + responseHeaders);
+    return (status == 200 ? "" : "\"status\":" + status + ",") + "\"body\":" + Json.str(body)
+        + ("application/json".equals(contentType) ? "" : ",\"contentType\":" + Json.str(contentType))
+        + (headers.isEmpty() ? "" : ",\"headers\":" + responseHeaders);
+  }
+
+  /** {@code ,"chunkDelayMs":n}, or nothing for no delay. */
+  protected static String chunkDelayField(Duration chunkDelay) {
+    return chunkDelay.toMillis() != 0 ? ",\"chunkDelayMs\":" + chunkDelay.toMillis() : "";
   }
 
   /** Registers the stub; {@code fieldsJson} are extra members of the {@code respond} object. */
   protected final RegisteredStub send(String kind, String fieldsJson) {
-    var id = server.register("{\"method\":" + Json.str(method) + ",\"path\":" + Json.str(path)
-        + ",\"headers\":{" + String.join(",", headers) + "}"
-        + ",\"match\":[" + String.join(",", matchers) + "],\"once\":" + once
-        + ",\"respond\":{\"kind\":" + Json.str(kind) + ",\"delayMs\":" + delay.toMillis()
-        + (fieldsJson.isEmpty() ? "" : "," + fieldsJson) + "}}");
-    return new RegisteredStub(server, id);
+    return send(kind, fieldsJson, "", 0, List.of());
+  }
+
+  /** As {@link #send(String, String)}, with {@code pathSuffix} appended to the route and the given match {@code priority}. */
+  protected final RegisteredStub send(String kind, String fieldsJson, String pathSuffix, int priority) {
+    return send(kind, fieldsJson, pathSuffix, priority, List.of());
+  }
+
+  /** As above, with {@code extraMatchers} (JSON objects) appended after the matchers of the caller. */
+  protected final RegisteredStub send(String kind, String fieldsJson, String pathSuffix, int priority,
+      List<String> extraMatchers) {
+    var all = new ArrayList<>(matchers);
+    all.addAll(extraMatchers);
+    var stub = new StringBuilder("{\"method\":").append(Json.str(method)).append(",\"path\":").append(Json.str(path + pathSuffix));
+    if (!headers.isEmpty()) stub.append(",\"headers\":{").append(String.join(",", headers)).append('}');
+    if (!bodyContains.isEmpty()) stub.append(",\"bodyContains\":[").append(String.join(",", bodyContains)).append(']');
+    if (!all.isEmpty()) stub.append(",\"match\":[").append(String.join(",", all)).append(']');
+    if (once) stub.append(",\"once\":true");
+    if (priority != 0) stub.append(",\"priority\":").append(priority);
+    stub.append(",\"respond\":{\"kind\":").append(Json.str(kind));
+    if (delay.toMillis() != 0) stub.append(",\"delayMs\":").append(delay.toMillis());
+    if (!fieldsJson.isEmpty()) stub.append(fieldsJson.startsWith(",") ? "" : ",").append(fieldsJson);
+    return new RegisteredStub(server, server.register(stub.append("}}").toString()));
   }
 }

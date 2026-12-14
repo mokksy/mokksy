@@ -1,0 +1,5 @@
+{
+  "method": "GET",
+  "path": "/hello",
+  "respond": {"kind": "raw", "body": "hello", "contentType": "text/plain"}
+}

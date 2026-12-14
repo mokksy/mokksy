@@ -14,7 +14,6 @@ public class Reply {
 
     /** Legacy Anthropic names. */
     public var assistantContent: String by ::text
-    public var stopReason: String? by ::finishReason
 }
 
 public class StreamReply {
@@ -28,7 +27,6 @@ public class StreamReply {
 
     /** Legacy Anthropic names. */
     public var responseChunks: List<String> by ::chunks
-    public var stopReason: String? by ::finishReason
 }
 
 public class ErrorReply {

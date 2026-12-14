@@ -31,6 +31,7 @@ class JavaClientTest {
 
   @Test
   void respondsAndStreamsWithOfficialOpenAiSdk() {
+    // [CLIENT-27]
     var model = "gpt-" + UUID.randomUUID();
     mokksy.openai().chat().model(model).userMessageContains("sync").replyText("Hello");
     mokksy.openai().chat().model(model).userMessageContains("stream")
@@ -49,6 +50,7 @@ class JavaClientTest {
 
   @Test
   void unmatchedStubIsReported() throws Exception {
+    // [CLIENT-41]
     // own server: the check covers every stub registered on it
     try (var isolated = MokksyServer.start()) {
       isolated.register("{\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\"}}");
@@ -65,6 +67,7 @@ class JavaClientTest {
 
   @Test
   void unmatchedRequestIsJournaledUntilReset() throws Exception {
+    // [CLIENT-40, CLIENT-42]
     // own server: reset() and the check cover everything registered on it
     try (var isolated = MokksyServer.start()) {
       var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(isolated.baseUrl() + "/v1").maxRetries(0).build();

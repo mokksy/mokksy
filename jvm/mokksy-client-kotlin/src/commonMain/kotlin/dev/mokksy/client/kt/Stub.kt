@@ -1,10 +1,12 @@
 package dev.mokksy.client.kt
 
+import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -26,9 +28,15 @@ public abstract class Stub<S : Stub<S>> internal constructor(
 
     private val matchers = mutableListOf<JsonObject>()
     private val headers = mutableMapOf<String, String>()
+    private val bodyContains = mutableListOf<String>()
     private var once = false
     internal var initialDelay = Duration.ZERO
         private set
+
+    /** Route suffix and match priority of [replyError]; builders whose error shares a route with replies raise them. */
+    internal var errorPathSuffix = ""
+    internal var errorPriority = 0
+    internal var errorMatch: List<JsonObject> = emptyList()
 
     internal fun self(): S = this as S
 
@@ -75,8 +83,11 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         return self()
     }
 
-    /** Requires the whole request body (as JSON text) to contain [text]. */
-    public fun bodyContains(text: String): S = matchContains("", text)
+    /** Requires the raw, unescaped request body text to contain [text]; JSON escapes such as `\n` are not decoded. */
+    public fun bodyContains(text: String): S {
+        bodyContains += text
+        return self()
+    }
 
     /** Serves a single request, then removes the stub. */
     public fun once(): S {
@@ -94,19 +105,23 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         status: Int,
         body: String,
         contentType: String,
-    ): RegisteredStub = raw(status, body, contentType, emptyMap())
+    ): RegisteredStub = raw(status, body, contentType, emptyMap(), errorPathSuffix, errorPriority, errorMatch)
 
+    @Suppress("LongParameterList")
     internal suspend fun raw(
         status: Int,
         body: String,
         contentType: String,
         headers: Map<String, String>,
+        pathSuffix: String = "",
+        priority: Int = 0,
+        extraMatch: List<JsonObject> = emptyList(),
     ): RegisteredStub {
-        return send("raw") {
-            put("status", status)
+        return send("raw", pathSuffix, priority, extraMatch) {
+            if (status != HttpStatusCode.OK.value) put("status", status)
             put("body", body)
-            put("contentType", contentType)
-            putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
+            if (contentType != "application/json") put("contentType", contentType)
+            if (headers.isNotEmpty()) putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
         }
     }
 
@@ -115,31 +130,51 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         condition: String,
         value: JsonElement,
     ): S {
-        matchers +=
-            buildJsonObject {
-                put("path", jsonPath)
-                put(condition, value)
-            }
+        matchers += matcher(jsonPath, condition, value)
         return self()
+    }
+
+    /** Puts `chunkDelayMs` unless it is zero. */
+    internal fun JsonObjectBuilder.putChunkDelay(chunkDelay: Duration) {
+        if (chunkDelay.inWholeMilliseconds != 0L) put("chunkDelayMs", chunkDelay.inWholeMilliseconds)
     }
 
     internal suspend fun send(
         kind: String,
+        pathSuffix: String = "",
+        priority: Int = 0,
+        extraMatch: List<JsonObject> = emptyList(),
         fields: JsonObjectBuilder.() -> Unit,
     ): RegisteredStub {
         val stub =
             buildJsonObject {
                 put("method", method)
-                put("path", path)
-                putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
-                putJsonArray("match") { matchers.forEach { add(it) } }
-                put("once", once)
+                put("path", path + pathSuffix)
+                if (headers.isNotEmpty()) {
+                    putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
+                }
+                if (bodyContains.isNotEmpty()) putJsonArray("bodyContains") { bodyContains.forEach { add(it) } }
+                if (matchers.isNotEmpty() || extraMatch.isNotEmpty()) {
+                    putJsonArray("match") { (matchers + extraMatch).forEach { add(it) } }
+                }
+                if (once) put("once", true)
+                if (priority != 0) put("priority", priority)
                 putJsonObject("respond") {
                     put("kind", kind)
-                    put("delayMs", initialDelay.inWholeMilliseconds)
+                    if (initialDelay.inWholeMilliseconds != 0L) put("delayMs", initialDelay.inWholeMilliseconds)
                     fields()
                 }
             }
         return RegisteredStub(server, server.register(stub.toString()))
     }
 }
+
+internal fun matcher(
+    jsonPath: String,
+    condition: String,
+    value: JsonElement,
+): JsonObject =
+    buildJsonObject {
+        put("path", jsonPath)
+        put(condition, value)
+    }

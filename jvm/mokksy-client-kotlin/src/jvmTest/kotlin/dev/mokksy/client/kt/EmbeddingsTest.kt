@@ -13,6 +13,7 @@ import kotlin.time.measureTimedValue
 internal class EmbeddingsTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should respond to embeddings request with single string input`() {
+        // [CLIENT-27]
         val inputModel = "text-embedding-3-small"
         val input = "Hello world $seedValue"
         mokksy.openai().embeddings().model(inputModel).inputContains(input) responds {
@@ -33,6 +34,7 @@ internal class EmbeddingsTest : AbstractOpenaiTest() {
 
     @Test
     suspend fun `should respond to embeddings request with list of strings`() {
+        // [CLIENT-27]
         val inputModel = "text-embedding-3-small"
         val inputs = listOf("Hello", "world", "$seedValue")
         mokksy.openai().embeddings().model(inputModel).inputContains("$seedValue") responds {

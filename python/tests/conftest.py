@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from fake_admin import FakeAdmin
+
 # Dev loads the plugin explicitly; the pytest11 entry point (same name) needs an installed wheel.
 pytest_plugins = ["mokksy.pytest_plugin", "pytester"]
 
@@ -59,3 +61,8 @@ def fake_admin() -> Iterator[Callable[[dict[str, int]], str]]:
     for s in servers:
         s.shutdown()
         s.server_close()
+
+
+@pytest.fixture
+def fake_registry() -> FakeAdmin:
+    return FakeAdmin()

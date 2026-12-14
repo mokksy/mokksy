@@ -30,6 +30,7 @@ internal class ResponsesImageInputTest : AbstractOpenaiResponsesTest() {
 
     @Test
     suspend fun `Should describe image input`() {
+        // [CLIENT-27]
         val instructions = "You are an art expert"
         val userInput = "what's in this image?"
         openai.responses {

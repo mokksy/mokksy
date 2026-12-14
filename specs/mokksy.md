@@ -22,9 +22,9 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-11** MUST — Fail to start when the `--config` file cannot be read.
 - **SRV-12** MUST — Warn and start without stubs when the `MOKKSY_CONFIG` file does not exist.
 - **SRV-13** MUST — Fail to start on the first invalid stub in the file, naming it.
-- **SRV-14** MUST — For a legacy entry, reject a `sse` or `stream` response that has no chunks or sets a `status` other than 200.
-- **SRV-15** MUST — Default a legacy config entry's method to `GET`; an admin-format entry follows `Stub` (no method matches any).
-- **SRV-16** MUST — Accept, in the file's `stubs` list, stubs in the admin API `Stub` format (any entry with `respond`), next to legacy entries (with `response`).
+- ~~**SRV-14** MUST — For a legacy entry, reject a `sse` or `stream` response that has no chunks or sets a `status` other than 200.~~ Retired: the legacy `response` config format was removed.
+- ~~**SRV-15** MUST — Default a legacy config entry's method to `GET`; an admin-format entry follows `Stub` (no method matches any).~~ Retired: the legacy `response` config format was removed.
+- **SRV-16** MUST — Accept in the file's `stubs` list only stubs in the admin API `Stub` format (each has `respond`); fail to start on an entry without `respond`, including one in the removed legacy `response` format.
 
 ## Stub registration
 
@@ -96,8 +96,9 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
 - **SRV-142** MUST — Answer `GET /__mokksy/stubs/{id}` with the stub as listed by SRV-91 (including `matchCount`), or `404` when the ID is absent from the scopes selected by SRV-103, which includes a `once` stub that was consumed and a removed stub. A client counts matches that must survive removal with `GET /__mokksy/requests?stub={id}` (SRV-97).
 - **SRV-143** MUST — Record on an unmatched journal entry `closestStub` (`id`, `name`, `failed`): the same stub the `404` reply names as closest; omit it when no stub met a condition or the request was rejected before matching (`413`). `GET /__mokksy/unmatched?stub={id}` returns only the unmatched entries whose `closestStub.id` is that ID, across the scopes the filter admits, and an unknown ID gives an empty list, not `404`. It lists only requests that matched no stub and whose closest stub was this one: a request that matched another stub, or came closer to another stub, is not listed. Journal history that names a stub as closest reserves its ID like SRV-96's matches.
+- **SRV-144** MUST — Apply the `default:` of the OpenAPI document to every field a stub leaves out: any method matches, no `once`, priority `0`, no delay, and `raw` replies `200` as `application/json`; a client never has to send a default.
 - **SRV-99** MUST — Answer an unknown `/__mokksy/*` URL with `404` without journaling it.
-- **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; a deprecated alias is marked `deprecated` with `aliasOf` naming its canonical field and carries that field's type.
+- **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; include in each field its `default` when the kind has a fixed one.
 
 ## Scopes
 

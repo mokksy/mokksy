@@ -86,15 +86,22 @@ jobs:
         with:
           node-version: 24
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
       - name: Install Rust coverage and dependency lint tools
         uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-llvm-cov,cargo-deny
 
-      - name: Rust lint and tests with coverage, TypeScript tests and examples
+      - name: Rust lint and tests with coverage, TypeScript and Python tests and examples
+        env:
+          UV_LOCKED: "1"
         run: |
           rustup component add llvm-tools-preview
-          make rust-lint rust-deny rust-coverage ts-test
+          make rust-lint rust-deny rust-coverage ts-test py-test py-typecheck py-models-check
 
       - name: Set up Node 22 for the package smoke test
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0

@@ -53,5 +53,5 @@ export class ModerationStub extends Stub {
     return this;
   }
 
-  replyFlagged(flagged: boolean) { return this.reply("openai.moderation", { flagged, categories: this.#categories }); }
+  replyFlagged(flagged: boolean) { return this.reply("openai.moderation", { ...(flagged ? { flagged } : {}), categories: this.#categories }); }
 }

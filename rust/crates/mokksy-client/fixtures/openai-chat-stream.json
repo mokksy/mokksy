@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "match": [
+    {"path": "/model", "equals": "gpt-4o"},
+    {"path": "/stream", "equals": true}
+  ],
+  "respond": {"kind": "openai.chat.stream", "chunks": ["Hel", "lo"]}
+}

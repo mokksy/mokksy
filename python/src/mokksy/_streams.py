@@ -44,7 +44,8 @@ class StreamScript:
         return list(self._steps)
 
     def _step(self, step: dict[str, JsonValue], delay: float, event: str | None = None) -> Self:
-        step["delayMs"] = to_ms(delay)
+        if (delay_ms := to_ms(delay)) > 0:
+            step["delayMs"] = delay_ms
         if event is not None:
             step["event"] = event
         self._steps.append(step)
@@ -98,9 +99,9 @@ class StreamStub(Stub):
         return self
 
     def reply_script(self, script: StreamScript) -> RegisteredStub:
-        fields: Mapping[str, JsonValue] = {"framing": self._framing.value, "steps": script.steps()}
+        fields: Mapping[str, JsonValue] = {"steps": script.steps(), **({"framing": self._framing.value} if self._framing != Framing.SSE else {})}
         return self._reply("stream", fields)
 
     def reply_live(self) -> RegisteredStub:
         """Holds the connection open; call `await_live_stream` once the client has connected."""
-        return self._reply("live", {"framing": self._framing.value})
+        return self._reply("live", {"framing": self._framing.value} if self._framing != Framing.SSE else {})

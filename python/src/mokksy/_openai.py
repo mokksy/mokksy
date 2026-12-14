@@ -62,7 +62,7 @@ class ModerationStub(InputStub):
         return self
 
     def reply_flagged(self, flagged: bool) -> RegisteredStub:
-        return self._reply("openai.moderation", {"flagged": flagged, "categories": [*self._categories]})
+        return self._reply("openai.moderation", {"categories": [*self._categories], **({"flagged": True} if flagged else {})})
 
 
 class OpenAI:

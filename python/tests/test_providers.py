@@ -300,7 +300,7 @@ def gemini_body(**extra: Any) -> dict[str, Any]:
 
 
 def test_gemini_generate_text_and_matchers(mokksy: MokksyClient) -> None:
-    # [PY-40, CLIENT-36]
+    # [PY-40, CLIENT-27, CLIENT-36, CLIENT-29]
     model = unique("gemini")
     stub = (
         mokksy.gemini.generate(model)
@@ -325,7 +325,7 @@ def test_gemini_generate_text_and_matchers(mokksy: MokksyClient) -> None:
 
 
 def test_gemini_api_version_override(mokksy: MokksyClient) -> None:
-    # [PY-40]
+    # [PY-40, CLIENT-27, CLIENT-29]
     model = unique("gemini")
     stub = mokksy.gemini.generate(model, api_version="v1").reply_text("v1")
     assert post(mokksy, f"/v1/models/{model}:generateContent", gemini_body()).status_code == 200
@@ -334,7 +334,7 @@ def test_gemini_api_version_override(mokksy: MokksyClient) -> None:
 
 
 def test_gemini_function_calls_and_stream(mokksy: MokksyClient) -> None:
-    # [PY-40]
+    # [PY-40, CLIENT-27, CLIENT-28, CLIENT-29]
     model = unique("gemini")
     mokksy.gemini.generate(model).reply_function_calls({"name": "f", "args": {"a": 1}}, {"name": "g"})
     streamed = mokksy.gemini.generate(model).reply_stream(["he", "llo"], function_calls=[{"name": "h"}])
@@ -356,7 +356,7 @@ def test_gemini_function_calls_and_stream(mokksy: MokksyClient) -> None:
 
 
 def test_gemini_reply_error_answers_generate_content(mokksy: MokksyClient) -> None:
-    # [CLIENT-23, PY-40]
+    # [CLIENT-23, CLIENT-36, PY-40, CLIENT-29]
     model = unique("gemini")
     mokksy.gemini.generate(model).reply_text("fine")
     mokksy.gemini.generate(model).reply_error(500, '{"error":{"code":500}}')
@@ -458,7 +458,7 @@ def rpc(method: str, id: str | int, **params: Any) -> dict[str, Any]:
 
 
 def test_mcp_echoes_string_id_and_matches_tool(mokksy: MokksyClient) -> None:
-    # [SRV-88, PY-40]
+    # [SRV-88, PY-40, CLIENT-20]
     path = f"/mcp-{uuid.uuid4()}"
     stub = mokksy.mcp(path).method("tools/call").tool_name("echo").reply_tool_text("pong")
     r = post(mokksy, path, rpc("tools/call", "req-1", name="echo", arguments={}))
@@ -472,7 +472,7 @@ def test_mcp_echoes_string_id_and_matches_tool(mokksy: MokksyClient) -> None:
 
 
 def test_mcp_result_sse_error_prompt_and_resource(mokksy: MokksyClient) -> None:
-    # [PY-40, PY-41]
+    # [PY-40, PY-41, CLIENT-20]
     path = f"/mcp-{uuid.uuid4()}"
     mokksy.mcp(path).method("prompts/get").prompt_name("p").reply_result({"messages": []})
     mokksy.mcp(path).method("resources/read").resource_uri("file:///x").reply_result_as_sse({"contents": []})
@@ -490,7 +490,7 @@ def test_mcp_result_sse_error_prompt_and_resource(mokksy: MokksyClient) -> None:
 
 
 def test_a2a_result_echoes_id_unless_pinned(mokksy: MokksyClient) -> None:
-    # [PY-40]
+    # [PY-40, CLIENT-20]
     echo, pinned = f"/a2a-{uuid.uuid4()}", f"/a2a-{uuid.uuid4()}"
     mokksy.a2a(echo).method("SendMessage").reply_result({"ok": True})
     mokksy.a2a(pinned).method("SendMessage").response_id("fixed").reply_result({"ok": True})
@@ -499,7 +499,7 @@ def test_a2a_result_echoes_id_unless_pinned(mokksy: MokksyClient) -> None:
 
 
 def test_a2a_error_and_events(mokksy: MokksyClient) -> None:
-    # [PY-40]
+    # [PY-40, CLIENT-20]
     path = f"/a2a-{uuid.uuid4()}"
     mokksy.a2a(path).method("Err").reply_rpc_error(-32001, "gone")
     mokksy.a2a(path).method("Stream").reply_events([{"n": 1}, {"n": 2}])
@@ -517,7 +517,7 @@ def test_a2a_error_and_events(mokksy: MokksyClient) -> None:
 
 @pytest.mark.parametrize("prefix", ["", "/agents/one"])
 def test_agent_card(mokksy: MokksyClient, prefix: str) -> None:
-    # [CLIENT-25, PY-40]
+    # [CLIENT-25, PY-40, CLIENT-20]
     prefix = f"{prefix}/{uuid.uuid4()}" if prefix else prefix
     card: dict[str, JsonValue] = {"name": "Agent", "skills": [{"id": "s", "tags": None}]}
     stub = mokksy.agent_card(card, prefix=prefix)

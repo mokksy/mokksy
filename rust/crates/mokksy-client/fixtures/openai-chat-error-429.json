@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "priority": 1,
+  "match": [
+    {"path": "/model", "equals": "gpt-4o"},
+    {"path": "method", "equals": "POST"}
+  ],
+  "respond": {"kind": "raw", "status": 429, "body": "{\"error\":{\"message\":\"rate limited\"}}"}
+}

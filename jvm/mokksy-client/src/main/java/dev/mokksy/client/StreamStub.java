@@ -17,11 +17,11 @@ public final class StreamStub extends Stub<StreamStub> {
   }
 
   public RegisteredStub replyScript(StreamScript script) {
-    return send("stream", "\"framing\":\"" + framing.name().toLowerCase() + "\",\"steps\":" + script.stepsJson());
+    return send("stream", (framing == Framing.SSE ? "" : "\"framing\":\"" + framing.name().toLowerCase() + "\",") + "\"steps\":" + script.stepsJson());
   }
 
   /** Holds the connection open; call {@link MokksyServer#awaitLiveStream(String, java.time.Duration)} once the client has connected. */
   public RegisteredStub replyLive() {
-    return send("live", "\"framing\":\"" + framing.name().toLowerCase() + "\"");
+    return send("live", framing == Framing.SSE ? "" : "\"framing\":\"" + framing.name().toLowerCase() + "\"");
   }
 }

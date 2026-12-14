@@ -36,7 +36,7 @@ public final class StreamScript {
   }
 
   private StreamScript step(String member, Duration delay) {
-    steps.add("{" + member + ",\"delayMs\":" + delay.toMillis() + "}");
+    steps.add("{" + member + (delay.toMillis() != 0 ? ",\"delayMs\":" + delay.toMillis() : "") + "}");
     return this;
   }
 

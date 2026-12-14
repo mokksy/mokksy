@@ -3,7 +3,13 @@ package dev.mokksy.client.kt
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.statement.bodyAsText
 import org.junit.jupiter.api.Test
+import kotlin.random.Random
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class ConfiguredTest {
     @Test
@@ -49,5 +55,52 @@ internal class ConfiguredTest {
         // [CLIENT-13]
         val binary = "/no/such/mokksy"
         shouldThrow<IllegalStateException> { MokksyServer.start(binary) }.message shouldContain binary
+    }
+
+    @Test
+    suspend fun `closing a connected client leaves the remote server running`() {
+        // [CLIENT-11]
+        MokksyServer.start().use { local ->
+            MokksyServer.connect(local.baseUrl()).close()
+
+            HttpClient().use { it.get("${local.baseUrl()}/__mokksy/health").status.value shouldBe 200 }
+        }
+    }
+
+    @Test
+    suspend fun `closing a started client stops the server`() {
+        // [CLIENT-11]
+        val local = MokksyServer.start()
+        val url = local.baseUrl()
+        local.close()
+
+        shouldThrow<Exception> { HttpClient().use { it.get("$url/__mokksy/health") } }
+    }
+
+    @Test
+    suspend fun `replyScript sends chunks and errors in order`() {
+        // [CLIENT-60]
+        val path = "/script-${Random.nextInt(1_000_000)}"
+        mokksy.withScope { scope ->
+            scope.stream(path).replyScript(
+                StreamScript()
+                    .chunk("one")
+                    .chunkJson("""{"n":2}""", 30.milliseconds)
+                    .error("boom"),
+            )
+
+            val expected =
+                """
+                data: one
+
+                data: {"n":2}
+
+                event: error
+                data: boom
+
+
+                """.trimIndent()
+            HttpClient().use { it.post(scope.baseUrl() + path).bodyAsText() } shouldBe expected
+        }
     }
 }

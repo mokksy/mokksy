@@ -4,9 +4,11 @@ import dev.mokksy.client.kt.ChatStub
 import dev.mokksy.client.kt.MokksyServer
 import dev.mokksy.client.kt.RegisteredStub
 import dev.mokksy.client.kt.Stub
+import dev.mokksy.client.kt.matcher
 import dev.mokksy.client.kt.rows
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -57,7 +59,8 @@ public class ResponsesStub internal constructor(
     public fun inputContains(text: String): ResponsesStub = matchContains("/input", text)
 
     public suspend fun replyText(text: String): RegisteredStub {
-        return send("openai.responses") { put("text", text) }
+        val notStreaming = matcher("/stream", "equalsOrMissing", JsonPrimitive(false))
+        return send("openai.responses", extraMatch = listOf(notStreaming)) { put("text", text) }
     }
 }
 
@@ -102,7 +105,7 @@ public class ModerationStub internal constructor(
 
     public suspend fun replyFlagged(flagged: Boolean): RegisteredStub {
         return send("openai.moderation") {
-            put("flagged", flagged)
+            if (flagged) put("flagged", true)
             put("categories", JsonArray(categories))
         }
     }

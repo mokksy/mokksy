@@ -40,8 +40,8 @@ internal class OllamaChatCompletionSpringAiTest : AbstractSpringAiTest() {
 
     @Test
     fun `Should respond to Chat Completion with tool calls`() {
+        // [CLIENT-24, SRV-85, SRV-86]
         val toolCallId = "call_$seedValue"
-
         mockOllama.chat("ollama-spring-ai-chat-tools-$seedValue") {
             temperature = temperatureValue
             seed = seedValue
@@ -56,13 +56,9 @@ internal class OllamaChatCompletionSpringAiTest : AbstractSpringAiTest() {
             toolCalls(
                 listOf(
                     mapOf(
+                        "name" to "get_weather",
+                        "arguments" to mapOf("city" to "Tokyo"),
                         "id" to toolCallId,
-                        "type" to "function",
-                        "function" to
-                            mapOf(
-                                "name" to "get_weather",
-                                "arguments" to mapOf("city" to "Tokyo"),
-                            ),
                     ),
                 ),
             )

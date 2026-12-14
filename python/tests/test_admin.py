@@ -39,8 +39,9 @@ def test_kinds_lists_fields_with_common_ones(mokksy: MokksyClient) -> None:
     assert {"raw", "sse"} <= kinds.keys()
     assert "delayMs" in {f.name for f in kinds["raw"].fields}
     assert all(isinstance(f, FieldInfo) for f in kinds["raw"].fields)
-    alias = FieldInfo(name="stopReason", type="string", deprecated=True, alias_of="finishReason")
-    assert alias in kinds["anthropic.messages"].fields
+    finish = FieldInfo(name="finishReason", type="string", default="STOP")
+    assert finish in kinds["gemini.generate"].fields
+    assert next(f for f in kinds["anthropic.messages"].fields if f.name == "finishReason").default is None
 
 
 def test_from_wire_maps_camel_case_recursively() -> None:

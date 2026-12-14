@@ -29,7 +29,7 @@ const streamEvents = [
 ];
 
 test("sendMessage returns an agent message", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   await a2a().method("SendMessage").replyResult({
     message: { messageId: "m-2", role: "ROLE_AGENT", parts: [{ text: "Why did the chicken cross the road?" }] },
@@ -43,7 +43,7 @@ test("sendMessage returns an agent message", async (mokksy) => {
 });
 
 test("sendMessage returns a completed task with an artifact", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   await a2a().method("SendMessage").replyResult({
     task: {
@@ -61,7 +61,7 @@ test("sendMessage returns a completed task with an artifact", async (mokksy) => 
 });
 
 test("getTask and cancelTask return the stubbed task", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   await a2a().method("GetTask").matchEquals("/params/id", "t-1")
     .replyResult({ id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_WORKING" } });
@@ -77,7 +77,7 @@ test("getTask and cancelTask return the stubbed task", async (mokksy) => {
 });
 
 test("sendMessageStream yields the events in order", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   await a2a().method("SendStreamingMessage").replyEvents(streamEvents);
 
@@ -91,7 +91,7 @@ test("sendMessageStream yields the events in order", async (mokksy) => {
 });
 
 test("sendMessageStream reads unwrapped events over HTTP+JSON", async (mokksy) => {
-  // [SRV-89]
+  // [SRV-89, CLIENT-20]
   const { client, a2a } = await connect(mokksy, "HTTP+JSON");
   await a2a("/message:stream").replyBareEvents(streamEvents);
 
@@ -102,7 +102,7 @@ test("sendMessageStream reads unwrapped events over HTTP+JSON", async (mokksy) =
 });
 
 test("sendMessageStream yields the events, then rejects with the stream error", async (mokksy) => {
-  // [SRV-77]
+  // [SRV-77, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   await a2a().method("SendStreamingMessage").replyEventsThenError(streamEvents.slice(0, 2), -32001, "Task vanished");
 
@@ -115,7 +115,7 @@ test("sendMessageStream yields the events, then rejects with the stream error", 
 });
 
 test("a JSON-RPC error rejects with TaskNotFoundError", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   await a2a().method("GetTask").replyRpcError(-32001, "Task not found");
 
@@ -126,7 +126,7 @@ test("a JSON-RPC error rejects with TaskNotFoundError", async (mokksy) => {
 });
 
 test("a push notification config is created and read back", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   const config = { taskId: "t-1", id: "cfg-1", url: "https://example.com/hook", token: "secret" };
   await a2a().method("CreateTaskPushNotificationConfig").matchEquals("/params/taskId", "t-1").replyResult(config);
@@ -140,7 +140,7 @@ test("a push notification config is created and read back", async (mokksy) => {
 });
 
 test("resubscribeTask streams the stubbed task events", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   await a2a().method("SubscribeToTask").matchEquals("/params/id", "t-1").replyEvents(streamEvents);
 
@@ -154,7 +154,7 @@ test("resubscribeTask streams the stubbed task events", async (mokksy) => {
 });
 
 test("listTasks returns the stubbed page", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   await a2a().method("ListTasks").matchEquals("/params/contextId", "c-1").replyResult({
     tasks: [
@@ -175,7 +175,7 @@ test("listTasks returns the stubbed page", async (mokksy) => {
 });
 
 test("a push notification config is listed, then deleted", async (mokksy) => {
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   const config = { taskId: "t-1", id: "cfg-1", url: "https://example.com/hook", token: "secret" };
   await a2a().method("ListTaskPushNotificationConfigs").matchEquals("/params/taskId", "t-1")
@@ -193,8 +193,7 @@ test("a push notification config is listed, then deleted", async (mokksy) => {
 
 // The client has no getExtendedAgentCard(); getAgentCard() fetches it only when the card sets capabilities.extendedAgentCard.
 test("getAgentCard fetches the extended card when the card advertises it", async (mokksy) => {
-  // [SRV-88]
-  // [SRV-88]
+  // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy, "JSONRPC", { extendedAgentCard: true });
   await a2a().method("GetExtendedAgentCard").replyResult({
     name: "Joker (extended)", description: "tells jokes", version: "1.0.0", supportedInterfaces: [],

@@ -76,6 +76,7 @@ internal class OllamaChatCompletionTest : AbstractOllamaKtorTest() {
 
     @Test
     suspend fun `Should respond to Chat Completion with tool calls`() {
+        // [CLIENT-24, SRV-85, SRV-86]
         val userMessage = "Check weather for $seedValue"
         val arguments =
             buildJsonObject {
@@ -92,12 +93,9 @@ internal class OllamaChatCompletionTest : AbstractOllamaKtorTest() {
             toolCalls(
                 listOf(
                     mapOf(
-                        "type" to "function",
-                        "function" to
-                            mapOf(
-                                "name" to "get_weather",
-                                "arguments" to mapOf("city" to "Tokyo"),
-                            ),
+                        "name" to "get_weather",
+                        "arguments" to mapOf("city" to "Tokyo"),
+                        "id" to "call-weather",
                     ),
                 ),
             )
@@ -130,7 +128,7 @@ internal class OllamaChatCompletionTest : AbstractOllamaKtorTest() {
                 .shouldBeInstanceOf<FunctionCall>()
 
         response.message.content shouldBe ""
-        response.message.toolCalls.single().id shouldBe null
+        response.message.toolCalls.single().id shouldBe "call-weather"
         "get_weather" shouldBe toolCall.name
         """{"city":"Tokyo"}""" shouldBe toolCall.arguments
         arguments shouldBe toolCall.argumentsJson

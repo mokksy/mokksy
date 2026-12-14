@@ -15,6 +15,7 @@ internal class AnthropicLc4jSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `should respond to chat`() {
+        // [CLIENT-27]
         mokksy.anthropic().messages {
             model = modelName
             userMessageContains("Lc4j anthropic smoke")

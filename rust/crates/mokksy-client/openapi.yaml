@@ -4,6 +4,10 @@ info:
   description: |-
     Control API of `mokksy`. This file is the source of truth;
     Types and clients are generated from it.
+
+    Defaults: every optional field that has a `default:` is applied by the server when the field is left out.
+    Clients omit fields equal to their default and never send them. Kind-specific defaults of `respond` fields are
+    listed by `GET /__mokksy/kinds`.
   version: 1.0.0
   license:
     name: Elastic-2.0
@@ -347,12 +351,10 @@ components:
         type:
           type: string
           description: JSON type of the value. Clients should treat a type they do not know as `any`.
-        deprecated:
-          type: boolean
-          description: Present and true for a deprecated alias of another field; it has that field's type.
-        aliasOf:
-          type: string
-          description: The canonical field a deprecated alias stands for.
+        default:
+          description: >
+            Value the kind uses when the stub leaves the field out; absent when there is no fixed default, for
+            example the OpenAI and Anthropic `finishReason`, which depends on whether `toolCalls` is set.
     StreamInfo:
       type: object
       required: [id, path]
@@ -389,55 +391,62 @@ components:
         id:
           description: A nonempty ID, unique among registered stubs and retained journal matches.
           type: string
-          nullable: true
         method:
           type: string
-          nullable: true
+          description: HTTP method. Omit it to match any method.
         name:
           type: string
-          nullable: true
           description: Human-readable label, unique among registered stubs.
         path:
           type: string
         pathIsRegex:
           type: boolean
+          default: false
           description: Treat `path` as a regular expression that must match the whole request path.
         headers:
           type: object
+          default: {}
           description: Required request headers (case-insensitive name, exact value).
           additionalProperties:
             type: string
         query:
           type: object
+          default: {}
           description: Required query parameters (exact value).
           additionalProperties:
             type: string
         cookies:
           type: object
+          default: {}
           description: Required cookies (exact value).
           additionalProperties:
             type: string
         cookiePatterns:
           type: object
+          default: {}
           description: Required cookies whose whole value matches a regular expression.
           additionalProperties:
             type: string
         absentCookies:
           type: array
+          default: []
           description: Cookies the request must not send.
           items:
             type: string
         bodyContains:
           type: array
+          default: []
           description: Substrings of the raw request body; all must be present.
           items:
             type: string
         priority:
           type: integer
           format: int64
-          description: Breaks ties between equally specific stubs; higher wins. Default 0.
+          default: 0
+          description: Breaks ties between equally specific stubs; higher wins.
         match:
           type: array
+          default: []
           description: Body matchers; all must hold.
           items:
             $ref: "#/components/schemas/Matcher"
@@ -445,6 +454,7 @@ components:
           $ref: "#/components/schemas/Respond"
         once:
           type: boolean
+          default: false
           description: Serve exactly one request, then remove the stub.
     Matcher:
       type: object
@@ -465,19 +475,16 @@ components:
           description: Matches the given non-null value or a path that resolves to no values.
         contains:
           type: string
-          nullable: true
         matches:
           type: string
-          nullable: true
           description: A regular expression that must match the whole string value.
         near:
           type: number
           format: double
-          nullable: true
         epsilon:
           type: number
           format: double
-          nullable: true
+          default: 1.0e-6
     Respond:
       type: object
       description: >
@@ -492,12 +499,15 @@ components:
           type: integer
           format: int64
           minimum: 0
+          default: 0
         chunkDelayMs:
           type: integer
           format: int64
           minimum: 0
+          default: 0
         headers:
           type: object
+          default: {}
           description: Extra response headers; `content-type` replaces the default one.
           additionalProperties:
             type: string

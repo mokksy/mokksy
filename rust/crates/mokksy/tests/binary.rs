@@ -196,8 +196,8 @@ async fn the_body_limit_is_2_mib_or_the_environment_setting_and_covers_stubs() {
 #[tokio::test]
 async fn config_is_loaded_from_the_flag_before_the_environment_and_before_binding() {
     // [SRV-10]
-    let flag = config_file("stubs: [{path: /from-flag, response: {body: f}}]");
-    let env = config_file("stubs: [{path: /from-env, response: {body: e}}]");
+    let flag = config_file("stubs: [{path: /from-flag, respond: {kind: raw, body: f}}]");
+    let env = config_file("stubs: [{path: /from-env, respond: {kind: raw, body: e}}]");
     let get = |url: &str, path: &str| status(reqwest::Method::GET, format!("{url}{path}"), String::new());
 
     let both = Server::start(mokksy().arg("--config").arg(&flag).env("MOKKSY_CONFIG", &env));
@@ -208,7 +208,7 @@ async fn config_is_loaded_from_the_flag_before_the_environment_and_before_bindin
     // an invalid file is reported even though the port is taken: the file is read first
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port().to_string();
-    let bad = config_file("stubs: [{path: /a, method: BREW, response: {}}]");
+    let bad = config_file("stubs: [{path: /a, respond: {kind: no.such}}]");
     let out = mokksy().arg("--config").arg(&bad).args(["--port", &port]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("invalid config file") && !stderr.contains("cannot bind"), "{stderr}");
@@ -236,9 +236,9 @@ async fn a_missing_environment_config_file_only_warns() {
 fn the_first_invalid_stub_in_the_config_stops_the_start_and_is_named() {
     // [SRV-13]
     let yaml = "stubs:
-  - {name: fine, path: /a, response: {}}
-  - {name: first-bad, path: /b, method: BREW, response: {}}
-  - {name: second-bad, path: /c, method: BREW, response: {}}";
+  - {name: fine, path: /a, respond: {kind: raw}}
+  - {name: first-bad, path: /b, respond: {kind: no.such}}
+  - {name: second-bad, path: /c, respond: {kind: no.such}}";
     let config = config_file(yaml);
     let out = mokksy().arg("--config").arg(&config).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
