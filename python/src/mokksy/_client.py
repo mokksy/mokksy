@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from types import TracebackType
@@ -10,7 +11,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from mokksy._a2a import A2AStub
-from mokksy._admin_models import KindInfo, StubCreated, StubInfo
+from mokksy._admin_models import KindInfo, StreamInfo, StubCreated, StubInfo
 from mokksy._admin_wire import from_wire
 from mokksy._anthropic import Anthropic
 from mokksy._duration import to_ms
@@ -22,6 +23,7 @@ from mokksy._mcp import McpStub
 from mokksy._ollama import Ollama
 from mokksy._openai import OpenAI
 from mokksy._stub import HttpStub, Method, RegisteredStub
+from mokksy._streams import LiveStream, StreamStub
 
 
 def require_http_url(url: str) -> None:
@@ -100,6 +102,52 @@ class MokksyClient:
 
     def stub(self, method: Method, path: str) -> HttpStub:
         return HttpStub(self, method, path)
+
+    def stream(self, path: str) -> StreamStub:
+        """A streaming `POST` stub: a scripted stream or a live one driven from the test."""
+        return StreamStub(self, path)
+
+    def await_live_stream(self, path: str, timeout: float) -> LiveStream:
+        """Waits up to `timeout` seconds for a client to open a live stream on `path`; raises [MokksyError] on expiry.
+
+        Roughly bounds the whole wait, including a stalled admin response. `timeout=0` never polls and always
+        raises. On a root client a stream on the same path from another scope or a second open stream may be
+        picked: use unique paths, or a [scope].
+        """
+        to_ms(timeout)  # validates before any request
+        deadline = time.monotonic() + timeout
+        last: httpx.TimeoutException | None = None
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                # shortcut: httpx timeouts are per phase/read, so the worst case is ~2x timeout (unbounded for a
+                # trickling server); upgrade to a watchdog thread if that matters. Clamped: huge values overflow.
+                r = self._send("GET", "/__mokksy/streams", params={"path": path}, timeout=min(remaining, 3600))
+            except MokksyError as e:
+                if isinstance(e.__cause__, httpx.TimeoutException):
+                    last = e.__cause__
+                    break
+                raise
+            _require_ok(r, "Cannot list streams")
+            streams = [from_wire(StreamInfo, s) for s in r.json()]
+            if streams:
+                return LiveStream(self, streams[0].id)
+            time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+        raise MokksyError(f"No live stream opened on {path} within {timeout}s") from last
+
+    def stream_command(self, id: str, action: str, data: JsonValue = None, event: str | None = None) -> None:
+        body: dict[str, JsonValue] = {"action": action}
+        if data is not None:
+            body["data"] = data
+        if event is not None:
+            body["event"] = event
+        r = self._send(
+            "POST",
+            f"/__mokksy/streams/{quote(id, safe='')}/commands",
+            content=json.dumps(body),
+            headers={"content-type": "application/json"},
+        )
+        if r.status_code != 204:
+            raise MokksyError(f"Stream command rejected: {r.status_code} {r.text}")
 
     @property
     def openai(self) -> OpenAI:
@@ -246,11 +294,18 @@ class MokksyClient:
         params: dict[str, str] | None = None,
         content: str | None = None,
         headers: dict[str, str] | None = None,
+        timeout: float | None = None,
     ) -> httpx.Response:
         query = ({"scope": self._scope} if self._scope else {}) | (params or {})
         try:
             return self._http.request(
-                method, self._root + path, params=query or None, content=content, headers=headers
+                method,
+                self._root + path,
+                params=query or None,
+                content=content,
+                headers=headers,
+                timeout=httpx.USE_CLIENT_DEFAULT if timeout is None else httpx.Timeout(timeout),
             )
         except httpx.HTTPError as e:
+            # await_live_stream relies on this `__cause__` chain to tell timeouts from other failures
             raise MokksyError(f"{method} {path} failed: {e!r}") from e
