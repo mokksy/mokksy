@@ -38,6 +38,8 @@ jobs:
   binaries:
     needs: release
     uses: ./.github/workflows/binaries.yml
+    # a release ships every platform
+    with: { linux-aarch64: true, windows: true, macos: true }
 
   upload:
     needs: binaries

@@ -2,8 +2,16 @@ name: Build server binaries
 
 on:
   workflow_call:
+    inputs:
+      linux-aarch64: { type: boolean, default: false }
+      windows: { type: boolean, default: false }
+      macos: { type: boolean, default: false }
   # a manual run is a dry run of the release build
   workflow_dispatch:
+    inputs:
+      linux-aarch64: { description: "Also build linux-aarch64", type: boolean, default: false }
+      windows: { description: "Also build Windows x86_64 and aarch64", type: boolean, default: false }
+      macos: { description: "Also build macOS x86_64 and aarch64", type: boolean, default: false }
 
 permissions:
   contents: read
@@ -12,19 +20,24 @@ jobs:
   build:
     strategy:
       matrix:
-        include:
-          # platform names must match jvm/mokksy-server/build.gradle.kts and ServerBinary.platform()
-          # Linux is linked statically with musl, so one binary also runs on Alpine and older distributions
-          - { platform: linux-x86_64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
-          - { platform: linux-aarch64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
-          - { platform: macos-x86_64, os: macos-latest, target: x86_64-apple-darwin }
-          - { platform: macos-aarch64, os: macos-latest, target: aarch64-apple-darwin }
-          - { platform: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc }
-          - { platform: windows-aarch64, os: windows-latest, target: aarch64-pc-windows-msvc }
+        # platform names must match jvm/mokksy-server/build.gradle.kts and ServerBinary.platform(); Linux is static musl, so it also runs on Alpine
+        # linux-x86_64 always builds; the inputs add the others. Releases ask for all of them.
+        include: >-
+          ${{ fromJSON(format('[{0}{1}{2}{3}]',
+            '{"platform":"linux-x86_64","os":"ubuntu-latest","target":"x86_64-unknown-linux-musl"}',
+            inputs.linux-aarch64 && ',{"platform":"linux-aarch64","os":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl"}' || '',
+            inputs.windows && ',{"platform":"windows-x86_64","os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"platform":"windows-aarch64","os":"windows-latest","target":"aarch64-pc-windows-msvc"}' || '',
+            inputs.macos && ',{"platform":"macos-x86_64","os":"macos-latest","target":"x86_64-apple-darwin"},{"platform":"macos-aarch64","os":"macos-latest","target":"aarch64-apple-darwin"}' || '')) }}
     runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build
         working-directory: rust
@@ -37,8 +50,16 @@ jobs:
           mkdir -p ../dist/${{ matrix.platform }}
           cp target/${{ matrix.target }}/release/mokksy$ext ../dist/${{ matrix.platform }}/
 
+      # cross-built legs cannot run on their runner (macos-latest is arm64)
+      - name: Smoke test
+        if: ${{ !contains(fromJSON('["macos-x86_64","windows-aarch64"]'), matrix.platform) }}
+        shell: bash
+        run: dist/${{ matrix.platform }}/mokksy* --version
+
+      # the jobs that use these artifacts run in the same workflow run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binary-${{ matrix.platform }}
           path: dist
+          retention-days: 1
           if-no-files-found: error

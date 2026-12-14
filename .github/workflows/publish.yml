@@ -12,6 +12,8 @@ jobs:
     uses: ./.github/workflows/binaries.yml
     permissions:
       contents: read
+    # a release ships every platform
+    with: { linux-aarch64: true, windows: true, macos: true }
 
   publish:
     needs: binaries
