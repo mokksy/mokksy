@@ -60,7 +60,10 @@ await hello.verify({ times: 1 }); // throws an AssertionError listing near misse
 await scope.reset();
 ```
 
-For a server that is already running, use `await MokksyClient.connect(url)`.
+For an explicit remote connection, use `await MokksyClient.connect(url)`. For tests that can run locally or remotely,
+use `await MokksyClient.open()`. It connects to `MOKKSY_URL` when set and otherwise starts a local process
+using `MOKKSY_BIN` or the executable on `PATH`. Pass `{ url, binary }` to override those settings individually.
+Call `mokksy.close()` to stop a process that `open()` started.
 
 Run the tests and examples from the repository root with `make ts-test` (Node 24, which the tests need for `using`; Rust toolchain).
 

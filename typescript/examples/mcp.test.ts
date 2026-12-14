@@ -1,12 +1,13 @@
-import { test, type TestContext } from "node:test";
+import type { MokksyClient } from "@mokksy/mokksy";
+import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ErrorCode, LATEST_PROTOCOL_VERSION, McpError } from "@modelcontextprotocol/sdk/types.js";
-import { mokksy } from "./mokksy.ts";
+import { test } from "./mokksy.ts";
 
 // Stubs are immutable on a shared server, so each test uses its own path and handshake.
-async function connect(t: TestContext) {
+async function connect(mokksy: MokksyClient, t: TestContext) {
   const path = `/mcp-${crypto.randomUUID()}`;
   await mokksy.mcp(path).method("initialize").replyResult({
     protocolVersion: LATEST_PROTOCOL_VERSION,
@@ -23,14 +24,16 @@ async function connect(t: TestContext) {
   return { client, mcp: () => mokksy.mcp(path), path };
 }
 
-test("the handshake reports the stubbed server info and capabilities", async (t) => {
-  const { client } = await connect(t);
+test("the handshake reports the stubbed server info and capabilities", async (mokksy, t) => {
+  // [SRV-88]
+  const { client } = await connect(mokksy, t);
   assert.deepEqual(client.getServerVersion(), { name: "mokksy", version: "1.2.3" });
   assert.deepEqual(client.getServerCapabilities(), { tools: {}, resources: {}, prompts: {} });
 });
 
-test("structured tool output is validated against its outputSchema", async (t) => {
-  const { client, mcp } = await connect(t);
+test("structured tool output is validated against its outputSchema", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   const outputSchema = { type: "object", properties: { temp: { type: "number" } }, required: ["temp"] };
   const inputSchema = { type: "object" };
   await mcp().method("tools/list").replyResult({
@@ -50,8 +53,9 @@ test("structured tool output is validated against its outputSchema", async (t) =
   );
 });
 
-test("calls a tool by name", async (t) => {
-  const { client, mcp } = await connect(t);
+test("calls a tool by name", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("weather").replyToolText("Sunny");
 
   const result = await client.callTool({ name: "weather", arguments: {} });
@@ -60,8 +64,9 @@ test("calls a tool by name", async (t) => {
   assert.equal(result.isError, false);
 });
 
-test("a tool error result is returned, not thrown", async (t) => {
-  const { client, mcp } = await connect(t);
+test("a tool error result is returned, not thrown", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("flaky").replyResult({ content: [{ type: "text", text: "boom" }], isError: true });
 
   const result = await client.callTool({ name: "flaky", arguments: {} });
@@ -70,8 +75,9 @@ test("a tool error result is returned, not thrown", async (t) => {
   assert.deepEqual(result.content, [{ type: "text", text: "boom" }]);
 });
 
-test("lists and reads resources by uri", async (t) => {
-  const { client, mcp } = await connect(t);
+test("lists and reads resources by uri", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("resources/list").replyResult({ resources: [{ uri: "file:///a.txt", name: "a" }] });
   await mcp().method("resources/read").resourceUri("file:///a.txt")
     .replyResult({ contents: [{ uri: "file:///a.txt", mimeType: "text/plain", text: "hello" }] });
@@ -83,8 +89,9 @@ test("lists and reads resources by uri", async (t) => {
   assert.deepEqual(contents, [{ uri: "file:///a.txt", mimeType: "text/plain", text: "hello" }]);
 });
 
-test("lists and gets prompts by name", async (t) => {
-  const { client, mcp } = await connect(t);
+test("lists and gets prompts by name", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("prompts/list").replyResult({ prompts: [{ name: "greet" }] });
   await mcp().method("prompts/get").promptName("greet")
     .replyResult({ messages: [{ role: "user", content: { type: "text", text: "Say hi" } }] });
@@ -96,8 +103,9 @@ test("lists and gets prompts by name", async (t) => {
   assert.deepEqual(messages, [{ role: "user", content: { type: "text", text: "Say hi" } }]);
 });
 
-test("a result delivered as an SSE message event is parsed [SRV-88]", async (t) => {
-  const { client, mcp } = await connect(t);
+test("a result delivered as an SSE message event is parsed", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("stream").replyResultAsSse({ content: [{ type: "text", text: "via sse" }] });
 
   // the SDK matches the response to its request by id, so a result proves the id was echoed
@@ -106,8 +114,9 @@ test("a result delivered as an SSE message event is parsed [SRV-88]", async (t) 
   assert.deepEqual(result.content, [{ type: "text", text: "via sse" }]);
 });
 
-test("a JSON-RPC error becomes McpError with its code [SRV-88]", async (t) => {
-  const { client, mcp } = await connect(t);
+test("a JSON-RPC error becomes McpError with its code", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("bad").replyRpcError(-32602, "Invalid params");
 
   await assert.rejects(
@@ -116,15 +125,17 @@ test("a JSON-RPC error becomes McpError with its code [SRV-88]", async (t) => {
   );
 });
 
-test("ping resolves with an empty result", async (t) => {
-  const { client, mcp } = await connect(t);
+test("ping resolves with an empty result", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("ping").replyResult({});
 
   assert.deepEqual(await client.ping(), {});
 });
 
-test("an HTTP 500 rejects the call with StreamableHTTPError", async (t) => {
-  const { client, mcp } = await connect(t);
+test("an HTTP 500 rejects the call with StreamableHTTPError", async (mokksy, t) => {
+  // [SRV-88]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("down").replyError(500, "upstream down", "text/plain");
 
   await assert.rejects(
@@ -133,8 +144,9 @@ test("an HTTP 500 rejects the call with StreamableHTTPError", async (t) => {
   );
 });
 
-test("a reply slower than the request timeout rejects with RequestTimeout", async (t) => {
-  const { client, mcp } = await connect(t);
+test("a reply slower than the request timeout rejects with RequestTimeout", async (mokksy, t) => {
+  // [SRV-70]
+  const { client, mcp } = await connect(mokksy, t);
   await mcp().method("tools/call").toolName("slow").delay(500).replyToolText("late");
   // on timeout the SDK sends a notification/cancelled
   await mcp().method("notifications/cancelled").replyError(202, "");

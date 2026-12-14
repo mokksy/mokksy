@@ -33,7 +33,6 @@ openrewrite = "7.37.0"
 slf4j = "2.0.20"
 spring = "6.2.19"
 spring-ai = "1.1.8"
-system-stubs = "2.1.8"
 jansi = "2.4.3"
 knit = "0.5.1"
 vanniktechMavenPublish = "0.37.0"
@@ -108,7 +107,6 @@ spring-ai-gemini = { group = "org.springframework.ai", name = "spring-ai-vertex-
 spring-ai-ollama = { group = "org.springframework.ai", name = "spring-ai-ollama" }
 spring-ai-openai = { group = "org.springframework.ai", name = "spring-ai-openai" }
 spring-bom = { group = "org.springframework", name = "spring-framework-bom", version.ref = "spring" }
-system-stubs = { module = "uk.org.webcompere:system-stubs-jupiter", version.ref = "system-stubs" }
 
 [plugins]
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

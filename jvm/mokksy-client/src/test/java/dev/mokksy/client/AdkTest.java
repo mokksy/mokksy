@@ -10,49 +10,32 @@ import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.genai.Client;
 import com.google.genai.types.Content;
+import com.google.genai.types.HttpOptions;
 import com.google.genai.types.Part;
 import io.reactivex.rxjava3.core.Flowable;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.parallel.Isolated;
-import uk.org.webcompere.systemstubs.environment.EnvironmentVariables;
-import uk.org.webcompere.systemstubs.jupiter.SystemStub;
-import uk.org.webcompere.systemstubs.jupiter.SystemStubsExtension;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Isolated // changes environment variables
-@ExtendWith(SystemStubsExtension.class)
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AdkTest {
 
-    private static final MokksyServer server = MokksyServer.start();
+    private MokksyServer server;
 
-    private final String projectId = "987654321";
-    private final String location = "galaxy-west2";
     private final String accessToken = "my-fake-access-token";
     private final String apiKey = "my-fake-api-key";
 
-    @SystemStub
-    private final EnvironmentVariables environmentVariables = new EnvironmentVariables();
-
-    @BeforeAll
-    void beforeAll() {
-        environmentVariables.set("GOOGLE_GENAI_USE_VERTEXAI", "false");
-        environmentVariables.set("GOOGLE_API_KEY", "test-key");
-        environmentVariables.set("GOOGLE_GEMINI_BASE_URL", server.baseUrl());
-        environmentVariables.set("GOOGLE_CLOUD_PROJECT", projectId);
-        environmentVariables.set("GOOGLE_CLOUD_LOCATION", location);
+    @BeforeEach
+    void beforeEach() {
+        server = MokksyServer.shared().scope();
     }
 
-    @AfterAll
-    void afterAll() {
+    @AfterEach
+    void afterEach() {
         server.close();
     }
 
@@ -63,13 +46,14 @@ class AdkTest {
         final var client = Client.builder()
             .credentials(credentials)
             .apiKey(apiKey)
+            .vertexAI(false)
+            .httpOptions(HttpOptions.builder().baseUrl(server.baseUrl()).build())
             .build();
 
         return LlmAgent.builder()
-            .model(new Gemini("super-model-pro", client))
+            .model(new Gemini("gemini-2.0-flash", client))
             .name("science-app")
             .description("Science teacher agent")
-            .model("gemini-2.0-flash")
             .instruction("""
                 You are a helpful science teacher that explains
                 science concepts to kids and teenagers.

@@ -1,14 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Ollama } from "ollama";
-import { mokksy } from "./mokksy.ts";
+import { test } from "./mokksy.ts";
 
-const ollama = new Ollama({ host: mokksy.baseUrl });
 const newModel = () => `llama-${crypto.randomUUID()}`;
 const userHi = [{ role: "user" as const, content: "hi" }];
 const weather = { city: "Tallinn" };
 
-test("chat text [SRV-86]", async () => {
+test("chat text", async (mokksy) => {
+  // [SRV-86]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   await mokksy.ollamaChat().model(model).userMessageContains("say hello").replyText("Hello!");
 
@@ -22,7 +22,9 @@ test("chat text [SRV-86]", async () => {
   assert.equal(response.done_reason, "stop");
 });
 
-test("chat streams NDJSON ending in done [SRV-86]", async () => {
+test("chat streams NDJSON ending in done", async (mokksy) => {
+  // [SRV-86]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   await mokksy.ollamaChat().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
 
@@ -33,7 +35,9 @@ test("chat streams NDJSON ending in done [SRV-86]", async () => {
   assert.equal(parts.at(-1)?.done, true);
 });
 
-test("overlapping stubs serve their own stream modes [SRV-60]", async () => {
+test("overlapping stubs serve their own stream modes", async (mokksy) => {
+  // [SRV-60]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   const options = { temperature: 0.5 };
   await mokksy.ollamaChat().model(model).userMessageContains("hi").temperature(options.temperature)
@@ -59,7 +63,9 @@ test("overlapping stubs serve their own stream modes [SRV-60]", async () => {
   assert.equal(lines.map(line => JSON.parse(line).message.content).join(""), "parts");
 });
 
-test("chat native tool call [SRV-86]", async () => {
+test("chat native tool call", async (mokksy) => {
+  // [SRV-86]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   await mokksy.ollamaChat().model(model).toolCall("get_weather", weather).replyToolCalls();
 
@@ -70,7 +76,9 @@ test("chat native tool call [SRV-86]", async () => {
   assert.deepEqual(message.tool_calls[0].function.arguments, weather);
 });
 
-test("chat streamed tool call arrives before the final line [SRV-86]", async () => {
+test("chat streamed tool call arrives before the final line", async (mokksy) => {
+  // [SRV-86]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   await mokksy.ollamaChat().model(model).toolCall("get_weather", weather).replyStream([]);
 
@@ -84,7 +92,9 @@ test("chat streamed tool call arrives before the final line [SRV-86]", async () 
   assert.equal(parts.at(-1)?.message.tool_calls, undefined);
 });
 
-test("generate text [SRV-86]", async () => {
+test("generate text", async (mokksy) => {
+  // [SRV-86]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   await mokksy.ollamaGenerate().model(model).promptContains("sky").replyText("Blue");
 
@@ -94,7 +104,9 @@ test("generate text [SRV-86]", async () => {
   assert.equal(response.done, true);
 });
 
-test("generate streams NDJSON ending in done [SRV-86]", async () => {
+test("generate streams NDJSON ending in done", async (mokksy) => {
+  // [SRV-86]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   await mokksy.ollamaGenerate().model(model).delayBetweenChunks(5).replyStream(["a", "b"]);
 
@@ -105,7 +117,9 @@ test("generate streams NDJSON ending in done [SRV-86]", async () => {
   assert.equal(parts.at(-1)?.done, true);
 });
 
-test("embed [SRV-86]", async () => {
+test("embed", async (mokksy) => {
+  // [SRV-86]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   await mokksy.ollamaEmbed().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
 
@@ -115,7 +129,9 @@ test("embed [SRV-86]", async () => {
 });
 
 for (const status of [404, 500]) {
-  test(`HTTP ${status} becomes ResponseError`, async () => {
+  test(`HTTP ${status} becomes ResponseError`, async (mokksy) => {
+    // [SRV-73]
+    const ollama = new Ollama({ host: mokksy.baseUrl });
     const model = newModel();
     await mokksy.ollamaChat().model(model).replyError(status, '{"error":"model not found"}');
 
@@ -124,7 +140,8 @@ for (const status of [404, 500]) {
   });
 }
 
-test("a reply slower than the client timeout raises TimeoutError [SRV-70]", async () => {
+test("a reply slower than the client timeout raises TimeoutError", async (mokksy) => {
+  // [SRV-70]
   const model = newModel();
   const s = mokksy.scope();
   try {

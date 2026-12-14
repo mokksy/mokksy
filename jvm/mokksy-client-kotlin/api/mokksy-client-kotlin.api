@@ -131,8 +131,12 @@ public final class dev/mokksy/client/kt/Reply {
 }
 
 public final class dev/mokksy/client/kt/StartServerKt {
+	public static final fun open (Ldev/mokksy/client/kt/MokksyServer$Companion;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Ldev/mokksy/client/kt/MokksyServer$Companion;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun shared (Ldev/mokksy/client/kt/MokksyServer$Companion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun start (Ldev/mokksy/client/kt/MokksyServer$Companion;Ljava/lang/String;)Ldev/mokksy/client/kt/MokksyServer;
 	public static synthetic fun start$default (Ldev/mokksy/client/kt/MokksyServer$Companion;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/client/kt/MokksyServer;
+	public static final fun stopShared (Ldev/mokksy/client/kt/MokksyServer$Companion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/mokksy/client/kt/StreamReply {

@@ -7,6 +7,8 @@
     "jvm/mokksy-client-kotlin/src/macosTest",
     "jvm/mokksy-client/src/test",
     "jvm/mokksy-server/src/test",
+    "python/examples",
+    "python/tests",
     "rust/crates",
     "typescript/examples",
     "typescript/mokksy/test"
@@ -14,12 +16,14 @@
   "src": [
     "jvm",
     "rust/crates",
-    "typescript/mokksy/src"
+    "typescript/mokksy/src",
+    "python/src"
   ],
   "ext": [
     "kt",
     "java",
     "rs",
-    "ts"
+    "ts",
+    "py"
   ]
 }

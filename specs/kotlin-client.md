@@ -1,7 +1,6 @@
 # Kotlin client
 
-Requirements for `jvm/mokksy-client-kotlin`. Written from the implementation as of 2026-12-10.
-Both clients implement the [shared client contract](clients.md) and [AI-Mocks provider contract](ai-mocks.md).
+These requirements cover `jvm/mokksy-client-kotlin`. The shared client contract applies on both Kotlin targets, including remote connections under CLIENT-10. [Shared client contract](clients.md) · [AI-Mocks provider contract](ai-mocks.md)
 
 ## Platform
 
@@ -12,7 +11,6 @@ Both clients implement the [shared client contract](clients.md) and [AI-Mocks pr
 ## Start and connect
 
 - **KT-10** MUST — On the JVM, `MokksyServer.start()` launches a local server, finding the binary as in JAVA-11.
-- **KT-11** MUST — `connect(url)` works on every target (CLIENT-10).
 - **KT-12** MUST — Release the HTTP client when `connect` fails or is cancelled. (manual)
 - **KT-13** MUST — `close()` also releases the HTTP client (CLIENT-11).
 - **KT-14** MUST — Time out an admin call after 10 s. (manual)

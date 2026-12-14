@@ -1,16 +1,16 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import OpenAI from "openai";
-import { mokksy } from "./mokksy.ts";
+import { test } from "./mokksy.ts";
 
 const openaiAt = (baseUrl: string, timeout?: number) =>
   new OpenAI({ baseURL: `${baseUrl}/v1`, apiKey: "test-key", maxRetries: 0, timeout });
-const openai = openaiAt(mokksy.baseUrl);
 const newModel = () => `gpt-${crypto.randomUUID()}`;
 const userHi = [{ role: "user" as const, content: "hi" }];
 const weather = { city: "Tallinn" };
 
-test("chat completion text and finish reason [SRV-80]", async () => {
+test("chat completion text and finish reason", async (mokksy) => {
+  // [SRV-80]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiChat().model(model).userMessageContains("say hello").replyText("Hello!");
 
@@ -23,7 +23,9 @@ test("chat completion text and finish reason [SRV-80]", async () => {
   assert.equal(completion.choices[0].finish_reason, "stop");
 });
 
-test("chat completion tool call [SRV-80] [SRV-85]", async () => {
+test("chat completion tool call", async (mokksy) => {
+  // [SRV-80, SRV-85]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiChat().model(model).toolCall("get_weather", weather).replyToolCalls();
 
@@ -37,7 +39,9 @@ test("chat completion tool call [SRV-80] [SRV-85]", async () => {
   assert.equal(finish_reason, "tool_calls");
 });
 
-test("streams text and a usage chunk [SRV-80] [SRV-81] [SRV-130]", async () => {
+test("streams text and a usage chunk", async (mokksy) => {
+  // [SRV-80, SRV-81, SRV-130]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiChat().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
 
@@ -56,7 +60,9 @@ test("streams text and a usage chunk [SRV-80] [SRV-81] [SRV-130]", async () => {
   assert.equal(usage?.completion_tokens, 1);
 });
 
-test("streams two tool calls the SDK assembles from deltas [SRV-80] [SRV-85]", async () => {
+test("streams two tool calls the SDK assembles from deltas", async (mokksy) => {
+  // [SRV-80, SRV-85]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiChat().model(model).toolCall("get_weather", weather).toolCall("get_time", { zone: "EET" })
     .replyStream([]);
@@ -76,7 +82,9 @@ for (const [status, type, error] of [
   [400, "invalid_request_error", OpenAI.BadRequestError],
   [500, "server_error", OpenAI.InternalServerError],
 ] as const) {
-  test(`HTTP ${status} becomes ${error.name}`, async () => {
+  test(`HTTP ${status} becomes ${error.name}`, async (mokksy) => {
+    // [SRV-73]
+    const openai = openaiAt(mokksy.baseUrl);
     const model = newModel();
     await mokksy.openaiChat().model(model).replyError(status, JSON.stringify({ error: { message: "nope", type } }));
 
@@ -87,7 +95,8 @@ for (const [status, type, error] of [
   });
 }
 
-test("a reply slower than the SDK timeout raises APIConnectionTimeoutError [SRV-70]", async () => {
+test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", async (mokksy) => {
+  // [SRV-70]
   const model = newModel();
   const s = mokksy.scope();
   try {
@@ -102,7 +111,9 @@ test("a reply slower than the SDK timeout raises APIConnectionTimeoutError [SRV-
   }
 });
 
-test("embeddings (SDK default base64) [SRV-82]", async () => {
+test("embeddings (SDK default base64)", async (mokksy) => {
+  // [SRV-82]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiEmbeddings().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
 
@@ -111,7 +122,9 @@ test("embeddings (SDK default base64) [SRV-82]", async () => {
   assert.deepEqual(result.data.map((d) => d.embedding), [[0.25, 0.5], [0.75, 1]]);
 });
 
-test("embeddings as floats [SRV-82]", async () => {
+test("embeddings as floats", async (mokksy) => {
+  // [SRV-82]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiEmbeddings().model(model).replyEmbeddings([0.25, 0.5]);
 
@@ -120,7 +133,9 @@ test("embeddings as floats [SRV-82]", async () => {
   assert.deepEqual(result.data[0].embedding, [0.25, 0.5]);
 });
 
-test("rejects invalid embedding vectors at registration", async () => {
+test("rejects invalid embedding vectors at registration", async (mokksy) => {
+  // [SRV-82]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await assert.rejects(mokksy.openaiEmbeddings().model(model).replyEmbeddings([NaN]), /finite f32/);
   await assert.rejects(mokksy.openaiEmbeddings().model(model).replyEmbeddings([1e100]), /finite f32/);
@@ -130,7 +145,9 @@ test("rejects invalid embedding vectors at registration", async () => {
   }), /finite f32/);
 });
 
-test("moderation [SRV-82]", async () => {
+test("moderation", async (mokksy) => {
+  // [SRV-82]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiModeration().model(model).category("violence", 0.9, ["text", "image"]).replyFlagged(true);
 
@@ -142,7 +159,9 @@ test("moderation [SRV-82]", async () => {
   assert.deepEqual(result.category_applied_input_types.violence, ["text", "image"]);
 });
 
-test("responses [SRV-82]", async () => {
+test("responses", async (mokksy) => {
+  // [SRV-82]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiResponses().model(model).instructionsContains("pirate").inputContains("hello").replyText("Arr!");
 
@@ -153,7 +172,9 @@ test("responses [SRV-82]", async () => {
   assert.deepEqual([response.usage?.input_tokens, response.usage?.output_tokens], [5, 1]);
 });
 
-test("responses stream and buffered stubs coexist for the same model [SRV-79]", async () => {
+test("responses stream and buffered stubs coexist for the same model", async (mokksy) => {
+  // [SRV-79]
+  const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiResponses().model(model).inputContains("hello").replyText("Hello!");
   await mokksy.openaiResponses().model(model).replyStream(["Ar", "r!"]);
@@ -172,7 +193,8 @@ test("responses stream and buffered stubs coexist for the same model [SRV-79]", 
   assert.equal(response.output_text, "Arr!");
 });
 
-test("scopes keep identical stubs apart", async () => {
+test("scopes keep identical stubs apart", async (mokksy) => {
+  // [CLIENT-50, SRV-101]
   // [SRV-101, CLIENT-31]
   const model = newModel();
   const [a, b] = [mokksy.scope(), mokksy.scope()];

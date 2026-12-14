@@ -8,6 +8,7 @@ import { GeminiStub } from "./gemini.ts";
 import { McpStub } from "./mcp.ts";
 import { OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub } from "./ollama.ts";
 import { EmbeddingsStub, ModerationStub, OpenAIChatStub, openaiChatApi, ResponsesStub } from "./openai.ts";
+import { MokksyServer } from "./server.ts";
 
 /** Registers stubs and reads the request journal of a running `mokksy`. */
 export class MokksyClient implements StubAdmin {
@@ -15,9 +16,12 @@ export class MokksyClient implements StubAdmin {
   readonly baseUrl: string;
   #root: string;
   #scope: string | undefined;
+  #ownedServer: MokksyServer | undefined;
 
   constructor(baseUrl: string, scope?: string) {
-    this.#root = baseUrl.replace(/\/+$/, "");
+    let end = baseUrl.length;
+    while (end > 0 && baseUrl[end - 1] === "/") end--; // linear, unlike /\/+$/ (CodeQL js/polynomial-redos)
+    this.#root = baseUrl.slice(0, end);
     this.#scope = scope;
     this.baseUrl = scope ? `${this.#root}/__scope/${scope}` : this.#root;
   }
@@ -39,6 +43,71 @@ export class MokksyClient implements StubAdmin {
       });
     if (!health.ok) throw new Error(`Cannot reach mokksy at ${baseUrl}: health check returned ${health.status}`);
     return client;
+  }
+
+  /** Connects to the configured URL, or starts a local server. Explicit settings override the environment. */
+  static async open(options: { url?: string; binary?: string } = {}): Promise<MokksyClient> {
+    // [CLIENT-12]
+    const url = options.url ?? process.env.MOKKSY_URL;
+    if (url !== undefined) return MokksyClient.connect(url);
+    const server = await MokksyServer.start(options.binary);
+    const client = new MokksyClient(server.baseUrl);
+    client.#ownedServer = server;
+    return client;
+  }
+
+  static #shared: Promise<MokksyClient> | undefined;
+  static #sharedOwner: MokksyClient | undefined;
+  static #exitHook = false;
+
+  /**
+   * The one server of this process, started by `open` on first use and shared by every caller. It stops on
+   * `stopShared()` or when the process exits. The returned client's `close()` leaves the server running.
+   */
+  static async shared(options: { url?: string; binary?: string } = {}): Promise<MokksyClient> {
+    if (MokksyClient.#shared === undefined) {
+      const starting: Promise<MokksyClient> = MokksyClient.open(options).then(
+        (owner) => {
+          owner.#ownedServer?.unref();
+          return owner;
+        },
+        (error) => {
+          if (MokksyClient.#shared === starting) MokksyClient.#shared = undefined;
+          throw error;
+        },
+      );
+      MokksyClient.#shared = starting;
+      if (!MokksyClient.#exitHook) {
+        MokksyClient.#exitHook = true;
+        // sync: only a kill can run in an exit handler
+        process.once("exit", () => void MokksyClient.#sharedOwner?.close());
+      }
+      starting.then(
+        (owner) => {
+          if (MokksyClient.#shared === starting) MokksyClient.#sharedOwner = owner;
+        },
+        () => undefined,
+      );
+    }
+    return new MokksyClient((await MokksyClient.#shared).#root);
+  }
+
+  /** Stops the server of `shared()`, if it was started; the next `shared()` starts a new one. */
+  static async stopShared(): Promise<void> {
+    const owner = MokksyClient.#shared;
+    MokksyClient.#shared = undefined;
+    MokksyClient.#sharedOwner = undefined;
+    (await owner?.catch(() => undefined))?.close();
+  }
+
+  /** Stops the server started by `open`; remote servers remain running. A no-op on scopes: close the parent. */
+  close(): void {
+    this.#ownedServer?.close();
+    this.#ownedServer = undefined;
+  }
+
+  [Symbol.dispose](): void {
+    this.close();
   }
 
   openaiChat(): OpenAIChatStub {

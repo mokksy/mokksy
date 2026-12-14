@@ -65,15 +65,15 @@ internal class AdminCallsTest {
 
     @Suppress("StringShouldBeRawString") // SSE frames end in blank lines, clearer escaped
     @Test
-    suspend fun `live stream sends error frames`() {
+    suspend fun `live stream sends error frames`(): Unit = mokksy.withScope { scope ->
         // [CLIENT-63]
         val path = "/live-error-${Random.nextInt(100000)}"
-        mokksy.stream(path).replyLive()
+        scope.stream(path).replyLive()
         HttpClient().use { http ->
             coroutineScope {
-                val body = async { http.post(mokksy.baseUrl() + path).bodyAsText() }
+                val body = async { http.post(scope.baseUrl() + path).bodyAsText() }
 
-                mokksy.awaitLiveStream(path, 5.seconds).chunk("a").error("boom").close()
+                scope.awaitLiveStream(path, 5.seconds).chunk("a").error("boom").close()
 
                 withTimeout(5.seconds) { body.await() } shouldBe "data: a\n\nevent: error\ndata: boom\n\n"
             }
@@ -81,15 +81,15 @@ internal class AdminCallsTest {
     }
 
     @Test
-    suspend fun `live stream abort breaks the connection`() {
+    suspend fun `live stream abort breaks the connection`(): Unit = mokksy.withScope { scope ->
         // [CLIENT-63]
         val path = "/live-abort-${Random.nextInt(100000)}"
-        mokksy.stream(path).replyLive()
+        scope.stream(path).replyLive()
         HttpClient().use { http ->
             coroutineScope {
-                val body = async { runCatching { http.post(mokksy.baseUrl() + path).bodyAsText() } }
+                val body = async { runCatching { http.post(scope.baseUrl() + path).bodyAsText() } }
 
-                mokksy.awaitLiveStream(path, 5.seconds).abort()
+                scope.awaitLiveStream(path, 5.seconds).abort()
 
                 withTimeout(5.seconds) { body.await() }.isFailure shouldBe true
             }

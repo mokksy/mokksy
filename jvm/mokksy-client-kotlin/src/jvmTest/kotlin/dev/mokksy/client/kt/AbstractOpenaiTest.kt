@@ -2,13 +2,12 @@ package dev.mokksy.client.kt
 
 import com.openai.client.OpenAIClient
 import com.openai.client.okhttp.OpenAIOkHttpClient
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import kotlin.random.Random
 
-/** One mock server per JVM, shared by all tests. */
-internal val mokksy: MokksyServer by lazy {
-    MokksyServer.start().also { s -> Runtime.getRuntime().addShutdownHook(Thread { s.close() }) }
-}
+/** Shared server for JVM tests that use separate scopes. */
+internal val mokksy: MokksyServer by lazy { runBlocking { MokksyServer.shared() } }
 
 internal abstract class AbstractOpenaiTest : ScopedMokksyTest() {
     protected val client: OpenAIClient =
