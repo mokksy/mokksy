@@ -2,15 +2,24 @@ import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import Mock
 
 import httpx
 import pytest
 
 from mokksy import MokksyClient, MokksyError, MokksyServer
 from mokksy._server import _resolve_binary
+from mokksy._stub import Stub
 
 FakeAdmin = Callable[[dict[str, int]], str]
 CLOSED_PORT_URL = "http://127.0.0.1:1"
+
+
+def test_near_matcher_omits_only_default_epsilon() -> None:
+    # [CLIENT-28, SRV-51]
+    stub = Stub(Mock(), "POST", "/test")
+    stub.match_near("/a", 1).match_near("/b", 1, 1e-6).match_near("/c", 1, 0)
+    assert stub._match == [{"path": "/a", "near": 1}, {"path": "/b", "near": 1}, {"path": "/c", "near": 1, "epsilon": 0}]
 
 
 def test_connect_leaves_server_running_on_close(mokksy_server: MokksyClient) -> None:
@@ -35,54 +44,54 @@ def test_connect_unhealthy_server_fails(fake_admin: FakeAdmin) -> None:
 
 @pytest.mark.parametrize("url", ["not a url", "localhost:8080", "ftp://host", "http://"])
 def test_connect_rejects_non_http_urls_without_request(url: str) -> None:
-    # [CLIENT-10]
+    # [CLIENT-10, PY-44]
     with pytest.raises(ValueError):
         MokksyClient.connect(url)
 
 
 def test_open_with_url_does_not_own(mokksy_server: MokksyClient) -> None:
-    # [CLIENT-12]
+    # [CLIENT-12, PY-25]
     MokksyClient.open(url=mokksy_server.base_url).close()
     assert httpx.get(f"{mokksy_server.base_url}/__mokksy/health").is_success
 
 
 def test_open_uses_mokksy_url_env(monkeypatch: pytest.MonkeyPatch, mokksy_server: MokksyClient) -> None:
-    # [CLIENT-12]
+    # [CLIENT-12, PY-25]
     monkeypatch.setenv("MOKKSY_URL", mokksy_server.base_url)
     with MokksyClient.open() as client:
         assert client.base_url == mokksy_server.base_url
 
 
 def test_explicit_url_beats_env(monkeypatch: pytest.MonkeyPatch, mokksy_server: MokksyClient) -> None:
-    # [CLIENT-12]
+    # [CLIENT-12, PY-25]
     monkeypatch.setenv("MOKKSY_URL", CLOSED_PORT_URL)
     with MokksyClient.open(url=mokksy_server.base_url) as client:
         assert client.base_url == mokksy_server.base_url
 
 
 def test_unreachable_env_url_is_a_setup_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    # [CLIENT-12]
+    # [CLIENT-12, PY-25]
     monkeypatch.setenv("MOKKSY_URL", CLOSED_PORT_URL)
     with pytest.raises(MokksyError):
         MokksyClient.open()
 
 
 def test_explicit_empty_url_is_a_setup_error(monkeypatch: pytest.MonkeyPatch, mokksy_server: MokksyClient) -> None:
-    # [CLIENT-12]
+    # [CLIENT-12, PY-25]
     monkeypatch.setenv("MOKKSY_URL", mokksy_server.base_url)
     with pytest.raises(ValueError):
         MokksyClient.open(url="")
 
 
 def test_empty_env_url_counts_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:
-    # [CLIENT-12]
+    # [CLIENT-12, PY-25]
     monkeypatch.setenv("MOKKSY_URL", "")
     with MokksyClient.open() as client:
         assert isinstance(client, MokksyServer)
 
 
 def test_open_launches_with_explicit_binary_and_owns_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    # [CLIENT-12, PY-24]
+    # [CLIENT-12, PY-24, PY-25]
     good = _resolve_binary(None)
     monkeypatch.setenv("MOKKSY_BIN", "/no/such/mokksy")
     monkeypatch.delenv("MOKKSY_URL", raising=False)
@@ -157,7 +166,7 @@ def test_reset_clears_stubs_and_requests(mokksy: MokksyClient) -> None:
 
 
 def test_reset_failure_is_a_mokksy_error(fake_admin: FakeAdmin) -> None:
-    # [CLIENT-42]
+    # [CLIENT-42, PY-1]
     with MokksyClient.connect(fake_admin({"/__mokksy/reset": 400})) as client:
         with pytest.raises(MokksyError, match="400"):
             client.reset()
@@ -165,7 +174,7 @@ def test_reset_failure_is_a_mokksy_error(fake_admin: FakeAdmin) -> None:
 
 
 def test_transport_failure_is_a_mokksy_error() -> None:
-    # [CLIENT-42]
+    # [CLIENT-42, PY-1]
     client = MokksyClient(CLOSED_PORT_URL)
     try:
         with pytest.raises(MokksyError, match="POST /__mokksy/reset failed"):

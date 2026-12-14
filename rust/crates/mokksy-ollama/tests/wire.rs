@@ -41,10 +41,9 @@ fn ollama_chat() {
 #[test]
 fn ollama_chat_stream_sends_tool_calls_before_the_final_line() {
     // [SRV-86]
-    let calls = json!([{"function": {"name": "get_weather", "arguments": {"city": "Tallinn"}}}]);
-    let with_calls = json!({"role": "assistant", "content": "", "tool_calls": calls});
+    let with_calls = json!({"role": "assistant", "content": "", "tool_calls": raw()});
     assert_eq!(
-        lines(json!({"kind": "ollama.chat.stream", "chunks": ["Hi"], "toolCalls": calls})),
+        lines(json!({"kind": "ollama.chat.stream", "chunks": ["Hi"], "toolCalls": weather()})),
         vec![
             ollama("message", said(""), false),
             ollama("message", said("Hi"), false),
@@ -81,6 +80,10 @@ fn ollama_embed() {
     );
 }
 
+fn raw() -> Value {
+    json!([{"function": {"name": "get_weather", "arguments": {"city": "Tallinn"}}}])
+}
+
 fn weather() -> Value {
     json!([{"name": "get_weather", "arguments": {"city": "Tallinn"}}])
 }
@@ -88,11 +91,8 @@ fn weather() -> Value {
 #[test]
 fn ollama_chat_renders_canonical_tool_calls() {
     // [SRV-85, SRV-86]
-    let raw = json!([{"function": {"name": "get_weather", "arguments": {"city": "Tallinn"}}}]);
-    let message = json!({"role": "assistant", "content": "", "tool_calls": raw});
-    let expected = ollama("message", message, true);
-    assert_eq!(body(json!({"kind": "ollama.chat", "toolCalls": weather()})), expected);
-    assert_eq!(body(json!({"kind": "ollama.chat", "toolCalls": raw})), expected);
+    let message = json!({"role": "assistant", "content": "", "tool_calls": raw()});
+    assert_eq!(body(json!({"kind": "ollama.chat", "toolCalls": weather()})), ollama("message", message, true));
 }
 
 #[test]
@@ -117,24 +117,29 @@ fn ollama_finish_reason_becomes_done_reason() {
 #[test]
 fn ollama_chat_stream_renders_canonical_tool_calls() {
     // [SRV-85, SRV-86]
-    let raw = json!([{"function": {"name": "get_weather", "arguments": {"city": "Tallinn"}}}]);
-    let with_calls = json!({"role": "assistant", "content": "", "tool_calls": raw});
+    let with_calls = json!({"role": "assistant", "content": "", "tool_calls": raw()});
     let got = lines(json!({"kind": "ollama.chat.stream", "chunks": ["Hi"], "toolCalls": weather()}));
     assert_eq!(got[2], ollama("message", with_calls, false));
 }
 
 #[test]
-fn ollama_rejects_a_tool_call_id_and_mixed_shapes() {
+fn ollama_preserves_optional_tool_call_ids() {
     // [SRV-85, SRV-86]
-    let reject = |calls: Value| {
-        let spec = json!({"kind": "ollama.chat", "toolCalls": calls});
-        registry().get("ollama.chat").unwrap()(&spec, &testing::request(json!({})), 7).err().unwrap()
-    };
-    assert_eq!(reject(json!([{"name": "a", "id": "x"}])), "Ollama tool calls have no `id`");
-    // the raw wire shape passes through unchanged, `id` included (LangChain4j reads it)
-    let raw_with_id = json!([{"id": "x", "function": {"name": "a", "arguments": {}}}]);
-    let got = testing::body(&registry(), json!({"kind": "ollama.chat", "toolCalls": raw_with_id.clone()}));
-    assert_eq!(got["message"]["tool_calls"], raw_with_id);
-    let mixed = json!([{"name": "a"}, {"function": {"name": "b", "arguments": {}}}]);
-    assert!(reject(mixed).contains("mixes"));
+    let calls = json!([{"name": "a", "id": "call-1"}, {"name": "b"}]);
+    let expected = json!([
+        {"id": "call-1", "function": {"name": "a", "arguments": {}}},
+        {"function": {"name": "b", "arguments": {}}}
+    ]);
+    let response = body(json!({"kind": "ollama.chat", "toolCalls": calls}));
+    assert_eq!(response["message"]["tool_calls"], expected);
+    let stream = lines(json!({"kind": "ollama.chat.stream", "chunks": [], "toolCalls": calls}));
+    assert_eq!(stream[1]["message"]["tool_calls"], expected);
+}
+
+#[test]
+fn ollama_rejects_non_string_tool_call_ids() {
+    // [SRV-85, SRV-86]
+    let spec = json!({"kind": "ollama.chat", "toolCalls": [{"name": "a", "id": 7}]});
+    let error = registry().get("ollama.chat").unwrap()(&spec, &testing::request(json!({})), 7).err().unwrap();
+    assert_eq!(error, "tool call `id` must be a string");
 }

@@ -40,7 +40,7 @@ class McpTest {
 
   @Test
   void toolsAreMatchedByNameAndEchoTheRequestId() throws Exception {
-    // [SRV-88]
+    // [SRV-88, CLIENT-20]
     var path = "/mcp-" + UUID.randomUUID();
     mokksy.mcp(path).method("tools/call").toolName("weather").replyToolText("Sunny");
     mokksy.mcp(path).method("tools/call").toolName("time").replyToolText("Noon");
@@ -55,7 +55,7 @@ class McpTest {
 
   @Test
   void listsResultErrorAndSse() throws Exception {
-    // [SRV-88]
+    // [SRV-88, CLIENT-20]
     var path = "/mcp-" + UUID.randomUUID();
     mokksy.mcp(path).method("tools/list").replyResult("{\"tools\":[{\"name\":\"weather\",\"inputSchema\":{\"type\":\"object\"}}]}");
     mokksy.mcp(path).method("resources/read").resourceUri("file:///missing").replyRpcError(-32002, "Resource not found");

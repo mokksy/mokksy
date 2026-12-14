@@ -21,7 +21,7 @@ SRC = str(Path(__file__).parent.parent / "src")
 
 
 def test_start_returns_base_url_from_readiness_line() -> None:
-    # [PY-20, SRV-2]
+    # [PY-20, SRV-2, PY-1]
     with MokksyServer.start() as server:
         assert server.base_url.startswith("http://")
         assert httpx.get(f"{server.base_url}/__mokksy/health").is_success

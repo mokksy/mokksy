@@ -7,5 +7,26 @@ fn main() {
     let tokens = generator.generate_tokens(&spec).expect("generate admin API");
     let file = syn::parse2(tokens).expect("generated code parses");
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("admin.rs");
-    std::fs::write(out, prettyplease::unparse(&file)).unwrap();
+    // The generator serializes scalar fields that equal their `default:`; clients must omit them.
+    let skip = "skip_serializing_if = \"crate::is_default\"";
+    let mut code = prettyplease::unparse(&file);
+    for (pattern, replacement) in [
+        (
+            "#[serde(rename = \"chunkDelayMs\", default)]",
+            format!("#[serde(rename = \"chunkDelayMs\", default, {skip})]"),
+        ),
+        ("#[serde(rename = \"delayMs\", default)]", format!("#[serde(rename = \"delayMs\", default, {skip})]")),
+        ("#[serde(rename = \"pathIsRegex\", default)]", format!("#[serde(rename = \"pathIsRegex\", default, {skip})]")),
+        ("#[serde(default)]\n        pub once:", format!("#[serde(default, {skip})]\n        pub once:")),
+        ("#[serde(default)]\n        pub priority:", format!("#[serde(default, {skip})]\n        pub priority:")),
+        (
+            "#[serde(default, skip_serializing_if = \"::std::option::Option::is_none\")]\n        pub epsilon:",
+            "#[serde(default, skip_serializing_if = \"crate::is_default_epsilon\")]\n        pub epsilon:".to_string(),
+        ),
+    ] {
+        let n = code.matches(pattern).count();
+        assert_eq!(n, 1, "build.rs post-processing: expected exactly one {pattern:?} in the generated code, found {n}");
+        code = code.replace(pattern, &replacement);
+    }
+    std::fs::write(out, code).unwrap();
 }

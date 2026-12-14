@@ -207,4 +207,30 @@ class ScopeTest {
       assertThat(reply.headers().firstValue("content-type")).contains("text/plain");
     }
   }
+
+  @Test
+  void removingAGoneStubReturnsFalse() {
+    // [CLIENT-32]
+    try (var scope = mokksy.scope()) {
+      var stub = scope.openai().chat().model("gpt-" + java.util.UUID.randomUUID()).replyText("x");
+
+      assertThat(stub.remove()).isTrue();
+      assertThat(stub.remove()).isFalse();
+    }
+  }
+
+  @Test
+  void closingAScopeRemovesItsStubsAndLeavesTheServerRunning() throws Exception {
+    // [CLIENT-51]
+    var model = "gpt-" + java.util.UUID.randomUUID();
+    var scope = mokksy.scope();
+    var stub = scope.openai().chat().model(model).replyText("x");
+
+    scope.close();
+
+    assertThat(stub.remove()).isFalse();
+    var health = java.net.http.HttpRequest.newBuilder(java.net.URI.create(mokksy.baseUrl() + "/__mokksy/health")).build();
+    var response = java.net.http.HttpClient.newHttpClient().send(health, java.net.http.HttpResponse.BodyHandlers.discarding());
+    assertThat(response.statusCode()).isEqualTo(200);
+  }
 }

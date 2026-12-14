@@ -170,7 +170,7 @@ def test_http_error_becomes_sdk_exception(
     error_type: str,
     error: type[anthropic.APIStatusError],
 ) -> None:
-    # [PY-70, PY-71, SRV-73]
+    # [PY-70, PY-71, SRV-73, CLIENT-23]
     stub = mokksy.anthropic.messages().model(model).reply_error(
         status, json.dumps({"type": "error", "error": {"type": error_type, "message": "nope"}})
     )

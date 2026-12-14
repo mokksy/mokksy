@@ -36,9 +36,11 @@ export class GeminiStub extends Stub {
   replyFunctionCalls(first: GeminiFunctionCall, ...rest: GeminiFunctionCall[]) {
     return this.reply("gemini.generate", { toolCalls: wire([first, ...rest]), ...this.#options() }, ":generateContent");
   }
-  /** Answers `generateContent`. */
+  /** Answers `generateContent`; priority 1 wins against an equally specific reply. */
   override replyError(status: number, body: string, contentType = "application/json") {
-    return this.reply("raw", { status, body, contentType }, ":generateContent");
+    return this.reply("raw", {
+      ...(status !== 200 && { status }), body, ...(contentType !== "application/json" && { contentType }),
+    }, ":generateContent", [], 1);
   }
   /** The final frame carries the finish reason and any function calls. */
   replyStream(chunks: readonly string[], options: ReplyOptions = {}) {

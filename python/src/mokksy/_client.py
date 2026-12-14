@@ -175,13 +175,10 @@ class MokksyClient:
 
     def agent_card(self, card: Mapping[str, JsonValue], *, prefix: str = "", delay: float = 0) -> RegisteredStub:
         """Serves the agent card at `<prefix>/.well-known/agent-card.json`; raises `ValueError` for NaN or infinity."""
-        return self.register(
-            {
-                "method": "GET",
-                "path": f"{prefix}/.well-known/agent-card.json",
-                "respond": {"kind": "raw", "body": json.dumps(dict(card), allow_nan=False), "delayMs": to_ms(delay)},
-            }
-        )
+        respond: dict[str, JsonValue] = {"kind": "raw", "body": json.dumps(dict(card), allow_nan=False)}
+        if (delay_ms := to_ms(delay)) > 0:
+            respond["delayMs"] = delay_ms
+        return self.register({"method": "GET", "path": f"{prefix}/.well-known/agent-card.json", "respond": respond})
 
     def register(self, stub: Mapping[str, JsonValue] | str) -> RegisteredStub:
         """Registers a stub in the server's JSON format; text is sent verbatim so the server validates it.

@@ -23,6 +23,7 @@ internal class OpenaiLc4jSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `should respond to chat completion`() {
+        // [CLIENT-27]
         mokksy.openai().chat().model(modelName).userMessageContains("Lc4j chat smoke") responds {
             text = "Hello"
             finishReason = "stop"
@@ -39,6 +40,7 @@ internal class OpenaiLc4jSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `should stream chat completion`() {
+        // [CLIENT-27]
         mokksy.openai().chat().model(modelName).userMessageContains("Lc4j stream smoke") respondsStream {
             chunks = listOf("Yellow", " submarine")
             finishReason = "stop"

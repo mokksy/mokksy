@@ -23,13 +23,10 @@ class FieldInfo:
     """
     JSON type of the value. Clients should treat a type they do not know as `any`.
     """
-    deprecated: bool | None = None
+    default: Any | None = None
     """
-    Present and true for a deprecated alias of another field; it has that field's type.
-    """
-    alias_of: str | None = None
-    """
-    The canonical field a deprecated alias stands for.
+    Value the kind uses when the stub leaves the field out; absent when there is no fixed default, for example the OpenAI and Anthropic `finishReason`, which depends on whether `toolCalls` is set.
+
     """
 
 
@@ -174,6 +171,9 @@ class Stub:
     A nonempty ID, unique among registered stubs and retained journal matches.
     """
     method: str | None = None
+    """
+    HTTP method. Omit it to match any method.
+    """
     name: str | None = None
     """
     Human-readable label, unique among registered stubs.
@@ -208,7 +208,7 @@ class Stub:
     """
     priority: int | None = None
     """
-    Breaks ties between equally specific stubs; higher wins. Default 0.
+    Breaks ties between equally specific stubs; higher wins.
     """
     match: list[Matcher] | None = None
     """

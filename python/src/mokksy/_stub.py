@@ -60,6 +60,16 @@ class RegisteredStub:
         raise AssertionError(f"Stub {who} served {actual} request(s), expected {times}; {near}")
 
 
+def raw_fields(status: int, body: str, content_type: str) -> dict[str, JsonValue]:
+    """The `raw` reply fields that differ from the defaults: `200` and `application/json`."""
+    fields: dict[str, JsonValue] = {"body": body}
+    if status != 200:
+        fields["status"] = status
+    if content_type != "application/json":
+        fields["contentType"] = content_type
+    return fields
+
+
 def stream_is(value: bool, when_missing: bool) -> JsonValue:
     """Matches the request's `stream` flag; `when_missing` is the API's default, which an absent flag also satisfies."""
     if when_missing == value:
@@ -101,7 +111,7 @@ class Stub:
     def match_near(self, path: str, value: float, epsilon: float | None = None) -> Self:
         """Matches a number within `epsilon` (server default `1e-6`) of `value`."""
         matcher: dict[str, JsonValue] = {"path": path, "near": value}
-        if epsilon is not None:
+        if epsilon is not None and epsilon != 1e-6:
             matcher["epsilon"] = epsilon
         self._match.append(matcher)
         return self
@@ -132,7 +142,7 @@ class Stub:
         # Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
         offset: list[JsonValue] = [{"path": "method", "equals": self._method}] if self._error_priority else []
         return self._reply(
-            "raw", {"status": status, "body": body, "contentType": content_type}, offset, self._error_priority
+            "raw", raw_fields(status, body, content_type), offset, self._error_priority
         )
 
     def _reply(
@@ -143,23 +153,25 @@ class Stub:
         priority: int = 0,
         path_suffix: str = "",
     ) -> RegisteredStub:
-        return self._admin.register(
-            {
-                "method": self._method,
-                "path": self._path + path_suffix,
-                "headers": dict(self._headers),
-                "bodyContains": list(self._body_contains),
-                "match": [*self._match, *(extra_match or [])],
-                "once": self._once,
-                "priority": priority,
-                "respond": {
-                    "kind": kind,
-                    "delayMs": self._delay_ms,
-                    "chunkDelayMs": self._chunk_delay_ms,
-                    **fields,
-                },
-            }
-        )
+        match = [*self._match, *(extra_match or [])]
+        respond: dict[str, JsonValue] = {"kind": kind}
+        if self._delay_ms > 0:
+            respond["delayMs"] = self._delay_ms
+        if self._chunk_delay_ms > 0:
+            respond["chunkDelayMs"] = self._chunk_delay_ms
+        stub: dict[str, JsonValue] = {"method": self._method, "path": self._path + path_suffix}
+        # Fields at their OpenAPI default are left out (SRV-144, CLIENT-66).
+        if self._headers:
+            stub["headers"] = dict(self._headers)
+        if self._body_contains:
+            stub["bodyContains"] = list(self._body_contains)
+        if match:
+            stub["match"] = match
+        if self._once:
+            stub["once"] = True
+        if priority != 0:
+            stub["priority"] = priority
+        return self._admin.register({**stub, "respond": {**respond, **fields}})
 
 
 class JsonRpcStub(Stub):
@@ -202,7 +214,7 @@ class HttpStub(Stub):
     def _reply_raw(
         self, status: int, body: str, content_type: str, headers: Mapping[str, str] | None
     ) -> RegisteredStub:
-        fields: dict[str, JsonValue] = {"status": status, "body": body, "contentType": content_type}
+        fields = raw_fields(status, body, content_type)
         if headers:
             fields["headers"] = dict(headers)
         return self._reply("raw", fields)

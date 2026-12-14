@@ -27,6 +27,7 @@ internal class OpenaiSpringAiSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `should respond to chat completion`() {
+        // [CLIENT-27]
         mokksy.openai().chat().model(modelName).systemMessageContains("SpringAI merchant") responds {
             text = "Welcome!"
             finishReason = "stop"
@@ -40,6 +41,7 @@ internal class OpenaiSpringAiSmokeTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `should stream chat completion`() {
+        // [CLIENT-27]
         mokksy.openai().chat().model(modelName).systemMessageContains("SpringAI pirate") respondsStream {
             chunks = listOf("Ahoy", " there,", " matey!")
             finishReason = "stop"

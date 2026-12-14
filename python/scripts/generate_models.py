@@ -5,6 +5,7 @@
 """
 
 import importlib.metadata
+import re
 import subprocess
 import sys
 import tempfile
@@ -39,6 +40,11 @@ def generate(out: Path) -> None:
         ],
         check=True,
     )  # fmt: skip
+    # Optional fields stay `None` (omitted on the wire): the server applies the spec defaults, clients never send them.
+    text = out.read_text()
+    text = re.sub(r"(\| None) = (?:field\(default_factory=\w+\)|-?[0-9][0-9.e-]*|False|True)$", r"\1 = None", text, flags=re.M)
+    text = text.replace("from dataclasses import dataclass, field\n", "from dataclasses import dataclass\n")
+    out.write_text(text)
 
 
 def main() -> int:

@@ -36,6 +36,7 @@ internal class ResponsesFileInputTest : AbstractOpenaiResponsesTest() {
     @Test
     @Suppress("LongMethod")
     fun `Should match file`() {
+        // [CLIENT-27]
         val params =
             createParams(fileId, modelName)
 

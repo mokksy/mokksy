@@ -15,7 +15,7 @@ def call(mokksy: MokksyClient, method: Method, path: str, **kwargs: Any) -> http
 
 @pytest.mark.parametrize("method", METHODS)
 def test_reply_text(mokksy: MokksyClient, method: Method) -> None:
-    # [CLIENT-26]
+    # [CLIENT-26, PY-42]
     mokksy.stub(method, "/t").reply_text("ok")
     r = call(mokksy, method, "/t")
     assert r.status_code == 200
@@ -25,7 +25,7 @@ def test_reply_text(mokksy: MokksyClient, method: Method) -> None:
 
 @pytest.mark.parametrize("method", METHODS)
 def test_reply_status_is_empty(mokksy: MokksyClient, method: Method) -> None:
-    # [CLIENT-26]
+    # [CLIENT-26, PY-42]
     mokksy.stub(method, "/s").reply_status(204)
     r = call(mokksy, method, "/s")
     assert r.status_code == 204
@@ -34,7 +34,7 @@ def test_reply_status_is_empty(mokksy: MokksyClient, method: Method) -> None:
 
 @pytest.mark.parametrize("method", METHODS)
 def test_reply_text_with_status_content_type_and_headers(mokksy: MokksyClient, method: Method) -> None:
-    # [CLIENT-26, SRV-72]
+    # [CLIENT-26, SRV-72, PY-42]
     mokksy.stub(method, "/c").reply_text(
         "created", status=201, content_type="text/csv", headers={"Location": "/items/42"}
     )
@@ -57,7 +57,7 @@ def test_reply_json(mokksy: MokksyClient, method: Method) -> None:
 
 @pytest.mark.parametrize("status", [99, 204, 205, 304, 600])
 def test_body_replies_reject_statuses_without_content(mokksy: MokksyClient, status: int) -> None:
-    # [CLIENT-26]
+    # [CLIENT-26, PY-42]
     stub = mokksy.stub("GET", "/bad")
     with pytest.raises(ValueError):
         stub.reply_text("x", status=status)
@@ -68,7 +68,7 @@ def test_body_replies_reject_statuses_without_content(mokksy: MokksyClient, stat
 
 @pytest.mark.parametrize("status", [199, 600])
 def test_reply_status_range(mokksy: MokksyClient, status: int) -> None:
-    # [CLIENT-26]
+    # [CLIENT-26, PY-42]
     with pytest.raises(ValueError):
         mokksy.stub("GET", "/bad").reply_status(status)
 

@@ -1,14 +1,13 @@
 //! Anthropic Messages wire format.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{aliased, chunks_of, model_of, str_of, tokens, tool_calls_of, ToolCall};
+use mokksy_core::spec::{chunks_of, model_of, str_of, tokens, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 const MESSAGE_FIELDS: &[(&str, Field)] = &[
     ("text", Field::Str),
     ("toolCalls", Field::Array),
     ("finishReason", Field::Str),
-    ("stopReason", Field::Alias("finishReason")),
     ("model", Field::Str),
     ("messageId", Field::Str),
 ];
@@ -16,7 +15,6 @@ const STREAM_FIELDS: &[(&str, Field)] = &[
     ("chunks", Field::Array),
     ("toolCalls", Field::Array),
     ("finishReason", Field::Str),
-    ("stopReason", Field::Alias("finishReason")),
     ("model", Field::Str),
     ("messageId", Field::Str),
 ];
@@ -26,10 +24,8 @@ fn msg_id(spec: &Value, id: u64) -> String {
     str_of(spec, "messageId").map_or_else(|| format!("msg_{id}"), String::from)
 }
 
-/// `finishReason`, or its deprecated alias `stopReason`.
 fn stop_reason<'a>(spec: &'a Value, calls: &[ToolCall]) -> Result<&'a str, String> {
-    let given = aliased(spec, "finishReason", "stopReason")?.and_then(Value::as_str);
-    Ok(given.unwrap_or(if calls.is_empty() { "end_turn" } else { "tool_use" }))
+    Ok(str_of(spec, "finishReason").unwrap_or(if calls.is_empty() { "end_turn" } else { "tool_use" }))
 }
 
 fn tool_use(call: &ToolCall, input: Value) -> Value {

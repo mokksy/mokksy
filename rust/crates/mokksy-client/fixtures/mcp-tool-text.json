@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/mcp",
+  "match": [
+    {"path": "/method", "equals": "tools/call"},
+    {"path": "/params/name", "equals": "echo"}
+  ],
+  "respond": {
+    "kind": "mcp.result",
+    "result": {"content": [{"type": "text", "text": "pong"}], "isError": false}
+  }
+}

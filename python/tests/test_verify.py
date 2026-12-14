@@ -24,7 +24,7 @@ def test_verify_passes_on_exact_count(mokksy: MokksyClient) -> None:
 
 
 def test_verify_mismatch_lists_expected_actual_and_near_misses(mokksy: MokksyClient) -> None:
-    # [CLIENT-34, PY-31]
+    # [CLIENT-34, PY-31, PY-1]
     stub = mokksy.stub("GET", "/v").header("x-a", "1").reply_text("x")
     get(mokksy, "/v")
     with pytest.raises(AssertionError) as e:

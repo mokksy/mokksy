@@ -36,7 +36,7 @@ internal class ClientConfigurationTest {
 
     @Test
     suspend fun `should verify only requests under the A2A mock path`() {
-        // [KT-41, KT-42]
+        // [KT-41, KT-42, CLIENT-40]
         // leaves an unmatched request behind, so it cannot use the shared server
         MokksyServer.start().use { server ->
             val quiet = A2aMock(server)
@@ -50,6 +50,7 @@ internal class ClientConfigurationTest {
 
     @Test
     suspend fun `should report a stub that never matched`() {
+        // [CLIENT-41]
         // the check covers every stub, so it cannot use the shared server
         MokksyServer.start().use { server ->
             server.register("""{"path":"/ping","respond":{"kind":"raw"}}""")
@@ -63,6 +64,7 @@ internal class ClientConfigurationTest {
 
     @Test
     suspend fun `should configure a supplied HttpClient for A2A`() {
+        // [CLIENT-20]
         val a2a = A2aMock(mokksy)
         a2a.sendMessage() responds { message(Message("m2", Role.AGENT, listOf(Part.text("configured")))) }
 

@@ -3,10 +3,12 @@ package dev.mokksy.client.kt.ollama
 import dev.mokksy.client.kt.MokksyServer
 import dev.mokksy.client.kt.RegisteredStub
 import dev.mokksy.client.kt.Stub
+import dev.mokksy.client.kt.matcher
 import dev.mokksy.client.kt.rows
 import dev.mokksy.client.kt.strings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.time.Duration
 
@@ -55,18 +57,25 @@ public abstract class OllamaStub<S : OllamaStub<S>> internal constructor(
 
     internal open fun JsonObjectBuilder.extraFields() = Unit
 
+    init {
+        errorPriority = 1
+        errorMatch = listOf(matcher("method", "equals", JsonPrimitive("POST")))
+    }
+
+    /** Answers `stream: false` only; a request without the flag streams (Ollama default). */
     public suspend fun replyText(text: String): RegisteredStub {
-        return send(kind) {
+        return send(kind, extraMatch = listOf(matcher("/stream", "equals", JsonPrimitive(false)))) {
             put("text", text)
             extraFields()
         }
     }
 
+    /** Answers `stream: true` or no flag. */
     public suspend fun replyStream(chunks: List<String>): RegisteredStub {
-        return send("$kind.stream") {
+        return send("$kind.stream", extraMatch = listOf(matcher("/stream", "equalsOrMissing", JsonPrimitive(true)))) {
             put("chunks", strings(chunks))
             extraFields()
-            put("chunkDelayMs", chunkDelay.inWholeMilliseconds)
+            putChunkDelay(chunkDelay)
         }
     }
 }
@@ -82,7 +91,10 @@ public class OllamaChatStub internal constructor(
     public fun systemMessageContains(text: String): OllamaChatStub =
         matchContains("/messages/[role=system]/content", text)
 
-    /** Raw JSON array of `tool_calls` to attach to the assistant message. */
+    /**
+     * Native tool calls to attach to the assistant message: a JSON array of `{name, arguments?, id?}` objects
+     * (`arguments` is an object; `id` is optional).
+     */
     public fun toolCalls(json: String): OllamaChatStub = apply { toolCallsJson = json }
 
     override fun JsonObjectBuilder.extraFields() {

@@ -112,7 +112,7 @@ def test_http_error_becomes_sdk_exception(
     error_type: str,
     error: type[openai.APIStatusError],
 ) -> None:
-    # [PY-70, PY-71, SRV-73]
+    # [PY-70, PY-71, SRV-73, CLIENT-23]
     stub = mokksy.openai.chat().model(model).reply_error(
         status, json.dumps({"error": {"message": "nope", "type": error_type}})
     )

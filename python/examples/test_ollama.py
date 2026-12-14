@@ -155,7 +155,7 @@ def test_embed(mokksy: MokksyClient, client: Client, model: str) -> None:
 
 @pytest.mark.parametrize("status", [400, 404, 429, 500])
 def test_http_error_becomes_response_error(mokksy: MokksyClient, client: Client, model: str, status: int) -> None:
-    # [PY-70, PY-71, SRV-73]
+    # [PY-70, PY-71, SRV-73, CLIENT-23]
     stub = mokksy.ollama.chat().model(model).reply_error(status, '{"error":"model not found"}')
 
     with pytest.raises(ollama.ResponseError) as raised:

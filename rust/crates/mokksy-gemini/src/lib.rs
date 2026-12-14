@@ -2,27 +2,11 @@
 //! Routes embed project, location and model, so stubs carry the concrete path and need no path patterns.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Encoder, Field, Registry};
-use mokksy_core::spec::{aliased, check_keys, chunks_of, str_of, tokens, tool_calls_of};
+use mokksy_core::spec::{chunks_of, str_of, tokens, tool_calls_of};
 use serde_json::{json, Value};
 
 /// The optional `toolCalls` array `[{name, arguments?, id?}]` as `functionCall` parts; `id` is sent only if set.
-/// The deprecated `functionCalls` `[{name, args?}]` is still read.
 fn function_calls(spec: &Value) -> Result<Vec<Value>, String> {
-    aliased(spec, "toolCalls", "functionCalls")?;
-    if let Some(legacy) = spec.get("functionCalls").and_then(Value::as_array) {
-        return legacy
-            .iter()
-            .map(|c| {
-                check_keys(c, &["name", "args"], "a function call")?;
-                let name = str_of(c, "name").ok_or("a function call needs a `name`")?;
-                let args = c.get("args").cloned().unwrap_or_else(|| json!({}));
-                if !args.is_object() {
-                    return Err(format!("function call `args` must be a JSON object, got {args}"));
-                }
-                Ok(json!({"functionCall": {"name": name, "args": args}}))
-            })
-            .collect();
-    }
     let given = spec.get("toolCalls").and_then(Value::as_array).into_iter().flatten();
     tool_calls_of(spec, "call", 0)?
         .into_iter()
@@ -78,7 +62,6 @@ fn response(
 const GENERATE_FIELDS: &[(&str, Field)] = &[
     ("text", Field::Str),
     ("toolCalls", Field::Array),
-    ("functionCalls", Field::Alias("toolCalls")),
     ("finishReason", Field::Str),
     ("model", Field::Str),
     ("messageId", Field::Str),
@@ -86,7 +69,6 @@ const GENERATE_FIELDS: &[(&str, Field)] = &[
 const STREAM_FIELDS: &[(&str, Field)] = &[
     ("chunks", Field::Array),
     ("toolCalls", Field::Array),
-    ("functionCalls", Field::Alias("toolCalls")),
     ("finishReason", Field::Str),
     ("model", Field::Str),
     ("messageId", Field::Str),
@@ -134,10 +116,11 @@ pub fn register(r: &mut Registry) {
         });
         Ok(Plan::sse(frames.collect()))
     };
-    r.add_checked("gemini.generate", GENERATE_FIELDS, generate)
-        .add_checked("gemini.generate.stream", STREAM_FIELDS, stream)
-        .add_checked("genai.generate", GENERATE_FIELDS, generate)
-        .add_checked("genai.generate.stream", STREAM_FIELDS, stream);
+    r.add_checked("gemini.generate", GENERATE_FIELDS, generate).add_checked(
+        "gemini.generate.stream",
+        STREAM_FIELDS,
+        stream,
+    );
 }
 
 #[cfg(test)]

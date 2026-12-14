@@ -70,7 +70,7 @@ def test_handshake_reports_the_stubbed_server_info_and_capabilities(server: McpS
 
 
 def test_structured_tool_output_is_validated_against_its_output_schema(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     output_schema: dict[str, JsonValue] = {
         "type": "object",
         "properties": {"temp": {"type": "number"}},
@@ -107,7 +107,7 @@ def test_structured_tool_output_is_validated_against_its_output_schema(server: M
 
 
 def test_calls_a_tool_by_name(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     server.list_tools("weather")
     stub = server.mcp("tools/call").tool_name("weather").reply_tool_text("Sunny")
 
@@ -119,7 +119,7 @@ def test_calls_a_tool_by_name(server: McpServer) -> None:
 
 
 def test_a_tool_error_result_is_returned_not_raised(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     stub = server.mcp("tools/call").tool_name("flaky").reply_result(
         {"content": [{"type": "text", "text": "boom"}], "isError": True}
     )
@@ -132,7 +132,7 @@ def test_a_tool_error_result_is_returned_not_raised(server: McpServer) -> None:
 
 
 def test_lists_and_reads_resources_by_uri(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     list_stub = server.mcp("resources/list").reply_result({"resources": [{"uri": "file:///a.txt", "name": "a"}]})
     read_stub = server.mcp("resources/read").resource_uri("file:///a.txt").reply_result({"contents": [TEXT_FILE]})
 
@@ -148,7 +148,7 @@ def test_lists_and_reads_resources_by_uri(server: McpServer) -> None:
 
 
 def test_lists_and_gets_prompts_by_name(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     list_stub = server.mcp("prompts/list").reply_result({"prompts": [{"name": "greet"}]})
     get_stub = server.mcp("prompts/get").prompt_name("greet").reply_result(
         {"messages": [{"role": "user", "content": {"type": "text", "text": "Say hi"}}]}
@@ -168,7 +168,7 @@ def test_lists_and_gets_prompts_by_name(server: McpServer) -> None:
 
 
 def test_a_result_delivered_as_an_sse_message_event_is_parsed(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     server.list_tools("stream")
     stub = server.mcp("tools/call").tool_name("stream").reply_result_as_sse({"content": [{"type": "text", "text": "via sse"}]})
 
@@ -180,7 +180,7 @@ def test_a_result_delivered_as_an_sse_message_event_is_parsed(server: McpServer)
 
 
 def test_a_json_rpc_error_becomes_mcp_error_with_its_code(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     stub = server.mcp("tools/call").tool_name("bad").reply_rpc_error(INVALID_PARAMS, "Invalid params")
 
     with pytest.raises(MCPError) as raised:
@@ -192,7 +192,7 @@ def test_a_json_rpc_error_becomes_mcp_error_with_its_code(server: McpServer) -> 
 
 
 def test_ping_resolves_with_an_empty_result(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20]
     stub = server.mcp("ping").reply_result({})
 
     with pytest.warns(UserWarning, match="ping is removed"):  # deprecated in the SDK, still the legacy-mode ping
@@ -203,7 +203,7 @@ def test_ping_resolves_with_an_empty_result(server: McpServer) -> None:
 
 
 def test_an_http_500_rejects_the_call(server: McpServer) -> None:
-    # [PY-70, SRV-88]
+    # [PY-70, SRV-88, CLIENT-20, CLIENT-23]
     stub = server.mcp("tools/call").tool_name("down").reply_error(500, "upstream down", "text/plain")
 
     with pytest.raises(MCPError) as raised:  # the SDK reports a non-JSON-RPC HTTP failure as an internal error
@@ -214,7 +214,7 @@ def test_an_http_500_rejects_the_call(server: McpServer) -> None:
 
 
 def test_a_reply_slower_than_the_request_timeout_rejects_with_request_timeout(server: McpServer) -> None:
-    # [PY-70, SRV-70]
+    # [PY-70, SRV-70, CLIENT-20]
     stub = server.mcp("tools/call").tool_name("slow").delay(SLOW_REPLY).reply_tool_text("late")
     # on timeout the SDK sends a notification/cancelled
     server.mcp("notifications/cancelled").reply_error(202, "")

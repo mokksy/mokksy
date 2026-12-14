@@ -20,19 +20,15 @@ internal class StreamingChatCompletionGeminiTest : AbstractGeminiTest() {
         val initialDelay = 60.milliseconds
         val delayBetweenChunks = 40.milliseconds
         val tokens = listOf("Ahoy", " there,", " matey!", " Hello!")
-        gemini.generateContentStream {
-            temperature = temperatureValue
-            apiVersion = "v1beta1"
-            location = locationId
-            maxOutputTokens(maxCompletionTokensValue)
-            model = modelName
-            project = projectId
-            seed = seedValue
-            systemMessageContains(systemMessage)
-            topK = topKValue
-            topP = topPValue
-            userMessageContains("Just say 'Hello!'")
-        } respondsStream {
+        gemini
+            .stream(vertexPath("streamGenerateContent"))
+            .temperature(temperatureValue)
+            .maxOutputTokens(maxCompletionTokensValue)
+            .seed(seedValue.toLong())
+            .systemMessageContains(systemMessage)
+            .topK(topKValue.toDouble())
+            .topP(topPValue)
+            .userMessageContains("Just say 'Hello!'") respondsStream {
             // A pre-registered stub cannot replay timing inside a flow, so the gap becomes a uniform chunk delay.
             responseChunks = tokens
             delay = initialDelay

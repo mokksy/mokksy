@@ -37,12 +37,25 @@ public abstract class OllamaStub<S extends OllamaStub<S>> extends Stub<S> {
     return "";
   }
 
+  // Specificity is compared before priority: the always-true POST condition offsets the `stream` condition of the replies.
+  private static final String ANY_POST = "{\"path\":\"method\",\"equals\":\"POST\"}";
+
+  /** Answers {@code stream: false} only; a request without the flag streams (Ollama default). */
   public RegisteredStub replyText(String text) {
-    return send(kind, "\"text\":" + json(text) + extraFields());
+    return send(kind, "\"text\":" + json(text) + extraFields(), "", 0,
+        List.of("{\"path\":\"/stream\",\"equals\":false}"));
   }
 
+  /** Answers {@code stream: true} or no flag. */
   public RegisteredStub replyStream(List<String> chunks) {
     return send(kind + ".stream",
-        "\"chunks\":" + json(chunks) + extraFields() + ",\"chunkDelayMs\":" + chunkDelay.toMillis());
+        "\"chunks\":" + json(chunks) + extraFields() + chunkDelayField(chunkDelay), "", 0,
+        List.of("{\"path\":\"/stream\",\"equalsOrMissing\":true}"));
+  }
+
+  /** Answers any request; priority 1 wins against an equally specific reply. */
+  @Override
+  public RegisteredStub replyError(int status, String body, String contentType) {
+    return send("raw", rawFields(status, body, contentType, java.util.Map.of()), "", 1, List.of(ANY_POST));
   }
 }

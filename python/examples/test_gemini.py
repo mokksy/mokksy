@@ -62,7 +62,7 @@ def client(mokksy: MokksyClient) -> Iterator[genai.Client]:
 def test_generate_content_text_finish_reason_and_matching(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-87]
+    # [PY-70, SRV-87, CLIENT-29]
     stub = (
         mokksy.gemini.generate(model)
         .temperature(0.5)
@@ -90,7 +90,7 @@ def test_generate_content_text_finish_reason_and_matching(
 def test_a_custom_finish_reason_surfaces_as_the_sdk_enum(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-87]
+    # [PY-70, SRV-87, CLIENT-29]
     stub = mokksy.gemini.generate(model).finish_reason("MAX_TOKENS").reply_text("Cut o")
 
     response = generate(client, model, "hi")
@@ -102,7 +102,7 @@ def test_a_custom_finish_reason_surfaces_as_the_sdk_enum(
 def test_streams_text_across_chunks_then_an_empty_chunk_with_the_finish_reason(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-87]
+    # [PY-70, SRV-87, CLIENT-29]
     stub = mokksy.gemini.generate(model).delay_between_chunks(0.005).reply_stream(["1", "2", "3"])
 
     parts = stream(client, model, "count")
@@ -113,7 +113,7 @@ def test_streams_text_across_chunks_then_an_empty_chunk_with_the_finish_reason(
 
 
 def test_usage_metadata_counts_request_and_reply_words(mokksy: MokksyClient, client: genai.Client, model: str) -> None:
-    # [PY-70, SRV-130]
+    # [PY-70, SRV-130, CLIENT-29]
     stub = mokksy.gemini.generate(model).reply_text("Hello there world")
 
     usage = generate(client, model, "say hello now").usage_metadata
@@ -124,7 +124,7 @@ def test_usage_metadata_counts_request_and_reply_words(mokksy: MokksyClient, cli
 
 
 def test_generate_content_returns_a_function_call(mokksy: MokksyClient, client: genai.Client, model: str) -> None:
-    # [PY-70, SRV-78]
+    # [PY-70, SRV-78, CLIENT-29]
     stub = mokksy.gemini.generate(model).reply_function_calls(WEATHER_CALL)
 
     response = generate(client, model, "weather?")
@@ -138,7 +138,7 @@ def test_generate_content_returns_a_function_call(mokksy: MokksyClient, client: 
 def test_a_stream_sends_the_function_call_in_its_final_chunk(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-78]
+    # [PY-70, SRV-78, CLIENT-29]
     stub = mokksy.gemini.generate(model).reply_stream(["Checking"], function_calls=[WEATHER_CALL])
 
     parts = stream(client, model, "weather?")
@@ -150,7 +150,7 @@ def test_a_stream_sends_the_function_call_in_its_final_chunk(
 
 
 def test_chat_sends_the_latest_user_message(mokksy: MokksyClient, client: genai.Client, model: str) -> None:
-    # [PY-70, SRV-87]
+    # [PY-70, SRV-87, CLIENT-29]
     stub = mokksy.gemini.generate(model).user_message_contains("second").reply_text("2nd")
     chat = client.chats.create(
         model=model,
@@ -182,7 +182,7 @@ def test_http_error_becomes_sdk_exception(
     error_status: str,
     error: type[errors.APIError],
 ) -> None:
-    # [PY-70, PY-71, SRV-73]
+    # [PY-70, PY-71, SRV-73, CLIENT-29, CLIENT-23]
     stub = mokksy.gemini.generate(model).reply_error(
         status, json.dumps({"error": {"code": status, "message": "nope", "status": error_status}})
     )
@@ -197,7 +197,7 @@ def test_http_error_becomes_sdk_exception(
 
 
 def test_reply_slower_than_the_sdk_timeout_raises_timeout_error(mokksy: MokksyClient, model: str) -> None:
-    # [PY-70, PY-71, SRV-70]
+    # [PY-70, PY-71, SRV-70, CLIENT-29]
     mokksy.gemini.generate(model).delay(SLOW_REPLY).reply_text("too late")
 
     with pytest.raises(httpx2.TimeoutException), gemini_at(mokksy, timeout=SHORT_TIMEOUT) as client:

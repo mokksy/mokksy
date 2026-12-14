@@ -21,18 +21,6 @@ pub enum Field {
     Array,
     Object,
     Any,
-    /// A deprecated name for the listed field `.0`; it has that field's type.
-    Alias(&'static str),
-}
-
-impl Field {
-    /// An alias becomes the field it names in `fields`; any other field is itself.
-    pub fn resolve(self, fields: Fields) -> Self {
-        match self {
-            Self::Alias(canonical) => fields.iter().find(|f| f.0 == canonical).map_or(Self::Any, |f| f.1),
-            field => field,
-        }
-    }
 }
 
 /// The fields a kind reads, besides the ones every kind accepts.
@@ -89,14 +77,14 @@ impl Registry {
                     fields.into_iter().flatten().map(|f| f.0).chain(COMMON_FIELDS.iter().map(|f| f.0)).collect();
                 return Err(format!("unknown field `{name}`, expected one of `{}`", known.join("`, `")));
             };
-            let (ok, wanted) = match field.resolve(fields.unwrap_or_default()) {
+            let (ok, wanted) = match field {
                 Field::Str => (value.is_string(), "a string"),
                 Field::Int => (value.is_i64() || value.is_u64(), "an integer"),
                 Field::UInt => (value.is_u64(), "a non-negative integer"),
                 Field::Bool => (value.is_boolean(), "true or false"),
                 Field::Array => (value.is_array(), "an array"),
                 Field::Object => (value.is_object(), "an object"),
-                Field::Any | Field::Alias(_) => (true, ""),
+                Field::Any => (true, ""),
             };
             if !ok {
                 return Err(format!("`{name}` must be {wanted}, got {value}"));
@@ -133,14 +121,6 @@ mod tests {
         assert!(r.check_fields("loose", &serde_json::json!({"anything": 1, "headers": {}})).is_ok());
         assert!(r.check_fields("loose", &serde_json::json!({"headers": "x"})).is_err());
         assert!(r.check_fields("loose", &serde_json::json!({"delayMs": -1})).is_err());
-    }
-
-    #[test]
-    fn an_alias_has_the_type_of_its_canonical_field() {
-        let mut r = Registry::core();
-        r.add_checked("k", &[("new", Field::Str), ("old", Field::Alias("new"))], |_, _, _| Ok(Plan::sse(vec![])));
-        assert!(r.check_fields("k", &serde_json::json!({"old": "x"})).is_ok());
-        assert!(r.check_fields("k", &serde_json::json!({"old": 1})).is_err());
     }
 
     #[test]

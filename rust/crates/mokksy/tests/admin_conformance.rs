@@ -154,14 +154,24 @@ async fn kinds_list_the_fields_each_kind_reads() {
 }
 
 #[tokio::test]
-async fn kinds_mark_deprecated_aliases() {
-    // [SRV-132]
+async fn kinds_publish_kind_specific_defaults() {
+    // [SRV-132, SRV-144]
     let kinds = client().await.list_kinds().await.unwrap().into_inner();
-    let anthropic = kinds.iter().find(|k| k.kind == "anthropic.messages").unwrap();
-    let field = |n: &str| anthropic.fields.iter().find(|f| f.name == n).unwrap();
-    assert_eq!((field("stopReason").type_.as_str(), field("stopReason").deprecated), ("string", Some(true)));
-    assert_eq!(field("stopReason").alias_of.as_deref(), Some("finishReason"));
-    assert_eq!((field("finishReason").deprecated, field("finishReason").alias_of.clone()), (None, None));
+    let default = |kind: &str, field: &str| {
+        let k = kinds.iter().find(|k| k.kind == kind).unwrap();
+        k.fields.iter().find(|f| f.name == field).unwrap().default.clone()
+    };
+    assert_eq!(default("raw", "status"), Some(json!(200)));
+    assert_eq!(default("raw", "contentType"), Some(json!("application/json")));
+    assert_eq!(default("raw", "body"), None);
+    assert_eq!(default("stream", "framing"), Some(json!("sse")));
+    assert_eq!(default("a2a.stream", "bare"), Some(json!(false)));
+    assert_eq!(default("anthropic.messages", "finishReason"), None);
+    assert_eq!(default("openai.chat", "finishReason"), None);
+    assert_eq!(default("gemini.generate", "finishReason"), Some(json!("STOP")));
+    assert_eq!(default("ollama.chat", "finishReason"), Some(json!("stop")));
+    assert_eq!(default("raw", "delayMs"), Some(json!(0)));
+    assert_eq!(default("raw", "headers"), Some(json!({})));
 }
 
 #[tokio::test]
@@ -288,4 +298,89 @@ async fn a_scoped_miss_is_attributed_to_an_unscoped_closest_stub() {
     let found = c.list_unmatched(None, Some(&id), None).await.unwrap().into_inner();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].scope.as_deref(), Some("s1"));
+}
+
+fn fixtures() -> Vec<(String, serde_json::Value)> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../mokksy-client/fixtures");
+    let mut all: Vec<(String, serde_json::Value)> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .map(|p| {
+            (
+                p.file_stem().unwrap().to_string_lossy().into(),
+                serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap(),
+            )
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    all
+}
+
+#[tokio::test]
+async fn a_bare_stub_gets_the_defaults_of_the_spec() {
+    // [SRV-144]
+    let c = client().await;
+    let base = c.baseurl().to_string();
+    let bare: types::Stub = serde_json::from_value(json!({"path": "/bare", "respond": {"kind": "raw"}})).unwrap();
+    c.add_stub(None, None, &bare).await.unwrap();
+    let http = reqwest::Client::new();
+    let started = std::time::Instant::now();
+    for method in [reqwest::Method::GET, reqwest::Method::POST, reqwest::Method::PUT, reqwest::Method::GET] {
+        let reply = http.request(method, format!("{base}/bare")).send().await.unwrap();
+        assert_eq!(reply.status(), 200);
+        assert_eq!(reply.headers()["content-type"], "application/json");
+        assert_eq!(reply.text().await.unwrap(), "");
+    }
+    assert!(started.elapsed() < std::time::Duration::from_millis(500), "no delay by default");
+    let listed = c.list_stubs(None, None).await.unwrap().into_inner();
+    assert!(listed.iter().any(|s| s.path == "/bare" && s.method.is_none()), "not once, any method");
+}
+
+#[tokio::test]
+async fn golden_fixtures_register_and_round_trip_without_defaults() {
+    // [SRV-144]
+    let c = client().await;
+    let base = c.baseurl().to_string();
+    let all = fixtures();
+    assert!(!all.is_empty());
+    for (name, fixture) in &all {
+        let stub: types::Stub = serde_json::from_value(fixture.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(&stub).unwrap(), fixture, "{name}: the client must omit defaults");
+        c.add_stub(None, None, &stub).await.unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+    let hello = reqwest::get(format!("{base}/hello")).await.unwrap();
+    assert_eq!((hello.status().as_u16(), hello.headers()["content-type"].to_str().unwrap()), (200, "text/plain"));
+    assert_eq!(hello.text().await.unwrap(), "hello");
+}
+
+#[test]
+fn openapi_defaults_equal_what_the_server_parses_from_an_empty_stub() {
+    // [SRV-144]
+    let spec: serde_yaml::Value = serde_yaml::from_str(include_str!("../../mokksy-client/openapi.yaml")).unwrap();
+    let defaults_of = |schema: &str| -> serde_json::Map<String, serde_json::Value> {
+        let props = &spec["components"]["schemas"][schema]["properties"];
+        props
+            .as_mapping()
+            .unwrap()
+            .iter()
+            .filter_map(|(k, v)| Some((k.as_str()?.to_string(), serde_json::to_value(v.get("default")?).unwrap())))
+            .collect()
+    };
+    let parsed: mokksy_core::stub::StubSpec = serde_json::from_value(json!({"path": "/p", "respond": {}})).unwrap();
+    let server = json!({
+        "pathIsRegex": parsed.path_is_regex, "priority": parsed.priority, "once": parsed.once,
+        "headers": parsed.headers, "query": parsed.query, "cookies": parsed.cookies,
+        "cookiePatterns": parsed.cookie_patterns, "absentCookies": parsed.absent_cookies,
+        "bodyContains": parsed.body_contains,
+    });
+    let mut expected = server.as_object().unwrap().clone();
+    expected.insert("match".into(), json!([]));
+    assert!(parsed.matchers.is_empty());
+    assert_eq!(defaults_of("Stub"), expected);
+    assert_eq!(defaults_of("Matcher"), json!({"epsilon": 1e-6}).as_object().unwrap().clone());
+    assert_eq!(
+        defaults_of("Respond"),
+        json!({"delayMs": 0, "chunkDelayMs": 0, "headers": {}}).as_object().unwrap().clone()
+    );
 }

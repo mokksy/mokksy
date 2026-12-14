@@ -4,7 +4,6 @@ import com.google.gson.JsonParser;
 import dev.mokksy.client.a2a.A2AStub;
 import dev.mokksy.client.anthropic.Anthropic;
 import dev.mokksy.client.gemini.Gemini;
-import dev.mokksy.client.genai.Genai;
 import dev.mokksy.client.mcp.McpStub;
 import dev.mokksy.client.ollama.Ollama;
 import dev.mokksy.client.openai.OpenAi;
@@ -197,12 +196,6 @@ public final class MokksyServer implements Server {
     return new Gemini(this);
   }
 
-  /** @deprecated Use {@link #gemini()} with the same endpoint paths. */
-  @Deprecated
-  public Genai genai() {
-    return new Genai(this);
-  }
-
   /** Ollama stubs, e.g. {@code ollama().generate().promptContains("joke").replyText("Knock knock")}. */
   public Ollama ollama() {
     return new Ollama(this);
@@ -270,7 +263,8 @@ public final class MokksyServer implements Server {
   /** Like {@link #agentCard(String, String)}, answering after {@code delay}. */
   public String agentCard(String prefix, String cardJson, java.time.Duration delay) {
     return register("{\"method\":\"GET\",\"path\":" + Json.str(prefix + "/.well-known/agent-card.json")
-        + ",\"respond\":{\"kind\":\"raw\",\"delayMs\":" + delay.toMillis() + ",\"body\":" + Json.str(cardJson) + "}}");
+        + ",\"respond\":{\"kind\":\"raw\"" + (delay.toMillis() != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
+        + ",\"body\":" + Json.str(cardJson) + "}}");
   }
 
   /** MCP stubs on the default {@code /mcp} endpoint. */

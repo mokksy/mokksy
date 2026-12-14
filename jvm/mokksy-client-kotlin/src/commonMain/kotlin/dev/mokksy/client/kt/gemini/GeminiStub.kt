@@ -6,13 +6,30 @@ import dev.mokksy.client.kt.MokksyServer
 import dev.mokksy.client.kt.RegisteredStub
 import dev.mokksy.client.kt.Stub
 import dev.mokksy.client.kt.strings
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration
 
-/** Gemini endpoints at concrete routes, see [GeminiStub.vertexPath]; obtain with [MokksyServer.gemini]. */
+/**
+ * Gemini endpoints; obtain with [MokksyServer.gemini]. [model] targets the official Developer API routes by model,
+ * [generate] and [stream] take a concrete route such as [GeminiStub.vertexPath].
+ */
 public class Gemini internal constructor(
     private val server: MokksyServer,
 ) {
+    /**
+     * Stubs for [model] at `/v1beta/models/{model}:generateContent` and `:streamGenerateContent`;
+     * [GeminiStub.replyText] and [GeminiStub.replyError] answer the first, [GeminiStub.replyStream] the second.
+     * [apiVersion] is the SDK's, `v1beta` by default.
+     */
+    public fun model(
+        model: String,
+        apiVersion: String = "v1beta",
+    ): GeminiStub = GeminiStub(server, "/$apiVersion/models/$model", model)
+
     /** `generateContent` stub at the given route; reply with [GeminiStub.replyText]. */
     public fun generate(path: String): GeminiStub = GeminiStub(server, path)
 
@@ -21,15 +38,22 @@ public class Gemini internal constructor(
 }
 
 /**
- * Gemini `generateContent` / `streamGenerateContent` stubs. The route embeds project, location and
- * model, so pass the concrete path (see [vertexPath]).
+ * Gemini `generateContent` / `streamGenerateContent` stubs. Obtain by model with [Gemini.model], or with a
+ * concrete path (see [vertexPath]) that already names the action.
  */
 public class GeminiStub internal constructor(
     server: MokksyServer,
     path: String,
+    private val model: String? = null,
 ) : Stub<GeminiStub>(server, path) {
     private var finishReason: String? = null
-    private var modelVersion: String? = null
+    private var modelVersion: String? = model
+    private val toolCalls = mutableListOf<JsonObject>()
+
+    init {
+        errorPriority = 1
+        if (model != null) errorPathSuffix = ":generateContent"
+    }
     internal var chunkDelay = Duration.ZERO
         private set
 
@@ -53,20 +77,40 @@ public class GeminiStub internal constructor(
 
     public fun delayBetweenChunks(value: Duration): GeminiStub = apply { chunkDelay = value }
 
+    /** Adds a function call with JSON object arguments, e.g. `toolCall("weather", "{}")`. */
+    public fun toolCall(name: String, arguments: String): GeminiStub = apply {
+        toolCalls += buildJsonObject {
+            put("name", name)
+            put("arguments", Json.parseToJsonElement(arguments))
+        }
+    }
+
+    /** Replies with the calls added by [toolCall]. */
+    public suspend fun replyToolCalls(): RegisteredStub {
+        check(toolCalls.isNotEmpty()) { "call toolCall(...) before replyToolCalls()" }
+        return send("gemini.generate", if (model != null) ":generateContent" else "") {
+            put("toolCalls", JsonArray(toolCalls))
+            finishReason?.let { put("finishReason", it) }
+            modelVersion?.let { put("model", it) }
+        }
+    }
+
     public suspend fun replyText(text: String): RegisteredStub {
-        return send("gemini.generate") {
+        return send("gemini.generate", if (model != null) ":generateContent" else "") {
             put("text", text)
+            if (toolCalls.isNotEmpty()) put("toolCalls", JsonArray(toolCalls))
             finishReason?.let { put("finishReason", it) }
             modelVersion?.let { put("model", it) }
         }
     }
 
     public suspend fun replyStream(chunks: List<String>): RegisteredStub {
-        return send("gemini.generate.stream") {
+        return send("gemini.generate.stream", if (model != null) ":streamGenerateContent" else "") {
             put("chunks", strings(chunks))
+            if (toolCalls.isNotEmpty()) put("toolCalls", JsonArray(toolCalls))
             finishReason?.let { put("finishReason", it) }
             modelVersion?.let { put("model", it) }
-            put("chunkDelayMs", chunkDelay.inWholeMilliseconds)
+            putChunkDelay(chunkDelay)
         }
     }
 

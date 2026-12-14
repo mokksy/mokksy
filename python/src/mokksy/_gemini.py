@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from typing import NotRequired, Self, TypedDict
 
 from mokksy._json import JsonValue
-from mokksy._stub import RegisteredStub, Stub, StubAdmin
+from mokksy._stub import RegisteredStub, Stub, StubAdmin, raw_fields
 
 
 class GeminiFunctionCall(TypedDict):
@@ -65,8 +65,7 @@ class GeminiStub(Stub):
 
     def reply_error(self, status: int, body: str, content_type: str = "application/json") -> RegisteredStub:
         """Answers `generateContent`; priority 1 wins against an equally specific reply."""
-        fields: dict[str, JsonValue] = {"status": status, "body": body, "contentType": content_type}
-        return self._reply("raw", fields, priority=1, path_suffix=":generateContent")
+        return self._reply("raw", raw_fields(status, body, content_type), priority=1, path_suffix=":generateContent")
 
     def _reply_generate(
         self,

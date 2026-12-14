@@ -54,7 +54,7 @@ test("custom finish reason becomes stop_reason", async (mokksy) => {
 });
 
 test("tool call", async (mokksy) => {
-  // [SRV-84, SRV-85]
+  // [SRV-84, SRV-85, CLIENT-24]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.anthropicMessages().model(model).toolCall("get_weather", weather).replyToolCalls();
@@ -123,7 +123,7 @@ for (const [status, type, error] of [
   [529, "overloaded_error", Anthropic.InternalServerError],
 ] as const) {
   test(`HTTP ${status} becomes ${error.name}`, async (mokksy) => {
-    // [SRV-73]
+    // [SRV-73, CLIENT-23]
     const anthropic = anthropicAt(mokksy.baseUrl);
     const model = newModel();
     await mokksy.anthropicMessages().model(model)

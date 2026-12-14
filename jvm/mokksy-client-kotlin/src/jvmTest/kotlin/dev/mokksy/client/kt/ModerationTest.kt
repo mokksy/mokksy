@@ -18,6 +18,7 @@ import kotlin.time.measureTimedValue
 internal class ModerationTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should respond to moderation`() {
+        // [CLIENT-27]
         val inputModel = "omni-moderation-latest"
                 mokksy.openai().moderation().model(inputModel).inputContains("Hello world") responds {
             flagged = true
@@ -92,6 +93,7 @@ internal class ModerationTest : AbstractOpenaiTest() {
 
     @Test
     suspend fun `should respond with unexpected error for moderation`() {
+        // [CLIENT-23]
         mokksy.openai().moderation().model(modelName).inputContains("boom") respondsError {
             body = "Kaboom!"
             contentType = "text/plain"

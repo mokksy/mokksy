@@ -22,7 +22,7 @@ internal class OpenaiChatTest : AbstractOpenaiTest() {
 
     @Test
     suspend fun `should respond to chat completion with delay`() {
-        // [KT-30, SRV-70]
+        // [KT-30, SRV-70, CLIENT-21, CLIENT-27]
         val testSeed = seedValue
         val testModel = modelName
         mokksy.openai().chat()
@@ -43,7 +43,7 @@ internal class OpenaiChatTest : AbstractOpenaiTest() {
 
     @Test
     suspend fun `should stream chat completion`() {
-        // [KT-30]
+        // [KT-30, CLIENT-27]
         val testModel = modelName
         mokksy.openai().chat().model(testModel).userMessageContains("stream me") respondsStream {
             chunks = listOf("All", " we", " need", " is", " Love")
@@ -60,7 +60,7 @@ internal class OpenaiChatTest : AbstractOpenaiTest() {
 
     @Test
     suspend fun `should respond with error 500`() {
-        // [KT-30]
+        // [KT-30, CLIENT-23, CLIENT-27]
         val testModel = modelName
         mokksy.openai().chat().model(testModel).userMessageContains("explode") respondsError {
             status = 500

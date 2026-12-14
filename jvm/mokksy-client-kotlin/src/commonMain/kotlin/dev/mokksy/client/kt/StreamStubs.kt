@@ -24,14 +24,14 @@ public class StreamStub internal constructor(
 
     public suspend fun replyScript(script: StreamScript): RegisteredStub {
         return send("stream") {
-            put("framing", framing.name.lowercase())
+            if (framing != Framing.SSE) put("framing", framing.name.lowercase())
             put("steps", JsonArray(script.steps))
         }
     }
 
     /** Holds the connection open; call [MokksyServer.awaitLiveStream] once the client has connected. */
     public suspend fun replyLive(): RegisteredStub {
-        return send("live") { put("framing", framing.name.lowercase()) }
+        return send("live") { if (framing != Framing.SSE) put("framing", framing.name.lowercase()) }
     }
 }
 
@@ -70,7 +70,7 @@ public class StreamScript {
         steps +=
             buildJsonObject {
                 member()
-                put("delayMs", delay.inWholeMilliseconds)
+                if (delay.inWholeMilliseconds != 0L) put("delayMs", delay.inWholeMilliseconds)
             }
         return this
     }

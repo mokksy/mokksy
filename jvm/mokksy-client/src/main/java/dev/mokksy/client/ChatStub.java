@@ -59,18 +59,30 @@ public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> {
     return self();
   }
 
+  private static final String NOT_STREAMING = "{\"path\":\"/stream\",\"equalsOrMissing\":false}";
+  private static final String STREAMING = "{\"path\":\"/stream\",\"equals\":true}";
+  // Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
+  private static final String ANY_POST = "{\"path\":\"method\",\"equals\":\"POST\"}";
+
   public RegisteredStub replyText(String text) {
-    return send(kind, "\"text\":" + json(text) + finish());
+    return send(kind, "\"text\":" + json(text) + finish(), "", 0, List.of(NOT_STREAMING));
+  }
+
+  /** Answers any request; priority 1 wins against an equally specific reply. */
+  @Override
+  public RegisteredStub replyError(int status, String body, String contentType) {
+    return send("raw", rawFields(status, body, contentType, java.util.Map.of()), "", 1, List.of(ANY_POST));
   }
 
   /** Replies with the tool calls added by {@link #toolCall} and no text. For a stream, use {@code replyStream(List.of())}. */
   public RegisteredStub replyToolCalls() {
     if (toolCalls.isEmpty()) throw new IllegalStateException("call toolCall(...) before replyToolCalls()");
-    return send(kind, finish().substring(1));
+    return send(kind, finish().substring(1), "", 0, List.of(NOT_STREAMING));
   }
 
   public RegisteredStub replyStream(List<String> chunks) {
-    return send(kind + ".stream", "\"chunks\":" + json(chunks) + finish() + ",\"chunkDelayMs\":" + chunkDelay.toMillis());
+    return send(kind + ".stream", "\"chunks\":" + json(chunks) + finish() + chunkDelayField(chunkDelay), "", 0,
+        List.of(STREAMING));
   }
 
   /** The optional members, each with a leading comma. */

@@ -59,8 +59,8 @@ public class A2AStub internal constructor(
     public suspend fun replyEvents(eventsJson: List<String>): RegisteredStub {
         return send("a2a.stream") {
             putId()
-            put("bare", bare)
-            put("chunkDelayMs", chunkDelay.inWholeMilliseconds)
+            if (bare) put("bare", true)
+            putChunkDelay(chunkDelay)
             put("events", JsonArray(eventsJson.map(Json::parseToJsonElement)))
         }
     }

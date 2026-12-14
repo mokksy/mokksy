@@ -1,6 +1,6 @@
 # Client contracts
 
-The shared requirements apply to Java and Kotlin. The Python spec identifies the shared and TypeScript requirements it adopts. [Java client](java-client.md) · [Kotlin client](kotlin-client.md) · [Python client](python-client.md) · [Server contract](mokksy.md)
+The shared requirements apply to Java and Kotlin. TypeScript and Python adopt them as their specs and tags state; some builders exist only in some clients (for example `bodyContains` and `stub(method, path)` are not in TypeScript). The Python spec lists the ones it adopts and the ones it excludes. [Java client](java-client.md) · [Kotlin client](kotlin-client.md) · [Python client](python-client.md) · [Server contract](mokksy.md)
 
 ## Start and connect
 
@@ -29,6 +29,7 @@ The shared requirements apply to Java and Kotlin. The Python spec identifies the
 - **CLIENT-40** MUST — `verifyNoUnexpectedRequests()` throws `AssertionError` listing the unmatched requests, if any.
 - **CLIENT-41** MUST — `verifyNoUnmatchedStubs()` throws `AssertionError` when a registered stub has not matched since the journal was cleared.
 - **CLIENT-42** MUST — `reset()` removes stubs and requests, and throws `IllegalStateException` when the server refuses.
+- **CLIENT-66** MUST — Omit from the stub payload every field equal to its OpenAPI default (SRV-144), and send the minimal payloads of `rust/crates/mokksy-client/fixtures/` for the same calls.
 
 ## Scopes
 
@@ -42,7 +43,7 @@ The shared requirements apply to Java and Kotlin. The Python spec identifies the
 - **CLIENT-62** MUST — `awaitLiveStream(path, timeout)` throws `IllegalStateException` when the deadline expires. The timeout covers the entire wait, including a stalled server response.
 - **CLIENT-63** MUST — `LiveStream` sends `chunk`, `error`, `close` and `abort`, and throws `IllegalStateException` when the server rejects the command.
 
-## TypeScript
+## Journal and provider matching
 
 - **CLIENT-34** MUST — `RegisteredStub.verify(times)` counts journal entries, including matches from consumed `once` stubs. On a mismatch, throw `AssertionError` with expected and actual counts. List unmatched requests that name this stub as closest (SRV-143), including method, path and failed conditions, or report that none came close.
 - **CLIENT-35** MUST — Journal reads return typed requests with `method`, `path`, `headers`, `query`, `scope`, `matchedStub`, `closestStub` and `receivedAtMs`. `body()` returns the parsed body. `body(pointer)` resolves an RFC 6901 JSON pointer and returns `undefined` for a missing path, invalid escape or invalid array index.
