@@ -1,0 +1,106 @@
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import Literal, Protocol, Self
+
+from mokksy._duration import to_ms
+from mokksy._json import JsonValue
+from mokksy._stub import RegisteredStub, Stub, StubAdmin
+
+
+class Framing(StrEnum):
+    """How chunks go on the wire: SSE events, one NDJSON line per chunk, or the bytes as they are."""
+
+    SSE = "sse"
+    NDJSON = "ndjson"
+    RAW = "raw"
+
+
+class StreamScript:
+    """Chunks, errors and an optional abort, each after its own delay in seconds.
+
+    ```python
+    StreamScript().chunk("hello").chunk({"n": 1}, delay=0.1).error("boom").abort(delay=0.2)
+    ```
+
+    A string chunk is sent as is, any other JSON value as compact JSON.
+    """
+
+    def __init__(self) -> None:
+        self._steps: list[JsonValue] = []
+
+    def chunk(self, data: JsonValue, *, delay: float = 0, event: str | None = None) -> Self:
+        """Sends `data` (an SSE `data:` line, an NDJSON line or raw bytes, depending on the framing)."""
+        return self._step({"chunk": data}, delay, event)
+
+    def error(self, message: str, *, delay: float = 0) -> Self:
+        """Sends an error frame (SSE `event: error`) and keeps streaming."""
+        return self._step({"error": message}, delay)
+
+    def abort(self, *, delay: float = 0) -> Self:
+        """Drops the connection mid-body; later steps are never sent."""
+        return self._step({"abort": True}, delay)
+
+    def steps(self) -> list[JsonValue]:
+        return list(self._steps)
+
+    def _step(self, step: dict[str, JsonValue], delay: float, event: str | None = None) -> Self:
+        step["delayMs"] = to_ms(delay)
+        if event is not None:
+            step["event"] = event
+        self._steps.append(step)
+        return self
+
+
+class StreamAdmin(StubAdmin, Protocol):
+    def stream_command(self, id: str, action: str, data: JsonValue = None, event: str | None = None) -> None: ...
+
+
+class LiveStream:
+    """A connection held open by a `reply_live` stub; each call raises [MokksyError] unless the server delivers it."""
+
+    def __init__(self, admin: StreamAdmin, id: str) -> None:
+        self._admin = admin
+        self._id = id
+
+    @property
+    def id(self) -> str:
+        return self._id
+
+    def chunk(self, data: JsonValue, *, event: str | None = None) -> Self:
+        """Sends a frame; a string is sent as is, anything else as compact JSON."""
+        self._admin.stream_command(self._id, "chunk", data, event)
+        return self
+
+    def error(self, message: str) -> Self:
+        """Sends an error frame (SSE `event: error`) and keeps the stream open."""
+        self._admin.stream_command(self._id, "error", message)
+        return self
+
+    def close(self) -> None:
+        """Ends the body cleanly."""
+        self._admin.stream_command(self._id, "close")
+
+    def abort(self) -> None:
+        """Drops the connection mid-body."""
+        self._admin.stream_command(self._id, "abort")
+
+
+class StreamStub(Stub):
+    """A streaming `POST` stub: a [StreamScript] or a [LiveStream] driven from the test."""
+
+    def __init__(self, admin: StubAdmin, path: str) -> None:
+        super().__init__(admin, "POST", path)
+        self._framing = Framing.SSE
+
+    def framing(self, framing: Framing | Literal["sse", "ndjson", "raw"]) -> Self:
+        """Sets the framing; an unknown value raises `ValueError` before any request."""
+        self._framing = Framing(framing)
+        return self
+
+    def reply_script(self, script: StreamScript) -> RegisteredStub:
+        fields: Mapping[str, JsonValue] = {"framing": self._framing.value, "steps": script.steps()}
+        return self._reply("stream", fields)
+
+    def reply_live(self) -> RegisteredStub:
+        """Holds the connection open; call `await_live_stream` once the client has connected."""
+        return self._reply("live", {"framing": self._framing.value})
