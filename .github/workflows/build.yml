@@ -146,6 +146,35 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
 
+  python:
+
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python: [ "3.13", "3.15" ]
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+
+      - name: Check interpreter version
+        env:
+          EXPECTED: ${{ matrix.python }}
+        run: uv run --directory python python -c "import os, sys; v = '%d.%d' % sys.version_info[:2]; assert v == os.environ['EXPECTED'], v"
+
+      - name: Python tests, type check and generated models
+        env:
+          UV_LOCKED: "1"
+        run: make py-test py-typecheck py-models-check
+
   knit:
 
     runs-on: ubuntu-latest
