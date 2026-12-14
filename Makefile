@@ -64,8 +64,13 @@ py-models-check:
 	@cd python && uv run python scripts/generate_models.py --check
 
 .PHONY: py-test
-py-test:
-	@cd python && uv run pytest tests -q -n 2
+py-test: rust-build
+	@cd python && MOKKSY_BIN=$(CURDIR)/rust/target/debug/mokksy uv run --group examples pytest tests examples -q -n 2
+
+# builds the wheel with maturin and checks it in a fresh venv; needs network and cargo
+.PHONY: py-package-test
+py-package-test:
+	@cd python && MOKKSY_PACKAGE_TEST=1 uv run pytest tests/test_package.py -q
 
 .PHONY: py-typecheck
 py-typecheck:
@@ -89,9 +94,9 @@ ts-test: rust-build
 jvm-it:
 	@$(GRADLE) :mokksy-client:test :mokksy-client-kotlin:allTests :conformance:test
 
-# Everything that talks to the Rust server over HTTP: Java, Kotlin and TypeScript clients
+# Everything that talks to the Rust server over HTTP: Java, Kotlin, TypeScript and Python clients
 .PHONY: integration-test
-integration-test: rust-build jvm-it ts-test
+integration-test: rust-build jvm-it ts-test py-test
 
 # needs: rustup component add llvm-tools-preview && cargo install cargo-llvm-cov --locked
 .PHONY: rust-coverage

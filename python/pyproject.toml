@@ -7,12 +7,19 @@ name = "mokksy"
 description = "Python client for the Mokksy mock server"
 requires-python = ">=3.13"
 dependencies = ["httpx>=0.27"]
+readme = "README.md"
+license = "Elastic-2.0"
+classifiers = ["Typing :: Typed"]
 dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://mokksy.dev"
+Repository = "https://github.com/mokksy/mokksy"
 
 [project.entry-points.pytest11]
 "mokksy.pytest_plugin" = "mokksy.pytest_plugin"
 
-# Dev only: `uv sync` never builds the Rust binary (the maturin wheel is finalized in the packaging slice).
+# Dev only: `uv sync` never builds the Rust binary; the maturin wheel is built by `make py-package-test`.
 [tool.uv]
 package = false
 default-groups = ["dev", "generate"]
@@ -53,6 +60,7 @@ bindings = "bin"
 manifest-path = "../rust/crates/mokksy/Cargo.toml"
 python-source = "src"
 module-name = "mokksy"
+exclude = ["**/__pycache__/**", "**/*.pyc"]
 
 [[tool.pyright.executionEnvironments]]
 root = "tests"

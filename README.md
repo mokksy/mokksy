@@ -18,7 +18,7 @@
 
 [Mokksy](https://mokksy.dev/) is a mock HTTP server with true response streaming and Server-Sent Events (SSE),
 built for testing LLM and agent clients where WireMock-style mocks fall short. One standalone Rust binary serves
-the mocks; thin Java, Kotlin and TypeScript clients register stubs, and the real provider SDK under test talks to it.
+the mocks; thin Java, Kotlin, TypeScript and Python clients register stubs, and the real provider SDK under test talks to it.
 
 Full documentation: https://mokksy.dev/. If you are an LLM or agent, read https://mokksy.dev/llms.txt.
 
@@ -59,6 +59,7 @@ the admin API (`/__mokksy/*`). Matching, SSE/NDJSON streaming, delays and the re
 | [`mokksy-client-kotlin`](jvm/mokksy-client-kotlin/)        | Kotlin Multiplatform client and DSL (JVM, macOS arm64)                         |
 | [`typescript/mokksy`](typescript/mokksy/)       | Zero-dependency TypeScript server launcher and client (Node 24+)            |
 | [`typescript/examples`](typescript/examples/)   | Examples with the official SDKs, run as conformance tests                      |
+| [`python`](python/)                             | Python client with a pytest plugin; the wheel bundles the server (Python 3.13+) |
 
 The former `ai-mocks-*` Kotlin mock modules were removed; the Rust server replaces them.
 
@@ -135,6 +136,15 @@ changing Rust code).
 For Gemini, use `gemini()` in Java and Kotlin and `gemini.generate` or `gemini.generate.stream` in raw stubs.
 Existing clients can still use the deprecated `genai()` entry point and the `genai.generate` and
 `genai.generate.stream` response kinds.
+
+Python ([guide](python/README.md)):
+
+```python
+with MokksyServer.start() as mokksy:  # runs the mokksy process
+    mokksy.openai.chat().model("gpt-4o").user_message_contains("hello").reply_text("Hi there")
+```
+
+In pytest, the `mokksy` fixture gives each test its own scope of a shared server.
 
 ### Install the server
 
