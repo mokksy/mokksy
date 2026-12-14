@@ -10,8 +10,8 @@ on:
   workflow_dispatch:
     inputs:
       linux-aarch64: { description: "Also build linux-aarch64", type: boolean, default: false }
-      windows: { description: "Also build Windows x86_64 and aarch64", type: boolean, default: false }
-      macos: { description: "Also build macOS x86_64 and aarch64", type: boolean, default: false }
+      windows: { description: "Also build Windows x86_64", type: boolean, default: false }
+      macos: { description: "Also build macOS aarch64", type: boolean, default: false }
 
 permissions:
   contents: read
@@ -26,8 +26,8 @@ jobs:
           ${{ fromJSON(format('[{0}{1}{2}{3}]',
             '{"platform":"linux-x86_64","os":"ubuntu-latest","target":"x86_64-unknown-linux-musl"}',
             inputs.linux-aarch64 && ',{"platform":"linux-aarch64","os":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl"}' || '',
-            inputs.windows && ',{"platform":"windows-x86_64","os":"windows-latest","target":"x86_64-pc-windows-msvc"},{"platform":"windows-aarch64","os":"windows-latest","target":"aarch64-pc-windows-msvc"}' || '',
-            inputs.macos && ',{"platform":"macos-x86_64","os":"macos-latest","target":"x86_64-apple-darwin"},{"platform":"macos-aarch64","os":"macos-latest","target":"aarch64-apple-darwin"}' || '')) }}
+            inputs.windows && ',{"platform":"windows-x86_64","os":"windows-latest","target":"x86_64-pc-windows-msvc"}' || '',
+            inputs.macos && ',{"platform":"macos-aarch64","os":"macos-latest","target":"aarch64-apple-darwin"}' || '')) }}
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -50,9 +50,8 @@ jobs:
           mkdir -p ../dist/${{ matrix.platform }}
           cp target/${{ matrix.target }}/release/mokksy$ext ../dist/${{ matrix.platform }}/
 
-      # cross-built legs cannot run on their runner (macos-latest is arm64)
+      # every leg builds for its runner's own platform, so each one can run its binary
       - name: Smoke test
-        if: ${{ !contains(fromJSON('["macos-x86_64","windows-aarch64"]'), matrix.platform) }}
         shell: bash
         run: dist/${{ matrix.platform }}/mokksy* --version
 
