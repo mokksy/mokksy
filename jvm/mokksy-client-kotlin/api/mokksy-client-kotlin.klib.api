@@ -215,8 +215,8 @@ final class dev.mokksy.client.kt.gemini/GeminiReply { // dev.mokksy.client.kt.ge
         final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.client.kt.gemini/GeminiReply.delay.<get-delay>|<get-delay>(){}[0]
         final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.client.kt.gemini/GeminiReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
     final var finishReason // dev.mokksy.client.kt.gemini/GeminiReply.finishReason|{}finishReason[0]
-        final fun <get-finishReason>(): kotlin/String // dev.mokksy.client.kt.gemini/GeminiReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
-        final fun <set-finishReason>(kotlin/String) // dev.mokksy.client.kt.gemini/GeminiReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String){}[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.client.kt.gemini/GeminiReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.client.kt.gemini/GeminiReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
 }
 
 final class dev.mokksy.client.kt.gemini/GeminiStreamReply { // dev.mokksy.client.kt.gemini/GeminiStreamReply|null[0]
@@ -229,8 +229,8 @@ final class dev.mokksy.client.kt.gemini/GeminiStreamReply { // dev.mokksy.client
         final fun <get-delayBetweenChunks>(): kotlin.time/Duration // dev.mokksy.client.kt.gemini/GeminiStreamReply.delayBetweenChunks.<get-delayBetweenChunks>|<get-delayBetweenChunks>(){}[0]
         final fun <set-delayBetweenChunks>(kotlin.time/Duration) // dev.mokksy.client.kt.gemini/GeminiStreamReply.delayBetweenChunks.<set-delayBetweenChunks>|<set-delayBetweenChunks>(kotlin.time.Duration){}[0]
     final var finishReason // dev.mokksy.client.kt.gemini/GeminiStreamReply.finishReason|{}finishReason[0]
-        final fun <get-finishReason>(): kotlin/String // dev.mokksy.client.kt.gemini/GeminiStreamReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
-        final fun <set-finishReason>(kotlin/String) // dev.mokksy.client.kt.gemini/GeminiStreamReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String){}[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.client.kt.gemini/GeminiStreamReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.client.kt.gemini/GeminiStreamReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
     final var responseChunks // dev.mokksy.client.kt.gemini/GeminiStreamReply.responseChunks|{}responseChunks[0]
         final fun <get-responseChunks>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.client.kt.gemini/GeminiStreamReply.responseChunks.<get-responseChunks>|<get-responseChunks>(){}[0]
         final fun <set-responseChunks>(kotlin.collections/List<kotlin/String>?) // dev.mokksy.client.kt.gemini/GeminiStreamReply.responseChunks.<set-responseChunks>|<set-responseChunks>(kotlin.collections.List<kotlin.String>?){}[0]
