@@ -1,0 +1,220 @@
+# Generated from rust/crates/mokksy-client/openapi.yaml by scripts/generate_models.py (datamodel-code-generator 0.108.0). DO NOT EDIT.
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any
+
+
+@dataclass(frozen=True, kw_only=True)
+class StubInfo:
+    id: str
+    path: str
+    match_count: int
+    name: str | None = None
+    method: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class FieldInfo:
+    name: str
+    type: str
+    """
+    JSON type of the value. Clients should treat a type they do not know as `any`.
+    """
+    deprecated: bool | None = None
+    """
+    Present and true for a deprecated alias of another field; it has that field's type.
+    """
+    alias_of: str | None = None
+    """
+    The canonical field a deprecated alias stands for.
+    """
+
+
+@dataclass(frozen=True, kw_only=True)
+class StreamInfo:
+    id: str
+    path: str
+    """
+    Request path that opened the stream.
+    """
+    stub_id: str | None = None
+
+
+class Action(StrEnum):
+    """
+    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body.
+
+    """
+
+    chunk = 'chunk'
+    error = 'error'
+    close = 'close'
+    abort = 'abort'
+
+
+@dataclass(frozen=True, kw_only=True)
+class StreamCommand:
+    action: Action
+    """
+    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body.
+
+    """
+    data: Any | None = None
+    """
+    Frame payload; a string is sent as is, anything else as compact JSON.
+    """
+    event: str | None = None
+    """
+    SSE event name.
+    """
+
+
+@dataclass(frozen=True, kw_only=True)
+class Matcher:
+    """
+    `path` selects the target. Empty or starting with `/`: the parsed body, as a JSON pointer extended with `*` (any array element) and `[key=value]` (array elements whose `key` equals `value`). `header:<name>` (name case-insensitive), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` and `method`: the matching part of the request, as strings; an absent header, parameter or cookie has no values. Equality comparisons on `method` ignore ASCII case. At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required.
+
+    """
+
+    path: str
+    equals: Any | None = None
+    equals_or_missing: Any | None = None
+    """
+    Matches the given non-null value or a path that resolves to no values.
+    """
+    contains: str | None = None
+    matches: str | None = None
+    """
+    A regular expression that must match the whole string value.
+    """
+    near: float | None = None
+    epsilon: float | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class Respond:
+    """
+    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200). `GET /__mokksy/kinds` lists every kind and its fields.
+
+    """
+
+    kind: str
+    delay_ms: int | None = None
+    chunk_delay_ms: int | None = None
+    headers: dict[str, str] | None = None
+    """
+    Extra response headers; `content-type` replaces the default one.
+    """
+
+
+@dataclass(frozen=True, kw_only=True)
+class StubCreated:
+    id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Error:
+    error: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ClosestStub:
+    """
+    For an unmatched request, the stub that met the most conditions without matching. Absent if no stub met any, or the request was rejected before matching.
+
+    """
+
+    id: str
+    failed: list[str]
+    """
+    The conditions the stub did not meet.
+    """
+    name: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class JournalEntry:
+    method: str
+    path: str
+    received_at_ms: int
+    """
+    When the request was received, in milliseconds since the Unix epoch.
+    """
+    headers: dict[str, str]
+    body: Any
+    query: str | None = None
+    matched_stub: str | None = None
+    scope: str | None = None
+    closest_stub: ClosestStub | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class KindInfo:
+    kind: str
+    fields: list[FieldInfo]
+    """
+    The kind's own fields followed by the common ones (`delayMs`, `chunkDelayMs`, `headers`).
+    """
+    checked: bool
+    """
+    False when the kind accepts any fields (registered with `Registry::add`); `fields` then lists only the common ones.
+
+    """
+
+
+@dataclass(frozen=True, kw_only=True)
+class Stub:
+    path: str
+    respond: Respond
+    id: str | None = None
+    """
+    A nonempty ID, unique among registered stubs and retained journal matches.
+    """
+    method: str | None = None
+    name: str | None = None
+    """
+    Human-readable label, unique among registered stubs.
+    """
+    path_is_regex: bool | None = None
+    """
+    Treat `path` as a regular expression that must match the whole request path.
+    """
+    headers: dict[str, str] | None = None
+    """
+    Required request headers (case-insensitive name, exact value).
+    """
+    query: dict[str, str] | None = None
+    """
+    Required query parameters (exact value).
+    """
+    cookies: dict[str, str] | None = None
+    """
+    Required cookies (exact value).
+    """
+    cookie_patterns: dict[str, str] | None = None
+    """
+    Required cookies whose whole value matches a regular expression.
+    """
+    absent_cookies: list[str] | None = None
+    """
+    Cookies the request must not send.
+    """
+    body_contains: list[str] | None = None
+    """
+    Substrings of the raw request body; all must be present.
+    """
+    priority: int | None = None
+    """
+    Breaks ties between equally specific stubs; higher wins. Default 0.
+    """
+    match: list[Matcher] | None = None
+    """
+    Body matchers; all must hold.
+    """
+    once: bool | None = None
+    """
+    Serve exactly one request, then remove the stub.
+    """
