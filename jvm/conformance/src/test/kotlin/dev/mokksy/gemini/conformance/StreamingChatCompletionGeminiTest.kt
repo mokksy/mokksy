@@ -3,8 +3,8 @@ package dev.mokksy.gemini.conformance
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
-import dev.mokksy.client.kt.gemini.responds
-import dev.mokksy.client.kt.gemini.respondsStream
+import dev.mokksy.kotlin.client.gemini.responds
+import dev.mokksy.kotlin.client.gemini.respondsStream
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.measureTimedValue

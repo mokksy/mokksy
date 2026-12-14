@@ -38,7 +38,7 @@ development purposes.
 - `jvm/mokksy-server`: Java launcher for the embedded server process
 - `jvm/conformance`: conformance tests
 - `jvm/a2a-client`: Agent2Agent (A2A) client used by tests
-- `jvm/ai-mocks-a2a-models`: Agent2Agent (A2A) 1.0.0 protocol models
+- `jvm/a2a-models`: Agent2Agent (A2A) 1.0.0 protocol models
   ([specification](https://a2a-protocol.org/latest/specification/))
 
 ## Development Guidelines

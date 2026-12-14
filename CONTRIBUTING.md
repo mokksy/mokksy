@@ -40,18 +40,21 @@ The [`Makefile`](Makefile) includes several helpful targets to make your develop
 
 ## Releases
 
-The tag is `v<version>` (for example `v1.0.0`, or `v1.0.0-rc1`), where `<version>` is the one in `rust/Cargo.toml`.
-Server and clients must have the same version, so set it in all of these and merge to `main`:
+The tag is `v<version>` (for example `v1.0.0` or `v1.0.0-alpha.1`), where `<version>` is the one in `rust/Cargo.toml`.
+Set it in these files and merge to `main`:
 
-- `rust/Cargo.toml` (then `cargo build` to update `Cargo.lock`)
-- `jvm/gradle.properties`
+- `rust/Cargo.toml` (then `cargo build` to update `Cargo.lock`); the Python wheel takes this version
 - `typescript/mokksy/package.json` (then `npm install` in `typescript/`)
 
-Push the tag and build the prerelease. CI builds Linux, macOS and Windows, for x86_64 and aarch64.
+`jvm/gradle.properties` stays `1.0.0-SNAPSHOT`: the Maven artifacts get the version from the release tag, without the `v`.
+
+Create the prerelease yourself, because a release created by a workflow does not start other workflows. Publishing it starts
+`publish.yml`, which publishes the JVM artifacts to Maven Central. Then build the server archives:
 
 ```sh
 git tag v1.0.0
 git push origin v1.0.0
+gh release create v1.0.0 --prerelease --generate-notes --title 1.0.0 --verify-tag
 gh workflow run prerelease.yml --ref v1.0.0
 ```
 
@@ -61,16 +64,17 @@ When it succeeds, update the Homebrew formula. The workflow commits `Formula/mok
 gh workflow run tap.yml -f tag=v1.0.0
 ```
 
-When that succeeds, promote the prerelease and publish the JVM artifacts to Maven Central:
+If `publish.yml` fails, rerun it with `gh workflow run publish.yml --ref v1.0.0 -f dry-run=false`. For a stable release, promote the
+prerelease when the formula is updated:
 
 ```sh
 gh release edit v1.0.0 --prerelease=false --latest
-gh workflow run publish.yml --ref v1.0.0
 ```
 
 To try the build without releasing anything, run `gh workflow run binaries.yml --ref <branch>`. It builds only
 linux-x86_64 unless you add platforms, e.g. `-f linux-aarch64=true -f windows=true -f macos=true`.
-Pull requests build and test only linux-x86_64; the release workflows build server binaries for every platform.
+`gh workflow run publish.yml --ref <branch or tag>` is a dry run of the Maven release: it builds the jars with all
+six server binaries and publishes them to Maven Local only. Pull requests build and test only linux-x86_64; the release workflows build server binaries for every platform.
 `python-wheels.yml` takes the same flags, but no release workflow runs it: dispatch it with the flags for the other
 wheels, e.g. `gh workflow run python-wheels.yml --ref v1.0.0 -f linux-aarch64=true -f windows=true -f macos=true`.
 

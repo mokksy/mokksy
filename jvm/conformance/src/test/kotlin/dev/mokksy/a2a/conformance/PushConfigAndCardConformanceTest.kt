@@ -1,11 +1,11 @@
 package dev.mokksy.a2a.conformance
 
-import dev.mokksy.aimocks.a2a.model.AgentCapabilities
-import dev.mokksy.aimocks.a2a.model.AgentCard
-import dev.mokksy.aimocks.a2a.model.AgentInterface
-import dev.mokksy.aimocks.a2a.model.AgentProvider
-import dev.mokksy.aimocks.a2a.model.AgentSkill
-import dev.mokksy.aimocks.a2a.model.TaskPushNotificationConfig
+import dev.mokksy.a2a.models.AgentCapabilities
+import dev.mokksy.a2a.models.AgentCard
+import dev.mokksy.a2a.models.AgentInterface
+import dev.mokksy.a2a.models.AgentProvider
+import dev.mokksy.a2a.models.AgentSkill
+import dev.mokksy.a2a.models.TaskPushNotificationConfig
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 

@@ -92,7 +92,7 @@ try (var mokksy = MokksyServer.start()) {
 }
 ```
 
-Kotlin Multiplatform (`dev.mokksy.aimocks:mokksy-client-kotlin`, package `dev.mokksy.client.kt`). It does not use the
+Kotlin Multiplatform (`dev.mokksy:mokksy-kotlin`, package `dev.mokksy.kotlin.client`). It does not use the
 Java client, and every call that talks to the server is `suspend`:
 
 ```kotlin
@@ -120,7 +120,7 @@ server.close();
 Add one dependency; it brings `mokksy-server`, so there is nothing to install:
 
 ```kotlin
-testImplementation("dev.mokksy.aimocks:mokksy-client:$mokksyVersion")
+testImplementation("dev.mokksy:mokksy:$mokksyVersion")
 ```
 
 The JVM clients run the first server binary they find:

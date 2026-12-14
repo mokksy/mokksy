@@ -20,7 +20,7 @@ kotlin {
         }
         commonMain {
             dependencies {
-                api(project(":ai-mocks-a2a-models"))
+                api(project(":a2a-models"))
                 api(libs.ktor.serialization.kotlinx.json)
                 api(libs.ktor.client.core)
                 api(libs.ktor.client.logging)

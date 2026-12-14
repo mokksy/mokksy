@@ -1,12 +1,12 @@
 package dev.mokksy.a2a.client
 
-import dev.mokksy.aimocks.a2a.model.AgentCard
-import dev.mokksy.aimocks.a2a.model.JsonRpcResponse
-import dev.mokksy.aimocks.a2a.model.SendMessageParams
-import dev.mokksy.aimocks.a2a.model.SendMessageResult
-import dev.mokksy.aimocks.a2a.model.StreamResponse
-import dev.mokksy.aimocks.a2a.model.Task
-import dev.mokksy.aimocks.a2a.model.TaskPushNotificationConfig
+import dev.mokksy.a2a.models.AgentCard
+import dev.mokksy.a2a.models.JsonRpcResponse
+import dev.mokksy.a2a.models.SendMessageParams
+import dev.mokksy.a2a.models.SendMessageResult
+import dev.mokksy.a2a.models.StreamResponse
+import dev.mokksy.a2a.models.Task
+import dev.mokksy.a2a.models.TaskPushNotificationConfig
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 
