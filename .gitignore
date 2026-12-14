@@ -196,4 +196,8 @@ __pycache__/
 .venv/
 .pytest_cache/
 .pyright/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
 *.pyc

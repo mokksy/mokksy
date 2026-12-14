@@ -19,7 +19,11 @@ def test_near_matcher_omits_only_default_epsilon() -> None:
     # [CLIENT-28, SRV-51]
     stub = Stub(Mock(), "POST", "/test")
     stub.match_near("/a", 1).match_near("/b", 1, 1e-6).match_near("/c", 1, 0)
-    assert stub._match == [{"path": "/a", "near": 1}, {"path": "/b", "near": 1}, {"path": "/c", "near": 1, "epsilon": 0}]
+    assert stub._match == [
+        {"path": "/a", "near": 1},
+        {"path": "/b", "near": 1},
+        {"path": "/c", "near": 1, "epsilon": 0},
+    ]
 
 
 def test_connect_leaves_server_running_on_close(mokksy_server: MokksyClient) -> None:
@@ -146,7 +150,8 @@ def test_remove_stub_true_then_false(mokksy: MokksyClient) -> None:
     stub = mokksy.stub("GET", "/gone").reply_text("x")
     assert mokksy.remove_stub(stub.id) is True
     assert mokksy.remove_stub(stub.id) is False
-    assert stub.remove() is False
+    removed = stub.remove()
+    assert removed is False
 
 
 def test_remove_stub_with_reserved_characters_in_id(mokksy: MokksyClient) -> None:
@@ -175,25 +180,25 @@ def test_reset_failure_is_a_mokksy_error(fake_admin: FakeAdmin) -> None:
 
 def test_transport_failure_is_a_mokksy_error() -> None:
     # [CLIENT-42, PY-1]
-    client = MokksyClient(CLOSED_PORT_URL)
-    try:
+    with MokksyClient(CLOSED_PORT_URL) as client:
         with pytest.raises(MokksyError, match="POST /__mokksy/reset failed"):
             client.reset()
         with pytest.raises(MokksyError, match="POST /__mokksy/stubs failed"):
             client.register({"path": "/x", "respond": {"kind": "raw", "body": "x"}})
-    finally:
-        client.close()
 
 
 def _failing_stop() -> None:
     raise RuntimeError("stop failed")
 
 
+def _raise_key_error(message: str):  # unannotated: a visible raise makes CodeQL flag the code after pytest.raises
+    raise KeyError(message)
+
+
 def test_body_exception_wins_over_close_failure() -> None:
     # [PY-24]
-    with pytest.raises(KeyError) as e:
-        with MokksyClient(CLOSED_PORT_URL, stop=_failing_stop):
-            raise KeyError("body")
+    with pytest.raises(KeyError) as e, MokksyClient(CLOSED_PORT_URL, stop=_failing_stop):
+        _raise_key_error("body")
     assert any("stop failed" in note for note in e.value.__notes__)
 
 

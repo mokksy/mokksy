@@ -23,7 +23,7 @@ CARGO_VERSION: str = tomllib.loads((PYTHON_DIR.parent / "rust" / "Cargo.toml").r
 def run(*args: str | Path, cwd: Path, **env: str) -> str:
     environment = {k: v for k, v in os.environ.items() if k != "MOKKSY_BIN"} | env
     done = subprocess.run(
-        [str(a) for a in args], cwd=cwd, env=environment, capture_output=True, text=True, timeout=900
+        [str(a) for a in args], check=False, cwd=cwd, env=environment, capture_output=True, text=True, timeout=900
     )
     assert done.returncode == 0, f"{args}\n{done.stdout}\n{done.stderr}"
     return done.stdout

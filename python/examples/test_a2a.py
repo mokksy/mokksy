@@ -31,7 +31,12 @@ JSONRPC = "JSONRPC"
 HTTP_JSON = "HTTP+JSON"
 TASK_NOT_FOUND = -32001
 USER_HI = SendMessageRequest(message=Message(message_id="m-1", role=Role.ROLE_USER, parts=[Part(text="hi")]))
-PUSH_CONFIG: dict[str, JsonValue] = {"taskId": "t-1", "id": "cfg-1", "url": "https://example.com/hook", "token": "secret"}
+PUSH_CONFIG: dict[str, JsonValue] = {
+    "taskId": "t-1",
+    "id": "cfg-1",
+    "url": "https://example.com/hook",
+    "token": "secret",
+}
 
 
 def status_update(state: str) -> JsonValue:
@@ -41,7 +46,13 @@ def status_update(state: str) -> JsonValue:
 STREAM_EVENTS: list[JsonValue] = [
     {"task": {"id": "t-1", "contextId": "c-1", "status": {"state": "TASK_STATE_SUBMITTED"}}},
     status_update("TASK_STATE_WORKING"),
-    {"artifactUpdate": {"taskId": "t-1", "contextId": "c-1", "artifact": {"artifactId": "a-1", "parts": [{"text": "Knock knock"}]}}},
+    {
+        "artifactUpdate": {
+            "taskId": "t-1",
+            "contextId": "c-1",
+            "artifact": {"artifactId": "a-1", "parts": [{"text": "Knock knock"}]},
+        }
+    },
     status_update("TASK_STATE_COMPLETED"),
 ]
 STREAM_KINDS = ["task", "status_update", "artifact_update", "status_update"]
@@ -105,7 +116,13 @@ def agent(mokksy: MokksyClient) -> Agent:
 def test_send_message_returns_an_agent_message(agent: Agent) -> None:
     # [PY-70, SRV-88, CLIENT-20]
     stub = agent.rpc("SendMessage").reply_result(
-        {"message": {"messageId": "m-2", "role": "ROLE_AGENT", "parts": [{"text": "Why did the chicken cross the road?"}]}}
+        {
+            "message": {
+                "messageId": "m-2",
+                "role": "ROLE_AGENT",
+                "parts": [{"text": "Why did the chicken cross the road?"}],
+            }
+        }
     )
 
     [reply] = agent.call(lambda client: collect(client.send_message(USER_HI)), streaming=False)
@@ -141,11 +158,15 @@ def test_send_message_returns_a_completed_task_with_an_artifact(agent: Agent) ->
 
 def test_get_task_and_cancel_task_return_the_stubbed_task(agent: Agent) -> None:
     # [PY-70, SRV-88, CLIENT-20]
-    get = agent.rpc("GetTask").match_equals("/params/id", "t-1").reply_result(
-        {"id": "t-1", "contextId": "c-1", "status": {"state": "TASK_STATE_WORKING"}}
+    get = (
+        agent.rpc("GetTask")
+        .match_equals("/params/id", "t-1")
+        .reply_result({"id": "t-1", "contextId": "c-1", "status": {"state": "TASK_STATE_WORKING"}})
     )
-    cancel = agent.rpc("CancelTask").match_equals("/params/id", "t-1").reply_result(
-        {"id": "t-1", "contextId": "c-1", "status": {"state": "TASK_STATE_CANCELED"}}
+    cancel = (
+        agent.rpc("CancelTask")
+        .match_equals("/params/id", "t-1")
+        .reply_result({"id": "t-1", "contextId": "c-1", "status": {"state": "TASK_STATE_CANCELED"}})
     )
 
     async def scenario(client: Client) -> tuple[Any, Any]:
@@ -210,7 +231,9 @@ def test_a_json_rpc_error_raises_task_not_found(agent: Agent) -> None:
 
 def test_a_push_notification_config_is_created_and_read_back(agent: Agent) -> None:
     # [PY-70, SRV-88, CLIENT-20]
-    create = agent.rpc("CreateTaskPushNotificationConfig").match_equals("/params/taskId", "t-1").reply_result(PUSH_CONFIG)
+    create = (
+        agent.rpc("CreateTaskPushNotificationConfig").match_equals("/params/taskId", "t-1").reply_result(PUSH_CONFIG)
+    )
     get = agent.rpc("GetTaskPushNotificationConfig").match_equals("/params/id", "cfg-1").reply_result(PUSH_CONFIG)
 
     async def scenario(client: Client) -> tuple[TaskPushNotificationConfig, TaskPushNotificationConfig]:
@@ -243,16 +266,20 @@ def test_subscribe_streams_the_stubbed_task_events(agent: Agent) -> None:
 
 def test_list_tasks_returns_the_stubbed_page(agent: Agent) -> None:
     # [PY-70, SRV-88, CLIENT-20]
-    stub = agent.rpc("ListTasks").match_equals("/params/contextId", "c-1").reply_result(
-        {
-            "tasks": [
-                {"id": "t-1", "contextId": "c-1", "status": {"state": "TASK_STATE_WORKING"}},
-                {"id": "t-2", "contextId": "c-1", "status": {"state": "TASK_STATE_COMPLETED"}},
-            ],
-            "nextPageToken": "page-2",
-            "pageSize": 2,
-            "totalSize": 3,
-        }
+    stub = (
+        agent.rpc("ListTasks")
+        .match_equals("/params/contextId", "c-1")
+        .reply_result(
+            {
+                "tasks": [
+                    {"id": "t-1", "contextId": "c-1", "status": {"state": "TASK_STATE_WORKING"}},
+                    {"id": "t-2", "contextId": "c-1", "status": {"state": "TASK_STATE_COMPLETED"}},
+                ],
+                "nextPageToken": "page-2",
+                "pageSize": 2,
+                "totalSize": 3,
+            }
+        )
     )
 
     page = agent.call(lambda client: client.list_tasks(ListTasksRequest(context_id="c-1")))
@@ -266,8 +293,10 @@ def test_list_tasks_returns_the_stubbed_page(agent: Agent) -> None:
 
 def test_a_push_notification_config_is_listed_then_deleted(agent: Agent) -> None:
     # [PY-70, SRV-88, CLIENT-20]
-    listing = agent.rpc("ListTaskPushNotificationConfigs").match_equals("/params/taskId", "t-1").reply_result(
-        {"configs": [PUSH_CONFIG], "nextPageToken": ""}
+    listing = (
+        agent.rpc("ListTaskPushNotificationConfigs")
+        .match_equals("/params/taskId", "t-1")
+        .reply_result({"configs": [PUSH_CONFIG], "nextPageToken": ""})
     )
     delete = (
         agent.rpc("DeleteTaskPushNotificationConfig")

@@ -65,12 +65,20 @@ py-models-check:
 
 .PHONY: py-test
 py-test: rust-build
-	@cd python && MOKKSY_BIN=$(CURDIR)/rust/target/debug/mokksy uv run --group examples pytest tests examples -q -n 2
+	@cd python && MOKKSY_BIN=$(CURDIR)/rust/target/debug/mokksy uv run --group examples pytest tests examples -q -n 2 --cov --cov-report=term --cov-report=xml
 
 # builds the wheel with maturin and checks it in a fresh venv; needs network and cargo
 .PHONY: py-package-test
 py-package-test:
 	@cd python && MOKKSY_PACKAGE_TEST=1 uv run pytest tests/test_package.py -q
+
+.PHONY: py-lint
+py-lint:
+	@cd python && uv run ruff check . && uv run ruff format --check .
+
+.PHONY: py-format
+py-format:
+	@cd python && uv run ruff format . && uv run ruff check --fix .
 
 .PHONY: py-typecheck
 py-typecheck:
@@ -125,7 +133,7 @@ rust-tools-check:
 rust-verify: rust-lint rust-test
 
 .PHONY: all
-all: clean format lint rust-fmt ci knit apidocs
+all: clean format lint rust-fmt py-format ci py-package-test knit apidocs
 
 # Same checks as the build job in .github/workflows/build.yml.
 # Gradle gets a release binary and no debug one exists, as on a fresh runner.
@@ -135,7 +143,7 @@ ci: rust-tools-check
 	@cd rust && cargo build --release --locked -p mokksy
 	@rm -f rust/target/debug/mokksy
 	MOKKSY_BIN=$(CURDIR)/rust/target/release/mokksy $(GRADLE) clean checkKotlinAbi build publishToMavenLocal koverXmlReport koverLog
-	@$(MAKE) rust-lint rust-deny rust-coverage ts-test py-test py-typecheck py-models-check
+	@$(MAKE) rust-lint rust-deny rust-coverage ts-test py-lint py-test py-typecheck py-models-check
 
 .PHONY: pom
 pom:

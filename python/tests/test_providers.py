@@ -195,7 +195,13 @@ def test_openai_responses_temperature_and_stream(mokksy: MokksyClient) -> None:
 def test_openai_responses_input_matching(mokksy: MokksyClient) -> None:
     # [CLIENT-36]
     model = unique("gpt")
-    stub = mokksy.openai.responses().model(model).instructions_contains("terse").user_message_contains("ping").reply_text("pong")
+    stub = (
+        mokksy.openai.responses()
+        .model(model)
+        .instructions_contains("terse")
+        .user_message_contains("ping")
+        .reply_text("pong")
+    )
     body = {"model": model, "instructions": "be terse", "input": "ping"}
 
     assert post(mokksy, "/v1/responses", body).json()["output"][0]["content"][0]["text"] == "pong"
@@ -207,7 +213,9 @@ def test_openai_responses_input_matching(mokksy: MokksyClient) -> None:
 def test_openai_responses_error_priority(mokksy: MokksyClient) -> None:
     # [CLIENT-23]
     model = unique("gpt")
-    mokksy.openai.responses().model(model).instructions_contains("terse").user_message_contains("ping").reply_text("pong")
+    mokksy.openai.responses().model(model).instructions_contains("terse").user_message_contains("ping").reply_text(
+        "pong"
+    )
     mokksy.openai.responses().model(model).instructions_contains("terse").user_message_contains("ping").reply_error(
         503, "{}"
     )
@@ -349,7 +357,9 @@ def test_gemini_function_calls_and_stream(mokksy: MokksyClient) -> None:
     assert r.status_code == 200
     frames = [json.loads(line.removeprefix("data:")) for line in sse_data(r).splitlines()]
     texts = [p["text"] for f in frames for p in f["candidates"][0]["content"]["parts"] if "text" in p]
-    calls = [p["functionCall"]["name"] for f in frames for p in f["candidates"][0]["content"]["parts"] if "functionCall" in p]
+    calls = [
+        p["functionCall"]["name"] for f in frames for p in f["candidates"][0]["content"]["parts"] if "functionCall" in p
+    ]
     assert "".join(texts) == "hello"
     assert calls == ["h"]
     streamed.verify(times=1)
@@ -429,7 +439,9 @@ def test_ollama_generate(mokksy: MokksyClient) -> None:
     # [CLIENT-36, PY-40]
     model = unique("llama")
     buffered = mokksy.ollama.generate().model(model).prompt_contains("sky").system_contains("poet").reply_text("blue")
-    streamed = mokksy.ollama.generate().model(model).prompt_contains("sky").system_contains("poet").reply_stream(["bl", "ue"])
+    streamed = (
+        mokksy.ollama.generate().model(model).prompt_contains("sky").system_contains("poet").reply_stream(["bl", "ue"])
+    )
     body = {"model": model, "prompt": "the sky", "system": "poet"}
 
     assert post(mokksy, "/api/generate", {**body, "stream": False}).json()["response"] == "blue"

@@ -72,6 +72,7 @@ def test_verify_mismatch_survives_python_O(mokksy_server: MokksyClient) -> None:
     )
     out = subprocess.run(
         [sys.executable, "-O", "-c", code],
+        check=False,
         capture_output=True,
         text=True,
         env={**os.environ, "PYTHONPATH": SRC, "MOKKSY_URL": mokksy_server.base_url},
