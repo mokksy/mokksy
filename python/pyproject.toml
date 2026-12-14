@@ -26,7 +26,7 @@ default-groups = ["dev", "generate"]
 exclude-newer = "7 days"
 
 [dependency-groups]
-dev = ["pytest", "pytest-xdist", "pyright"]
+dev = ["pytest", "pytest-xdist", "pytest-cov", "pyright", "ruff"]
 generate = [
     "datamodel-code-generator>=0.108.0",
     "pyyaml",
@@ -47,6 +47,21 @@ examples = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["src/mokksy/_admin_models.py", "*.md"]  # generated models (`make py-models-check`); docs keep aligned comments
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B"]
+
+[tool.coverage.run]
+source = ["mokksy"]
+omit = ["*/_admin_models.py"]  # generated
+
+[tool.coverage.report]
+exclude_also = ["raise NotImplementedError"]  # Protocol method bodies
 
 [tool.pyright]
 pythonVersion = "3.13"

@@ -10,9 +10,7 @@ from anthropic.types import MessageParam, TextBlock, TextBlockParam, ToolUseBloc
 
 from mokksy import MokksyClient
 
-SYSTEM: list[TextBlockParam] = [
-    {"type": "text", "text": "Talk like a pirate", "cache_control": {"type": "ephemeral"}}
-]
+SYSTEM: list[TextBlockParam] = [{"type": "text", "text": "Talk like a pirate", "cache_control": {"type": "ephemeral"}}]
 USER_HI: list[MessageParam] = [{"role": "user", "content": "hi"}]
 WEATHER = {"city": "Tallinn"}
 
@@ -171,8 +169,10 @@ def test_http_error_becomes_sdk_exception(
     error: type[anthropic.APIStatusError],
 ) -> None:
     # [PY-70, PY-71, SRV-73, CLIENT-23]
-    stub = mokksy.anthropic.messages().model(model).reply_error(
-        status, json.dumps({"type": "error", "error": {"type": error_type, "message": "nope"}})
+    stub = (
+        mokksy.anthropic.messages()
+        .model(model)
+        .reply_error(status, json.dumps({"type": "error", "error": {"type": error_type, "message": "nope"}}))
     )
 
     with pytest.raises(error) as raised:

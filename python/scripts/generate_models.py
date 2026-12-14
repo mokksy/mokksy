@@ -1,7 +1,7 @@
 """Regenerates src/mokksy/_admin_models.py from the admin OpenAPI spec.
 
-    uv run --group generate python scripts/generate_models.py          # rewrite
-    uv run --group generate python scripts/generate_models.py --check  # exit 1 on drift
+uv run --group generate python scripts/generate_models.py          # rewrite
+uv run --group generate python scripts/generate_models.py --check  # exit 1 on drift
 """
 
 import importlib.metadata
@@ -42,7 +42,12 @@ def generate(out: Path) -> None:
     )  # fmt: skip
     # Optional fields stay `None` (omitted on the wire): the server applies the spec defaults, clients never send them.
     text = out.read_text()
-    text = re.sub(r"(\| None) = (?:field\(default_factory=\w+\)|-?[0-9][0-9.e-]*|False|True)$", r"\1 = None", text, flags=re.M)
+    text = re.sub(
+        r"(\| None) = (?:field\(default_factory=\w+\)|-?[0-9][0-9.e-]*|False|True)$",
+        r"\1 = None",
+        text,
+        flags=re.MULTILINE,
+    )
     text = text.replace("from dataclasses import dataclass, field\n", "from dataclasses import dataclass\n")
     out.write_text(text)
 

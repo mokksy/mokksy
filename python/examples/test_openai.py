@@ -34,9 +34,7 @@ def test_chat_completion_text_and_finish_reason(mokksy: MokksyClient, client: Op
     # [PY-70, SRV-80]
     stub = mokksy.openai.chat().model(model).user_message_contains("say hello").reply_text("Hello!")
 
-    completion = client.chat.completions.create(
-        model=model, messages=[{"role": "user", "content": "Please say hello"}]
-    )
+    completion = client.chat.completions.create(model=model, messages=[{"role": "user", "content": "Please say hello"}])
 
     assert completion.model == model
     assert completion.choices[0].message.content == "Hello!"
@@ -75,9 +73,7 @@ def test_streams_text_and_a_usage_chunk(mokksy: MokksyClient, client: OpenAI, mo
     stub.verify(times=1)
 
 
-def test_streams_two_tool_calls_the_sdk_assembles_from_deltas(
-    mokksy: MokksyClient, client: OpenAI, model: str
-) -> None:
+def test_streams_two_tool_calls_the_sdk_assembles_from_deltas(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-80, SRV-85]
     stub = (
         mokksy.openai.chat()
@@ -90,7 +86,11 @@ def test_streams_two_tool_calls_the_sdk_assembles_from_deltas(
     with client.chat.completions.stream(model=model, messages=USER_HI) as stream:
         choice = stream.get_final_completion().choices[0]
 
-    calls = [(c.function.name, json.loads(c.function.arguments)) for c in choice.message.tool_calls or [] if c.type == "function"]
+    calls = [
+        (c.function.name, json.loads(c.function.arguments))
+        for c in choice.message.tool_calls or []
+        if c.type == "function"
+    ]
     assert calls == [("get_weather", WEATHER), ("get_time", {"zone": "EET"})]
     assert choice.finish_reason == "tool_calls"
     stub.verify(times=1)
@@ -113,8 +113,10 @@ def test_http_error_becomes_sdk_exception(
     error: type[openai.APIStatusError],
 ) -> None:
     # [PY-70, PY-71, SRV-73, CLIENT-23]
-    stub = mokksy.openai.chat().model(model).reply_error(
-        status, json.dumps({"error": {"message": "nope", "type": error_type}})
+    stub = (
+        mokksy.openai.chat()
+        .model(model)
+        .reply_error(status, json.dumps({"error": {"message": "nope", "type": error_type}}))
     )
 
     with pytest.raises(error) as raised:
@@ -169,7 +171,11 @@ def test_invalid_embedding_vectors_are_rejected_at_registration(
     # [PY-70, PY-43, PY-71, SRV-82]
     with pytest.raises(error) as raised:
         mokksy.register(
-            {"method": "POST", "path": "/v1/embeddings", "respond": {"kind": "openai.embeddings", "embeddings": embeddings}}
+            {
+                "method": "POST",
+                "path": "/v1/embeddings",
+                "respond": {"kind": "openai.embeddings", "embeddings": embeddings},
+            }
         )
 
     if error is MokksyError:
@@ -191,7 +197,13 @@ def test_moderation(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
 
 def test_responses(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-82]
-    stub = mokksy.openai.responses().model(model).instructions_contains("pirate").input_contains("hello").reply_text("Arr!")
+    stub = (
+        mokksy.openai.responses()
+        .model(model)
+        .instructions_contains("pirate")
+        .input_contains("hello")
+        .reply_text("Arr!")
+    )
 
     response = client.responses.create(model=model, instructions="Talk like a pirate", input="hello")
 

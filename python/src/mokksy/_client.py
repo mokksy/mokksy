@@ -22,8 +22,8 @@ from mokksy._json import JsonValue
 from mokksy._mcp import McpStub
 from mokksy._ollama import Ollama
 from mokksy._openai import OpenAI
-from mokksy._stub import HttpStub, Method, RegisteredStub
 from mokksy._streams import LiveStream, StreamStub
+from mokksy._stub import HttpStub, Method, RegisteredStub
 
 
 def require_http_url(url: str) -> None:

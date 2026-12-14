@@ -40,5 +40,7 @@ def from_wire[T](cls: type[T], data: Mapping[str, object]) -> T:
     Keys the dataclass does not declare are ignored; a missing required key raises `TypeError`.
     """
     hints = _hints(cls)
-    kwargs = {f.name: _convert(hints[f.name], data[_camel(f.name)]) for f in fields(cast(Any, cls)) if _camel(f.name) in data}
+    kwargs = {
+        f.name: _convert(hints[f.name], data[_camel(f.name)]) for f in fields(cast(Any, cls)) if _camel(f.name) in data
+    }
     return cls(**kwargs)

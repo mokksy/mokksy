@@ -45,7 +45,7 @@ class McpServer:
             ) as client:
                 try:
                     return await scenario(client)
-                except Exception as e:  # leaving the client's task group would wrap it in an ExceptionGroup
+                except Exception as e:  # noqa: BLE001 -- leaving the client's task group would wrap it in an ExceptionGroup
                     failure = e
             raise failure
 
@@ -85,7 +85,9 @@ def test_structured_tool_output_is_validated_against_its_output_schema(server: M
             ]
         }
     )
-    good_call = server.mcp("tools/call").tool_name("good").reply_result({"content": [], "structuredContent": {"temp": 21}})
+    good_call = (
+        server.mcp("tools/call").tool_name("good").reply_result({"content": [], "structuredContent": {"temp": 21}})
+    )
     bad_call = (
         server.mcp("tools/call").tool_name("bad").reply_result({"content": [], "structuredContent": {"temp": "warm"}})
     )
@@ -120,8 +122,10 @@ def test_calls_a_tool_by_name(server: McpServer) -> None:
 
 def test_a_tool_error_result_is_returned_not_raised(server: McpServer) -> None:
     # [PY-70, SRV-88, CLIENT-20]
-    stub = server.mcp("tools/call").tool_name("flaky").reply_result(
-        {"content": [{"type": "text", "text": "boom"}], "isError": True}
+    stub = (
+        server.mcp("tools/call")
+        .tool_name("flaky")
+        .reply_result({"content": [{"type": "text", "text": "boom"}], "isError": True})
     )
 
     result = server.session(lambda client: client.call_tool("flaky", {}))
@@ -150,8 +154,10 @@ def test_lists_and_reads_resources_by_uri(server: McpServer) -> None:
 def test_lists_and_gets_prompts_by_name(server: McpServer) -> None:
     # [PY-70, SRV-88, CLIENT-20]
     list_stub = server.mcp("prompts/list").reply_result({"prompts": [{"name": "greet"}]})
-    get_stub = server.mcp("prompts/get").prompt_name("greet").reply_result(
-        {"messages": [{"role": "user", "content": {"type": "text", "text": "Say hi"}}]}
+    get_stub = (
+        server.mcp("prompts/get")
+        .prompt_name("greet")
+        .reply_result({"messages": [{"role": "user", "content": {"type": "text", "text": "Say hi"}}]})
     )
 
     async def scenario(client: Client) -> tuple[Any, Any]:
@@ -170,7 +176,11 @@ def test_lists_and_gets_prompts_by_name(server: McpServer) -> None:
 def test_a_result_delivered_as_an_sse_message_event_is_parsed(server: McpServer) -> None:
     # [PY-70, SRV-88, CLIENT-20]
     server.list_tools("stream")
-    stub = server.mcp("tools/call").tool_name("stream").reply_result_as_sse({"content": [{"type": "text", "text": "via sse"}]})
+    stub = (
+        server.mcp("tools/call")
+        .tool_name("stream")
+        .reply_result_as_sse({"content": [{"type": "text", "text": "via sse"}]})
+    )
 
     # the SDK matches the response to its request by id, so a result proves the id was echoed
     result = server.session(lambda client: client.call_tool("stream", {}))

@@ -53,7 +53,9 @@ class StreamScript:
 
 
 class StreamAdmin(StubAdmin, Protocol):
-    def stream_command(self, id: str, action: str, data: JsonValue = None, event: str | None = None) -> None: ...
+    def stream_command(self, id: str, action: str, data: JsonValue = None, event: str | None = None) -> None:
+        """Sends a command (`chunk`, `error`, `close`, `abort`) to the live stream `id`."""
+        raise NotImplementedError
 
 
 class LiveStream:
@@ -99,7 +101,10 @@ class StreamStub(Stub):
         return self
 
     def reply_script(self, script: StreamScript) -> RegisteredStub:
-        fields: Mapping[str, JsonValue] = {"steps": script.steps(), **({"framing": self._framing.value} if self._framing != Framing.SSE else {})}
+        fields: Mapping[str, JsonValue] = {
+            "steps": script.steps(),
+            **({"framing": self._framing.value} if self._framing != Framing.SSE else {}),
+        }
         return self._reply("stream", fields)
 
     def reply_live(self) -> RegisteredStub:

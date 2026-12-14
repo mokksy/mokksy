@@ -190,9 +190,11 @@ def test_await_rejects_bad_timeout_without_request() -> None:
 
 def test_await_huge_timeout_does_not_overflow(fake_admin: Callable[[dict[str, int]], str]) -> None:
     # [CLIENT-62]
-    with MokksyClient.connect(fake_admin({"/__mokksy/streams": 500})) as client:
-        with pytest.raises(MokksyError, match="500"):
-            client.await_live_stream("/events", 1e300)
+    with (
+        MokksyClient.connect(fake_admin({"/__mokksy/streams": 500})) as client,
+        pytest.raises(MokksyError, match="500"),
+    ):
+        client.await_live_stream("/events", 1e300)
 
 
 def test_await_zero_timeout_never_polls() -> None:
@@ -244,9 +246,11 @@ def test_await_deadline_holds_when_admin_response_stalls(send_headers: bool) -> 
 
 def test_admin_error_is_not_reported_as_timeout(fake_admin: Callable[[dict[str, int]], str]) -> None:
     # [CLIENT-62]
-    with MokksyClient.connect(fake_admin({"/__mokksy/streams": 500})) as client:
-        with pytest.raises(MokksyError, match="500"):
-            client.await_live_stream("/events", 1)
+    with (
+        MokksyClient.connect(fake_admin({"/__mokksy/streams": 500})) as client,
+        pytest.raises(MokksyError, match="500"),
+    ):
+        client.await_live_stream("/events", 1)
 
 
 def test_unreachable_admin_is_not_reported_as_timeout() -> None:

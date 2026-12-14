@@ -8,9 +8,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mokksy import FieldInfo, MokksyClient, StubInfo
+from mokksy import FieldInfo, MokksyClient, StubInfo, _admin_models
 from mokksy._admin_models import JournalEntry
-from mokksy import _admin_models
 from mokksy._admin_wire import _camel, from_wire
 
 
@@ -76,7 +75,7 @@ def test_committed_models_match_the_spec() -> None:
     # [PY-2]
     _require("datamodel_code_generator")
     script = Path(__file__).parent.parent / "scripts" / "generate_models.py"
-    result = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(script), "--check"], check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 

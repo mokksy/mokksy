@@ -101,7 +101,7 @@ jobs:
           UV_LOCKED: "1"
         run: |
           rustup component add llvm-tools-preview
-          make rust-lint rust-deny rust-coverage ts-test py-test py-typecheck py-models-check
+          make rust-lint rust-deny rust-coverage ts-test py-lint py-test py-typecheck py-models-check
 
       - name: Set up Node 22 for the package smoke test
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -177,10 +177,20 @@ jobs:
           EXPECTED: ${{ matrix.python }}
         run: uv run --directory python python -c "import os, sys; v = '%d.%d' % sys.version_info[:2]; assert v == os.environ['EXPECTED'], v"
 
-      - name: Python tests, type check and generated models
+      - name: Python lint, tests with coverage, type check and generated models
         env:
           UV_LOCKED: "1"
-        run: make py-test py-typecheck py-models-check
+        run: make py-lint py-test py-typecheck py-models-check
+
+      - name: Upload Python coverage to Codecov
+        if: ${{ !cancelled() && matrix.python == '3.13' }}
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: mokksy/mokksy
+          files: python/coverage.xml
+          flags: python
+          disable_search: true
 
   knit:
 

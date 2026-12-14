@@ -14,11 +14,25 @@ _NO_BODY_STATUSES = frozenset({204, 205, 304})
 class StubAdmin(Protocol):
     """What stubs need from the client: registration, their own journal and removal."""
 
-    def register(self, stub: Mapping[str, JsonValue] | str) -> "RegisteredStub": ...
-    def requests(self, stub_id: str | None = None) -> list[RecordedRequest]: ...
-    def unmatched_requests(self, closest_stub_id: str | None = None) -> list[RecordedRequest]: ...
-    def match_count(self, stub_id: str) -> int: ...
-    def remove_stub(self, id: str) -> bool: ...
+    def register(self, stub: Mapping[str, JsonValue] | str) -> "RegisteredStub":
+        """Registers a stub from a mapping or raw JSON."""
+        raise NotImplementedError
+
+    def requests(self, stub_id: str | None = None) -> list[RecordedRequest]:
+        """Recorded requests, optionally only those matched by `stub_id`."""
+        raise NotImplementedError
+
+    def unmatched_requests(self, closest_stub_id: str | None = None) -> list[RecordedRequest]:
+        """Requests no stub matched, optionally only those closest to `closest_stub_id`."""
+        raise NotImplementedError
+
+    def match_count(self, stub_id: str) -> int:
+        """How many requests `stub_id` matched."""
+        raise NotImplementedError
+
+    def remove_stub(self, id: str) -> bool:
+        """Removes the stub; `False` if it was already gone."""
+        raise NotImplementedError
 
 
 class RegisteredStub:
@@ -55,7 +69,11 @@ class RegisteredStub:
         if actual == times:
             return
         misses = describe_misses(self._admin.unmatched_requests(self._id))
-        near = f"Unmatched requests that came closest:\n{misses}" if misses else "no unmatched request came close to this stub"
+        near = (
+            f"Unmatched requests that came closest:\n{misses}"
+            if misses
+            else "no unmatched request came close to this stub"
+        )
         who = f"{self._id} ({self.name})" if self.name else self._id
         raise AssertionError(f"Stub {who} served {actual} request(s), expected {times}; {near}")
 
@@ -141,9 +159,7 @@ class Stub:
     def reply_error(self, status: int, body: str, content_type: str = "application/json") -> RegisteredStub:
         # Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
         offset: list[JsonValue] = [{"path": "method", "equals": self._method}] if self._error_priority else []
-        return self._reply(
-            "raw", raw_fields(status, body, content_type), offset, self._error_priority
-        )
+        return self._reply("raw", raw_fields(status, body, content_type), offset, self._error_priority)
 
     def _reply(
         self,
