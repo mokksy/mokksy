@@ -1,0 +1,189 @@
+import json
+from collections.abc import Mapping
+from typing import Literal, Protocol, Self
+
+from mokksy._duration import to_ms
+from mokksy._journal import RecordedRequest, describe_misses
+from mokksy._json import JsonValue
+
+type Method = Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+
+_NO_BODY_STATUSES = frozenset({204, 205, 304})
+
+
+class StubAdmin(Protocol):
+    """What stubs need from the client: registration, their own journal and removal."""
+
+    def register(self, stub: Mapping[str, JsonValue] | str) -> "RegisteredStub": ...
+    def requests(self, stub_id: str | None = None) -> list[RecordedRequest]: ...
+    def unmatched_requests(self, closest_stub_id: str | None = None) -> list[RecordedRequest]: ...
+    def match_count(self, stub_id: str) -> int: ...
+    def remove_stub(self, id: str) -> bool: ...
+
+
+class RegisteredStub:
+    """A stub registered on the server. Counts come from the journal, so they survive a `once` stub being consumed."""
+
+    def __init__(self, admin: StubAdmin, id: str, name: str | None = None) -> None:
+        self._admin = admin
+        self._id = id
+        self.name = name
+
+    @property
+    def id(self) -> str:
+        return self._id
+
+    def match_count(self) -> int:
+        """How many requests this stub served."""
+        return self._admin.match_count(self._id)
+
+    def requests(self) -> list[RecordedRequest]:
+        """The requests this stub served."""
+        return self._admin.requests(self._id)
+
+    def remove(self) -> bool:
+        """Removes the stub; `False` if it was already gone."""
+        return self._admin.remove_stub(self._id)
+
+    def verify(self, times: int) -> None:
+        """Raises `AssertionError` unless the stub served exactly `times` requests, listing the near misses."""
+        if isinstance(times, bool) or not isinstance(times, int):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise TypeError(f"times must be an integer, got {times!r}")
+        if times < 0:
+            raise ValueError(f"times must be non-negative, got {times}")
+        actual = self.match_count()
+        if actual == times:
+            return
+        misses = describe_misses(self._admin.unmatched_requests(self._id))
+        near = f"Unmatched requests that came closest:\n{misses}" if misses else "no unmatched request came close to this stub"
+        who = f"{self._id} ({self.name})" if self.name else self._id
+        raise AssertionError(f"Stub {who} served {actual} request(s), expected {times}; {near}")
+
+
+class Stub:
+    """A stub under construction; a `reply*` method registers it and returns the [RegisteredStub]."""
+
+    _error_priority = 0
+    """Stream-aware builders raise this: their replies carry a `stream` condition, which would outrank an error."""
+
+    def __init__(self, admin: StubAdmin, method: str, path: str) -> None:
+        self._admin = admin
+        self._method = method
+        self._path = path
+        self._match: list[JsonValue] = []
+        self._headers: dict[str, str] = {}
+        self._body_contains: list[str] = []
+        self._once = False
+        self._delay_ms = 0
+        self._chunk_delay_ms = 0
+
+    def match_equals(self, path: str, value: JsonValue) -> Self:
+        """Matches the JSON value at `path`, a JSON pointer into the request body with `*` and `[key=value]` filters."""
+        self._match.append({"path": path, "equals": value})
+        return self
+
+    def match_contains(self, path: str, text: str) -> Self:
+        self._match.append({"path": path, "contains": text})
+        return self
+
+    def match_near(self, path: str, value: float, epsilon: float | None = None) -> Self:
+        """Matches a number within `epsilon` (server default `1e-6`) of `value`."""
+        matcher: dict[str, JsonValue] = {"path": path, "near": value}
+        if epsilon is not None:
+            matcher["epsilon"] = epsilon
+        self._match.append(matcher)
+        return self
+
+    def header(self, name: str, value: str) -> Self:
+        """Requires a request header with exactly this value; the name is case-insensitive."""
+        self._headers[name] = value
+        return self
+
+    def body_contains(self, text: str) -> Self:
+        self._body_contains.append(text)
+        return self
+
+    def once(self) -> Self:
+        """Serves a single request, then removes the stub."""
+        self._once = True
+        return self
+
+    def delay(self, seconds: float) -> Self:
+        self._delay_ms = to_ms(seconds)
+        return self
+
+    def delay_between_chunks(self, seconds: float) -> Self:
+        self._chunk_delay_ms = to_ms(seconds)
+        return self
+
+    def reply_error(self, status: int, body: str, content_type: str = "application/json") -> RegisteredStub:
+        # Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
+        offset: list[JsonValue] = [{"path": "method", "equals": "POST"}] if self._error_priority else []
+        return self._reply(
+            "raw", {"status": status, "body": body, "contentType": content_type}, offset, self._error_priority
+        )
+
+    def _reply(
+        self,
+        kind: str,
+        fields: Mapping[str, JsonValue],
+        extra_match: list[JsonValue] | None = None,
+        priority: int = 0,
+    ) -> RegisteredStub:
+        return self._admin.register(
+            {
+                "method": self._method,
+                "path": self._path,
+                "headers": dict(self._headers),
+                "bodyContains": list(self._body_contains),
+                "match": [*self._match, *(extra_match or [])],
+                "once": self._once,
+                "priority": priority,
+                "respond": {
+                    "kind": kind,
+                    "delayMs": self._delay_ms,
+                    "chunkDelayMs": self._chunk_delay_ms,
+                    **fields,
+                },
+            }
+        )
+
+
+class HttpStub(Stub):
+    """A stub for any HTTP method and path, created by `client.stub(method, path)`."""
+
+    def reply_text(
+        self,
+        body: str = "",
+        *,
+        status: int = 200,
+        content_type: str = "text/plain",
+        headers: Mapping[str, str] | None = None,
+    ) -> RegisteredStub:
+        _require_body_status(status)
+        return self._reply_raw(status, body, content_type, headers)
+
+    def reply_json(
+        self, value: JsonValue, *, status: int = 200, headers: Mapping[str, str] | None = None
+    ) -> RegisteredStub:
+        _require_body_status(status)
+        return self._reply_raw(status, json.dumps(value), "application/json", headers)
+
+    def reply_status(self, status: int) -> RegisteredStub:
+        """Replies with `status` and an empty body."""
+        if not 200 <= status <= 599:
+            raise ValueError(f"status must be 200-599, got {status}")
+        return self._reply_raw(status, "", "text/plain", None)
+
+    def _reply_raw(
+        self, status: int, body: str, content_type: str, headers: Mapping[str, str] | None
+    ) -> RegisteredStub:
+        fields: dict[str, JsonValue] = {"status": status, "body": body, "contentType": content_type}
+        if headers:
+            fields["headers"] = dict(headers)
+        return self._reply("raw", fields)
+
+
+def _require_body_status(status: int) -> None:
+    if not 200 <= status <= 599 or status in _NO_BODY_STATUSES:
+        raise ValueError(f"status {status} cannot carry a body: use 200-599 except 204, 205 and 304")

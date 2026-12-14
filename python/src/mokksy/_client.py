@@ -1,0 +1,198 @@
+import json
+import os
+import re
+import uuid
+from collections.abc import Callable, Mapping
+from types import TracebackType
+from typing import Any, Self
+from urllib.parse import quote, urlsplit
+
+import httpx
+
+from mokksy._errors import MokksyError
+from mokksy._journal import RecordedRequest, describe_misses
+from mokksy._json import JsonValue
+from mokksy._stub import HttpStub, Method, RegisteredStub
+
+
+def require_http_url(url: str) -> None:
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ValueError(f"Not an absolute http(s) URL: {url!r}")
+
+
+def _require_ok(response: httpx.Response, what: str, *, also: tuple[int, ...] = ()) -> None:
+    if not response.is_success and response.status_code not in also:
+        raise MokksyError(f"{what}: {response.status_code} {response.text}")
+
+
+class MokksyClient:
+    """Registers stubs and reads the request journal of a running `mokksy`.
+
+    A client is the root of a server (it owns the process when it launched one) or a [scope] of it.
+
+    ```python
+    with MokksyClient.open() as mokksy:
+        mokksy.stub("GET", "/inventory").reply_json({"available": 3})
+        httpx.get(f"{mokksy.base_url}/inventory")
+    ```
+
+    Do not construct it directly: use [connect], [open], [MokksyServer.start] or [scope].
+    """
+
+    def __init__(
+        self,
+        root: str,
+        *,
+        scope: str | None = None,
+        http: httpx.Client | None = None,
+        stop: Callable[[], None] | None = None,
+    ) -> None:
+        self._root = root.rstrip("/")
+        self._scope = scope
+        self._http = http or httpx.Client(timeout=30)
+        self._stop = stop
+        self._closed = False
+
+    @property
+    def base_url(self) -> str:
+        """Where to point the SDK under test."""
+        return f"{self._root}/__scope/{self._scope}" if self._scope else self._root
+
+    @classmethod
+    def connect(cls, url: str) -> "MokksyClient":
+        """Connects to a running server, failing with [MokksyError] unless its health check answers within 5 s."""
+        require_http_url(url)
+        client = MokksyClient(url)
+        try:
+            health = client._http.get(f"{client._root}/__mokksy/health", timeout=5)
+        except httpx.HTTPError as e:
+            client._http.close()
+            raise MokksyError(f"Cannot reach mokksy at {url}: {e!r}") from e
+        if not health.is_success:
+            client._http.close()
+            raise MokksyError(f"Cannot reach mokksy at {url}: health check returned {health.status_code}")
+        return client
+
+    @classmethod
+    def open(cls, *, url: str | None = None, binary: str | os.PathLike[str] | None = None) -> "MokksyClient":
+        """Connects to `url` (else `MOKKSY_URL`), or launches a local server. Explicit settings beat the environment."""
+        target = url if url is not None else os.environ.get("MOKKSY_URL") or None  # empty env counts as unset
+        if target is not None:
+            return MokksyClient.connect(target)
+        from mokksy._server import MokksyServer  # imported late: MokksyServer subclasses this class
+
+        return MokksyServer.start(binary=binary)
+
+    def scope(self) -> "MokksyClient":
+        """A private view of the same server: its stubs answer only requests sent to its `base_url`, and its
+        journal and verifications cover only those. Closing it resets the scope."""
+        return MokksyClient(self._root, scope=str(uuid.uuid4()), http=self._http)
+
+    def stub(self, method: Method, path: str) -> HttpStub:
+        return HttpStub(self, method, path)
+
+    def register(self, stub: Mapping[str, JsonValue] | str) -> RegisteredStub:
+        """Registers a stub in the server's JSON format; text is sent verbatim so the server validates it."""
+        text = stub if isinstance(stub, str) else json.dumps(stub)
+        r = self._send("POST", "/__mokksy/stubs", content=text, headers={"content-type": "application/json"})
+        if r.status_code != 201:
+            raise MokksyError(f"Stub rejected: {r.status_code} {r.text}")
+        name = None if isinstance(stub, str) else stub.get("name")
+        return RegisteredStub(self, r.json()["id"], name if isinstance(name, str) else None)
+
+    def remove_stub(self, id: str) -> bool:
+        """Removes the stub; `False` if it was already gone."""
+        r = self._send("DELETE", f"/__mokksy/stubs/{quote(id, safe='')}")
+        _require_ok(r, "Cannot remove stub", also=(404,))
+        return r.status_code == 204
+
+    def reset(self) -> None:
+        """Clears stubs and the journal of this server, or only of this scope."""
+        r = self._send("POST", "/__mokksy/reset")
+        _require_ok(r, "Reset failed")
+
+    def requests(self, stub_id: str | None = None) -> list[RecordedRequest]:
+        """All received requests, or only those the stub with `stub_id` served."""
+        return self._journal("requests", stub_id)
+
+    def unmatched_requests(self, closest_stub_id: str | None = None) -> list[RecordedRequest]:
+        """Requests no stub matched, or only those whose closest stub was `closest_stub_id`."""
+        return self._journal("unmatched", closest_stub_id)
+
+    def match_count(self, stub_id: str) -> int:
+        """How many requests the stub served; unlike the stub itself, this still counts after it is consumed."""
+        r = self._send("GET", "/__mokksy/requests", params={"stub": stub_id})
+        _require_ok(r, "Cannot read requests")
+        count = r.headers.get("x-mokksy-count", "")
+        if not re.fullmatch(r"[0-9]+", count):
+            raise MokksyError(f"The server sent no valid x-mokksy-count header: {count!r}")
+        return int(count)
+
+    def verify_no_unexpected_requests(self) -> None:
+        """Raises `AssertionError` listing the requests no stub matched."""
+        unmatched = self.unmatched_requests()
+        if unmatched:
+            raise AssertionError(f"Unexpected requests:\n{describe_misses(unmatched)}")
+
+    def verify_no_unmatched_stubs(self) -> None:
+        """Raises `AssertionError` if a registered stub has not matched any request since the journal was cleared."""
+        r = self._send("GET", "/__mokksy/stubs")
+        _require_ok(r, "Cannot list stubs")
+        stubs: list[dict[str, Any]] = r.json()
+        lines = [
+            f"  {s['id']}{f' ({s['name']})' if s.get('name') else ''} {s.get('method') or ''} {s['path']}"
+            for s in stubs
+            if s["matchCount"] == 0
+        ]
+        if lines:
+            raise AssertionError("Stubs that matched no request:\n" + "\n".join(lines))
+
+    def close(self) -> None:
+        """Resets a scope. On the root, stops a server this client launched and leaves a connected one running."""
+        if self._closed:
+            return
+        if self._scope:
+            self.reset()
+        else:
+            try:
+                if self._stop:
+                    self._stop()
+            finally:
+                self._http.close()
+        self._closed = True
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
+    ) -> None:
+        try:
+            self.close()
+        except Exception as e:
+            if exc is None:
+                raise
+            exc.add_note(f"close() also failed: {e!r}")  # the body's exception stays the primary one
+
+    def _journal(self, endpoint: str, stub_id: str | None) -> list[RecordedRequest]:
+        r = self._send("GET", f"/__mokksy/{endpoint}", params={"stub": stub_id} if stub_id is not None else None)
+        _require_ok(r, f"Cannot read {endpoint}")
+        return [RecordedRequest.from_wire(entry) for entry in r.json()]
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, str] | None = None,
+        content: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
+        query = ({"scope": self._scope} if self._scope else {}) | (params or {})
+        try:
+            return self._http.request(
+                method, self._root + path, params=query or None, content=content, headers=headers
+            )
+        except httpx.HTTPError as e:
+            raise MokksyError(f"{method} {path} failed: {e!r}") from e
