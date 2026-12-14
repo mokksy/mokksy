@@ -60,6 +60,13 @@ class RegisteredStub:
         raise AssertionError(f"Stub {who} served {actual} request(s), expected {times}; {near}")
 
 
+def stream_is(value: bool, when_missing: bool) -> JsonValue:
+    """Matches the request's `stream` flag; `when_missing` is the API's default, which an absent flag also satisfies."""
+    if when_missing == value:
+        return {"path": "/stream", "equalsOrMissing": value}
+    return {"path": "/stream", "equals": value}
+
+
 class Stub:
     """A stub under construction; a `reply*` method registers it and returns the [RegisteredStub]."""
 
@@ -78,7 +85,12 @@ class Stub:
         self._chunk_delay_ms = 0
 
     def match_equals(self, path: str, value: JsonValue) -> Self:
-        """Matches the JSON value at `path`, a JSON pointer into the request body with `*` and `[key=value]` filters."""
+        """Matches the JSON value at `path`, a JSON pointer into the request body with `*` and `[key=value]` filters.
+
+        Raises `ValueError` for `None`: the server reads `equals: null` as absent, so it cannot match JSON null.
+        """
+        if value is None:
+            raise ValueError("match_equals cannot match JSON null: the server reads `equals: null` as absent")
         self._match.append({"path": path, "equals": value})
         return self
 
@@ -118,7 +130,7 @@ class Stub:
 
     def reply_error(self, status: int, body: str, content_type: str = "application/json") -> RegisteredStub:
         # Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
-        offset: list[JsonValue] = [{"path": "method", "equals": "POST"}] if self._error_priority else []
+        offset: list[JsonValue] = [{"path": "method", "equals": self._method}] if self._error_priority else []
         return self._reply(
             "raw", {"status": status, "body": body, "contentType": content_type}, offset, self._error_priority
         )
@@ -129,11 +141,12 @@ class Stub:
         fields: Mapping[str, JsonValue],
         extra_match: list[JsonValue] | None = None,
         priority: int = 0,
+        path_suffix: str = "",
     ) -> RegisteredStub:
         return self._admin.register(
             {
                 "method": self._method,
-                "path": self._path,
+                "path": self._path + path_suffix,
                 "headers": dict(self._headers),
                 "bodyContains": list(self._body_contains),
                 "match": [*self._match, *(extra_match or [])],
@@ -147,6 +160,16 @@ class Stub:
                 },
             }
         )
+
+
+class JsonRpcStub(Stub):
+    """A `POST` stub matching a JSON-RPC method."""
+
+    def __init__(self, admin: StubAdmin, path: str) -> None:
+        super().__init__(admin, "POST", path)
+
+    def method(self, name: str) -> Self:
+        return self.match_equals("/method", name)
 
 
 class HttpStub(Stub):

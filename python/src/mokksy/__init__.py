@@ -1,21 +1,43 @@
 """Python client for the Mokksy mock server."""
 
+from mokksy._a2a import A2AStub
+from mokksy._anthropic import Anthropic, AnthropicMessagesStub
 from mokksy._client import MokksyClient
 from mokksy._errors import MokksyError
+from mokksy._gemini import Gemini, GeminiFunctionCall, GeminiStub
 from mokksy._journal import ClosestStub, RecordedRequest
 from mokksy._json import JsonValue
+from mokksy._mcp import McpStub
+from mokksy._ollama import Ollama, OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub
+from mokksy._openai import EmbeddingsStub, ModerationStub, OpenAI, OpenAIChatStub, ResponsesStub
 from mokksy._server import MokksyServer
 from mokksy._stub import HttpStub, Method, RegisteredStub, Stub
 
 __all__ = [
+    "A2AStub",
+    "Anthropic",
+    "AnthropicMessagesStub",
     "ClosestStub",
+    "EmbeddingsStub",
+    "Gemini",
+    "GeminiFunctionCall",
+    "GeminiStub",
     "HttpStub",
     "JsonValue",
+    "McpStub",
     "Method",
+    "ModerationStub",
     "MokksyClient",
     "MokksyError",
     "MokksyServer",
+    "Ollama",
+    "OllamaChatStub",
+    "OllamaEmbedStub",
+    "OllamaGenerateStub",
+    "OpenAI",
+    "OpenAIChatStub",
     "RecordedRequest",
     "RegisteredStub",
+    "ResponsesStub",
     "Stub",
 ]

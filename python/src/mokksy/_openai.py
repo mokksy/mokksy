@@ -1,0 +1,84 @@
+from collections.abc import Sequence
+from typing import Self
+
+from mokksy._chat import ChatStub, InputStub, StreamAwareStub
+from mokksy._json import JsonValue
+from mokksy._stub import RegisteredStub, StubAdmin
+
+
+class OpenAIChatStub(ChatStub):
+    """OpenAI chat completions; unlike Anthropic messages it can match `seed`."""
+
+    _kind = "openai.chat"
+    _system_path = "/messages/[role=system]/content"
+    _max_tokens_path = "/max_completion_tokens"
+
+    def seed(self, value: int) -> Self:
+        return self.match_equals("/seed", value)
+
+
+class ResponsesStub(StreamAwareStub):
+    """OpenAI Responses API."""
+
+    _kind = "openai.responses"
+
+    def temperature(self, value: float) -> Self:
+        return self.match_near("/temperature", value)
+
+    def max_output_tokens(self, value: int) -> Self:
+        return self.match_equals("/max_output_tokens", value)
+
+    def instructions_contains(self, text: str) -> Self:
+        return self.match_contains("/instructions", text)
+
+    def input_contains(self, text: str) -> Self:
+        """Any string under `input` matches: text, image URL, file id or name."""
+        return self.match_contains("/input", text)
+
+    def user_message_contains(self, text: str) -> Self:
+        return self.input_contains(text)
+
+
+class EmbeddingsStub(InputStub):
+    """OpenAI embeddings."""
+
+    def reply_embeddings(self, *vectors: Sequence[float]) -> RegisteredStub:
+        """Replies with these vectors in order as `data[i].embedding`, base64-encoded if the request asks for it."""
+        return self._reply("openai.embeddings", {"embeddings": [[*v] for v in vectors]})
+
+
+class ModerationStub(InputStub):
+    """OpenAI moderation: the categories given are flagged; the rest are not."""
+
+    def __init__(self, admin: StubAdmin, path: str) -> None:
+        super().__init__(admin, path)
+        self._categories: list[JsonValue] = []
+
+    def category(self, name: str, score: float, input_types: Sequence[str] | None = None) -> Self:
+        category: dict[str, JsonValue] = {"name": name, "score": score}
+        if input_types is not None:
+            category["inputTypes"] = [*input_types]
+        self._categories.append(category)
+        return self
+
+    def reply_flagged(self, flagged: bool) -> RegisteredStub:
+        return self._reply("openai.moderation", {"flagged": flagged, "categories": [*self._categories]})
+
+
+class OpenAI:
+    """The OpenAI endpoints of a client: `client.openai.chat()`."""
+
+    def __init__(self, admin: StubAdmin) -> None:
+        self._admin = admin
+
+    def chat(self) -> OpenAIChatStub:
+        return OpenAIChatStub(self._admin, "/v1/chat/completions")
+
+    def responses(self) -> ResponsesStub:
+        return ResponsesStub(self._admin, "/v1/responses")
+
+    def embeddings(self) -> EmbeddingsStub:
+        return EmbeddingsStub(self._admin, "/v1/embeddings")
+
+    def moderation(self) -> ModerationStub:
+        return ModerationStub(self._admin, "/v1/moderations")
