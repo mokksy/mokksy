@@ -68,7 +68,11 @@ gh release edit v1.0.0 --prerelease=false --latest
 gh workflow run publish.yml --ref v1.0.0
 ```
 
-To try the build without releasing anything, run `gh workflow run binaries.yml --ref <branch>`.
+To try the build without releasing anything, run `gh workflow run binaries.yml --ref <branch>`. It builds only
+linux-x86_64 unless you add platforms, e.g. `-f linux-aarch64=true -f windows=true -f macos=true`.
+Pull requests build and test only linux-x86_64; the release workflows build server binaries for every platform.
+`python-wheels.yml` takes the same flags, but no release workflow runs it: dispatch it with the flags for the other
+wheels, e.g. `gh workflow run python-wheels.yml --ref v1.0.0 -f linux-aarch64=true -f windows=true -f macos=true`.
 
 ## Contribution terms
 

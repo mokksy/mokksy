@@ -29,8 +29,8 @@ def test_start_returns_base_url_from_readiness_line() -> None:
 
 def test_binary_accepts_str_and_path(monkeypatch: pytest.MonkeyPatch) -> None:
     # [PY-21]
-    monkeypatch.delenv("MOKKSY_BIN", raising=False)
     resolved = _resolve_binary(None)
+    monkeypatch.delenv("MOKKSY_BIN", raising=False)
     for binary in (resolved, Path(resolved)):
         with MokksyServer.start(binary=binary):
             pass

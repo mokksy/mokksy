@@ -1,6 +1,14 @@
 # the Gradle build lives in jvm/
 GRADLE = ./jvm/gradlew -p jvm
 
+# Clients test against this server. A MOKKSY_BIN passed in (CI) is used as is; otherwise cargo builds it.
+MOKKSY_BIN ?= $(CURDIR)/rust/target/debug/mokksy
+SERVER_DEP := $(if $(filter environment command,$(firstword $(origin MOKKSY_BIN))),,rust-build)
+# recipes change directory, so a relative path is made absolute; a bare name stays a PATH lookup
+SERVER_BIN = $(if $(findstring /,$(MOKKSY_BIN)),$(abspath $(MOKKSY_BIN)),$(MOKKSY_BIN))
+# extra Gradle arguments, e.g. a private Maven local repository on CI
+GRADLE_ARGS ?=
+
 .PHONY: build
 build:
 	$(GRADLE) checkKotlinAbi build && \
@@ -64,8 +72,8 @@ py-models-check:
 	@cd python && uv run python scripts/generate_models.py --check
 
 .PHONY: py-test
-py-test: rust-build
-	@cd python && MOKKSY_BIN=$(CURDIR)/rust/target/debug/mokksy uv run --group examples pytest tests examples -q -n 2 --cov --cov-report=term --cov-report=xml
+py-test: $(SERVER_DEP)
+	@cd python && MOKKSY_BIN="$(SERVER_BIN)" uv run --group examples pytest tests examples -q -n 2 --cov --cov-report=term --cov-report=xml
 
 # builds the wheel with maturin and checks it in a fresh venv; needs network and cargo
 .PHONY: py-package-test
@@ -95,8 +103,24 @@ rust-test:
 # --- Clients, run against the real Rust binary --------------------------------
 
 .PHONY: ts-test
-ts-test: rust-build
-	@cd typescript && npm ci --no-audit --no-fund && MOKKSY_BIN=$(CURDIR)/rust/target/debug/mokksy npm test
+ts-test: $(SERVER_DEP)
+	@cd typescript && npm ci --no-audit --no-fund && MOKKSY_BIN="$(SERVER_BIN)" npm test
+
+# Packs the TypeScript package and tests it from a clean install
+.PHONY: ts-package-test
+ts-package-test:
+	@cd typescript && npm run test:package -w mokksy
+
+# The full JVM build with tests, against MOKKSY_BIN
+.PHONY: jvm-build
+jvm-build: $(SERVER_DEP)
+	MOKKSY_BIN="$(SERVER_BIN)" $(GRADLE) $(GRADLE_ARGS) clean checkKotlinAbi build publishToMavenLocal koverXmlReport koverLog
+
+# Runs the mokksy-server jar outside the repository, so the binary packed in the jar is used
+.PHONY: jar-smoke
+jar-smoke:
+	@jar=$$(ls $(CURDIR)/jvm/mokksy-server/build/libs/*.jar | grep -vE -- '-(sources|javadoc)\.jar') && \
+		cd "$${TMPDIR:-/tmp}" && env -u MOKKSY_BIN java -jar "$$jar" --version
 
 .PHONY: jvm-it
 jvm-it:
@@ -135,15 +159,15 @@ rust-verify: rust-lint rust-test
 .PHONY: all
 all: clean format lint rust-fmt py-format ci py-package-test knit apidocs
 
-# Same checks as the build job in .github/workflows/build.yml.
-# Gradle gets a release binary and no debug one exists, as on a fresh runner.
+# Same checks as the jobs in .github/workflows/build.yml, except the jar smoke test (binaries/ is empty locally).
+# All clients get a release binary and no debug one exists, as on a fresh runner.
 # needs: cargo-llvm-cov, cargo-deny (`make rust-tools`), uv
 .PHONY: ci
 ci: rust-tools-check
 	@cd rust && cargo build --release --locked -p mokksy
 	@rm -f rust/target/debug/mokksy
-	MOKKSY_BIN=$(CURDIR)/rust/target/release/mokksy $(GRADLE) clean checkKotlinAbi build publishToMavenLocal koverXmlReport koverLog
-	@$(MAKE) rust-lint rust-deny rust-coverage ts-test py-lint py-test py-typecheck py-models-check
+	@$(MAKE) MOKKSY_BIN=$(CURDIR)/rust/target/release/mokksy jvm-build rust-lint rust-deny rust-coverage \
+		ts-test ts-package-test py-lint py-test py-typecheck py-models-check
 
 .PHONY: pom
 pom:

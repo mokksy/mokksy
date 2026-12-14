@@ -1,12 +1,7 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-# This workflow will build a Java project with Gradle and cache/restore any dependencies to improve the workflow execution time
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-java-with-gradle
-
 name: Build
 
+# Rust is verified and built once; the JVM, TypeScript and Python jobs test against that binary.
+# Every job runs on x86_64 Linux, so the one binary is linux-x86_64.
 on:
   push:
     branches: [ "main" ]
@@ -21,28 +16,73 @@ on:
 
 env:
   JVM_VERSION: 17
-  JVM_DISTRIBUTION: temurin
+  JVM_DISTRIBUTION: zulu
+  PLATFORM: linux-x86_64
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
   # Cancel only when the run is not on main or develop
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
 
 jobs:
-  build:
-
+  rust-verify:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: verify
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install Rust coverage and dependency lint tools
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-llvm-cov,cargo-deny
+
+      - name: Rust lint, dependency check and tests with coverage
+        run: |
+          rustup component add llvm-tools-preview
+          make rust-lint rust-deny rust-coverage
+
+      - name: Upload Rust coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: mokksy/mokksy
+          files: rust/target/lcov.info
+          flags: rust
+          disable_search: true
+
+  # the release build, linux-x86_64 only; runs next to rust-verify and client jobs wait for both
+  rust-binary:
+    uses: ./.github/workflows/binaries.yml
+
+  jvm:
+    needs: [ rust-verify, rust-binary ]
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
       - name: Fetch main branch
         run: git fetch origin main
+
+      # mokksy-server packs binaries/ into its jar
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binary-${{ env.PLATFORM }}
+          path: jvm/mokksy-server/binaries
+
+      # artifacts lose the executable bit
+      - run: chmod +x "jvm/mokksy-server/binaries/$PLATFORM/mokksy"
 
       - name: Set up JDK ${{ env.JVM_VERSION }}
         uses: actions/setup-java@v5
@@ -58,58 +98,11 @@ jobs:
           add-job-summary-as-pr-comment: on-failure # Valid values are 'never' (default), 'always', and 'on-failure'
           cache-provider: basic
 
-      # same build as binaries.yml; mokksy-server packs binaries/ into its jar
-      - name: 🦀 Build Rust server (release)
-        working-directory: rust
+      - name: Build with Gradle and smoke test the packaged binary
         run: |
-          rustup target add x86_64-unknown-linux-musl
-          cargo build --release --locked -p mokksy --target x86_64-unknown-linux-musl
-          install -D target/x86_64-unknown-linux-musl/release/mokksy ../jvm/mokksy-server/binaries/linux-x86_64/mokksy
-
-      - name: Build with Gradle
-        working-directory: jvm
-        env:
-          MOKKSY_BIN: ${{ github.workspace }}/jvm/mokksy-server/binaries/linux-x86_64/mokksy
-        run: |
-          ./gradlew \
-            -Dorg.gradle.maven.repo.local=.m2-local \
-            clean checkKotlinAbi build publishToMavenLocal koverXmlReport koverLog
-
-      # runs outside the repository, so the jar's own copy is used
-      - name: Smoke test the packaged binary
-        run: |
-          jar=$(ls "$PWD"/jvm/mokksy-server/build/libs/*.jar | grep -vE -- '-(sources|javadoc)\.jar')
-          cd "$RUNNER_TEMP" && java -jar "$jar" --version
-
-      - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-
-      - name: Install Rust coverage and dependency lint tools
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
-        with:
-          tool: cargo-llvm-cov,cargo-deny
-
-      - name: Rust lint and tests with coverage, TypeScript and Python tests and examples
-        env:
-          UV_LOCKED: "1"
-        run: |
-          rustup component add llvm-tools-preview
-          make rust-lint rust-deny rust-coverage ts-test py-lint py-test py-typecheck py-models-check
-
-      - name: Set up Node 22 for the package smoke test
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22.24
-
-      - name: Smoke test the packed TypeScript package on Node 22
-        run: cd typescript && npm run test:package -w mokksy
+          make jvm-build jar-smoke \
+            MOKKSY_BIN="$GITHUB_WORKSPACE/jvm/mokksy-server/binaries/$PLATFORM/mokksy" \
+            GRADLE_ARGS="-Dorg.gradle.maven.repo.local=$GITHUB_WORKSPACE/jvm/.m2-local"
 
       - name: Publish Test Report
         uses: mikepenz/action-junit-report@v6
@@ -137,50 +130,86 @@ jobs:
           directory: ./jvm/build/reports/kover
           files: report.xml
 
-      - name: Upload Rust coverage to Codecov
-        if: ${{ !cancelled() }}
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          slug: mokksy/mokksy
-          files: rust/target/lcov.info
-          flags: rust
-          disable_search: true
-
       - name: Upload test results to Codecov
         if: ${{ !cancelled() }}
         uses: codecov/test-results-action@v1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  python:
-
+  typescript:
+    needs: [ rust-verify, rust-binary ]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        python: [ "3.13", "3.15" ]
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binary-${{ env.PLATFORM }}
+          path: ${{ runner.temp }}/bin
+
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+
+      - name: TypeScript tests and examples
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/$PLATFORM/mokksy"
+          make ts-test MOKKSY_BIN="$RUNNER_TEMP/bin/$PLATFORM/mokksy"
+
+      - name: Set up Node 22 for the package smoke test
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.24
+
+      - name: Smoke test the packed TypeScript package on Node 22
+        run: make ts-package-test
+
+  python:
+    needs: [ rust-verify, rust-binary ]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # pull requests test the oldest supported version only; main and the merge queue test both
+        python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.13", "3.15"]') }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binary-${{ env.PLATFORM }}
+          path: ${{ runner.temp }}/bin
 
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python }}
-          enable-cache: false
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
 
       - name: Check interpreter version
         env:
           EXPECTED: ${{ matrix.python }}
         run: uv run --directory python python -c "import os, sys; v = '%d.%d' % sys.version_info[:2]; assert v == os.environ['EXPECTED'], v"
 
-      - name: Python lint, tests with coverage, type check and generated models
+      - name: Python tests with coverage
         env:
           UV_LOCKED: "1"
-        run: make py-lint py-test py-typecheck py-models-check
+        run: |
+          chmod +x "$RUNNER_TEMP/bin/$PLATFORM/mokksy"
+          make py-test MOKKSY_BIN="$RUNNER_TEMP/bin/$PLATFORM/mokksy"
+
+      # version independent, so one leg is enough
+      - name: Python lint, type check and generated models
+        if: ${{ matrix.python == '3.13' }}
+        env:
+          UV_LOCKED: "1"
+        run: make py-lint py-typecheck py-models-check
 
       - name: Upload Python coverage to Codecov
         if: ${{ !cancelled() && matrix.python == '3.13' }}
@@ -193,13 +222,10 @@ jobs:
           disable_search: true
 
   knit:
-
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up JDK ${{ env.JVM_VERSION }}
         uses: actions/setup-java@v5
@@ -215,15 +241,27 @@ jobs:
       - name: 🪡🧶Knit
         run: make knit
 
-  dependency-submission:
+  # the required status check: passes only when every job above passed
+  build:
+    needs: [ rust-verify, rust-binary, jvm, typescript, python ]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
 
+  dependency-submission:
     runs-on: ubuntu-latest
     if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
       contents: write
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Set up JDK ${{ env.JVM_VERSION }}
         uses: actions/setup-java@v5
         with:
