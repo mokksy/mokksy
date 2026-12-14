@@ -574,3 +574,22 @@ def test_match_equals_accepts_native_json_values(mokksy: MokksyClient, value: Js
     assert post(mokksy, path, {"v": value}).text == "hit"
     assert post(mokksy, path, {"v": "other-value"}).status_code == 404
     stub.verify(times=1)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_floats_raise_value_error_before_any_admin_request(mokksy: MokksyClient, value: float) -> None:
+    # [PY-43]
+    with pytest.raises(ValueError):
+        mokksy.stream_command("any-id", "chunk", value)
+    with pytest.raises(ValueError):
+        mokksy.agent_card({"name": "Agent", "score": value})
+    with pytest.raises(ValueError):
+        mokksy.register({"method": "GET", "path": "/nan", "respond": {"kind": "raw", "body": "x", "n": value}})
+    with pytest.raises(ValueError):
+        mokksy.stub("GET", "/nan").reply_json({"n": value})
+
+
+def test_register_sends_a_string_stub_verbatim(mokksy: MokksyClient) -> None:
+    # [PY-43]
+    with pytest.raises(MokksyError, match="Stub rejected: 400"):
+        mokksy.register('{"method": "GET", "path": "/nan", "n": NaN}')

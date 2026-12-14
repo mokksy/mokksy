@@ -25,6 +25,18 @@ generate = [
     "pyyaml",
 ]
 
+# Opt-in SDK conformance deps: `uv run --group examples pytest examples`. Pyright strict includes `examples`,
+# so typecheck with `uv run --group examples pyright` (`make py-typecheck`); plain `uv run pyright` lacks the SDKs.
+# Floors are the versions the lock was verified against.
+examples = [
+    "openai>=3.65",
+    "anthropic>=2.17",
+    "google-genai>=3.7",
+    "ollama>=0.6.5",
+    "mcp>=2.3",
+    "a2a-sdk[http-server]>=1.4",
+]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
@@ -32,7 +44,7 @@ testpaths = ["tests"]
 [tool.pyright]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
-include = ["src", "tests", "scripts"]
+include = ["src", "tests", "scripts", "examples"]
 venvPath = "."
 venv = ".venv"
 
@@ -46,6 +58,10 @@ module-name = "mokksy"
 root = "tests"
 extraPaths = ["src"]
 reportPrivateUsage = "none"
+
+[[tool.pyright.executionEnvironments]]
+root = "examples"
+extraPaths = ["src", "examples"]
 
 [[tool.pyright.executionEnvironments]]
 root = "src"

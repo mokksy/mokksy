@@ -67,6 +67,10 @@ py-models-check:
 py-test:
 	@cd python && uv run pytest tests -q -n 2
 
+.PHONY: py-typecheck
+py-typecheck:
+	@cd python && uv run --group examples pyright
+
 .PHONY: rust-lint
 rust-lint:
 	@cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings

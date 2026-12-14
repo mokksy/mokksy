@@ -189,8 +189,9 @@ class HttpStub(Stub):
     def reply_json(
         self, value: JsonValue, *, status: int = 200, headers: Mapping[str, str] | None = None
     ) -> RegisteredStub:
+        """Replies with `value` as JSON; raises `ValueError` for NaN or infinity."""
         _require_body_status(status)
-        return self._reply_raw(status, json.dumps(value), "application/json", headers)
+        return self._reply_raw(status, json.dumps(value, allow_nan=False), "application/json", headers)
 
     def reply_status(self, status: int) -> RegisteredStub:
         """Replies with `status` and an empty body."""
