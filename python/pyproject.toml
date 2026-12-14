@@ -12,10 +12,15 @@ dynamic = ["version"]
 # Dev only: `uv sync` never builds the Rust binary (the maturin wheel is finalized in the packaging slice).
 [tool.uv]
 package = false
+default-groups = ["dev", "generate"]
 exclude-newer = "7 days"
 
 [dependency-groups]
 dev = ["pytest", "pytest-xdist", "pyright"]
+generate = [
+    "datamodel-code-generator>=0.108.0",
+    "pyyaml",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
@@ -24,7 +29,7 @@ testpaths = ["tests"]
 [tool.pyright]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 venvPath = "."
 venv = ".venv"
 

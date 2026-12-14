@@ -4,12 +4,14 @@ import re
 import uuid
 from collections.abc import Callable, Mapping
 from types import TracebackType
-from typing import Any, Self
+from typing import Self
 from urllib.parse import quote, urlsplit
 
 import httpx
 
 from mokksy._a2a import A2AStub
+from mokksy._admin_models import KindInfo, StubCreated, StubInfo
+from mokksy._admin_wire import from_wire
 from mokksy._anthropic import Anthropic
 from mokksy._duration import to_ms
 from mokksy._errors import MokksyError
@@ -140,7 +142,7 @@ class MokksyClient:
         if r.status_code != 201:
             raise MokksyError(f"Stub rejected: {r.status_code} {r.text}")
         name = None if isinstance(stub, str) else stub.get("name")
-        return RegisteredStub(self, r.json()["id"], name if isinstance(name, str) else None)
+        return RegisteredStub(self, from_wire(StubCreated, r.json()).id, name if isinstance(name, str) else None)
 
     def remove_stub(self, id: str) -> bool:
         """Removes the stub; `False` if it was already gone."""
@@ -170,6 +172,24 @@ class MokksyClient:
             raise MokksyError(f"The server sent no valid x-mokksy-count header: {count!r}")
         return int(count)
 
+    def stubs(self) -> list[StubInfo]:
+        """Registered stubs in registration order with their match counts (this scope only, on a scope)."""
+        r = self._send("GET", "/__mokksy/stubs")
+        _require_ok(r, "Cannot list stubs")
+        return [from_wire(StubInfo, s) for s in r.json()]
+
+    def get_stub(self, id: str) -> StubInfo | None:
+        """The stub as listed by [stubs], or `None` once it is removed or consumed."""
+        r = self._send("GET", f"/__mokksy/stubs/{quote(id, safe='')}")
+        _require_ok(r, "Cannot read stub", also=(404,))
+        return None if r.status_code == 404 else from_wire(StubInfo, r.json())
+
+    def kinds(self) -> list[KindInfo]:
+        """The `respond` kinds the server registers and the fields each one reads."""
+        r = self._send("GET", "/__mokksy/kinds")
+        _require_ok(r, "Cannot list kinds")
+        return [from_wire(KindInfo, k) for k in r.json()]
+
     def verify_no_unexpected_requests(self) -> None:
         """Raises `AssertionError` listing the requests no stub matched."""
         unmatched = self.unmatched_requests()
@@ -178,13 +198,10 @@ class MokksyClient:
 
     def verify_no_unmatched_stubs(self) -> None:
         """Raises `AssertionError` if a registered stub has not matched any request since the journal was cleared."""
-        r = self._send("GET", "/__mokksy/stubs")
-        _require_ok(r, "Cannot list stubs")
-        stubs: list[dict[str, Any]] = r.json()
         lines = [
-            f"  {s['id']}{f' ({s['name']})' if s.get('name') else ''} {s.get('method') or ''} {s['path']}"
-            for s in stubs
-            if s["matchCount"] == 0
+            f"  {s.id}{f' ({s.name})' if s.name else ''} {s.method or ''} {s.path}"
+            for s in self.stubs()
+            if s.match_count == 0
         ]
         if lines:
             raise AssertionError("Stubs that matched no request:\n" + "\n".join(lines))

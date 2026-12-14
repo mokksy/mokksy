@@ -1,21 +1,14 @@
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Self
+from typing import Self
 
+from mokksy._admin_models import ClosestStub, JournalEntry
+from mokksy._admin_wire import from_wire as _from_wire
 from mokksy._json import JsonValue
 
 _BAD_ESCAPE = re.compile(r"~(?![01])")
 _ARRAY_INDEX = re.compile(r"0|[1-9][0-9]*")
-
-
-@dataclass(frozen=True)
-class ClosestStub:
-    """The stub that came closest to an unmatched request, and the conditions it failed."""
-
-    id: str
-    name: str | None
-    failed: list[str]
 
 
 @dataclass(frozen=True)
@@ -33,20 +26,18 @@ class RecordedRequest:
     _body: JsonValue = field(default=None, repr=False)
 
     @classmethod
-    def from_wire(cls, wire: Mapping[str, Any]) -> Self:
-        closest = wire.get("closestStub")
+    def from_wire(cls, wire: Mapping[str, object]) -> Self:
+        e = _from_wire(JournalEntry, wire)
         return cls(
-            method=wire["method"],
-            path=wire["path"],
-            headers=dict(wire["headers"]),
-            query=wire.get("query"),
-            scope=wire.get("scope"),
-            matched_stub=wire.get("matchedStub"),
-            closest_stub=ClosestStub(id=closest["id"], name=closest.get("name"), failed=list(closest["failed"]))
-            if closest is not None
-            else None,
-            received_at_ms=wire["receivedAtMs"],
-            _body=wire["body"],
+            method=e.method,
+            path=e.path,
+            headers=e.headers,
+            query=e.query,
+            scope=e.scope,
+            matched_stub=e.matched_stub,
+            closest_stub=e.closest_stub,
+            received_at_ms=e.received_at_ms,
+            _body=e.body,
         )
 
     def body(self, pointer: str | None = None) -> JsonValue:

@@ -55,6 +55,18 @@ rust-build:
 rust-fmt:
 	@cd rust && cargo fmt --all
 
+.PHONY: py-models
+py-models:
+	@cd python && uv run --group generate python scripts/generate_models.py
+
+.PHONY: py-models-check
+py-models-check:
+	@cd python && uv run python scripts/generate_models.py --check
+
+.PHONY: py-test
+py-test:
+	@cd python && uv run pytest tests -q -n 2
+
 .PHONY: rust-lint
 rust-lint:
 	@cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
