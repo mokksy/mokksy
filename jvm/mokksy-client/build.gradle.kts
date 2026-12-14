@@ -59,3 +59,6 @@ tasks.test {
 tasks.javadoc {
     (options as StandardJavadocDocletOptions).addStringOption("Xdoclint:all,-missing", "-quiet")
 }
+
+// published as dev.mokksy:mokksy
+mavenPublishing { coordinates(artifactId = "mokksy") }

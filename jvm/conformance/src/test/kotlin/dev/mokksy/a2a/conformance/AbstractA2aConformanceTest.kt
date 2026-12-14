@@ -1,9 +1,9 @@
 package dev.mokksy.a2a.conformance
 
 import dev.mokksy.a2a.client.A2AClientFactory
-import dev.mokksy.client.kt.a2a.A2aMock
-import dev.mokksy.client.kt.MokksyServer
-import dev.mokksy.client.kt.start
+import dev.mokksy.kotlin.client.a2a.A2aMock
+import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.start
 import io.ktor.client.request.header
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.AfterAll

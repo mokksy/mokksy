@@ -1,15 +1,15 @@
 package dev.mokksy.a2a.conformance
 
-import dev.mokksy.aimocks.a2a.model.Artifact
-import dev.mokksy.aimocks.a2a.model.Message
-import dev.mokksy.aimocks.a2a.model.Part
-import dev.mokksy.aimocks.a2a.model.Role
-import dev.mokksy.aimocks.a2a.model.SendMessageParams
-import dev.mokksy.aimocks.a2a.model.StreamResponse
-import dev.mokksy.aimocks.a2a.model.TaskArtifactUpdateEvent
-import dev.mokksy.aimocks.a2a.model.TaskState
-import dev.mokksy.aimocks.a2a.model.TaskStatus
-import dev.mokksy.aimocks.a2a.model.TaskStatusUpdateEvent
+import dev.mokksy.a2a.models.Artifact
+import dev.mokksy.a2a.models.Message
+import dev.mokksy.a2a.models.Part
+import dev.mokksy.a2a.models.Role
+import dev.mokksy.a2a.models.SendMessageParams
+import dev.mokksy.a2a.models.StreamResponse
+import dev.mokksy.a2a.models.TaskArtifactUpdateEvent
+import dev.mokksy.a2a.models.TaskState
+import dev.mokksy.a2a.models.TaskStatus
+import dev.mokksy.a2a.models.TaskStatusUpdateEvent
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList

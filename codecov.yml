@@ -32,10 +32,10 @@ component_management:
       name: Mokksy (HTTP Mock Server)
       paths:
         - rust/**
-    - component_id: ai-mocks-a2a-models
+    - component_id: a2a-models
       name: AI-Mocks A2A Models
       paths:
-        - jvm/ai-mocks-a2a-models/**
+        - jvm/a2a-models/**
     - component_id: a2a-client
       name: A2A Client
       paths:

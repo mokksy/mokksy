@@ -1,0 +1,1031 @@
+public final class dev/mokksy/a2a/models/AgentCapabilities {
+	public static final field Companion Ldev/mokksy/a2a/models/AgentCapabilities$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Boolean;
+	public final fun component2 ()Ljava/lang/Boolean;
+	public final fun component3 ()Ljava/lang/Boolean;
+	public final fun copy (Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;)Ldev/mokksy/a2a/models/AgentCapabilities;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/AgentCapabilities;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;ILjava/lang/Object;)Ldev/mokksy/a2a/models/AgentCapabilities;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExtendedAgentCard ()Ljava/lang/Boolean;
+	public final fun getPushNotifications ()Ljava/lang/Boolean;
+	public final fun getStreaming ()Ljava/lang/Boolean;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/AgentCapabilities$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/AgentCapabilities$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/AgentCapabilities;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/AgentCapabilities;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentCapabilities$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentCard {
+	public static final field Companion Ldev/mokksy/a2a/models/AgentCard$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ldev/mokksy/a2a/models/AgentCapabilities;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ldev/mokksy/a2a/models/AgentProvider;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ldev/mokksy/a2a/models/AgentCapabilities;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ldev/mokksy/a2a/models/AgentProvider;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/String;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()Ljava/util/Map;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ldev/mokksy/a2a/models/AgentCapabilities;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()Ldev/mokksy/a2a/models/AgentProvider;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ldev/mokksy/a2a/models/AgentCapabilities;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ldev/mokksy/a2a/models/AgentProvider;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Ldev/mokksy/a2a/models/AgentCard;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/AgentCard;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ldev/mokksy/a2a/models/AgentCapabilities;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ldev/mokksy/a2a/models/AgentProvider;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Ldev/mokksy/a2a/models/AgentCard;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCapabilities ()Ldev/mokksy/a2a/models/AgentCapabilities;
+	public final fun getDefaultInputModes ()Ljava/util/List;
+	public final fun getDefaultOutputModes ()Ljava/util/List;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getDocumentationUrl ()Ljava/lang/String;
+	public final fun getIconUrl ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getProvider ()Ldev/mokksy/a2a/models/AgentProvider;
+	public final fun getSecuritySchemes ()Ljava/util/Map;
+	public final fun getSkills ()Ljava/util/List;
+	public final fun getSupportedInterfaces ()Ljava/util/List;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/AgentCard$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/AgentCard$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/AgentCard;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/AgentCard;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentCard$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentCardBuilder {
+	public fun <init> ()V
+	public final fun build ()Ldev/mokksy/a2a/models/AgentCard;
+	public final fun getDefaultInputModes ()Ljava/util/List;
+	public final fun getDefaultOutputModes ()Ljava/util/List;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExtendedAgentCard ()Ljava/lang/Boolean;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPushNotifications ()Ljava/lang/Boolean;
+	public final fun getSkills ()Ljava/util/List;
+	public final fun getStreaming ()Ljava/lang/Boolean;
+	public final fun getUrl ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public final fun setDefaultInputModes (Ljava/util/List;)V
+	public final fun setDefaultOutputModes (Ljava/util/List;)V
+	public final fun setDescription (Ljava/lang/String;)V
+	public final fun setExtendedAgentCard (Ljava/lang/Boolean;)V
+	public final fun setName (Ljava/lang/String;)V
+	public final fun setPushNotifications (Ljava/lang/Boolean;)V
+	public final fun setStreaming (Ljava/lang/Boolean;)V
+	public final fun setUrl (Ljava/lang/String;)V
+	public final fun setVersion (Ljava/lang/String;)V
+	public final fun skill (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)V
+}
+
+public final class dev/mokksy/a2a/models/AgentInterface {
+	public static final field Companion Ldev/mokksy/a2a/models/AgentInterface$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/a2a/models/AgentInterface;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/AgentInterface;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/AgentInterface;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProtocolBinding ()Ljava/lang/String;
+	public final fun getProtocolVersion ()Ljava/lang/String;
+	public final fun getTenant ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/AgentInterface$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/AgentInterface$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/AgentInterface;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/AgentInterface;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentInterface$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentProvider {
+	public static final field Companion Ldev/mokksy/a2a/models/AgentProvider$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/a2a/models/AgentProvider;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/AgentProvider;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/AgentProvider;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOrganization ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/AgentProvider$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/AgentProvider$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/AgentProvider;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/AgentProvider;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentProvider$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentSkill {
+	public static final field Companion Ldev/mokksy/a2a/models/AgentSkill$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)Ldev/mokksy/a2a/models/AgentSkill;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/AgentSkill;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ldev/mokksy/a2a/models/AgentSkill;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExamples ()Ljava/util/List;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getInputModes ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getOutputModes ()Ljava/util/List;
+	public final fun getTags ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/AgentSkill$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/AgentSkill$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/AgentSkill;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/AgentSkill;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AgentSkill$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/Artifact {
+	public static final field Companion Ldev/mokksy/a2a/models/Artifact$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component6 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/util/List;)Ldev/mokksy/a2a/models/Artifact;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/Artifact;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/util/List;ILjava/lang/Object;)Ldev/mokksy/a2a/models/Artifact;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtifactId ()Ljava/lang/String;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExtensions ()Ljava/util/List;
+	public final fun getMetadata ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getParts ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/Artifact$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/Artifact$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/Artifact;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/Artifact;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/Artifact$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/ArtifactBuilder {
+	public fun <init> ()V
+	public final fun build ()Ldev/mokksy/a2a/models/Artifact;
+	public final fun getArtifactId ()Ljava/lang/String;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getParts ()Ljava/util/List;
+	public final fun setArtifactId (Ljava/lang/String;)V
+	public final fun setDescription (Ljava/lang/String;)V
+	public final fun setName (Ljava/lang/String;)V
+}
+
+public final class dev/mokksy/a2a/models/AuthenticationInfo {
+	public static final field Companion Ldev/mokksy/a2a/models/AuthenticationInfo$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/a2a/models/AuthenticationInfo;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/AuthenticationInfo;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/AuthenticationInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCredentials ()Ljava/lang/String;
+	public final fun getScheme ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/AuthenticationInfo$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/AuthenticationInfo$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/AuthenticationInfo;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/AuthenticationInfo;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/AuthenticationInfo$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/BuildersKt {
+	public static final fun artifact (Lkotlin/jvm/functions/Function1;)Ldev/mokksy/a2a/models/Artifact;
+	public static final fun message (Lkotlin/jvm/functions/Function1;)Ldev/mokksy/a2a/models/Message;
+	public static final fun task (Lkotlin/jvm/functions/Function1;)Ldev/mokksy/a2a/models/Task;
+	public static final fun taskStatus (Lkotlin/jvm/functions/Function1;)Ldev/mokksy/a2a/models/TaskStatus;
+	public static final fun textPart (Lkotlin/jvm/functions/Function1;)Ldev/mokksy/a2a/models/Part;
+}
+
+public final class dev/mokksy/a2a/models/ErrorCodes {
+	public static final field CONTENT_TYPE_NOT_SUPPORTED I
+	public static final field EXTENDED_AGENT_CARD_NOT_CONFIGURED I
+	public static final field EXTENSION_SUPPORT_REQUIRED I
+	public static final field INSTANCE Ldev/mokksy/a2a/models/ErrorCodes;
+	public static final field INTERNAL_ERROR I
+	public static final field INVALID_AGENT_RESPONSE I
+	public static final field INVALID_PARAMS I
+	public static final field INVALID_REQUEST I
+	public static final field METHOD_NOT_FOUND I
+	public static final field PARSE_ERROR I
+	public static final field PUSH_NOTIFICATION_NOT_SUPPORTED I
+	public static final field TASK_NOT_CANCELABLE I
+	public static final field TASK_NOT_FOUND I
+	public static final field UNSUPPORTED_OPERATION I
+	public static final field VERSION_NOT_SUPPORTED I
+}
+
+public final class dev/mokksy/a2a/models/GetTaskParams {
+	public static final field Companion Ldev/mokksy/a2a/models/GetTaskParams$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Integer;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;)Ldev/mokksy/a2a/models/GetTaskParams;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/GetTaskParams;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/GetTaskParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHistoryLength ()Ljava/lang/Integer;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getTenant ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/GetTaskParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/GetTaskParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/GetTaskParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/GetTaskParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/GetTaskParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/JsonRpcError {
+	public static final field Companion Ldev/mokksy/a2a/models/JsonRpcError$Companion;
+	public fun <init> (ILjava/lang/String;Lkotlinx/serialization/json/JsonElement;)V
+	public synthetic fun <init> (ILjava/lang/String;Lkotlinx/serialization/json/JsonElement;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun copy (ILjava/lang/String;Lkotlinx/serialization/json/JsonElement;)Ldev/mokksy/a2a/models/JsonRpcError;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/JsonRpcError;ILjava/lang/String;Lkotlinx/serialization/json/JsonElement;ILjava/lang/Object;)Ldev/mokksy/a2a/models/JsonRpcError;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()I
+	public final fun getData ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/JsonRpcError$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/JsonRpcError$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/JsonRpcError;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/JsonRpcError;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/JsonRpcError$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/JsonRpcRequest {
+	public static final field Companion Ldev/mokksy/a2a/models/JsonRpcRequest$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Object;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;)Ldev/mokksy/a2a/models/JsonRpcRequest;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/JsonRpcRequest;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/JsonRpcRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getJsonrpc ()Ljava/lang/String;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getParams ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/JsonRpcRequest$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/JsonRpcRequest;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/JsonRpcRequest;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/JsonRpcRequest$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/JsonRpcResponse {
+	public static final field Companion Ldev/mokksy/a2a/models/JsonRpcResponse$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Object;Ldev/mokksy/a2a/models/JsonRpcError;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/Object;Ldev/mokksy/a2a/models/JsonRpcError;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun component2 ()Ldev/mokksy/a2a/models/JsonRpcError;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/Object;Ldev/mokksy/a2a/models/JsonRpcError;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;)Ldev/mokksy/a2a/models/JsonRpcResponse;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/JsonRpcResponse;Ljava/lang/Object;Ldev/mokksy/a2a/models/JsonRpcError;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/JsonRpcResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Ldev/mokksy/a2a/models/JsonRpcError;
+	public final fun getId ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getJsonrpc ()Ljava/lang/String;
+	public final fun getResult ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/JsonRpcResponse$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/JsonRpcResponse;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/JsonRpcResponse;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/JsonRpcResponse$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/Message {
+	public static final field Companion Ldev/mokksy/a2a/models/Message$Companion;
+	public fun <init> (Ljava/lang/String;Ldev/mokksy/a2a/models/Role;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/mokksy/a2a/models/Role;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/mokksy/a2a/models/Role;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ldev/mokksy/a2a/models/Role;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/util/List;Ljava/util/List;)Ldev/mokksy/a2a/models/Message;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/Message;Ljava/lang/String;Ldev/mokksy/a2a/models/Role;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ldev/mokksy/a2a/models/Message;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContextId ()Ljava/lang/String;
+	public final fun getExtensions ()Ljava/util/List;
+	public final fun getMessageId ()Ljava/lang/String;
+	public final fun getMetadata ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getParts ()Ljava/util/List;
+	public final fun getReferenceTaskIds ()Ljava/util/List;
+	public final fun getRole ()Ldev/mokksy/a2a/models/Role;
+	public final fun getTaskId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/Message$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/Message$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/Message;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/Message;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/Message$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/MessageBuilder {
+	public fun <init> ()V
+	public final fun build ()Ldev/mokksy/a2a/models/Message;
+	public final fun getContextId ()Ljava/lang/String;
+	public final fun getMessageId ()Ljava/lang/String;
+	public final fun getMetadata ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getParts ()Ljava/util/List;
+	public final fun getRole ()Ldev/mokksy/a2a/models/Role;
+	public final fun getTaskId ()Ljava/lang/String;
+	public final fun setContextId (Ljava/lang/String;)V
+	public final fun setMessageId (Ljava/lang/String;)V
+	public final fun setMetadata (Lkotlinx/serialization/json/JsonObject;)V
+	public final fun setRole (Ldev/mokksy/a2a/models/Role;)V
+	public final fun setTaskId (Ljava/lang/String;)V
+}
+
+public final class dev/mokksy/a2a/models/Methods {
+	public static final field CANCEL_TASK Ljava/lang/String;
+	public static final field CREATE_PUSH_CONFIG Ljava/lang/String;
+	public static final field GET_EXTENDED_AGENT_CARD Ljava/lang/String;
+	public static final field GET_PUSH_CONFIG Ljava/lang/String;
+	public static final field GET_TASK Ljava/lang/String;
+	public static final field INSTANCE Ldev/mokksy/a2a/models/Methods;
+	public static final field SEND_MESSAGE Ljava/lang/String;
+	public static final field SEND_STREAMING_MESSAGE Ljava/lang/String;
+	public static final field SUBSCRIBE_TO_TASK Ljava/lang/String;
+}
+
+public final class dev/mokksy/a2a/models/Part {
+	public static final field Companion Ldev/mokksy/a2a/models/Part$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/mokksy/a2a/models/Part;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/Part;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/mokksy/a2a/models/Part;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getData ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getFilename ()Ljava/lang/String;
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getMetadata ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getRaw ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static final fun text (Ljava/lang/String;)Ldev/mokksy/a2a/models/Part;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/Part$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/Part$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/Part;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/Part;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/Part$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+	public final fun text (Ljava/lang/String;)Ldev/mokksy/a2a/models/Part;
+}
+
+public final class dev/mokksy/a2a/models/PartBuilder {
+	public fun <init> ()V
+	public final fun build ()Ldev/mokksy/a2a/models/Part;
+	public final fun getFilename ()Ljava/lang/String;
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public final fun setFilename (Ljava/lang/String;)V
+	public final fun setMediaType (Ljava/lang/String;)V
+	public final fun setText (Ljava/lang/String;)V
+	public final fun setUrl (Ljava/lang/String;)V
+}
+
+public final class dev/mokksy/a2a/models/PushConfigBuilder {
+	public fun <init> ()V
+	public final fun build ()Ldev/mokksy/a2a/models/TaskPushNotificationConfig;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getTaskId ()Ljava/lang/String;
+	public final fun getToken ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public final fun setId (Ljava/lang/String;)V
+	public final fun setTaskId (Ljava/lang/String;)V
+	public final fun setToken (Ljava/lang/String;)V
+	public final fun setUrl (Ljava/lang/String;)V
+}
+
+public final class dev/mokksy/a2a/models/PushConfigIdParams {
+	public static final field Companion Ldev/mokksy/a2a/models/PushConfigIdParams$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/a2a/models/PushConfigIdParams;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/PushConfigIdParams;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/PushConfigIdParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getTaskId ()Ljava/lang/String;
+	public final fun getTenant ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/PushConfigIdParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/PushConfigIdParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/PushConfigIdParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/PushConfigIdParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/PushConfigIdParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/Role : java/lang/Enum {
+	public static final field AGENT Ldev/mokksy/a2a/models/Role;
+	public static final field Companion Ldev/mokksy/a2a/models/Role$Companion;
+	public static final field USER Ldev/mokksy/a2a/models/Role;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/mokksy/a2a/models/Role;
+	public static fun values ()[Ldev/mokksy/a2a/models/Role;
+}
+
+public final class dev/mokksy/a2a/models/Role$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/SendMessageConfiguration {
+	public static final field Companion Ldev/mokksy/a2a/models/SendMessageConfiguration$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Boolean;Ldev/mokksy/a2a/models/TaskPushNotificationConfig;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Boolean;Ldev/mokksy/a2a/models/TaskPushNotificationConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/Integer;
+	public final fun component3 ()Ljava/lang/Boolean;
+	public final fun component4 ()Ldev/mokksy/a2a/models/TaskPushNotificationConfig;
+	public final fun copy (Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Boolean;Ldev/mokksy/a2a/models/TaskPushNotificationConfig;)Ldev/mokksy/a2a/models/SendMessageConfiguration;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/SendMessageConfiguration;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Boolean;Ldev/mokksy/a2a/models/TaskPushNotificationConfig;ILjava/lang/Object;)Ldev/mokksy/a2a/models/SendMessageConfiguration;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAcceptedOutputModes ()Ljava/util/List;
+	public final fun getHistoryLength ()Ljava/lang/Integer;
+	public final fun getReturnImmediately ()Ljava/lang/Boolean;
+	public final fun getTaskPushNotificationConfig ()Ldev/mokksy/a2a/models/TaskPushNotificationConfig;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/SendMessageConfiguration$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/SendMessageConfiguration$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/SendMessageConfiguration;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/SendMessageConfiguration;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/SendMessageConfiguration$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/SendMessageParams {
+	public static final field Companion Ldev/mokksy/a2a/models/SendMessageParams$Companion;
+	public fun <init> (Ldev/mokksy/a2a/models/Message;Ldev/mokksy/a2a/models/SendMessageConfiguration;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/mokksy/a2a/models/Message;Ldev/mokksy/a2a/models/SendMessageConfiguration;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/mokksy/a2a/models/Message;
+	public final fun component2 ()Ldev/mokksy/a2a/models/SendMessageConfiguration;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ldev/mokksy/a2a/models/Message;Ldev/mokksy/a2a/models/SendMessageConfiguration;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;)Ldev/mokksy/a2a/models/SendMessageParams;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/SendMessageParams;Ldev/mokksy/a2a/models/Message;Ldev/mokksy/a2a/models/SendMessageConfiguration;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/SendMessageParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConfiguration ()Ldev/mokksy/a2a/models/SendMessageConfiguration;
+	public final fun getMessage ()Ldev/mokksy/a2a/models/Message;
+	public final fun getMetadata ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getTenant ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/SendMessageParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/SendMessageParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/SendMessageParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/SendMessageParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/SendMessageParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/SendMessageResult {
+	public static final field Companion Ldev/mokksy/a2a/models/SendMessageResult$Companion;
+	public fun <init> ()V
+	public fun <init> (Ldev/mokksy/a2a/models/Task;Ldev/mokksy/a2a/models/Message;)V
+	public synthetic fun <init> (Ldev/mokksy/a2a/models/Task;Ldev/mokksy/a2a/models/Message;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/mokksy/a2a/models/Task;
+	public final fun component2 ()Ldev/mokksy/a2a/models/Message;
+	public final fun copy (Ldev/mokksy/a2a/models/Task;Ldev/mokksy/a2a/models/Message;)Ldev/mokksy/a2a/models/SendMessageResult;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/SendMessageResult;Ldev/mokksy/a2a/models/Task;Ldev/mokksy/a2a/models/Message;ILjava/lang/Object;)Ldev/mokksy/a2a/models/SendMessageResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ldev/mokksy/a2a/models/Message;
+	public final fun getTask ()Ldev/mokksy/a2a/models/Task;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/SendMessageResult$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/SendMessageResult$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/SendMessageResult;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/SendMessageResult;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/SendMessageResult$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/StatusBuilder {
+	public fun <init> ()V
+	public final fun build ()Ldev/mokksy/a2a/models/TaskStatus;
+	public final fun getMessage ()Ldev/mokksy/a2a/models/Message;
+	public final fun getState ()Ldev/mokksy/a2a/models/TaskState;
+	public final fun getTimestamp ()Ljava/lang/String;
+	public final fun setMessage (Ldev/mokksy/a2a/models/Message;)V
+	public final fun setState (Ldev/mokksy/a2a/models/TaskState;)V
+	public final fun setTimestamp (Ljava/lang/String;)V
+}
+
+public final class dev/mokksy/a2a/models/StreamResponse {
+	public static final field Companion Ldev/mokksy/a2a/models/StreamResponse$Companion;
+	public fun <init> ()V
+	public fun <init> (Ldev/mokksy/a2a/models/Task;Ldev/mokksy/a2a/models/Message;Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;)V
+	public synthetic fun <init> (Ldev/mokksy/a2a/models/Task;Ldev/mokksy/a2a/models/Message;Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/mokksy/a2a/models/Task;
+	public final fun component2 ()Ldev/mokksy/a2a/models/Message;
+	public final fun component3 ()Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;
+	public final fun component4 ()Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;
+	public final fun copy (Ldev/mokksy/a2a/models/Task;Ldev/mokksy/a2a/models/Message;Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;)Ldev/mokksy/a2a/models/StreamResponse;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/StreamResponse;Ldev/mokksy/a2a/models/Task;Ldev/mokksy/a2a/models/Message;Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;ILjava/lang/Object;)Ldev/mokksy/a2a/models/StreamResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtifactUpdate ()Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;
+	public final fun getMessage ()Ldev/mokksy/a2a/models/Message;
+	public final fun getStatusUpdate ()Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;
+	public final fun getTask ()Ldev/mokksy/a2a/models/Task;
+	public fun hashCode ()I
+	public static final fun of (Ldev/mokksy/a2a/models/Message;)Ldev/mokksy/a2a/models/StreamResponse;
+	public static final fun of (Ldev/mokksy/a2a/models/Task;)Ldev/mokksy/a2a/models/StreamResponse;
+	public static final fun of (Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;)Ldev/mokksy/a2a/models/StreamResponse;
+	public static final fun of (Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;)Ldev/mokksy/a2a/models/StreamResponse;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/StreamResponse$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/StreamResponse$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/StreamResponse;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/StreamResponse;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/StreamResponse$Companion {
+	public final fun of (Ldev/mokksy/a2a/models/Message;)Ldev/mokksy/a2a/models/StreamResponse;
+	public final fun of (Ldev/mokksy/a2a/models/Task;)Ldev/mokksy/a2a/models/StreamResponse;
+	public final fun of (Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;)Ldev/mokksy/a2a/models/StreamResponse;
+	public final fun of (Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;)Ldev/mokksy/a2a/models/StreamResponse;
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/Task {
+	public static final field Companion Ldev/mokksy/a2a/models/Task$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/TaskStatus;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/TaskStatus;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/mokksy/a2a/models/TaskStatus;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/TaskStatus;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)Ldev/mokksy/a2a/models/Task;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/Task;Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/TaskStatus;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/mokksy/a2a/models/Task;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtifacts ()Ljava/util/List;
+	public final fun getContextId ()Ljava/lang/String;
+	public final fun getHistory ()Ljava/util/List;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMetadata ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getStatus ()Ldev/mokksy/a2a/models/TaskStatus;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/Task$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/Task$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/Task;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/Task;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/Task$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskArtifactUpdateEvent {
+	public static final field Companion Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/Artifact;Ljava/lang/Boolean;Ljava/lang/Boolean;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/Artifact;Ljava/lang/Boolean;Ljava/lang/Boolean;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/mokksy/a2a/models/Artifact;
+	public final fun component4 ()Ljava/lang/Boolean;
+	public final fun component5 ()Ljava/lang/Boolean;
+	public final fun component6 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/Artifact;Ljava/lang/Boolean;Ljava/lang/Boolean;Lkotlinx/serialization/json/JsonObject;)Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/Artifact;Ljava/lang/Boolean;Ljava/lang/Boolean;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAppend ()Ljava/lang/Boolean;
+	public final fun getArtifact ()Ldev/mokksy/a2a/models/Artifact;
+	public final fun getContextId ()Ljava/lang/String;
+	public final fun getLastChunk ()Ljava/lang/Boolean;
+	public final fun getMetadata ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getTaskId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/TaskArtifactUpdateEvent$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/TaskArtifactUpdateEvent;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskArtifactUpdateEvent$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskBuilder {
+	public fun <init> ()V
+	public final fun build ()Ldev/mokksy/a2a/models/Task;
+	public final fun getArtifacts ()Ljava/util/List;
+	public final fun getContextId ()Ljava/lang/String;
+	public final fun getHistory ()Ljava/util/List;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getStatus ()Ldev/mokksy/a2a/models/TaskStatus;
+	public final fun setContextId (Ljava/lang/String;)V
+	public final fun setId (Ljava/lang/String;)V
+	public final fun setStatus (Ldev/mokksy/a2a/models/TaskStatus;)V
+	public final fun status (Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class dev/mokksy/a2a/models/TaskIdParams {
+	public static final field Companion Ldev/mokksy/a2a/models/TaskIdParams$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/a2a/models/TaskIdParams;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/TaskIdParams;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/TaskIdParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getTenant ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/TaskIdParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/TaskIdParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/TaskIdParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/TaskIdParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskIdParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskPushNotificationConfig {
+	public static final field Companion Ldev/mokksy/a2a/models/TaskPushNotificationConfig$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/AuthenticationInfo;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/AuthenticationInfo;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ldev/mokksy/a2a/models/AuthenticationInfo;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/AuthenticationInfo;Ljava/lang/String;)Ldev/mokksy/a2a/models/TaskPushNotificationConfig;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/TaskPushNotificationConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/AuthenticationInfo;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/TaskPushNotificationConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthentication ()Ldev/mokksy/a2a/models/AuthenticationInfo;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getTaskId ()Ljava/lang/String;
+	public final fun getTenant ()Ljava/lang/String;
+	public final fun getToken ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/TaskPushNotificationConfig$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/TaskPushNotificationConfig$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/TaskPushNotificationConfig;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/TaskPushNotificationConfig;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskPushNotificationConfig$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskState : java/lang/Enum {
+	public static final field Companion Ldev/mokksy/a2a/models/TaskState$Companion;
+	public static final field TASK_STATE_AUTH_REQUIRED Ldev/mokksy/a2a/models/TaskState;
+	public static final field TASK_STATE_CANCELED Ldev/mokksy/a2a/models/TaskState;
+	public static final field TASK_STATE_COMPLETED Ldev/mokksy/a2a/models/TaskState;
+	public static final field TASK_STATE_FAILED Ldev/mokksy/a2a/models/TaskState;
+	public static final field TASK_STATE_INPUT_REQUIRED Ldev/mokksy/a2a/models/TaskState;
+	public static final field TASK_STATE_REJECTED Ldev/mokksy/a2a/models/TaskState;
+	public static final field TASK_STATE_SUBMITTED Ldev/mokksy/a2a/models/TaskState;
+	public static final field TASK_STATE_WORKING Ldev/mokksy/a2a/models/TaskState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/mokksy/a2a/models/TaskState;
+	public static fun values ()[Ldev/mokksy/a2a/models/TaskState;
+}
+
+public final class dev/mokksy/a2a/models/TaskState$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskStatus {
+	public static final field Companion Ldev/mokksy/a2a/models/TaskStatus$Companion;
+	public fun <init> (Ldev/mokksy/a2a/models/TaskState;Ldev/mokksy/a2a/models/Message;Ljava/lang/String;)V
+	public synthetic fun <init> (Ldev/mokksy/a2a/models/TaskState;Ldev/mokksy/a2a/models/Message;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/mokksy/a2a/models/TaskState;
+	public final fun component2 ()Ldev/mokksy/a2a/models/Message;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ldev/mokksy/a2a/models/TaskState;Ldev/mokksy/a2a/models/Message;Ljava/lang/String;)Ldev/mokksy/a2a/models/TaskStatus;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/TaskStatus;Ldev/mokksy/a2a/models/TaskState;Ldev/mokksy/a2a/models/Message;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/a2a/models/TaskStatus;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ldev/mokksy/a2a/models/Message;
+	public final fun getState ()Ldev/mokksy/a2a/models/TaskState;
+	public final fun getTimestamp ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/TaskStatus$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/TaskStatus$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/TaskStatus;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/TaskStatus;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskStatus$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskStatusUpdateEvent {
+	public static final field Companion Ldev/mokksy/a2a/models/TaskStatusUpdateEvent$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/TaskStatus;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/TaskStatus;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/mokksy/a2a/models/TaskStatus;
+	public final fun component4 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/TaskStatus;Lkotlinx/serialization/json/JsonObject;)Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;
+	public static synthetic fun copy$default (Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;Ljava/lang/String;Ljava/lang/String;Ldev/mokksy/a2a/models/TaskStatus;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContextId ()Ljava/lang/String;
+	public final fun getMetadata ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getStatus ()Ldev/mokksy/a2a/models/TaskStatus;
+	public final fun getTaskId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/mokksy/a2a/models/TaskStatusUpdateEvent$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/mokksy/a2a/models/TaskStatusUpdateEvent$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/mokksy/a2a/models/TaskStatusUpdateEvent;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/mokksy/a2a/models/TaskStatusUpdateEvent$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+

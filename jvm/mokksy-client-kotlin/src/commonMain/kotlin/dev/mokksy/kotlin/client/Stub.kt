@@ -1,0 +1,180 @@
+package dev.mokksy.kotlin.client
+
+import io.ktor.http.HttpStatusCode
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import kotlin.time.Duration
+
+/**
+ * Base fluent builder for an HTTP stub. Subclasses add provider-specific matchers and a terminal
+ * `reply*` that registers it. A `jsonPath` is a JSON pointer extended with `*` and `[key=value]`
+ * filters, e.g. `/messages/[role=user]/content`.
+ */
+@Suppress("UNCHECKED_CAST", "TooManyFunctions", "AbstractClassCanBeConcreteClass")
+public abstract class Stub<S : Stub<S>> internal constructor(
+    private val server: MokksyServer,
+    private val path: String,
+    private val method: String,
+) {
+    internal constructor(server: MokksyServer, path: String) : this(server, path, "POST")
+
+    private val matchers = mutableListOf<JsonObject>()
+    private val headers = mutableMapOf<String, String>()
+    private val bodyContains = mutableListOf<String>()
+    private var once = false
+    internal var initialDelay = Duration.ZERO
+        private set
+
+    /** Route suffix and match priority of [replyError]; builders whose error shares a route with replies raise them. */
+    internal var errorPathSuffix = ""
+    internal var errorPriority = 0
+    internal var errorMatch: List<JsonObject> = emptyList()
+
+    internal fun self(): S = this as S
+
+    /** Requires the value at [jsonPath] to equal the given JSON literal, e.g. `"\"gpt-4o\""` or `"0.5"`. */
+    public fun matchEquals(
+        jsonPath: String,
+        jsonLiteral: String,
+    ): S = match(jsonPath, "equals", Json.parseToJsonElement(jsonLiteral))
+
+    /** Requires the number at [jsonPath] to be within 1e-6 of [value] (clients that send 32-bit floats). */
+    public fun matchNear(
+        jsonPath: String,
+        value: Double,
+    ): S = match(jsonPath, "near", JsonPrimitive(value))
+
+    /** Requires the (stringified) value at [jsonPath] to contain [text]. */
+    public fun matchContains(
+        jsonPath: String,
+        text: String,
+    ): S = match(jsonPath, "contains", JsonPrimitive(text))
+
+    internal fun matchValue(
+        jsonPath: String,
+        value: String,
+    ): S = match(jsonPath, "equals", JsonPrimitive(value))
+
+    internal fun matchValue(
+        jsonPath: String,
+        value: Number,
+    ): S = match(jsonPath, "equals", JsonPrimitive(value))
+
+    /**
+     * Requires a request header with exactly this value; the name is case-insensitive.
+     *
+     * ```kotlin
+     * mokksy.openai().chat().header("authorization", "Bearer team-a").replyText("Hi")
+     * ```
+     */
+    public fun header(
+        name: String,
+        value: String,
+    ): S {
+        headers[name] = value
+        return self()
+    }
+
+    /** Requires the raw, unescaped request body text to contain [text]; JSON escapes such as `\n` are not decoded. */
+    public fun bodyContains(text: String): S {
+        bodyContains += text
+        return self()
+    }
+
+    /** Serves a single request, then removes the stub. */
+    public fun once(): S {
+        once = true
+        return self()
+    }
+
+    public fun delay(delay: Duration): S {
+        initialDelay = delay
+        return self()
+    }
+
+    /** Replies with a raw HTTP response (error simulation). */
+    public suspend fun replyError(
+        status: Int,
+        body: String,
+        contentType: String,
+    ): RegisteredStub = raw(status, body, contentType, emptyMap(), errorPathSuffix, errorPriority, errorMatch)
+
+    @Suppress("LongParameterList")
+    internal suspend fun raw(
+        status: Int,
+        body: String,
+        contentType: String,
+        headers: Map<String, String>,
+        pathSuffix: String = "",
+        priority: Int = 0,
+        extraMatch: List<JsonObject> = emptyList(),
+    ): RegisteredStub {
+        return send("raw", pathSuffix, priority, extraMatch) {
+            if (status != HttpStatusCode.OK.value) put("status", status)
+            put("body", body)
+            if (contentType != "application/json") put("contentType", contentType)
+            if (headers.isNotEmpty()) putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
+        }
+    }
+
+    private fun match(
+        jsonPath: String,
+        condition: String,
+        value: JsonElement,
+    ): S {
+        matchers += matcher(jsonPath, condition, value)
+        return self()
+    }
+
+    /** Puts `chunkDelayMs` unless it is zero. */
+    internal fun JsonObjectBuilder.putChunkDelay(chunkDelay: Duration) {
+        if (chunkDelay.inWholeMilliseconds != 0L) put("chunkDelayMs", chunkDelay.inWholeMilliseconds)
+    }
+
+    internal suspend fun send(
+        kind: String,
+        pathSuffix: String = "",
+        priority: Int = 0,
+        extraMatch: List<JsonObject> = emptyList(),
+        fields: JsonObjectBuilder.() -> Unit,
+    ): RegisteredStub {
+        val stub =
+            buildJsonObject {
+                put("method", method)
+                put("path", path + pathSuffix)
+                if (headers.isNotEmpty()) {
+                    putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
+                }
+                if (bodyContains.isNotEmpty()) putJsonArray("bodyContains") { bodyContains.forEach { add(it) } }
+                if (matchers.isNotEmpty() || extraMatch.isNotEmpty()) {
+                    putJsonArray("match") { (matchers + extraMatch).forEach { add(it) } }
+                }
+                if (once) put("once", true)
+                if (priority != 0) put("priority", priority)
+                putJsonObject("respond") {
+                    put("kind", kind)
+                    if (initialDelay.inWholeMilliseconds != 0L) put("delayMs", initialDelay.inWholeMilliseconds)
+                    fields()
+                }
+            }
+        return RegisteredStub(server, server.register(stub.toString()))
+    }
+}
+
+internal fun matcher(
+    jsonPath: String,
+    condition: String,
+    value: JsonElement,
+): JsonObject =
+    buildJsonObject {
+        put("path", jsonPath)
+        put(condition, value)
+    }

@@ -6,4 +6,4 @@
 - When a suite differentiates requests through sampling parameters, generate the suite's per-test values in `@BeforeEach` and use the same values in the stub and SDK request. Verify optional or omitted parameters explicitly when their absence is the scenario.
 - Use the provider SDK as the primary client. Add LangChain4j and Spring AI smoke coverage for the integrations in scope. Configure model names, request options and message text consistently with the stub. Inspect the scoped journal when an adapter selects a different endpoint.
 
-Examples in this repository. [Multiplatform tests](../../../../jvm/mokksy-client-kotlin/src/commonTest/kotlin/dev/mokksy/client/kt/MokksyServerCommonTest.kt) · [Scope and cleanup tests](../../../../jvm/mokksy-client-kotlin/src/jvmTest/kotlin/dev/mokksy/client/kt/ScopeTest.kt)
+Examples in this repository. [Multiplatform tests](../../../../jvm/mokksy-client-kotlin/src/commonTest/kotlin/dev/mokksy/kotlin/client/MokksyServerCommonTest.kt) · [Scope and cleanup tests](../../../../jvm/mokksy-client-kotlin/src/jvmTest/kotlin/dev/mokksy/kotlin/client/ScopeTest.kt)

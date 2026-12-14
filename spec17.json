@@ -1,6 +1,6 @@
 {
   "tests": [
-    "jvm/ai-mocks-a2a-models/src/commonTest",
+    "jvm/a2a-models/src/commonTest",
     "jvm/conformance/src/test",
     "jvm/mokksy-client-kotlin/src/commonTest",
     "jvm/mokksy-client-kotlin/src/jvmTest",

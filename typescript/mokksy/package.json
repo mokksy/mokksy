@@ -1,6 +1,6 @@
 {
   "name": "@mokksy/mokksy",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-alpha.1",
   "description": "Start the Mokksy mock server and register stubs from tests",
   "type": "module",
   "main": "./dist/index.js",

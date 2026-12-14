@@ -3,7 +3,7 @@ package dev.mokksy.gemini.conformance
 import dev.langchain4j.data.message.UserMessage.userMessage
 import dev.langchain4j.model.chat.request.ChatRequest
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel
-import dev.mokksy.client.kt.gemini.responds
+import dev.mokksy.kotlin.client.gemini.responds
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test

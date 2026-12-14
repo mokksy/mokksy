@@ -34,7 +34,7 @@ sourceSets {
 
 dependencies {
     dokka(project(":a2a-client"))
-    dokka(project(":ai-mocks-a2a-models"))
+    dokka(project(":a2a-models"))
     dokka(project(":mokksy-client"))
     dokka(project(":mokksy-client-kotlin"))
     dokka(project(":mokksy-server"))
