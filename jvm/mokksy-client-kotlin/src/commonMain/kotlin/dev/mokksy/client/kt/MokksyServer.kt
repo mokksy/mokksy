@@ -260,6 +260,12 @@ public class MokksyServer private constructor(
     public companion object {
         /** Connects to a server that is already running. [close] leaves it running. */
         public suspend fun connect(baseUrl: String): MokksyServer {
+            // a relative URL would resolve against localhost and could hit an unrelated service
+            val scheme = baseUrl.substringBefore("://", "").lowercase()
+            val host = baseUrl.substringAfter("://", "").substringBefore('/').substringBefore(':')
+            require(scheme in setOf("http", "https") && host.isNotBlank() && ' ' !in host) {
+                "Not an absolute http(s) URL: '$baseUrl'"
+            }
             val server = MokksyServer(baseUrl.trimEnd('/'))
             val failure = "Cannot reach mokksy at $baseUrl"
             var connected = false

@@ -9,31 +9,31 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class OllamaTest {
-  static MokksyServer mokksy;
+  MokksyServer mokksy;
   static final HttpClient http = HttpClient.newHttpClient();
 
-  @BeforeAll
-  static void start() {
+  @BeforeEach
+  void start() {
     mokksy = MokksyServer.shared().scope();
   }
 
-  @AfterAll
-  static void stop() {
+  @AfterEach
+  void stop() {
     mokksy.close();
   }
 
-  private static String post(String path, String json) throws Exception {
+  private String post(String path, String json) throws Exception {
     var req = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path))
         .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json)).build();
     return http.send(req, HttpResponse.BodyHandlers.ofString()).body();
   }
 
-  private static String chatBody(String model, String user, boolean stream) {
+  private String chatBody(String model, String user, boolean stream) {
     return "{\"model\":\"" + model + "\",\"stream\":" + stream + ",\"messages\":[{\"role\":\"user\",\"content\":\"" + user + "\"}]}";
   }
 

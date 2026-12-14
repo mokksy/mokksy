@@ -1,7 +1,6 @@
 package dev.mokksy.client.kt
 
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
@@ -31,7 +30,18 @@ internal class ConfiguredTest {
     @Test
     suspend fun `open rejects an invalid URL`() {
         // [CLIENT-12]
-        shouldThrowAny { MokksyServer.open(url = "") }
+        listOf(
+            "",
+            "localhost:8080",
+            "/relative",
+            "ftp://host",
+            "http://",
+            "http:///x",
+            "http://:8080",
+            "http:// bad",
+        ).forEach { url ->
+            shouldThrow<IllegalArgumentException> { MokksyServer.open(url = url) }
+        }
     }
 
     @Test

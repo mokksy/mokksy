@@ -9,29 +9,29 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class McpTest {
-  static MokksyServer mokksy;
+  MokksyServer mokksy;
   static final HttpClient http = HttpClient.newHttpClient();
 
-  @BeforeAll
-  static void start() {
+  @BeforeEach
+  void start() {
     mokksy = MokksyServer.shared().scope();
   }
 
-  @AfterAll
-  static void stop() {
+  @AfterEach
+  void stop() {
     mokksy.close();
   }
 
-  private static JsonNode json(String text) throws Exception {
+  private JsonNode json(String text) throws Exception {
     return new ObjectMapper().readTree(text);
   }
 
-  private static HttpResponse<String> rpc(String path, int id, String method, String params) throws Exception {
+  private HttpResponse<String> rpc(String path, int id, String method, String params) throws Exception {
     var body = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"" + method + "\",\"params\":" + params + "}";
     return http.send(HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path))
         .header("content-type", "application/json").header("accept", "application/json, text/event-stream")

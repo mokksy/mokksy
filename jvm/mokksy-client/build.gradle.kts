@@ -37,7 +37,6 @@ dependencies {
     testImplementation(libs.langchain4j.anthropic)
     testImplementation(libs.junit.jupiter.params)
     testImplementation(platform(libs.langchain4j.bom))
-    testImplementation(libs.system.stubs)
 }
 
 tasks.test {

@@ -6,6 +6,7 @@ import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -20,28 +21,32 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class AnthropicErrorsTest {
 
-    private static final MokksyServer MOCK = MokksyServer.shared().scope();
-
     public static final Duration TIMEOUT = Duration.ofSeconds(3);
 
-    private static final ChatModel model = AnthropicChatModel.builder()
-        .apiKey("dummy-key")
-        .baseUrl(MOCK.baseUrl() + "/v1")
-        .modelName(CLAUDE_HAIKU_4_5_20251001)
-        .maxTokens(20)
-        .timeout(TIMEOUT)
-        .logRequests(true)
-        .logResponses(true)
-        .build();
+    private MokksyServer MOCK;
+    private ChatModel model;
 
-    @org.junit.jupiter.api.AfterAll
-    static void stop() {
-        MOCK.close();
+    @BeforeEach
+    void start() {
+        MOCK = MokksyServer.shared().scope();
+        model = AnthropicChatModel.builder()
+            .apiKey("dummy-key")
+            .baseUrl(MOCK.baseUrl() + "/v1")
+            .modelName(CLAUDE_HAIKU_4_5_20251001)
+            .maxTokens(20)
+            .timeout(TIMEOUT)
+            .logRequests(true)
+            .logResponses(true)
+            .build();
     }
 
     @AfterEach
-    void afterEach() {
-        MOCK.verifyNoUnexpectedRequests();
+    void stop() {
+        try {
+            MOCK.verifyNoUnexpectedRequests();
+        } finally {
+            MOCK.close();
+        }
     }
 
     /**

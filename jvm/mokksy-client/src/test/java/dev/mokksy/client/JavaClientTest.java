@@ -8,21 +8,25 @@ import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class JavaClientTest {
-  static MokksyServer mokksy;
+  MokksyServer mokksy;
 
-  @BeforeAll
-  static void start() {
+  @BeforeEach
+  void start() {
     mokksy = MokksyServer.shared().scope();
   }
 
-  @AfterAll
-  static void stop() {
-    mokksy.close();
+  @AfterEach
+  void stop() {
+    try {
+      mokksy.verifyNoUnexpectedRequests();
+    } finally {
+      mokksy.close();
+    }
   }
 
   @Test
@@ -41,7 +45,6 @@ class JavaClientTest {
       s.stream().flatMap(c -> c.choices().stream()).flatMap(c -> c.delta().content().stream()).forEach(sb::append);
     }
     assertThat(sb).hasToString("abc");
-    mokksy.verifyNoUnexpectedRequests();
   }
 
   @Test
@@ -119,7 +122,7 @@ class JavaClientTest {
         .hasMessageContaining("unknown respond.kind");
   }
 
-  private static ChatCompletionCreateParams params(String model, String user) {
+  private ChatCompletionCreateParams params(String model, String user) {
     return ChatCompletionCreateParams.builder().model(ChatModel.of(model)).addUserMessage(user).build();
   }
 }

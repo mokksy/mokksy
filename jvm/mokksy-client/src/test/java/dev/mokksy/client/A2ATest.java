@@ -8,30 +8,30 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** A2A 1.0.0 payload shapes (PascalCase methods, TASK_STATE_* enums, no `kind`); the server is version-agnostic. */
 class A2ATest {
-  static MokksyServer mokksy;
+  MokksyServer mokksy;
   static final HttpClient http = HttpClient.newHttpClient();
 
-  @BeforeAll
-  static void start() {
+  @BeforeEach
+  void start() {
     mokksy = MokksyServer.shared().scope();
   }
 
-  @AfterAll
-  static void stop() {
+  @AfterEach
+  void stop() {
     mokksy.close();
   }
 
-  private static com.fasterxml.jackson.databind.JsonNode json(String text) throws Exception {
+  private com.fasterxml.jackson.databind.JsonNode json(String text) throws Exception {
     return new com.fasterxml.jackson.databind.ObjectMapper().readTree(text);
   }
 
-  private static HttpResponse<String> rpc(String path, String id, String method) throws Exception {
+  private HttpResponse<String> rpc(String path, String id, String method) throws Exception {
     var body = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"" + method + "\",\"params\":{}}";
     return http.send(HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path))
         .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),

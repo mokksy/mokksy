@@ -10,6 +10,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RemoteServerTest {
   @Test
@@ -37,10 +39,11 @@ class RemoteServerTest {
         HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
   }
 
-  @Test
-  void openRejectsInvalidUrl() {
+  @ParameterizedTest
+  @ValueSource(strings = {"", "localhost:8080", "/relative", "ftp://host", "http://", "http:///x", "http://:8080", "http:// bad"})
+  void openRejectsInvalidUrl(String url) {
     // [CLIENT-12]
-    assertThatThrownBy(() -> MokksyServer.open("", null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> MokksyServer.open(url, null)).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

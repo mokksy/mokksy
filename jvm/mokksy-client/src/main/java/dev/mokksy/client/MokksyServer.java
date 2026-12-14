@@ -129,7 +129,14 @@ public final class MokksyServer implements Server {
    * }</pre>
    */
   public static MokksyServer connect(String baseUrl) {
-    var client = new MokksyServer(new Remote(baseUrl.replaceAll("/+$", "")));
+    // a relative URL must not reach the health request: it could hit an unrelated service
+    var uri = URI.create(baseUrl);
+    if (uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+      throw new IllegalArgumentException("Not an absolute http(s) URL: '" + baseUrl + "'");
+    }
+    var end = baseUrl.length();
+    while (end > 0 && baseUrl.charAt(end - 1) == '/') end--; // linear, unlike "/+$" (CodeQL java/polynomial-redos)
+    var client = new MokksyServer(new Remote(baseUrl.substring(0, end)));
     var health = HttpRequest.newBuilder(URI.create(client.baseUrl() + "/__mokksy/health"))
         .timeout(java.time.Duration.ofSeconds(5))
         .build();

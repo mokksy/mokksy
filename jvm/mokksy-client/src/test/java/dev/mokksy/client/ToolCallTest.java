@@ -17,23 +17,23 @@ import com.openai.models.chat.completions.ChatCompletionToolMessageParam;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Two-turn agent loops: the model asks for a tool, then answers once it sees the result. */
 class ToolCallTest {
   static final String ARGUMENTS = "{\"city\":\"Tallinn\"}";
-  static MokksyServer mokksy;
+  MokksyServer mokksy;
 
-  @BeforeAll
-  static void start() {
+  @BeforeEach
+  void start() {
     mokksy = MokksyServer.shared().scope();
   }
 
-  @AfterAll
-  static void stop() {
+  @AfterEach
+  void stop() {
     mokksy.close();
   }
 

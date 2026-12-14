@@ -10,25 +10,25 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class StreamingTest {
-  static MokksyServer mokksy;
+  MokksyServer mokksy;
   static final HttpClient http = HttpClient.newHttpClient();
 
-  @BeforeAll
-  static void start() {
+  @BeforeEach
+  void start() {
     mokksy = MokksyServer.shared().scope();
   }
 
-  @AfterAll
-  static void stop() {
+  @AfterEach
+  void stop() {
     mokksy.close();
   }
 
-  private static HttpResponse<java.io.InputStream> open(String path) throws Exception {
+  private HttpResponse<java.io.InputStream> open(String path) throws Exception {
     return http.send(HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path))
         .POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.ofInputStream());
   }

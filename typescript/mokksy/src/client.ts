@@ -19,7 +19,9 @@ export class MokksyClient implements StubAdmin {
   #ownedServer: MokksyServer | undefined;
 
   constructor(baseUrl: string, scope?: string) {
-    this.#root = baseUrl.replace(/\/+$/, "");
+    let end = baseUrl.length;
+    while (end > 0 && baseUrl[end - 1] === "/") end--; // linear, unlike /\/+$/ (CodeQL js/polynomial-redos)
+    this.#root = baseUrl.slice(0, end);
     this.#scope = scope;
     this.baseUrl = scope ? `${this.#root}/__scope/${scope}` : this.#root;
   }
