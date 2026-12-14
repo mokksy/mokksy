@@ -37,10 +37,10 @@ jobs:
           V=${files[0]#dl/mokksy-}
           V=${V%-linux-x86_64.tar.gz}
 
-          # <brew os> <platform prefix>
+          # <brew os> <platform prefix> <brew cpu>:<arch>...; macOS ships arm64 only, so Intel Macs get no bottle URL
           section() {
             printf '  on_%s do\n' "$1"
-            for pair in arm:aarch64 intel:x86_64; do
+            for pair in "${@:3}"; do
               f=mokksy-$V-$2-${pair#*:}.tar.gz
               sha=$(cut -d' ' -f1 "dl/$f.sha256")
               printf '    on_%s do\n      url "https://github.com/%s/releases/download/%s/%s"\n      sha256 "%s"\n    end\n' \
@@ -55,8 +55,8 @@ jobs:
           {
             sed -n '1,/^  # Begin stable release$/p' "$formula"
             printf '  version "%s"\n\n' "${TAG#v}"
-            section macos macos
-            section linux linux
+            section macos macos arm:aarch64
+            section linux linux arm:aarch64 intel:x86_64
             sed -n '/^  # End stable release$/,$p' "$formula"
           } > dl/formula.rb
           mv dl/formula.rb "$formula"

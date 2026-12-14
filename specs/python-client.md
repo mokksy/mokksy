@@ -11,7 +11,7 @@ The first release exposes a synchronous control API. Async SDK tests can configu
 
 ## Packaging
 
-- **PY-10** MUST — Build platform wheels with maturin's `bin` bindings from `rust/crates/mokksy`. Each wheel ships the pure-Python client and the executable for one of the six targets in [binaries.yml](../.github/workflows/binaries.yml). (manual)
+- **PY-10** MUST — Build platform wheels with maturin's `bin` bindings from `rust/crates/mokksy`. Each wheel ships the pure-Python client and the executable for one of the four targets in [binaries.yml](../.github/workflows/binaries.yml). (manual)
 - **PY-11** MUST — Derive the wheel version from the Cargo package version using PEP 440 notation (`1.0.0-rc.1` becomes `1.0.0rc1`). (manual)
 - **PY-12** MUST — From a wheel installed in a fresh virtual environment outside the checkout, `mokksy --version` reports the bundled executable's version and `MokksyServer.start()` works with `MOKKSY_BIN` unset. (manual)
 

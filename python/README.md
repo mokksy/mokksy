@@ -9,7 +9,7 @@ the request journal. Requires Python 3.13+. The only dependency is `httpx`.
 Not published to PyPI yet. Build a wheel from `python/` with `uvx --from "maturin>=1.9,<2" maturin build`, or take the
 wheel artifacts of the `Build Python wheels` workflow, and `pip install` the `.whl`.
 
-The wheel bundles the `mokksy` executable for the platform (Linux, macOS and Windows on x86_64 and aarch64), so there is
+The wheel bundles the `mokksy` executable for the platform (Linux x86_64 and aarch64, macOS aarch64, Windows x86_64), so there is
 nothing else to install. `MokksyServer.start()` runs the first executable it finds:
 
 1. the `binary=` argument

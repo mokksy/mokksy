@@ -27,9 +27,9 @@ tasks.jar { manifest { attributes("Main-Class" to "dev.mokksy.server.ServerBinar
 
 val checkBinaries = tasks.register("checkBinaries") {
     val required =
-        listOf("linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64")
+        listOf("linux-x86_64", "linux-aarch64", "macos-aarch64")
             .map { binaries.file("$it/mokksy").asFile } +
-            listOf("windows-x86_64", "windows-aarch64")
+            listOf("windows-x86_64")
                 .map { binaries.file("$it/mokksy.exe").asFile }
     doLast {
         val missing = required.filterNot { it.isFile }

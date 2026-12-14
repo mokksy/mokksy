@@ -154,8 +154,8 @@ brew install mokksy
 ```
 
 Or download an archive from [Releases](https://github.com/mokksy/mokksy/releases):
-`mokksy-<version>-<platform>.tar.gz` (`.zip` on Windows), where `<platform>` is `linux`, `macos` or `windows`
-followed by `-x86_64` or `-aarch64`. Each has a `.sha256` file:
+`mokksy-<version>-<platform>.tar.gz` (`.zip` on Windows), where `<platform>` is `linux-x86_64`, `linux-aarch64`,
+`macos-aarch64` or `windows-x86_64`. Each has a `.sha256` file:
 
 ```shell
 shasum -a 256 -c mokksy-<version>-<platform>.tar.gz.sha256

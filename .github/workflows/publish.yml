@@ -77,7 +77,7 @@ jobs:
           ./gradlew -Pversion="$VERSION" :mokksy-server:checkBinaries publishToMavenLocal
           jar=~/.m2/repository/dev/mokksy/mokksy-server/$VERSION/mokksy-server-$VERSION.jar
           unzip -l "$jar" | grep 'dev/mokksy/bin/.*/mokksy'
-          [ "$(unzip -l "$jar" | grep -c 'dev/mokksy/bin/.*/mokksy')" = 6 ]
+          [ "$(unzip -l "$jar" | grep -c 'dev/mokksy/bin/.*/mokksy')" = 4 ]
           (cd "$RUNNER_TEMP" && java -jar "$jar" --version)
           find ~/.m2/repository/dev/mokksy -path "*/$VERSION/*.pom" | sort
 
