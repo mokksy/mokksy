@@ -190,3 +190,10 @@ jvm/*/bin/
 
 # local release script with credentials
 /publish.sh
+
+### Python
+__pycache__/
+.venv/
+.pytest_cache/
+.pyright/
+*.pyc
