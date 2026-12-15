@@ -7,7 +7,6 @@ import dev.mokksy.aimocks.shim.java
 import dev.mokksy.client.openai.OpenaiChatStub
 import dev.mokksy.client.openai.EmbeddingsStub
 import dev.mokksy.client.openai.ModerationStub
-import dev.mokksy.client.openai.ResponsesStub
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 
@@ -41,13 +40,6 @@ open class MockOpenai(
         val stub = server.openai().moderation()
         ModerationRequestSpec(stub).apply(block)
         return ModerationStep(stub)
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    fun responses(name: String? = null, block: ResponsesRequestSpec.() -> Unit): ResponsesStep {
-        val stub = server.openai().responses()
-        ResponsesRequestSpec(stub).apply(block)
-        return ResponsesStep(stub)
     }
 }
 
@@ -212,45 +204,5 @@ class ModerationStep(private val stub: ModerationStub) {
     fun respondsError(type: kotlin.reflect.KClass<*> = String::class, block: ErrorReply.() -> Unit) {
         val r = ErrorReply().apply(block)
         stub.delay(r.delay.java()).replyError(r.httpStatus.value, r.body, r.contentType.toString())
-    }
-}
-
-class ResponsesRequestSpec(private val stub: ResponsesStub) {
-    var model: String? = null
-        set(v) { field = v; v?.let(stub::model) }
-    var temperature: Double? = null
-        set(v) { field = v; v?.let(stub::temperature) }
-    var maxTokens: Long? = null
-        set(v) { field = v; v?.let(stub::maxOutputTokens) }
-
-    fun instructionsContains(text: String) { stub.instructionsContains(text) }
-
-    fun systemMessageContains(text: String) { stub.instructionsContains(text) }
-
-    fun userMessageContains(text: String) { stub.userMessageContains(text) }
-
-    fun containsInputImageWithUrl(url: String) { stub.inputContains(url) }
-
-    /** Matches the image as a URL-safe base64 data URL, like the legacy mock. */
-    fun containsInputImageWithUrl(url: java.net.URL) {
-        val mime = if (url.path.endsWith(".png")) "image/png" else "image/jpeg"
-        stub.inputContains("data:$mime;base64," + java.util.Base64.getUrlEncoder().encodeToString(url.readBytes()))
-    }
-
-    fun containsInputFileWithNamed(name: String) { stub.inputContains(name) }
-
-    fun containsInputFileWithId(id: String) { stub.inputContains(id) }
-}
-
-class ResponsesReply {
-    var assistantContent: String = ""
-    var finishReason: String? = null
-    var delay: Duration = Duration.ZERO
-}
-
-class ResponsesStep(private val stub: ResponsesStub) {
-    infix fun responds(block: ResponsesReply.() -> Unit) {
-        val r = ResponsesReply().apply(block)
-        stub.delay(r.delay.java()).replyText(r.assistantContent)
     }
 }

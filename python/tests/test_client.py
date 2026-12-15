@@ -146,7 +146,7 @@ def test_register_unknown_kind_is_rejected(mokksy: MokksyClient) -> None:
 
 
 def test_remove_stub_true_then_false(mokksy: MokksyClient) -> None:
-    # [CLIENT-32]
+    # [CLIENT-30, CLIENT-32]
     stub = mokksy.stub("GET", "/gone").reply_text("x")
     assert mokksy.remove_stub(stub.id) is True
     assert mokksy.remove_stub(stub.id) is False

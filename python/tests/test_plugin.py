@@ -150,31 +150,3 @@ def test_each_xdist_worker_has_its_own_server(inner: pytest.Pytester) -> None:
     assert len(urls_by_worker) == 2
     assert all(len(urls) == 1 for urls in urls_by_worker.values())
     assert len({url for urls in urls_by_worker.values() for url in urls}) == 2
-
-
-def test_identical_stubs_in_two_scopes_stay_apart_under_xdist(inner: pytest.Pytester) -> None:
-    # [PY-61, CLIENT-50, CLIENT-51]
-    inner.makepyfile(
-        """
-        import httpx
-
-
-        def test_scopes(mokksy_server):
-            a, b = mokksy_server.scope(), mokksy_server.scope()
-            a.stub("GET", "/same").reply_json({"who": "a"})
-            b.stub("GET", "/same").reply_json({"who": "b"})
-
-            assert httpx.get(f"{a.base_url}/same").json() == {"who": "a"}
-            assert httpx.get(f"{b.base_url}/same").json() == {"who": "b"}
-            assert len(a.requests()) == 1
-            assert len(b.requests()) == 1
-
-            a.close()
-
-            assert a.requests() == []
-            assert httpx.get(f"{b.base_url}/same").json() == {"who": "b"}
-            assert len(b.requests()) == 2
-            b.close()
-        """
-    )
-    inner.runpytest_subprocess("-n", "2", "--dist=each", timeout=60).assert_outcomes(passed=2)

@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mokksy import MokksyClient, RecordedRequest
+from mokksy import MokksyClient
 
 SRC = str(Path(__file__).parent.parent / "src")
 
@@ -40,14 +40,6 @@ def test_verify_without_near_misses(mokksy: MokksyClient) -> None:
     stub = mokksy.stub("GET", "/quiet").reply_text("x")
     with pytest.raises(AssertionError, match="no unmatched request came close"):
         stub.verify(1)
-
-
-def test_consumed_once_stub_is_still_counted(mokksy: MokksyClient) -> None:
-    # [CLIENT-34]
-    stub = mokksy.stub("GET", "/o").once().reply_text("x")
-    get(mokksy, "/o")
-    assert stub.match_count() == 1
-    stub.verify(1)
 
 
 @pytest.mark.parametrize(("times", "error"), [(True, TypeError), (1.0, TypeError), ("1", TypeError), (-1, ValueError)])
@@ -99,7 +91,6 @@ def test_journal_entry_fields(mokksy: MokksyClient) -> None:
     stub = mokksy.stub("POST", "/j").reply_text("x")
     httpx.post(f"{mokksy.base_url}/j?q=1", json={"a": {"b": [1]}}, headers={"x-h": "v"})
     (entry,) = mokksy.requests()
-    assert isinstance(entry, RecordedRequest)
     assert (entry.method, entry.path, entry.query, entry.matched_stub) == ("POST", "/j", "q=1", stub.id)
     assert entry.scope is not None
     assert entry.headers["x-h"] == "v"

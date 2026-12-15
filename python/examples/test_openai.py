@@ -184,7 +184,13 @@ def test_invalid_embedding_vectors_are_rejected_at_registration(
 
 def test_moderation(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-82]
-    stub = mokksy.openai.moderation().model(model).category("violence", 0.9, ["text", "image"]).reply_flagged(True)
+    stub = (
+        mokksy.openai.moderation()
+        .model(model)
+        .input_contains("some")
+        .category("violence", 0.9, ["text", "image"])
+        .reply_flagged(True)
+    )
 
     (result,) = client.moderations.create(model=model, input="some text").results
 

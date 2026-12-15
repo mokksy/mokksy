@@ -11,10 +11,10 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-3** MUST — Exit with code 1 and a message on stderr when the port cannot be bound.
 - **SRV-4** MUST — With `--exit-on-stdin-eof`, exit when stdin closes.
 - **SRV-5** MUST — With `--version`, print `mokksy <version>` and exit without listening.
-- **SRV-6** MUST — Limit request bodies, stub registrations included, to 2 MiB, or to `MOKKSY_MAX_BODY_BYTES` when set.
+- **SRV-6** MUST — Limit request bodies, stub registrations included, to 2 MiB, or to `MOKKSY_MAX_BODY_BYTES` when set, and answer a larger one with `413`.
 - **SRV-7** MUST — Exit with code 1 when `MOKKSY_MAX_BODY_BYTES` is not a number of bytes.
 - **SRV-8** MUST — Exit with code 1 and a usage message on stderr for an unknown flag, or for `--port`, `--host` or `--config` without a value.
-- **SRV-9** SHOULD — With `--quiet`, do not log requests and responses on stderr.
+- ~~**SRV-9** SHOULD — With `--quiet`, do not log requests and responses on stderr.~~ Retired: merged into SRV-120.
 
 ## Config file
 
@@ -38,7 +38,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-27** MUST — Reject a matcher whose non-empty `path` neither starts with `/` nor names a target of SRV-138 (with a non-empty name for `header:`, `query:` and `cookie:`).
 - **SRV-28** MUST — Reject a matcher that has none of `equals`, `equalsOrMissing`, `contains`, `matches` and `near`. When used, `equalsOrMissing` must be the only condition.
 - **SRV-29** MUST — Reject an invalid regular expression, a response status outside 200-599, content type or response header at registration.
-- **SRV-30** MUST — Answer `413` to a stub larger than the body limit (SRV-6).
+- ~~**SRV-30** MUST — Answer `413` to a stub larger than the body limit (SRV-6).~~ Retired: merged into SRV-6.
 
 ## Matching
 
@@ -96,7 +96,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
 - **SRV-142** MUST — Answer `GET /__mokksy/stubs/{id}` with the stub as listed by SRV-91 (including `matchCount`), or `404` when the ID is absent from the scopes selected by SRV-103, which includes a `once` stub that was consumed and a removed stub. A client counts matches that must survive removal with `GET /__mokksy/requests?stub={id}` (SRV-97).
 - **SRV-143** MUST — Record on an unmatched journal entry `closestStub` (`id`, `name`, `failed`): the same stub the `404` reply names as closest; omit it when no stub met a condition or the request was rejected before matching (`413`). `GET /__mokksy/unmatched?stub={id}` returns only the unmatched entries whose `closestStub.id` is that ID, across the scopes the filter admits, and an unknown ID gives an empty list, not `404`. It lists only requests that matched no stub and whose closest stub was this one: a request that matched another stub, or came closer to another stub, is not listed. Journal history that names a stub as closest reserves its ID like SRV-96's matches.
-- **SRV-144** MUST — Apply the `default:` of the OpenAPI document to every field a stub leaves out: any method matches, no `once`, priority `0`, no delay, and `raw` replies `200` as `application/json`; a client never has to send a default.
+- **SRV-144** MUST — Apply the `default:` of the OpenAPI document to every field a stub leaves out.
 - **SRV-99** MUST — Answer an unknown `/__mokksy/*` URL with `404` without journaling it.
 - **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; include in each field its `default` when the kind has a fixed one.
 
@@ -120,7 +120,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 ## Request log
 
-- **SRV-120** MUST — Log each mock request's method, path, outcome and body to stderr, unless `--quiet` (SRV-9).
+- **SRV-120** MUST — Log each mock request's method, path, outcome and body to stderr; with `--quiet`, log no requests or responses.
 - **SRV-121** MUST — Keep request header values and query strings out of the log (SRV-66).
 - **SRV-122** MUST — Truncate a logged body after 2000 characters.
 - **SRV-123** SHOULD — Color the log when stderr is a terminal; `NO_COLOR` disables color and `FORCE_COLOR` forces it. (manual)

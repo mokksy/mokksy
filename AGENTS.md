@@ -101,7 +101,10 @@ development purposes.
 - All tests within a module share a single top-level mock server instance. Do not create per-test or per-class isolated mock instances unless specifically testing negative scenarios.
 - Mock stubs are **immutable** once registered.
 - Use randomized but distinct values for `model`, `seed`, `temperature`, `topK`, `topP`, `maxOutputTokens`, etc. in `@BeforeEach` to ensure parallel safety.
-- For each LLM use their native SDK as primary test client. Add smoke-level tests using LangChain4j and SpringAI.
+- Test AI provider stubs (OpenAI, Anthropic, Gemini, Ollama, MCP, A2A) primarily with the provider's official client
+  SDK: it proves the mock's wire format is what real clients parse, which a raw-HTTP assertion cannot. Use raw HTTP
+  only for server wire-format tests and for behavior no SDK exposes. When two tests make the same SDK call, keep the
+  one that exercises the shipped client API. Add smoke-level tests using LangChain4j and Spring AI.
 
 ### Documentation
 

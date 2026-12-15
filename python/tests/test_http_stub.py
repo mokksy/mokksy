@@ -1,10 +1,14 @@
+import json
 import time
+import uuid
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
 
 import httpx
 import pytest
 
-from mokksy import Method, MokksyClient, RegisteredStub
+from mokksy import JsonValue, Method, MokksyClient, MokksyError
 
 METHODS: list[Method] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 
@@ -104,11 +108,20 @@ def test_match_near_epsilon(mokksy: MokksyClient) -> None:
     assert call(mokksy, "POST", "/e", json={"n": 1.5}).status_code == 404
 
 
-def test_match_equals_takes_native_json_values(mokksy: MokksyClient) -> None:
+@pytest.mark.parametrize("value", [{"k": [1, None]}, [1, "x", None], "plain", 1.5, True, 0])
+def test_match_equals_takes_native_json_values(mokksy: MokksyClient, value: JsonValue) -> None:
     # [PY-41]
-    mokksy.stub("POST", "/v").match_equals("/o", {"k": [1, None]}).reply_text("hit")
-    assert call(mokksy, "POST", "/v", json={"o": {"k": [1, None]}}).text == "hit"
-    assert call(mokksy, "POST", "/v", json={"o": '{"k": [1, null]}'}).status_code == 404
+    path = f"/eq-{uuid.uuid4()}"
+    stub = mokksy.stub("POST", path).match_equals("/v", value).reply_text("hit")
+    assert call(mokksy, "POST", path, json={"v": value}).text == "hit"
+    assert call(mokksy, "POST", path, json={"v": json.dumps(value)}).status_code == 404  # not sent JSON-encoded
+    stub.verify(times=1)
+
+
+def test_match_equals_rejects_json_null(mokksy: MokksyClient) -> None:
+    # [PY-41]
+    with pytest.raises(ValueError, match="null"):
+        mokksy.stub("POST", "/x").match_equals("/v", None)
 
 
 def test_once_serves_one_request_then_404_is_journaled(mokksy: MokksyClient) -> None:
@@ -117,6 +130,7 @@ def test_once_serves_one_request_then_404_is_journaled(mokksy: MokksyClient) -> 
     assert call(mokksy, "GET", "/once").text == "first"
     assert call(mokksy, "GET", "/once").status_code == 404
     assert [r.path for r in mokksy.unmatched_requests()] == ["/once"]
+    assert stub.match_count() == 1
     stub.verify(1)
 
 
@@ -136,12 +150,35 @@ def test_reply_error(mokksy: MokksyClient) -> None:
     assert r.headers["content-type"].startswith("application/json")
 
 
-def test_every_reply_returns_a_registered_stub(mokksy: MokksyClient) -> None:
-    # [CLIENT-30]
-    stubs = [
-        mokksy.stub("GET", "/r1").reply_text("a"),
-        mokksy.stub("GET", "/r2").reply_status(200),
-        mokksy.stub("GET", "/r3").reply_json(1),
-        mokksy.stub("GET", "/r4").reply_error(500, "x"),
-    ]
-    assert all(isinstance(s, RegisteredStub) and s.id for s in stubs)
+def test_agent_card_and_register_accept_read_only_mappings(mokksy: MokksyClient) -> None:
+    # [PY-41]
+    prefix = f"/{uuid.uuid4()}"
+    mokksy.agent_card(MappingProxyType({"name": "Agent"}), prefix=prefix)
+    assert httpx.get(f"{mokksy.base_url}{prefix}/.well-known/agent-card.json").json() == {"name": "Agent"}
+
+    path = f"/ro-{uuid.uuid4()}"
+    read_only: Mapping[str, JsonValue] = MappingProxyType(
+        {"method": "GET", "path": path, "respond": {"kind": "raw", "body": "ro"}}
+    )
+    stub = mokksy.register(read_only)
+    assert httpx.get(f"{mokksy.base_url}{path}").text == "ro"
+    stub.verify(times=1)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_floats_raise_value_error_before_any_admin_request(mokksy: MokksyClient, value: float) -> None:
+    # [PY-43]
+    with pytest.raises(ValueError):
+        mokksy.stream_command("any-id", "chunk", value)
+    with pytest.raises(ValueError):
+        mokksy.agent_card({"name": "Agent", "score": value})
+    with pytest.raises(ValueError):
+        mokksy.register({"method": "GET", "path": "/nan", "respond": {"kind": "raw", "body": "x", "n": value}})
+    with pytest.raises(ValueError):
+        mokksy.stub("GET", "/nan").reply_json({"n": value})
+
+
+def test_register_sends_a_string_stub_verbatim(mokksy: MokksyClient) -> None:
+    # [PY-43]
+    with pytest.raises(MokksyError, match="Stub rejected: 400"):
+        mokksy.register('{"method": "GET", "path": "/nan", "n": NaN}')

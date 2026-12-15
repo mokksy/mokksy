@@ -10,7 +10,7 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 
 ## Integration-test fixtures
 
-- **CLIENT-12** MUST — Java, Kotlin/JVM, TypeScript and Python expose `open()` with optional `url` and `binary` settings. Resolve each explicit setting before its environment counterpart (`MOKKSY_URL` or `MOKKSY_BIN`). If a URL was supplied, connect and report an invalid or unreachable URL as a setup error. Otherwise launch locally under CLIENT-13. Closing that client stops only a server it started. Shared integration fixtures using caller-managed servers register, verify and clean up within per-test scopes. `start()` always launches locally and `connect(url)` always uses its explicit URL.
+- **CLIENT-12** MUST — Java, Kotlin/JVM, TypeScript and Python expose `open()` with optional `url` and `binary` settings. Resolve each explicit setting before its environment counterpart (`MOKKSY_URL` or `MOKKSY_BIN`). If a URL was supplied, connect and report an invalid or unreachable URL as a setup error. Otherwise launch locally under CLIENT-13. Shared integration fixtures using caller-managed servers register, verify and clean up within per-test scopes. `start()` always launches locally and `connect(url)` always uses its explicit URL.
 - **CLIENT-65** MUST — Java, Kotlin/JVM and TypeScript expose `shared()`, which starts one server per process on first use under CLIENT-12 and returns a view of it to every caller. Closing that view leaves the server running. `stopShared()` and process exit stop only a server that `shared()` started locally and leave a remote server running; after `stopShared()` the next `shared()` starts or connects again.
 
 ## HTTP stubs
