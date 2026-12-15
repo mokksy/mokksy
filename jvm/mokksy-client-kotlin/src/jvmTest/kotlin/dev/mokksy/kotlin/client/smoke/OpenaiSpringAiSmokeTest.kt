@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.ai.chat.client.ChatClient
 import org.springframework.ai.openai.OpenAiChatModel
 import org.springframework.ai.openai.OpenAiChatOptions
-import org.springframework.ai.openai.api.OpenAiApi
 import kotlin.random.Random
 
 internal class OpenaiSpringAiSmokeTest : ScopedMokksyTest() {
@@ -17,13 +16,13 @@ internal class OpenaiSpringAiSmokeTest : ScopedMokksyTest() {
     private val chatClient =
         ChatClient.builder(
             OpenAiChatModel.builder()
-                .openAiApi(OpenAiApi.builder().apiKey("demo-key").baseUrl(mokksy.baseUrl()).build())
+                .options(OpenAiChatOptions.builder().apiKey("demo-key").baseUrl("${mokksy.baseUrl()}/v1").build())
                 .build(),
         ).build()
 
     private fun request(system: String) =
         chatClient.prompt().system(system).user("Just say 'Hello!'")
-            .options(OpenAiChatOptions.builder().model(modelName).build())
+            .options(OpenAiChatOptions.builder().model(modelName))
 
     @Test
     suspend fun `should respond to chat completion`() {
@@ -49,7 +48,7 @@ internal class OpenaiSpringAiSmokeTest : ScopedMokksyTest() {
 
         val text =
             request("You are a SpringAI pirate").stream().chatResponse().collectList().awaitSingle()
-                .mapNotNull { it.result.output.text }.joinToString("")
+                .mapNotNull { it.result?.output?.text }.joinToString("")
 
         text shouldBe "Ahoy there, matey!"
     }

@@ -32,7 +32,6 @@ internal abstract class AbstractSpringAiTest : AbstractMockOllamaTest() {
                     .seed(seedValue)
                     .model(modelName)
                     .topK(topKValue.toInt())
-                    .topP(topPValue)
-                    .build(),
+                    .topP(topPValue),
             )
 }

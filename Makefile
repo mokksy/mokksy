@@ -156,6 +156,28 @@ rust-tools-check:
 .PHONY: rust-verify
 rust-verify: rust-lint rust-test
 
+# --- Dependency upgrades --------------------------------------------------
+
+.PHONY: rust-upgrade
+rust-upgrade:
+	@echo "🦀 Upgrading Rust dependencies..."
+	@cd rust && cargo update
+
+# package.json versions are pinned, so npm-check-updates rewrites them before the lockfile is refreshed
+.PHONY: ts-upgrade
+ts-upgrade:
+	@echo "🟦 Upgrading TypeScript dependencies..."
+	@cd typescript && npx --yes npm-check-updates --workspaces --root -u && npm install --no-audit --no-fund
+
+.PHONY: py-upgrade
+py-upgrade:
+	@echo "🐍 Upgrading Python dependencies..."
+	@cd python && uv lock --upgrade
+
+# Upgrades Rust, TypeScript and Python dependencies (JVM is left to Renovate); review the diff and run `make all` afterwards
+.PHONY: upgrade
+upgrade: rust-upgrade ts-upgrade py-upgrade
+
 .PHONY: all
 all: clean format lint rust-fmt py-format ci py-package-test knit apidocs
 

@@ -98,9 +98,10 @@ internal class OllamaChatCompletionSpringAiTest : AbstractSpringAiTest() {
             requireNotNull(api.chat(request))
 
         response.doneReason() shouldBe "stop"
-        response.message().content() shouldBe ""
+        val message = response.message().shouldNotBeNull()
+        message.content() shouldBe ""
 
-        val toolCall = response.message().toolCalls().shouldNotBeNull().single()
+        val toolCall = message.toolCalls().shouldNotBeNull().single()
         toolCall.id() shouldBe toolCallId
         toolCall.function().name() shouldBe "get_weather"
         toolCall.function().arguments() shouldBe mapOf("city" to "Tokyo")
