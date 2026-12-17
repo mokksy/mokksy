@@ -144,7 +144,7 @@ fn unknown_flags_and_missing_values_stop_the_start_with_usage() {
 
 #[tokio::test]
 async fn quiet_silences_the_request_log() {
-    // [SRV-9]
+    // [SRV-120]
     let server = Server::start(mokksy().arg("--quiet"));
     assert_eq!(reqwest::get(format!("{}/nothing", server.url)).await.unwrap().status(), 404);
     assert_eq!(server.finish(), "");
@@ -171,7 +171,7 @@ async fn port_zero_picks_a_free_port() {
 
 #[tokio::test]
 async fn the_body_limit_is_2_mib_or_the_environment_setting_and_covers_stubs() {
-    // [SRV-6, SRV-30]
+    // [SRV-6]
     let big_stub = |len: usize| serde_json::json!({"path": "/p", "respond": {"kind": "raw", "body": "x".repeat(len)}});
     let post_stub = |url: String, stub: serde_json::Value| async move {
         status(reqwest::Method::POST, format!("{url}/__mokksy/stubs"), stub.to_string()).await

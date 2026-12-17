@@ -1,6 +1,6 @@
 # Python client
 
-The `mokksy` package lets Python tests start the Rust mock server or connect to a running instance, configure stubs, and point the SDK under test at `base_url`. Python adopts the shared requirements CLIENT-10 through CLIENT-13, CLIENT-20 through CLIENT-29, CLIENT-30 through CLIENT-36, CLIENT-40 through CLIENT-42, CLIENT-50, CLIENT-51 and CLIENT-60 through CLIENT-63 as applicable. It excludes CLIENT-64 (the TypeScript `dist/`; PY-12 is the analog) and CLIENT-65 (`shared()`; the pytest session fixture replaces it). [Client contract](clients.md) · [AI-Mocks provider contract](ai-mocks.md) · [Server contract](mokksy.md)
+The `mokksy` package lets Python tests start the Rust mock server or connect to a running instance, configure stubs, and point the SDK under test at `base_url`. Python adopts the shared requirements CLIENT-10 through CLIENT-13, CLIENT-20 through CLIENT-36, CLIENT-40 through CLIENT-42, CLIENT-50, CLIENT-51 and CLIENT-60 through CLIENT-63 as applicable. It excludes CLIENT-64 (the TypeScript `dist/`; PY-12 is the analog) and CLIENT-65 (`shared()`; the pytest session fixture replaces it). [Client contract](clients.md) · [AI-Mocks provider contract](ai-mocks.md) · [Server contract](mokksy.md)
 
 The first release exposes a synchronous control API. Async SDK tests can configure stubs in a synchronous pytest fixture and use the fixture's URL with their async SDK.
 
@@ -21,7 +21,7 @@ The first release exposes a synchronous control API. Async SDK tests can configu
 - **PY-21** MUST — Accept a string or path object for `binary` under CLIENT-13. For default lookup, search for a Cargo debug or release build under `rust/target` in the working directory or a parent, then the wheel's executable, then `mokksy` on `PATH`.
 - **PY-22** MUST — Raise `MokksyError` with the executable and failure reason if launch fails, the process exits before readiness, the readiness line is invalid, or the startup deadline expires. Reap any child started by the failed call before returning the error.
 - **PY-23** MUST — Expose local server request logs through Python's `mokksy.server` logger without configuring root logging. Arrange for the child's stdin to close when the interpreter exits, so SRV-4 stops the process.
-- **PY-24** MUST — Both the local client returned by `MokksyServer.start()` and the remote client returned by `MokksyClient.connect(url)` support `with`, as does the client returned by `scope()`. Entering yields the client. Exiting calls `close()` on success or exception and lets the body exception propagate. A successful `close()` releases the resources owned by that client according to CLIENT-11 and CLIENT-51. Repeated calls after success have no effect.
+- **PY-24** MUST — Both the local client returned by `MokksyServer.start()` and the remote client returned by `MokksyClient.connect(url)` support `with`, as does the client returned by `scope()`. Entering yields the client. Exiting calls `close()` on success or exception and lets the body exception propagate. Repeated `close()` calls after a successful one have no effect.
 
 - **PY-25** MUST — Expose CLIENT-12 as `MokksyClient.open(*, url=None, binary=None)` with the context manager behavior in PY-24.
 
@@ -39,7 +39,7 @@ The first release exposes a synchronous control API. Async SDK tests can configu
 ## pytest
 
 - **PY-60** MUST — Discover the plugin through the `pytest11` entry point. On first use, the session-scoped `mokksy_server` fixture obtains a server client under CLIENT-12 and closes the client at teardown. The function-scoped `mokksy` yield fixture opens a new scope per test and closes it even when the test fails. Both fixtures are opt-in through fixture requests. `import mokksy` and the standalone API work without pytest installed. [pytest plugin discovery](https://docs.pytest.org/en/stable/how-to/writing_plugins.html#making-your-plugin-installable-by-others) · [Fixture teardown](https://docs.pytest.org/en/stable/how-to/fixtures.html#teardown-cleanup-aka-fixture-finalization)
-- **PY-61** MUST — With `pytest-xdist`, reuse one session fixture per worker that requests it. Test scope isolation on the same server with identical method and path matchers in two scopes. Verify that each scope sees its own replies and journal entries, and that closing one scope leaves the other usable. [xdist fixture scope](https://pytest-xdist.readthedocs.io/en/stable/how-to.html#making-session-scoped-fixtures-execute-only-once)
+- **PY-61** MUST — With `pytest-xdist`, reuse one session fixture per worker that requests it. [xdist fixture scope](https://pytest-xdist.readthedocs.io/en/stable/how-to.html#making-session-scoped-fixtures-execute-only-once)
 
 ### Example
 

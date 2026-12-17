@@ -1,0 +1,57 @@
+import json
+
+from raw_http import chat_body, post, unique
+
+from mokksy import MokksyClient
+
+
+def test_ollama_chat_matchers_and_error_priority(mokksy: MokksyClient) -> None:
+    # [CLIENT-36, CLIENT-23]
+    model = unique("llama")
+    stub = (
+        mokksy.ollama.chat()
+        .model(model)
+        .temperature(0.7)
+        .top_p(0.9)
+        .top_k(40)
+        .seed(1)
+        .max_tokens(20)
+        .user_message_contains("hello")
+        .system_message_contains("terse")
+        .reply_text("hey")
+    )
+    options = {"temperature": 0.699999988, "top_p": 0.9, "top_k": 40, "seed": 1, "num_predict": 20}
+    body = {
+        "model": model,
+        "stream": False,
+        "options": options,
+        "messages": [{"role": "system", "content": "be terse"}, {"role": "user", "content": "hello"}],
+    }
+    assert post(mokksy, "/api/chat", body).json()["message"]["content"] == "hey"
+    assert post(mokksy, "/api/chat", {**body, "options": {**options, "top_k": 41}}).status_code == 404
+    stub.verify(times=1)
+
+    other = unique("llama")
+    mokksy.ollama.chat().model(other).reply_text("t")
+    mokksy.ollama.chat().model(other).reply_error(500, "{}")
+    for extra in ({}, {"stream": False}, {"stream": True}):
+        assert post(mokksy, "/api/chat", chat_body(other, **extra)).status_code == 500
+
+
+def test_ollama_generate(mokksy: MokksyClient) -> None:
+    # [CLIENT-36, PY-40]
+    model = unique("llama")
+    buffered = mokksy.ollama.generate().model(model).prompt_contains("sky").system_contains("poet").reply_text("blue")
+    streamed = (
+        mokksy.ollama.generate().model(model).prompt_contains("sky").system_contains("poet").reply_stream(["bl", "ue"])
+    )
+    body = {"model": model, "prompt": "the sky", "system": "poet"}
+
+    assert post(mokksy, "/api/generate", {**body, "stream": False}).json()["response"] == "blue"
+    lines = [json.loads(line) for line in post(mokksy, "/api/generate", body).text.splitlines()]
+    assert lines[-1]["done"] is True
+    assert len(lines) >= 3
+    for wrong in ({"system": "chef"}, {"prompt": "the sea"}):
+        assert post(mokksy, "/api/generate", {**body, **wrong, "stream": False}).status_code == 404
+    buffered.verify(times=1)
+    streamed.verify(times=1)

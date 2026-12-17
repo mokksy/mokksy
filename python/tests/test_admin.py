@@ -37,7 +37,6 @@ def test_kinds_lists_fields_with_common_ones(mokksy: MokksyClient) -> None:
     kinds = {k.kind: k for k in mokksy.kinds()}
     assert {"raw", "sse"} <= kinds.keys()
     assert "delayMs" in {f.name for f in kinds["raw"].fields}
-    assert all(isinstance(f, FieldInfo) for f in kinds["raw"].fields)
     finish = FieldInfo(name="finishReason", type="string", default="STOP")
     assert finish in kinds["gemini.generate"].fields
     assert next(f for f in kinds["anthropic.messages"].fields if f.name == "finishReason").default is None

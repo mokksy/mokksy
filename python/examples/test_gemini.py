@@ -123,13 +123,15 @@ def test_usage_metadata_counts_request_and_reply_words(mokksy: MokksyClient, cli
     stub.verify(times=1)
 
 
-def test_generate_content_returns_a_function_call(mokksy: MokksyClient, client: genai.Client, model: str) -> None:
+def test_generate_content_returns_function_calls_in_order(
+    mokksy: MokksyClient, client: genai.Client, model: str
+) -> None:
     # [PY-70, SRV-78, CLIENT-29]
-    stub = mokksy.gemini.generate(model).reply_function_calls(WEATHER_CALL)
+    stub = mokksy.gemini.generate(model).reply_function_calls(WEATHER_CALL, {"name": "get_time"})
 
     response = generate(client, model, "weather?")
 
-    assert function_calls(response) == [("get_weather", {"city": "Tallinn"})]
+    assert function_calls(response) == [("get_weather", {"city": "Tallinn"}), ("get_time", {})]
     assert response.text is None
     assert finish_reason(response) == types.FinishReason.STOP
     stub.verify(times=1)
