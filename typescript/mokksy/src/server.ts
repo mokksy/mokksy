@@ -1,6 +1,15 @@
 /// <reference lib="esnext.disposable" preserve="true" />
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+function bundledBinary(): string {
+  const os = ({ linux: "linux", darwin: "macos", win32: "windows" } as Record<string, string>)[process.platform];
+  const arch = ({ x64: "x86_64", arm64: "aarch64" } as Record<string, string>)[process.arch];
+  const path = fileURLToPath(new URL(`../binaries/${os}-${arch}/mokksy${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));
+  return existsSync(path) ? path : "mokksy";
+}
 
 // kill alone leaves a wrapper's child holding the pipes; closing them gives it stdin EOF and frees Node's handles
 function abort(child: ChildProcess): void {
@@ -19,8 +28,8 @@ export class MokksyServer {
     this.baseUrl = baseUrl;
   }
 
-  /** Launches the binary (`MOKKSY_BIN`, default `mokksy` on `PATH`) on an ephemeral port. */
-  static async start(binary: string = process.env.MOKKSY_BIN ?? "mokksy"): Promise<MokksyServer> {
+  /** Launches the binary (`MOKKSY_BIN`, bundled binary, or `mokksy` on `PATH`) on an ephemeral port. */
+  static async start(binary: string = process.env.MOKKSY_BIN ?? bundledBinary()): Promise<MokksyServer> {
     // [CLIENT-13]
     const child = spawn(binary, ["--port", "0", "--exit-on-stdin-eof"], { stdio: ["pipe", "pipe", "inherit"] });
     const lines = createInterface({ input: child.stdout! });

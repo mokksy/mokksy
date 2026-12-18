@@ -45,7 +45,7 @@ mavenPublishing {
     if (shouldSignPublications) {
         signAllPublications()
     }
-    publishToMavenCentral()
+    publishToMavenCentral(automaticRelease = false)
 
     coordinates(project.group.toString(), project.name, project.version.toString())
 

@@ -80,6 +80,11 @@ py-test: $(SERVER_DEP)
 py-package-test:
 	@cd python && MOKKSY_PACKAGE_TEST=1 uv run pytest tests/test_package.py -q
 
+# Build native packages and exercise clean Python and npm consumer installs.
+.PHONY: package-smoke
+package-smoke:
+	@python3 scripts/package-smoke.py
+
 .PHONY: py-lint
 py-lint:
 	@cd python && uv run ruff check . && uv run ruff format --check .
