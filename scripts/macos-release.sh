@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 [ "$(uname -sm)" = 'Darwin arm64' ] || { echo 'Apple Silicon macOS is required' >&2; exit 1; }
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
-tag="v$version"
+tag="$version"
 out="$PWD/dist/macos-release"
 mkdir -p "$out"
 

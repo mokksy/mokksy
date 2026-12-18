@@ -24,9 +24,9 @@ jobs:
 
       - name: Ensure the prerelease exists
         run: |
-          [ "$GITHUB_REF_TYPE" = tag ] || { echo "run on a tag: gh workflow run prerelease.yml --ref v<version>"; exit 1; }
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo "run on a tag: gh workflow run prerelease.yml --ref <version>"; exit 1; }
           V=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
-          case "$TAG" in "v$V" | "v$V"-?*) ;; *) echo "tag $TAG does not match the Cargo version v$V"; exit 1 ;; esac
+          [ "$TAG" = "$V" ] || { echo "tag $TAG does not match the Cargo version $V"; exit 1; }
           [ "$(jq -r .version typescript/mokksy/package.json)" = "$V" ] \
             || { echo "typescript/mokksy/package.json is not $V"; exit 1; }
           [ "$(gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true ] \

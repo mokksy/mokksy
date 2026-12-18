@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Prerelease tag, e.g. v1.0.0"
+        description: "Prerelease tag, e.g. 1.0.0"
         required: true
 
 permissions:
@@ -27,12 +27,12 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]] || { echo "not a version tag: $TAG"; exit 1; }
+          [[ "$TAG" =~ ^[0-9][0-9A-Za-z.+-]*$ ]] || { echo "not a version tag: $TAG"; exit 1; }
           [ "$(gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true ] \
             || { echo "$TAG must be a published prerelease"; exit 1; }
           gh release download "$TAG" -p 'mokksy-*.tar.gz' -p 'mokksy-*.tar.gz.sha256' -D dl
           (cd dl && sha256sum -c ./*.sha256)
-          # the archive version has no suffix: tag v1.0.0-rc1 holds mokksy-1.0.0-*
+          # Extract the archive version to find the other platform archives.
           files=(dl/mokksy-*-linux-x86_64.tar.gz)
           V=${files[0]#dl/mokksy-}
           V=${V%-linux-x86_64.tar.gz}
@@ -54,7 +54,7 @@ jobs:
           grep -qx '  # End stable release' "$formula"
           {
             sed -n '1,/^  # Begin stable release$/p' "$formula"
-            printf '  version "%s"\n\n' "${TAG#v}"
+            printf '  version "%s"\n\n' "$TAG"
             section macos macos arm:aarch64
             section linux linux arm:aarch64 intel:x86_64
             sed -n '/^  # End stable release$/,$p' "$formula"
@@ -70,5 +70,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Formula/mokksy.rb
           git diff --cached --quiet && exit 0
-          git commit -m "mokksy ${TAG#v}"
+          git commit -m "mokksy $TAG"
           git pull --rebase && git push

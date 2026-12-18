@@ -42,7 +42,7 @@ jobs:
           TAG: ${{ inputs.release-tag }}
         run: |
           V=$(node -p "require('./typescript/mokksy/package.json').version")
-          [ "$TAG" = "v$V" ] || { echo "release tag must be v$V"; exit 1; }
+          [ "$TAG" = "$V" ] || { echo "release tag must be $V"; exit 1; }
           [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" = "$TAG" ] || { echo 'Run on the same release tag'; exit 1; }
           name="mokksy-$V-macos-aarch64.tar.gz"
           gh release download "$TAG" -p "$name" -p "$name.sha256" -D macos
