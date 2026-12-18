@@ -13,6 +13,23 @@ import('@mokksy/mokksy').then((m) => {
   if (!m.MokksyServer || !m.MokksyClient) process.exit(1);
   console.log('ok: ' + Object.keys(m).join(', '));
 })"
+platform=$(node -p '({linux:"linux",darwin:"macos",win32:"windows"})[process.platform] + "-" + ({x64:"x86_64",arm64:"aarch64"})[process.arch]')
+exe=$(node -p 'process.platform === "win32" ? "mokksy.exe" : "mokksy"')
+binary="node_modules/@mokksy/mokksy/binaries/$platform/$exe"
+if [ "${MOKKSY_PACKAGE_TEST:-0}" = 1 ] || [ -f "$pkg/binaries/$platform/$exe" ]; then
+  test -x "$binary"
+  env -u MOKKSY_BIN node --input-type=module -e '
+    // [CLIENT-13]
+    import { MokksyServer } from "@mokksy/mokksy";
+    const server = await MokksyServer.start();
+    try {
+      const response = await fetch(`${server.baseUrl}/__mokksy/health`);
+      if (!response.ok) throw new Error(`Health check failed: ${response.status}`);
+    } finally {
+      server.close();
+    }
+  '
+fi
 # the shipped declarations must typecheck for a consumer
 ln -s "$pkg/../node_modules/@types" node_modules/@types
 echo 'import { MokksyServer } from "@mokksy/mokksy"; export const s: typeof MokksyServer = MokksyServer;' > a.ts

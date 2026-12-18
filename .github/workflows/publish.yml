@@ -1,7 +1,7 @@
-name: Publish to Maven Central
+name: Stage on Maven Central
 
 # The Maven version comes from the release tag without its "v" (v1.0.0-alpha.1 publishes 1.0.0-alpha.1);
-# jvm/gradle.properties stays a SNAPSHOT. A release created with GITHUB_TOKEN fires no event: rerun by dispatch on the tag.
+# jvm/gradle.properties stays a SNAPSHOT. A release created with GITHUB_TOKEN fires no event: dispatch on the tag.
 # A manual run is a dry run unless dry-run=false: it builds and checks everything, publishes to Maven Local only,
 # and may run on a branch (version from rust/Cargo.toml).
 on:
@@ -15,7 +15,6 @@ env:
   JVM_VERSION: 17
   JVM_DISTRIBUTION: temurin
   TAG: ${{ github.event.release.tag_name || github.ref_name }}
-  # a release event has no inputs, so it always publishes
   DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
 
 jobs:
@@ -70,21 +69,34 @@ jobs:
         working-directory: jvm
         run: ./gradlew -Pversion="$VERSION" clean assemble
 
-      - name: Dry run, publish to Maven Local and check the server jar
+      - name: Check the server jar
+        working-directory: jvm
+        run: |
+          ./gradlew -Pversion="$VERSION" :mokksy-server:checkBinaries
+          jar=mokksy-server/build/libs/mokksy-server-$VERSION.jar
+          unzip -l "$jar" | grep 'dev/mokksy/bin/.*/mokksy'
+          [ "$(unzip -l "$jar" | grep -c 'dev/mokksy/bin/.*/mokksy')" = 4 ]
+          jar="$PWD/$jar"
+          (cd "$RUNNER_TEMP" && java -jar "$jar" --version)
+
+      - name: Dry run, publish to Maven Local
         if: ${{ env.DRY_RUN == 'true' }}
         working-directory: jvm
         run: |
-          ./gradlew -Pversion="$VERSION" :mokksy-server:checkBinaries publishToMavenLocal
-          jar=~/.m2/repository/dev/mokksy/mokksy-server/$VERSION/mokksy-server-$VERSION.jar
-          unzip -l "$jar" | grep 'dev/mokksy/bin/.*/mokksy'
-          [ "$(unzip -l "$jar" | grep -c 'dev/mokksy/bin/.*/mokksy')" = 4 ]
-          (cd "$RUNNER_TEMP" && java -jar "$jar" --version)
+          ./gradlew -Pversion="$VERSION" publishToMavenLocal
           find ~/.m2/repository/dev/mokksy -path "*/$VERSION/*.pom" | sort
 
-      - name: Publish to Maven Central
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ env.DRY_RUN == 'true' }}
+        with:
+          name: mokksy-server-jar
+          path: jvm/mokksy-server/build/libs/mokksy-server-${{ env.VERSION }}.jar
+          if-no-files-found: error
+
+      - name: Upload to Maven Central for manual publication
         if: ${{ env.DRY_RUN != 'true' }}
         working-directory: jvm
-        run: ./gradlew -Pversion="$VERSION" publishAllPublicationsToMavenCentralRepository
+        run: ./gradlew -Pversion="$VERSION" publishToMavenCentral
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}

@@ -48,8 +48,9 @@ Set it in these files and merge to `main`:
 
 `jvm/gradle.properties` stays `1.0.0-SNAPSHOT`: the Maven artifacts get the version from the release tag, without the `v`.
 
-Create the prerelease yourself, because a release created by a workflow does not start other workflows. Publishing it starts
-`publish.yml`, which publishes the JVM artifacts to Maven Central. Then build the server archives:
+Create the prerelease yourself. Publishing it starts `publish.yml` to upload the JVM artifacts to Maven Central for review.
+Check the deployment's validation in the Central Portal and publish it there yourself.
+Then build the server archives:
 
 ```sh
 git tag v1.0.0
@@ -77,6 +78,9 @@ linux-x86_64 unless you add platforms, e.g. `-f linux-aarch64=true -f windows=tr
 four server binaries and publishes them to Maven Local only. Pull requests build and test only linux-x86_64; the release workflows build server binaries for every platform.
 `python-wheels.yml` takes the same flags, but no release workflow runs it: dispatch it with the flags for the other
 wheels, e.g. `gh workflow run python-wheels.yml --ref v1.0.0 -f linux-aarch64=true -f windows=true -f macos=true`.
+`npm-package.yml` builds an npm tarball without publishing it; select all three optional platforms for a complete package.
+
+Run `make package-smoke` to build the host Python wheel and npm package, install them in temporary projects, and test their bundled servers. It needs Rust, uv, Python 3.13, Node, and the TypeScript workspace dependencies (`npm ci` in `typescript/`).
 
 ## Contribution terms
 

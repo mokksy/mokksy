@@ -14,12 +14,13 @@
   },
   "files": [
     "dist",
+    "binaries",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "prepack": "npm run build && cp ../../LICENSE LICENSE",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build && node -e \"require('node:fs').copyFileSync('../../LICENSE', 'LICENSE')\"",
     "test:package": "npm run build && sh scripts/smoke.sh"
   },
   "engines": {
