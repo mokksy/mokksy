@@ -26,7 +26,10 @@ elif [ "${1:-}" = upload ]; then
   [ "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$tag^{commit}")" ] || { echo "Check out $tag" >&2; exit 1; }
   remote=$(git ls-remote --exit-code origin "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)
   [ "$remote" = "$(git rev-parse HEAD)" ] || { echo "The remote $tag does not match HEAD" >&2; exit 1; }
-  git diff --quiet && git diff --cached --quiet || { echo 'Commit tracked changes before building release artifacts' >&2; exit 1; }
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo 'Commit tracked changes before building release artifacts' >&2
+    exit 1
+  fi
   [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || { echo "$tag must be a draft release" >&2; exit 1; }
   bash "$0" build
   [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ] || { echo "$tag is no longer a draft" >&2; exit 1; }
