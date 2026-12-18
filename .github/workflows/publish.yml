@@ -2,8 +2,7 @@ name: Stage on Maven Central
 
 # The Maven version comes from the release tag without its "v" (v1.0.0-alpha.1 publishes 1.0.0-alpha.1);
 # jvm/gradle.properties stays a SNAPSHOT. A release created with GITHUB_TOKEN fires no event: dispatch on the tag.
-# A manual run is a dry run unless dry-run=false: it builds and checks everything, publishes to Maven Local only,
-# and may run on a branch (version from rust/Cargo.toml).
+# A manual run is a dry run unless dry-run=false. It requires the tag's locally built macOS archive.
 on:
   release:
     types: [ published ]
@@ -22,8 +21,7 @@ jobs:
     uses: ./.github/workflows/binaries.yml
     permissions:
       contents: read
-    # a release ships every platform
-    with: { linux-aarch64: true, windows: true, macos: true }
+    with: { linux-aarch64: true, windows: true }
 
   publish:
     needs: binaries
@@ -57,13 +55,23 @@ jobs:
 
       - name: Version from the release tag
         run: |
-          if [ "$GITHUB_REF_TYPE" != tag ] && [ "$DRY_RUN" = true ]; then
-            TAG=v$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
-          fi
-          [ "$GITHUB_REF_TYPE" = tag ] || [ "$DRY_RUN" = true ] \
+          [ "$GITHUB_REF_TYPE" = tag ] \
             || { echo "run on a release tag: gh workflow run publish.yml --ref v<version> -f dry-run=false"; exit 1; }
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.+-]*)?$ ]] || { echo "not a version tag: $TAG"; exit 1; }
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
+          [ "$TAG" = "v$V" ] || { echo "tag must match Cargo version v$V"; exit 1; }
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Download the locally built macOS binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo 'Run on the release tag after uploading its macOS archive'; exit 1; }
+          name="mokksy-$VERSION-macos-aarch64.tar.gz"
+          gh release download "$TAG" -p "$name" -p "$name.sha256" -D macos
+          (cd macos && sha256sum -c "$name.sha256")
+          mkdir -p jvm/mokksy-server/binaries/macos-aarch64
+          tar -xzf "macos/$name" -C jvm/mokksy-server/binaries/macos-aarch64 mokksy
 
       - name: Assemble
         working-directory: jvm

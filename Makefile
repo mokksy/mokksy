@@ -85,6 +85,10 @@ py-package-test:
 package-smoke:
 	@python3 scripts/package-smoke.py
 
+.PHONY: macos-release
+macos-release:
+	@bash scripts/macos-release.sh $(if $(UPLOAD),upload,build)
+
 .PHONY: py-lint
 py-lint:
 	@cd python && uv run ruff check . && uv run ruff format --check .

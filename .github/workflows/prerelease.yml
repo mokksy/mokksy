@@ -29,16 +29,14 @@ jobs:
           case "$TAG" in "v$V" | "v$V"-?*) ;; *) echo "tag $TAG does not match the Cargo version v$V"; exit 1 ;; esac
           [ "$(jq -r .version typescript/mokksy/package.json)" = "$V" ] \
             || { echo "typescript/mokksy/package.json is not $V"; exit 1; }
-          gh release view "$TAG" >/dev/null 2>&1 \
-            || gh release create "$TAG" --prerelease --generate-notes --title "${TAG#v}" --verify-tag
           [ "$(gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true ] \
-            || { echo "$TAG must be a published prerelease"; exit 1; }
+            || [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] \
+            || { echo "$TAG must be a draft or published prerelease"; exit 1; }
 
   binaries:
     needs: release
     uses: ./.github/workflows/binaries.yml
-    # a release ships every platform
-    with: { linux-aarch64: true, windows: true, macos: true }
+    with: { linux-aarch64: true, windows: true }
 
   upload:
     needs: binaries
@@ -75,6 +73,6 @@ jobs:
       - name: Upload to the prerelease
         run: |
           # recheck after the build in case someone promoted the release
-          [ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = true ] \
-            || { echo "$TAG must still be a prerelease"; exit 1; }
+          [ "$(gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease or .isDraft')" = true ] \
+            || { echo "$TAG must still be a draft or prerelease"; exit 1; }
           gh release upload "$TAG" dist/* --clobber
