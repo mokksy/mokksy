@@ -79,12 +79,14 @@ python -m twine check dist/python/*/*.whl
 tar -tzf dist/npm/*.tgz
 ```
 
-Publish the verified Python and npm artifacts yourself. The npm `alpha` tag keeps this prerelease from becoming the
-default `latest` version. PyPI users can install it with `pip install --pre mokksy` or an explicit version.
+Publish the verified Python artifacts yourself. The npm package publishes from CI: run `npm-package.yml` with
+`-f publish=true` (and `-f npm-tag=alpha`), then approve the `npm` environment. The first release of a new npm package
+must be published by hand, because trusted publishing can only be configured once the package exists. The `alpha` tag
+keeps a prerelease from becoming the default `latest` version. PyPI users can install it with `pip install --pre mokksy` or an explicit version.
 
 ```sh
 python -m twine upload dist/python/*/*.whl
-npm publish dist/npm/*.tgz --tag alpha
+npm publish dist/npm/*.tgz --tag alpha --access public   # first release only
 ```
 
 Publish the GitHub draft as a prerelease yourself. This starts `publish.yml` to upload the JVM artifacts to Maven Central
