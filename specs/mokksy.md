@@ -18,10 +18,10 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 
 ## Config file
 
-- **SRV-10** MUST — Register the stubs of the YAML file named by `--config`, or else by `MOKKSY_CONFIG`, before the port is bound.
+- **SRV-10** MUST — Register the stubs of the YAML file named by `--config`, or else by `MOKKSY_CONFIG`, before the port is bound; YAML merge keys (`<<`) apply, and an empty `stubs:` registers nothing.
 - **SRV-11** MUST — Fail to start when the `--config` file cannot be read.
 - **SRV-12** MUST — Warn and start without stubs when the `MOKKSY_CONFIG` file does not exist.
-- **SRV-13** MUST — Fail to start on the first invalid stub in the file, naming it.
+- **SRV-13** MUST — Fail to start on the first invalid stub in the file, naming it; a file that repeats a mapping key is invalid.
 - ~~**SRV-14** MUST — For a legacy entry, reject a `sse` or `stream` response that has no chunks or sets a `status` other than 200.~~ Retired: the legacy `response` config format was removed.
 - ~~**SRV-15** MUST — Default a legacy config entry's method to `GET`; an admin-format entry follows `Stub` (no method matches any).~~ Retired: the legacy `response` config format was removed.
 - **SRV-16** MUST — Accept in the file's `stubs` list only stubs in the admin API `Stub` format (each has `respond`); fail to start on an entry without `respond`, including one in the removed legacy `response` format.

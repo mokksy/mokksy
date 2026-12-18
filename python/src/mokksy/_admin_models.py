@@ -1,4 +1,4 @@
-# Generated from rust/crates/mokksy-client/openapi.yaml by scripts/generate_models.py (datamodel-code-generator 0.109.0). DO NOT EDIT.
+# Generated from rust/crates/mokksy-client/openapi.yaml by scripts/generate_models.py (datamodel-code-generator 0.111.0). DO NOT EDIT.
 
 from __future__ import annotations
 

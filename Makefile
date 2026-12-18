@@ -182,6 +182,7 @@ ts-upgrade:
 py-upgrade:
 	@echo "🐍 Upgrading Python dependencies..."
 	@cd python && uv lock --upgrade
+	@$(MAKE) py-models
 
 # Upgrades Rust, TypeScript and Python dependencies (JVM is left to Renovate); review the diff and run `make all` afterwards
 .PHONY: upgrade

@@ -357,15 +357,10 @@ async fn golden_fixtures_register_and_round_trip_without_defaults() {
 #[test]
 fn openapi_defaults_equal_what_the_server_parses_from_an_empty_stub() {
     // [SRV-144]
-    let spec: serde_yaml::Value = serde_yaml::from_str(include_str!("../../mokksy-client/openapi.yaml")).unwrap();
+    let spec: serde_json::Value = serde_saphyr::from_str(include_str!("../../mokksy-client/openapi.yaml")).unwrap();
     let defaults_of = |schema: &str| -> serde_json::Map<String, serde_json::Value> {
         let props = &spec["components"]["schemas"][schema]["properties"];
-        props
-            .as_mapping()
-            .unwrap()
-            .iter()
-            .filter_map(|(k, v)| Some((k.as_str()?.to_string(), serde_json::to_value(v.get("default")?).unwrap())))
-            .collect()
+        props.as_object().unwrap().iter().filter_map(|(k, v)| Some((k.clone(), v.get("default")?.clone()))).collect()
     };
     let parsed: mokksy_core::stub::StubSpec = serde_json::from_value(json!({"path": "/p", "respond": {}})).unwrap();
     let server = json!({

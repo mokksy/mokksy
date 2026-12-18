@@ -15,7 +15,7 @@ bytes = "1"
 
 [build-dependencies]
 progenitor = "0.11"
-serde_yaml = "0.9"
+serde-saphyr = "3"
 serde_json.workspace = true
 prettyplease = "0.2"
 openapiv3 = "2"

@@ -214,6 +214,22 @@ async fn config_is_loaded_from_the_flag_before_the_environment_and_before_bindin
     assert!(stderr.contains("invalid config file") && !stderr.contains("cannot bind"), "{stderr}");
 }
 
+#[tokio::test]
+async fn config_applies_merge_keys_and_accepts_an_empty_stub_list() {
+    // [SRV-10]
+    let yaml = "base: &base {kind: raw, status: 201}
+stubs:
+  - {path: /merged, respond: {<<: *base, status: 202}}";
+    let merged_config = config_file(yaml);
+    let merged = Server::start(mokksy().arg("--config").arg(&merged_config));
+    assert_eq!(status(reqwest::Method::GET, format!("{}/merged", merged.url), String::new()).await, 202);
+
+    let empty_config = config_file("stubs:\n");
+    let empty = Server::start(mokksy().arg("--config").arg(&empty_config));
+    let stubs = reqwest::get(format!("{}/__mokksy/stubs", empty.url)).await.unwrap().text().await.unwrap();
+    assert_eq!(stubs, "[]");
+}
+
 #[test]
 fn an_unreadable_config_file_stops_the_start() {
     // [SRV-11]
@@ -230,6 +246,16 @@ async fn a_missing_environment_config_file_only_warns() {
     let stubs = reqwest::get(format!("{}/__mokksy/stubs", server.url)).await.unwrap().text().await.unwrap();
     assert_eq!(stubs, "[]");
     assert!(server.finish().contains("MOKKSY_CONFIG file '/no/such/mokksy.yaml' not found"));
+}
+
+#[test]
+fn a_config_with_a_repeated_key_stops_the_start() {
+    // [SRV-13]
+    let config = config_file("stubs:\n  - {path: /a, path: /b, respond: {kind: raw}}");
+    let out = mokksy().arg("--config").arg(&config).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr.contains("duplicate mapping key"), "{stderr}");
 }
 
 #[test]
