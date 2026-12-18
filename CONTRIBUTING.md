@@ -48,37 +48,55 @@ Set it in these files and merge to `main`:
 
 `jvm/gradle.properties` stays `1.0.0-SNAPSHOT`: the Maven artifacts get the version from the release tag, without the `v`.
 
-Create the prerelease yourself. Publishing it starts `publish.yml` to upload the JVM artifacts to Maven Central for review.
-Check the deployment's validation in the Central Portal and publish it there yourself.
-Then build the server archives:
+Build the macOS ARM64 archive and Python wheel locally on Apple Silicon. The upload checks that the current commit
+is the release tag and tracked files are clean. Create a draft release first; nothing below publishes it or a package.
+Replace the example version in every command for later releases.
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
-gh release create v1.0.0 --prerelease --generate-notes --title 1.0.0 --verify-tag
-gh workflow run prerelease.yml --ref v1.0.0
+git tag v1.0.0-alpha.1
+git push origin v1.0.0-alpha.1
+gh release create v1.0.0-alpha.1 --draft --prerelease --generate-notes --title 1.0.0-alpha.1 --verify-tag
+make macos-release UPLOAD=1
+gh workflow run prerelease.yml --ref v1.0.0-alpha.1
+gh workflow run publish.yml --ref v1.0.0-alpha.1 -f dry-run=true
+gh workflow run python-wheels.yml --ref v1.0.0-alpha.1 -f linux-aarch64=true -f windows=true
+gh workflow run npm-package.yml --ref v1.0.0-alpha.1 -f linux-aarch64=true -f windows=true -f release-tag=v1.0.0-alpha.1
 ```
 
-When it succeeds, update the Homebrew formula. The workflow commits `Formula/mokksy.rb` to the default branch.
+Wait for all workflows and inspect the artifacts. The prerelease workflow uploads Linux and Windows archives to the
+draft. The Maven and npm workflows verify the checksum and include the locally uploaded macOS archive; the Maven dry
+run publishes to Maven Local only. The Python workflow builds Linux and Windows wheels; the macOS wheel is in the draft.
+The optional macOS runner remains available for manual builds, but is not needed for this release process.
+
+Download the packages using the workflow run IDs and inspect them before publishing. The Python wheel version for
+`1.0.0-alpha.1` is `1.0.0a1`.
 
 ```sh
-gh workflow run tap.yml -f tag=v1.0.0
+gh run download <python-run-id> -p 'wheel-*' -D dist/python
+gh release download v1.0.0-alpha.1 -p 'mokksy-*-macosx_*_arm64.whl' -D dist/python/macos
+gh run download <npm-run-id> -n npm-package -D dist/npm
+python -m twine check dist/python/*/*.whl
+tar -tzf dist/npm/*.tgz
 ```
 
-If `publish.yml` fails, rerun it with `gh workflow run publish.yml --ref v1.0.0 -f dry-run=false`. For a stable release, promote the
-prerelease when the formula is updated:
+Publish the verified Python and npm artifacts yourself. The npm `alpha` tag keeps this prerelease from becoming the
+default `latest` version. PyPI users can install it with `pip install --pre mokksy` or an explicit version.
 
 ```sh
-gh release edit v1.0.0 --prerelease=false --latest
+python -m twine upload dist/python/*/*.whl
+npm publish dist/npm/*.tgz --tag alpha
 ```
 
-To try the build without releasing anything, run `gh workflow run binaries.yml --ref <branch>`. It builds only
-linux-x86_64 unless you add platforms, e.g. `-f linux-aarch64=true -f windows=true -f macos=true`.
-`gh workflow run publish.yml --ref <branch or tag>` is a dry run of the Maven release: it builds the jars with all
-four server binaries and publishes them to Maven Local only. Pull requests build and test only linux-x86_64; the release workflows build server binaries for every platform.
-`python-wheels.yml` takes the same flags, but no release workflow runs it: dispatch it with the flags for the other
-wheels, e.g. `gh workflow run python-wheels.yml --ref v1.0.0 -f linux-aarch64=true -f windows=true -f macos=true`.
-`npm-package.yml` builds an npm tarball without publishing it; select all three optional platforms for a complete package.
+Publish the GitHub draft as a prerelease yourself. This starts `publish.yml` to upload the JVM artifacts to Maven Central
+for review. Check the deployment in the Central Portal and publish it there yourself. If needed, rerun it with
+`gh workflow run publish.yml --ref v1.0.0-alpha.1 -f dry-run=false`.
+
+After publishing the prerelease, `gh workflow run tap.yml -f tag=v1.0.0-alpha.1` updates the Homebrew formula and
+commits it to the default branch. For a stable release, promote the prerelease after the formula is updated with
+`gh release edit v<version> --prerelease=false --latest`.
+
+To test the local macOS build without uploading, run `make macos-release`. To try Linux builds without a release, run
+`gh workflow run binaries.yml --ref <branch>`; add `-f linux-aarch64=true -f windows=true` for the other CI platforms.
 
 Run `make package-smoke` to build the host Python wheel and npm package, install them in temporary projects, and test their bundled servers. It needs Rust, uv, Python 3.13, Node, and the TypeScript workspace dependencies (`npm ci` in `typescript/`).
 
