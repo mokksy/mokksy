@@ -27,7 +27,8 @@ jobs:
     needs: binaries
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      # GitHub requires write access to discover draft releases.
+      contents: write
     timeout-minutes: 30
 
     steps:
