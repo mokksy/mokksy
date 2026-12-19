@@ -19,4 +19,4 @@ serde-saphyr = "3"
 serde_json.workspace = true
 prettyplease = "0.2"
 openapiv3 = "2"
-syn = "2"
+syn = "3"
