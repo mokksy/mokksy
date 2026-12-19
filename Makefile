@@ -135,9 +135,16 @@ jar-smoke:
 jvm-it:
 	@$(GRADLE) :mokksy-client:test :mokksy-client-kotlin:allTests :conformance:test
 
+# The code behind the mokksy.dev documentation, see examples/README.md
+.PHONY: examples-test
+examples-test: $(SERVER_DEP)
+	MOKKSY_BIN="$(SERVER_BIN)" $(GRADLE) $(GRADLE_ARGS) :examples:test
+	@cd examples/python && MOKKSY_BIN="$(SERVER_BIN)" uv run pyright && MOKKSY_BIN="$(SERVER_BIN)" uv run pytest -q
+	@cd examples/typescript && npm install --no-audit --no-fund && MOKKSY_BIN="$(SERVER_BIN)" npm test
+
 # Everything that talks to the Rust server over HTTP: Java, Kotlin, TypeScript and Python clients
 .PHONY: integration-test
-integration-test: rust-build jvm-it ts-test py-test
+integration-test: rust-build jvm-it ts-test py-test examples-test
 
 # needs: rustup component add llvm-tools-preview && cargo install cargo-llvm-cov --locked
 .PHONY: rust-coverage

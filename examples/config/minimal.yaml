@@ -1,0 +1,7 @@
+stubs:
+  - name: ping
+    method: GET
+    path: /ping
+    respond:
+      kind: raw
+      body: {response: Pong}

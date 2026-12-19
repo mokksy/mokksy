@@ -1,0 +1,18 @@
+stubs:
+  - name: create-order
+    method: POST
+    path: /orders
+    headers:
+      Authorization: Bearer token123
+    bodyContains:
+      - '"product":"widget"'
+    match:
+      - path: /userId
+        equals: "42"
+    respond:
+      kind: raw
+      status: 201
+      delayMs: 50
+      headers:
+        Location: /orders/abc-123
+      body: {orderId: abc-123}
