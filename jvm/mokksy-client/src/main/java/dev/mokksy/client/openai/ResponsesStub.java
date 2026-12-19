@@ -31,9 +31,8 @@ public final class ResponsesStub extends Stub<ResponsesStub> {
   /** Priority 1 wins against an equally specific reply. */
   @Override
   public RegisteredStub replyError(int status, String body, String contentType) {
-    // Specificity is compared before priority: an always-true condition offsets the `stream` condition of replyText.
     return send("raw", rawFields(status, body, contentType, java.util.Map.of()), "", 1,
-        java.util.List.of("{\"path\":\"method\",\"equals\":\"POST\"}"));
+        java.util.List.of(ANY_POST));
   }
 
   public RegisteredStub replyText(String text) {

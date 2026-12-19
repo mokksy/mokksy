@@ -22,7 +22,6 @@ public class GeminiEmbedStub internal constructor(
     path: String,
 ) : Stub<GeminiEmbedStub>(server, path) {
     init {
-        suffixIsRegex = true
         errorPathSuffix = ROUTES
         errorPriority = 1
     }

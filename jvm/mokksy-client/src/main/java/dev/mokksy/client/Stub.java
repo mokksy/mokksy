@@ -123,12 +123,8 @@ public abstract class Stub<S extends Stub<S>> {
     return chunkDelay.toMillis() != 0 ? ",\"chunkDelayMs\":" + chunkDelay.toMillis() : "";
   }
 
-  private boolean suffixIsRegex;
-
-  /** When set, the {@code pathSuffix} of a reply is a regular expression, and the path before it is matched literally. */
-  protected final void suffixIsRegex(boolean value) {
-    this.suffixIsRegex = value;
-  }
+  /** An always-true condition: specificity ranks above priority, so it offsets a reply's {@code stream} condition. */
+  protected static final String ANY_POST = "{\"path\":\"method\",\"equals\":\"POST\"}";
 
   /** Registers the stub; {@code fieldsJson} are extra members of the {@code respond} object. */
   protected final RegisteredStub send(String kind, String fieldsJson) {
@@ -143,11 +139,13 @@ public abstract class Stub<S extends Stub<S>> {
   /** As above, with {@code extraMatchers} (JSON objects) appended after the matchers of the caller. */
   protected final RegisteredStub send(String kind, String fieldsJson, String pathSuffix, int priority,
       List<String> extraMatchers) {
+    // a suffix that is a group, such as {@code :(a|b)}, is a regex; the path before it is matched literally
+    var regex = pathSuffix.startsWith(":(");
     var all = new ArrayList<>(matchers);
     all.addAll(extraMatchers);
     var stub = new StringBuilder("{\"method\":").append(Json.str(method)).append(",\"path\":")
-        .append(Json.str((suffixIsRegex ? path.replaceAll("[.*+?^${}()|\\[\\]\\\\]", "\\\\$0") : path) + pathSuffix));
-    if (suffixIsRegex) stub.append(",\"pathIsRegex\":true");
+        .append(Json.str((regex ? path.replaceAll("[.*+?^${}()|\\[\\]\\\\]", "\\\\$0") : path) + pathSuffix));
+    if (regex) stub.append(",\"pathIsRegex\":true");
     if (!headers.isEmpty()) stub.append(",\"headers\":{").append(String.join(",", headers)).append('}');
     if (!bodyContains.isEmpty()) stub.append(",\"bodyContains\":[").append(String.join(",", bodyContains)).append(']');
     if (!all.isEmpty()) stub.append(",\"match\":[").append(String.join(",", all)).append(']');

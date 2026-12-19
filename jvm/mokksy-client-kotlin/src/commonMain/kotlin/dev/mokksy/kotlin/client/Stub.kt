@@ -35,12 +35,6 @@ public abstract class Stub<S : Stub<S>> internal constructor(
 
     /** Route suffix and match priority of [replyError]; builders whose error shares a route with replies raise them. */
     internal var errorPathSuffix = ""
-
-    /** When set, the route suffix of a reply is a regular expression, and the path before it is matched literally. */
-    internal var suffixIsRegex = false
-
-    /** Makes only the route of [replyError] a regular expression: an exact path ranks above a regex one. */
-    internal var errorSuffixIsRegex = false
     internal var errorPriority = 0
     internal var errorMatch: List<JsonObject> = emptyList()
 
@@ -111,15 +105,7 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         status: Int,
         body: String,
         contentType: String,
-    ): RegisteredStub {
-        val regex = suffixIsRegex
-        suffixIsRegex = regex || errorSuffixIsRegex
-        try {
-            return raw(status, body, contentType, emptyMap(), errorPathSuffix, errorPriority, errorMatch)
-        } finally {
-            suffixIsRegex = regex
-        }
-    }
+    ): RegisteredStub = raw(status, body, contentType, emptyMap(), errorPathSuffix, errorPriority, errorMatch)
 
     @Suppress("LongParameterList")
     internal suspend fun raw(
@@ -163,7 +149,8 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         val stub =
             buildJsonObject {
                 put("method", method)
-                if (suffixIsRegex) {
+                // A suffix that is a group, such as `:(a|b)`, is a regular expression; the path before it is matched literally.
+                if (pathSuffix.startsWith(":(")) {
                     put("path", path.replace(regexMetacharacters) { "\\" + it.value } + pathSuffix)
                     put("pathIsRegex", true)
                 } else {

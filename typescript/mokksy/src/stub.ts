@@ -86,9 +86,6 @@ export class Stub {
   /** Serve a single request, then remove the stub. */
   once(): this { this.#once = true; return this; }
 
-  /** When set, the route suffix of a reply is a regular expression, and the path before it is matched literally. */
-  protected suffixIsRegex = false;
-
   /** Stream-aware builders raise this: their replies carry a `stream` condition, which would otherwise outrank an error. */
   protected errorPriority = 0;
 
@@ -104,7 +101,8 @@ export class Stub {
     const headers = Object.fromEntries(this.#headers);
     return this.#client.register({
       method: "POST",
-      ...(this.suffixIsRegex
+      // A suffix that is a group, such as `:(a|b)`, is a regular expression; the path before it is matched literally.
+      ...(pathSuffix.startsWith(":(")
         ? { path: this.#path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + pathSuffix, pathIsRegex: true }
         : { path: this.#path + pathSuffix }),
       ...(Object.keys(headers).length > 0 && { headers }),

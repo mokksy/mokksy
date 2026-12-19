@@ -87,14 +87,9 @@ export class GeminiStub extends Stub {
   }
   /** Answers `generateContent` and its stream; priority 1 wins against an equally specific reply. */
   override replyError(status: number, body: string, contentType = "application/json") {
-    this.suffixIsRegex = true; // only this reply: an exact path ranks above a regex one
-    try {
-      return this.reply("raw", {
-        ...(status !== 200 && { status }), body, ...(contentType !== "application/json" && { contentType }),
-      }, ":(generateContent|streamGenerateContent)", [], 1);
-    } finally {
-      this.suffixIsRegex = false;
-    }
+    return this.reply("raw", {
+      ...(status !== 200 && { status }), body, ...(contentType !== "application/json" && { contentType }),
+    }, ":(generateContent|streamGenerateContent)", [], 1);
   }
   /** The final frame carries the finish reason, any function calls and any parts. */
   replyStream(chunks: readonly string[], options: ReplyOptions = {}) {
@@ -131,11 +126,6 @@ const EMBED_ROUTES = ":(embedContent|batchEmbedContents|predict)";
 
 /** Gemini embeddings: one stub for `embedContent`, `batchEmbedContents` and Vertex AI `predict`. */
 export class GeminiEmbedStub extends Stub {
-  constructor(client: StubRegistry, path: string) {
-    super(client, path);
-    this.suffixIsRegex = true;
-  }
-
   /** E.g. `RETRIEVAL_QUERY`. */
   taskType(v: string) { return this.matchEquals("/**/{taskType,task_type}", v); }
   outputDimensionality(v: number) { return this.matchEquals("/**/outputDimensionality", v); }

@@ -102,9 +102,6 @@ class Stub:
     _error_priority = 0
     """Stream-aware builders raise this: their replies carry a `stream` condition, which would outrank an error."""
 
-    _suffix_is_regex = False
-    """When set, the route suffix of a reply is a regular expression, and the path before it is matched literally."""
-
     def __init__(self, admin: StubAdmin, method: str, path: str) -> None:
         self._admin = admin
         self._method = method
@@ -179,9 +176,11 @@ class Stub:
             respond["delayMs"] = self._delay_ms
         if self._chunk_delay_ms > 0:
             respond["chunkDelayMs"] = self._chunk_delay_ms
-        path = re.sub(r"[.*+?^${}()|\[\]\\]", r"\\\g<0>", self._path) if self._suffix_is_regex else self._path
+        # a suffix that is a group, such as `:(a|b)`, is a regex; the path before it is matched literally
+        regex = path_suffix.startswith(":(")
+        path = re.sub(r"[.*+?^${}()|\[\]\\]", r"\\\g<0>", self._path) if regex else self._path
         stub: dict[str, JsonValue] = {"method": self._method, "path": path + path_suffix}
-        if self._suffix_is_regex:
+        if regex:
             stub["pathIsRegex"] = True
         # Fields at their OpenAPI default are left out (SRV-144, CLIENT-66).
         if self._headers:

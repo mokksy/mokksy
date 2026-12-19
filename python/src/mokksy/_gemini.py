@@ -1,6 +1,6 @@
 import json
 from collections.abc import Mapping, Sequence
-from typing import NotRequired, Self, TypedDict
+from typing import NotRequired, Self, TypedDict, cast
 
 from mokksy._errors import MokksyError
 from mokksy._json import JsonValue
@@ -154,12 +154,8 @@ class GeminiStub(Stub):
 
     def reply_error(self, status: int, body: str, content_type: str = "application/json") -> RegisteredStub:
         """Answers `generateContent` and its stream; priority 1 wins against an equally specific reply."""
-        self._suffix_is_regex = True  # only this reply: an exact path ranks above a regex one
-        try:
-            fields = raw_fields(status, body, content_type)
-            return self._reply("raw", fields, priority=1, path_suffix=":(generateContent|streamGenerateContent)")
-        finally:
-            self._suffix_is_regex = False
+        fields = raw_fields(status, body, content_type)
+        return self._reply("raw", fields, priority=1, path_suffix=":(generateContent|streamGenerateContent)")
 
     def _generate(self, fields: dict[str, JsonValue]) -> RegisteredStub:
         return self._reply("gemini.generate", self._with_options(fields), path_suffix=":generateContent")
@@ -181,7 +177,7 @@ class GeminiStub(Stub):
         if self._finish is not None:
             options["finishReason"] = self._finish
         if self._usage is not None:
-            options["usage"] = {key: value for key, value in self._usage.items() if isinstance(value, int)}
+            options["usage"] = cast("dict[str, JsonValue]", dict(self._usage))
         if self._ratings:
             options["safetyRatings"] = [*self._ratings]
         return options
@@ -192,8 +188,6 @@ _EMBED_ROUTES = ":(embedContent|batchEmbedContents|predict)"
 
 class GeminiEmbedStub(Stub):
     """Gemini embeddings: one stub for `embedContent`, `batchEmbedContents` and Vertex AI `predict`."""
-
-    _suffix_is_regex = True
 
     def __init__(self, admin: StubAdmin, path: str) -> None:
         super().__init__(admin, "POST", path)

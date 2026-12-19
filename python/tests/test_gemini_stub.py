@@ -71,7 +71,7 @@ def test_one_embed_stub_answers_every_route(mokksy: MokksyClient) -> None:
 
 def test_gemini_tool_call_and_error_on_both_routes(mokksy: MokksyClient) -> None:
     # [CLIENT-24, CLIENT-36]
-    caller, broken = unique("gemini"), unique("gemini")
+    caller, broken = unique("gemini"), unique("gemini-2.0")
     mokksy.gemini.generate(caller).tool_call("get_weather", {"city": "Tallinn"}).reply_tool_calls()
     mokksy.gemini.generate(broken).reply_error(400, "{}")
 
@@ -82,6 +82,7 @@ def test_gemini_tool_call_and_error_on_both_routes(mokksy: MokksyClient) -> None
     ]
     for action in ("generateContent", "streamGenerateContent"):
         assert post(mokksy, f"/v1/models/{broken}:{action}", {}).status_code == 400
+        assert post(mokksy, f"/v1/models/{broken.replace('.', 'x')}:{action}", {}).status_code == 404
     with pytest.raises(MokksyError):
         mokksy.gemini.generate(caller).reply_tool_calls()
 

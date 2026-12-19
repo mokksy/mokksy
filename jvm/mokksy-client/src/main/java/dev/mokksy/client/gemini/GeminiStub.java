@@ -122,13 +122,8 @@ public final class GeminiStub extends Stub<GeminiStub> {
   /** Answers {@code generateContent} and its stream; priority 1 wins against an equally specific reply. */
   @Override
   public RegisteredStub replyError(int status, String body, String contentType) {
-    // only this reply needs a regex path: an exact path ranks above a regex one
-    suffixIsRegex(byModel);
-    try {
-      return send("raw", rawFields(status, body, contentType, java.util.Map.of()), suffix(":(generateContent|streamGenerateContent)"), 1);
-    } finally {
-      suffixIsRegex(false);
-    }
+    return send("raw", rawFields(status, body, contentType, java.util.Map.of()),
+        suffix(":(generateContent|streamGenerateContent)"), 1);
   }
 
   public RegisteredStub replyStream(List<String> chunks) {

@@ -61,8 +61,6 @@ public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> {
 
   private static final String NOT_STREAMING = "{\"path\":\"/stream\",\"equalsOrMissing\":false}";
   private static final String STREAMING = "{\"path\":\"/stream\",\"equals\":true}";
-  // Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
-  private static final String ANY_POST = "{\"path\":\"method\",\"equals\":\"POST\"}";
 
   public RegisteredStub replyText(String text) {
     return send(kind, "\"text\":" + json(text) + finish(), "", 0, List.of(NOT_STREAMING));

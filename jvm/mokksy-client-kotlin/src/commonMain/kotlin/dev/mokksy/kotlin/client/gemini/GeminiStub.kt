@@ -84,7 +84,6 @@ public class GeminiStub internal constructor(
     init {
         errorPriority = 1
         errorPathSuffix = suffix(":(generateContent|streamGenerateContent)")
-        errorSuffixIsRegex = model != null
     }
     internal var chunkDelay = Duration.ZERO
         private set
