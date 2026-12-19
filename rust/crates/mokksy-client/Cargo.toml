@@ -17,6 +17,6 @@ bytes = "1"
 progenitor = "0.11"
 serde-saphyr = "3"
 serde_json.workspace = true
-prettyplease = "0.2"
+prettyplease = "0.3"
 openapiv3 = "2"
 syn = "2"
