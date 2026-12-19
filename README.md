@@ -144,7 +144,7 @@ var gemini = mokksy.gemini();
 gemini.model(model).toolResult("get_weather").replyText("It is sunny.");
 // structured output is the JSON text of the reply
 gemini.model(model).matchEquals("/generationConfig/responseMimeType", "\"application/json\"").replyText("{\"city\":\"Tallinn\"}");
-gemini.model(model).replyBlocked("SAFETY");          // no candidates, only promptFeedback
+gemini.model(model).replyBlocked("SAFETY");          // no candidates; promptFeedback has the block reason
 gemini.model(model).replyTokenCount(1234);           // countTokens
 gemini.embed("gemini-embedding-001").taskType("RETRIEVAL_QUERY").replyEmbeddings(new float[] {0.1f, 0.2f});
 ```

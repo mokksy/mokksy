@@ -57,4 +57,4 @@ ID | also followed by (or "none found: <what you searched>") | target spec
 2. Verify wire formats in the installed official SDK sources, for every API variant (for example Developer API and Vertex AI), not from memory.
 3. Design the client API across providers: same method names as the sibling builders, and signatures that make invalid states unrepresentable. A route or shape the server can tell from the request is not a client choice.
 4. List the four clients (Java, Kotlin, TypeScript, Python), server, specs, official-SDK tests, `examples/` and docs. State what is left out and why.
-5. Before finishing, `spec17` status shows no issues or dangling tags; without spec17, `rg` finds every ID you touched in its spec and in a test tag. Commit only when the user asks.
+5. Before finishing, `spec17` status shows no issues or dangling tags; without spec17, `rg` finds every ID you touched in its spec, every active one (including a successor) in a test tag where a test applies, and no retired one in a test tag. Commit only when the user asks.

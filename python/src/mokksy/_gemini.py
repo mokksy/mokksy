@@ -127,7 +127,7 @@ class GeminiStub(Stub):
         return self._generate(_content(None, [first, *rest]))
 
     def reply_blocked(self, block_reason: str) -> RegisteredStub:
-        """Blocks the prompt: no candidates, only `promptFeedback.blockReason`, e.g. `SAFETY`."""
+        """Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`."""
         return self._generate({"blockReason": block_reason})
 
     def reply_token_count(self, total_tokens: int, *, cached: int | None = None) -> RegisteredStub:
