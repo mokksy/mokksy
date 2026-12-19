@@ -42,7 +42,8 @@ internal class ScopeTest {
     private fun ask(server: MokksyServer): String {
         val client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl("${server.baseUrl()}/v1").build()
         val params = ChatCompletionCreateParams.builder().model("gpt-4o").addUserMessage("hi").build()
-        return client.chat().completions().create(params).choices().first().message().content().orElseThrow()
+        val completion = client.chat().completions().create(params)
+        return completion.choicesOrThrow().first().messageOrThrow().content().orElseThrow()
     }
 
     /** Every repetition registers the same matchers, and they run in parallel. */

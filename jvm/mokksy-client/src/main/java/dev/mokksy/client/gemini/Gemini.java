@@ -15,12 +15,12 @@ public final class Gemini {
   }
 
   /**
-   * Stubs for {@code model} at {@code /v1beta/models/{model}:generateContent} and {@code :streamGenerateContent};
+   * Stubs for {@code model} at {@code /v1/models/{model}:generateContent} and {@code :streamGenerateContent};
    * {@code replyText} and {@code replyError} answer the first, {@code replyStream} the second.
    */
-  public GeminiStub model(String model) { return model(model, "v1beta"); }
+  public GeminiStub model(String model) { return model(model, "v1"); }
 
-  /** As {@link #model(String)} for the SDK's {@code apiVersion}, e.g. {@code v1}. */
+  /** As {@link #model(String)} for the SDK's {@code apiVersion}, e.g. {@code v1beta}. */
   public GeminiStub model(String model, String apiVersion) {
     return new GeminiStub(server, "/" + apiVersion + "/models/" + model, model);
   }

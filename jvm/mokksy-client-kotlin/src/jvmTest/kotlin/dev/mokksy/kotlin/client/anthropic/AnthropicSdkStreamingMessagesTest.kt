@@ -1,5 +1,6 @@
 package dev.mokksy.kotlin.client.anthropic
 
+import com.anthropic.core.JsonValue
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.Metadata
 import dev.mokksy.kotlin.client.respondsStream
@@ -77,10 +78,9 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
 
     private fun verifyStreamingCall(tokens: List<String>) {
         val params =
-            @Suppress("DEPRECATION")
             MessageCreateParams
                 .builder()
-                .temperature(temperatureValue)
+                .putAdditionalBodyProperty("temperature", JsonValue.from(temperatureValue))
                 .maxTokens(maxTokensValue)
                 .metadata(Metadata.builder().userId(userIdValue).build())
                 .system("You are a person from 60s $seedValue")

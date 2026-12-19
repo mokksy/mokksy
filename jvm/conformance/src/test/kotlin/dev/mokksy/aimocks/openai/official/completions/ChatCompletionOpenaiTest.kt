@@ -57,11 +57,11 @@ internal class ChatCompletionOpenaiTest : AbstractOpenaiTest() {
 
         result.validate()
 
-        result.model() shouldBe modelName
+        result.modelOrThrow() shouldBe modelName
         result
-            .choices()
+            .choicesOrThrow()
             .first()
-            .message()
+            .messageOrThrow()
             .content()
             .orElseThrow() shouldBe "Hello"
     }

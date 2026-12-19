@@ -48,14 +48,14 @@ internal class ResponsesFileInputTest : AbstractOpenaiResponsesTest() {
         val response = timedValue.value
 
         logger.debug { "Response: $response" }
-        val message = response.output().single().asMessage()
+        val message = response.outputOrThrow().single().asMessage()
 
         val assistantText =
             message
-                .content()
+                .contentOrThrow()
                 .single()
                 .asOutputText()
-                .text()
+                .textOrThrow()
         logger.info { "Assistant text: $assistantText" }
 
         assistantText shouldContainIgnoringCase "image"

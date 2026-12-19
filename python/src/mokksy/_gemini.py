@@ -88,6 +88,6 @@ class Gemini:
     def __init__(self, admin: StubAdmin) -> None:
         self._admin = admin
 
-    def generate(self, model: str, *, api_version: str = "v1beta") -> GeminiStub:
-        """Stubs for `model`; `api_version` is the SDK's, `v1beta` by default."""
+    def generate(self, model: str, *, api_version: str = "v1") -> GeminiStub:
+        """Stubs for `model`; `api_version` is the SDK's, `v1` by default."""
         return GeminiStub(self._admin, f"/{api_version}/models/{model}", model)

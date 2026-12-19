@@ -55,7 +55,6 @@ kotlin {
                 implementation(libs.langchain4j.gemini)
                 implementation(libs.langchain4j.anthropic)
                 implementation(libs.spring.ai.client.chat)
-                implementation(libs.spring.ai.openai)
                 implementation(libs.spring.ai.ollama)
                 implementation(project.dependencies.platform(libs.langchain4j.bom))
                 implementation(project.dependencies.platform(libs.spring.ai.bom))

@@ -52,7 +52,7 @@ class GeminiTest {
   }
 
   @Test
-  void stubsByModelOnV1betaRoutes() {
+  void stubsByModelOnV1Routes() {
     // [CLIENT-27, CLIENT-28, CLIENT-29]
     var model = "gemini-" + UUID.randomUUID();
     var text = mokksy.gemini().model(model).userMessageContains("hi").replyText("ahoy");
@@ -92,9 +92,9 @@ class GeminiTest {
   void honorsAnExplicitApiVersion() {
     // [CLIENT-27, CLIENT-29]
     var model = "gemini-" + UUID.randomUUID();
-    mokksy.gemini().model(model, "v1").replyText("v1");
+    mokksy.gemini().model(model, "v1beta").replyText("v1beta");
 
-    assertThat(client("v1").models.generateContent(model, "hi", null).text()).isEqualTo("v1");
+    assertThat(client("v1beta").models.generateContent(model, "hi", null).text()).isEqualTo("v1beta");
     assertThatThrownBy(() -> client(null).models.generateContent(model, "hi", null))
         .isInstanceOf(ClientException.class);
     mokksy.reset();
@@ -104,7 +104,7 @@ class GeminiTest {
   void keepsConcretePaths() {
     // [CLIENT-27, CLIENT-29]
     var model = "gemini-" + UUID.randomUUID();
-    mokksy.gemini().generate("/v1beta/models/" + model + ":generateContent").replyText("explicit");
+    mokksy.gemini().generate("/v1/models/" + model + ":generateContent").replyText("explicit");
 
     assertThat(client(null).models.generateContent(model, "hi", null).text()).isEqualTo("explicit");
   }

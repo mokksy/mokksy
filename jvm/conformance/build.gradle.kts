@@ -11,8 +11,8 @@ plugins {
 kotlin {
     jvmToolchain(17)
     coreLibrariesVersion = libs.versions.kotlinStdlib.get()
-    compilerOptions.languageVersion = KotlinVersion.KOTLIN_2_2
-    compilerOptions.apiVersion = KotlinVersion.KOTLIN_2_2
+    compilerOptions.languageVersion = KotlinVersion.KOTLIN_2_3
+    compilerOptions.apiVersion = KotlinVersion.KOTLIN_2_3
     compilerOptions.optIn.add("kotlin.time.ExperimentalTime")
 }
 
@@ -33,7 +33,7 @@ dependencies {
     testImplementation(libs.google.genai)
     testImplementation(libs.langchain4j.gemini)
     testImplementation(libs.mokksy)
-    testImplementation(libs.kotlinx.schema.json)
+    testImplementation(libs.kt.schema.json)
     testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.kotlinx.datetime)
     testImplementation(libs.ktor.client.java)
@@ -49,7 +49,6 @@ dependencies {
     testImplementation(libs.langchain4j.kotlin)
     testImplementation(libs.langchain4j.openai)
     testImplementation(libs.spring.ai.client.chat)
-    testImplementation(libs.spring.ai.openai)
     testImplementation(platform(libs.ktor.bom))
     testImplementation(platform(libs.langchain4j.bom))
     testImplementation(platform(libs.spring.ai.bom))

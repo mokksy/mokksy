@@ -21,13 +21,13 @@ public class Gemini internal constructor(
     private val server: MokksyServer,
 ) {
     /**
-     * Stubs for [model] at `/v1beta/models/{model}:generateContent` and `:streamGenerateContent`;
+     * Stubs for [model] at `/{apiVersion}/models/{model}:generateContent` and `:streamGenerateContent`;
      * [GeminiStub.replyText] and [GeminiStub.replyError] answer the first, [GeminiStub.replyStream] the second.
-     * [apiVersion] is the SDK's, `v1beta` by default.
+     * [apiVersion] is the SDK's, `v1` by default.
      */
     public fun model(
         model: String,
-        apiVersion: String = "v1beta",
+        apiVersion: String = "v1",
     ): GeminiStub = GeminiStub(server, "/$apiVersion/models/$model", model)
 
     /** `generateContent` stub at the given route; reply with [GeminiStub.replyText]. */

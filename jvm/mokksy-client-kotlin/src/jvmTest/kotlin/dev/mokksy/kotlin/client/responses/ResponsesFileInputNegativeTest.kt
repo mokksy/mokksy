@@ -60,7 +60,7 @@ internal class ResponsesFileInputNegativeTest {
     @Test
     fun `Should miss file by id or name`() {
         // [CLIENT-27]
-        client.responses().create(createParams(fileId, filename)).output().shouldNotBeEmpty()
+        client.responses().create(createParams(fileId, filename)).outputOrThrow().shouldNotBeEmpty()
 
         shouldThrow<NotFoundException> {
             client

@@ -37,8 +37,8 @@ internal class OpenaiChatTest : AbstractOpenaiTest() {
 
         timed.duration shouldBeGreaterThan 200.milliseconds
         timed.value.validate()
-        timed.value.model() shouldBe modelName
-        timed.value.choices().first().message().content().orElseThrow() shouldBe "Hello"
+        timed.value.modelOrThrow() shouldBe modelName
+        timed.value.choicesOrThrow().first().messageOrThrow().content().orElseThrow() shouldBe "Hello"
     }
 
     @Test
@@ -53,7 +53,11 @@ internal class OpenaiChatTest : AbstractOpenaiTest() {
 
         val sb = StringBuilder()
         client.chat().completions().createStreaming(params("stream me")).use { s ->
-            s.stream().flatMap { it.choices().stream() }.flatMap { it.delta().content().stream() }.forEach(sb::append)
+            s
+                .stream()
+                .flatMap { it.choicesOrThrow().stream() }
+                .flatMap { it.deltaOrThrow().content().stream() }
+                .forEach(sb::append)
         }
         sb.toString() shouldBe "All we need is Love"
     }

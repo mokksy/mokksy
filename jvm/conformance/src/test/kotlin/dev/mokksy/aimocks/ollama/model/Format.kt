@@ -1,7 +1,7 @@
 package dev.mokksy.aimocks.ollama.model
 
-import kotlinx.schema.json.JsonSchema
-import kotlinx.schema.json.encodeToJsonObject
+import me.kpavlov.kt.schema.json.JsonSchema
+import me.kpavlov.kt.schema.json.encodeToJsonObject
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException

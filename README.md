@@ -134,6 +134,7 @@ In this repository, run `cargo build` in `rust/` once and JUnit tests start stra
 changing Rust code).
 
 For Gemini, use `gemini()` in Java and Kotlin and `gemini.generate` or `gemini.generate.stream` in raw stubs.
+`gemini().model(model)` stubs the SDK's default API version, `v1`; use `model(model, "v1beta")` for older SDKs or LangChain4j.
 
 Python ([guide](python/README.md)):
 

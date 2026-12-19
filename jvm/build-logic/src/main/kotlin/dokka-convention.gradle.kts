@@ -33,9 +33,6 @@ dokka {
             register("kotlinx-serialization") {
                 url("https://kotlinlang.org/api/kotlinx.serialization/")
             }
-            register("kotlinx-schema") {
-                url("https://kotlin.github.io/kotlinx-schema/")
-            }
         }
     }
 

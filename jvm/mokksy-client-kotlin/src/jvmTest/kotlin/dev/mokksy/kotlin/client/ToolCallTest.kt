@@ -28,11 +28,11 @@ internal class ToolCallTest : AbstractOpenaiTest() {
                     .build(),
             )
 
-        val choice = completion.choices().first()
-        choice.finishReason() shouldBe ChatCompletion.Choice.FinishReason.TOOL_CALLS
-        val function = choice.message().toolCalls().orElseThrow().first().asFunction().function()
-        function.name() shouldBe "get_weather"
-        function.arguments() shouldEqualJson """{"city":"Tallinn"}"""
+        val choice = completion.choicesOrThrow().first()
+        choice.finishReasonOrThrow() shouldBe ChatCompletion.Choice.FinishReason.TOOL_CALLS
+        val function = choice.messageOrThrow().toolCallsOrThrow().first().asFunction().functionOrThrow()
+        function.nameOrThrow() shouldBe "get_weather"
+        function.argumentsOrThrow() shouldEqualJson """{"city":"Tallinn"}"""
     }
 
     @Test

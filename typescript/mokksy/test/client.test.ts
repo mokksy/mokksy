@@ -395,25 +395,25 @@ test("shared reuses one server until stopShared", async () => {
   await MokksyClient.stopShared();
 });
 
-test("gemini stubs by model on v1beta routes, with replyError winning", async () => {
+test("gemini stubs by model on v1 routes, with replyError winning", async () => {
   // [CLIENT-27, CLIENT-28, CLIENT-29, CLIENT-23, CLIENT-36]
   const model = `gemini-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
     const text = await s.gemini(model).replyText("ahoy");
     const stream = await s.gemini(model).replyStream(["he", "llo"]);
-    await s.gemini(model, "v1").replyText("v1");
+    await s.gemini(model, "v1beta").replyText("v1beta");
     const body = { contents: [{ role: "user", parts: [{ text: "hi" }] }] };
-    const generate = await post(`${s.baseUrl}/v1beta/models/${model}:generateContent`, body);
+    const generate = await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body);
     assert.equal(generate.status, 200);
     assert.match(await generate.text(), /ahoy/);
-    assert.equal((await post(`${s.baseUrl}/v1beta/models/${model}:streamGenerateContent?alt=sse`, body)).status, 200);
-    assert.equal((await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body)).status, 200);
+    assert.equal((await post(`${s.baseUrl}/v1/models/${model}:streamGenerateContent?alt=sse`, body)).status, 200);
+    assert.equal((await post(`${s.baseUrl}/v1beta/models/${model}:generateContent`, body)).status, 200);
     await text.verify({ times: 1 });
     await stream.verify({ times: 1 });
 
     await s.gemini(model).replyError(500, "{}");
-    assert.equal((await post(`${s.baseUrl}/v1beta/models/${model}:generateContent`, body)).status, 500);
+    assert.equal((await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body)).status, 500);
   } finally {
     await s.reset();
   }

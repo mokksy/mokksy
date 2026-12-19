@@ -17,7 +17,7 @@ internal class GeminiLc4jSmokeTest {
 
     @Test
     suspend fun `should respond to chat`() {
-        mokksy.gemini().model(modelName) responds { content = "Hello" }
+        mokksy.gemini().model(modelName, "v1beta") responds { content = "Hello" }
         val model = GoogleAiGeminiChatModel.builder().baseUrl(mokksy.baseUrl() + "/v1beta").apiKey("foo").build()
 
         val request = ChatRequest.builder().modelName(modelName).messages(userMessage("Say Hello")).build()

@@ -31,7 +31,7 @@ internal class GeminiTest : ScopedMokksyTest() {
         flatMap { it.functionCalls().orEmpty() }
 
     @Test
-    suspend fun `should stub by model on v1beta routes`() {
+    suspend fun `should stub by model on v1 routes`() {
         // [CLIENT-27, CLIENT-28, CLIENT-29]
         val model = "gemini-${UUID.randomUUID()}"
         val text = mokksy.gemini().model(model).userMessageContains("hi").replyText("ahoy")
@@ -73,11 +73,11 @@ internal class GeminiTest : ScopedMokksyTest() {
     suspend fun `should honor an explicit api version`() {
         // [CLIENT-27, CLIENT-29]
         val model = "gemini-${UUID.randomUUID()}"
-        mokksy.gemini().model(model, "v1").replyText("v1")
+        mokksy.gemini().model(model, "v1beta").replyText("v1beta")
 
-        client("v1").generate(model).text() shouldBe "v1"
+        client("v1beta").generate(model).text() shouldBe "v1beta"
         shouldThrow<ClientException> { client().generate(model) }
-        mokksy.unmatchedRequests() shouldContain "/v1beta/models/$model:generateContent"
+        mokksy.unmatchedRequests() shouldContain "/v1/models/$model:generateContent"
         mokksy.reset()
     }
 
@@ -85,7 +85,7 @@ internal class GeminiTest : ScopedMokksyTest() {
     suspend fun `should keep concrete paths`() {
         // [CLIENT-27, CLIENT-29]
         val model = "gemini-${UUID.randomUUID()}"
-        mokksy.gemini().generate("/v1beta/models/$model:generateContent").replyText("explicit")
+        mokksy.gemini().generate("/v1/models/$model:generateContent").replyText("explicit")
 
         client().generate(model).text() shouldBe "explicit"
     }

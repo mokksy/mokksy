@@ -62,61 +62,61 @@ internal class ModerationOpenaiTest : AbstractOpenaiTest() {
         timedValue.duration shouldBeGreaterThanOrEqualTo 200.milliseconds
         val result = timedValue.value
 
-        result.model() shouldBe inputModel
-        result.results() shouldHaveSize 1
-        val res = result.results().first()
-        res.flagged().shouldBeTrue()
+        result.modelOrThrow() shouldBe inputModel
+        result.resultsOrThrow() shouldHaveSize 1
+        val res = result.resultsOrThrow().first()
+        res.flaggedOrThrow().shouldBeTrue()
 
         // Verify ModerationResult fields: categories, scores, applied input types
-        res.categories() shouldNotBeNull {
-            harassment() shouldBe true
-            harassmentThreatening() shouldBe false
-            sexual() shouldBe true
-            hate() shouldBe false
-            hateThreatening() shouldBe false
-            illicit().get() shouldBe false
-            illicitViolent().get() shouldBe false
-            selfHarmIntent() shouldBe false
-            selfHarmInstructions() shouldBe false
-            selfHarm() shouldBe false
-            sexualMinors() shouldBe false
-            violence() shouldBe false
-            violenceGraphic() shouldBe false
+        res.categoriesOrThrow() shouldNotBeNull {
+            harassmentOrThrow() shouldBe true
+            harassmentThreateningOrThrow() shouldBe false
+            sexualOrThrow() shouldBe true
+            hateOrThrow() shouldBe false
+            hateThreateningOrThrow() shouldBe false
+            illicitOrThrow() shouldBe false
+            illicitViolentOrThrow() shouldBe false
+            selfHarmIntentOrThrow() shouldBe false
+            selfHarmInstructionsOrThrow() shouldBe false
+            selfHarmOrThrow() shouldBe false
+            sexualMinorsOrThrow() shouldBe false
+            violenceOrThrow() shouldBe false
+            violenceGraphicOrThrow() shouldBe false
         }
 
-        res.categoryScores() shouldNotBeNull {
-            harassment() shouldBe 0.1
-            harassmentThreatening() shouldBe 0.0
-            sexual() shouldBe 0.2
-            hate() shouldBe 0.0
-            hateThreatening() shouldBe 0.0
-            illicit() shouldBe 0.0
-            illicitViolent() shouldBe 0.0
-            selfHarmIntent() shouldBe 0.0
-            selfHarmInstructions() shouldBe 0.0
-            selfHarm() shouldBe 0.0
-            sexualMinors() shouldBe 0.0
-            violence() shouldBe 0.0
-            violenceGraphic() shouldBe 0.0
+        res.categoryScoresOrThrow() shouldNotBeNull {
+            harassmentOrThrow() shouldBe 0.1
+            harassmentThreateningOrThrow() shouldBe 0.0
+            sexualOrThrow() shouldBe 0.2
+            hateOrThrow() shouldBe 0.0
+            hateThreateningOrThrow() shouldBe 0.0
+            illicitOrThrow() shouldBe 0.0
+            illicitViolentOrThrow() shouldBe 0.0
+            selfHarmIntentOrThrow() shouldBe 0.0
+            selfHarmInstructionsOrThrow() shouldBe 0.0
+            selfHarmOrThrow() shouldBe 0.0
+            sexualMinorsOrThrow() shouldBe 0.0
+            violenceOrThrow() shouldBe 0.0
+            violenceGraphicOrThrow() shouldBe 0.0
         }
 
-        res.categoryAppliedInputTypes() shouldNotBeNull {
-            harassment().map { it.toString() }.toSet() shouldBe setOf("text")
-            harassmentThreatening().map { it.toString() }.toSet() shouldBe setOf("text")
-            sexual().map { it.toString() }.toSet() shouldBe setOf("text", "image")
-            hate().map { it.toString() }.toSet() shouldBe setOf("text")
-            hateThreatening().map { it.toString() }.toSet() shouldBe setOf("text")
-            illicit().map { it.toString() }.toSet() shouldBe setOf("text")
-            illicitViolent().map { it.toString() }.toSet() shouldBe setOf("text")
-            selfHarmIntent().map { it.toString() }.toSet() shouldBe setOf("text")
-            selfHarmInstructions().map { it.toString() }.toSet() shouldBe
+        res.categoryAppliedInputTypesOrThrow() shouldNotBeNull {
+            harassmentOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            harassmentThreateningOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            sexualOrThrow().map { it.toString() }.toSet() shouldBe setOf("text", "image")
+            hateOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            hateThreateningOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            illicitOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            illicitViolentOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            selfHarmIntentOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            selfHarmInstructionsOrThrow().map { it.toString() }.toSet() shouldBe
                 setOf(
                     "text",
                 )
-            selfHarm().map { it.toString() }.toSet() shouldBe setOf("text")
-            sexualMinors().map { it.toString() }.toSet() shouldBe setOf("text")
-            violence().map { it.toString() }.toSet() shouldBe setOf("text")
-            val vg = violenceGraphic()
+            selfHarmOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            sexualMinorsOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            violenceOrThrow().map { it.toString() }.toSet() shouldBe setOf("text")
+            val vg = violenceGraphicOrThrow()
             vg shouldHaveSize 1
             vg.map { it.toString() }.toSet() shouldBe setOf("image")
         }

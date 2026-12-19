@@ -41,7 +41,7 @@ class MockOpenaiJavaTest {
     void shouldRespondToChatCompletion() {
         MOCK_OPENAI.completion(req -> {
             req.temperature(temperature);
-            req.model("gpt-4o-mini");
+            req.model(ChatModel.GPT_5_4_MINI.asString());
             req.maxTokens(maxTokens);
             req.requestBodyContains("say 'Hey!'");
         }).responds(response -> {
@@ -58,12 +58,12 @@ class MockOpenaiJavaTest {
                     ChatCompletionUserMessageParam.builder()
                         .role(JsonValue.from("user"))
                         .content("Just say 'Hey!'").build())))
-            .model(ChatModel.GPT_4O_MINI)
+            .model(ChatModel.GPT_5_4_MINI)
             .build();
 
         final var result = CLIENT.chat().completions().create(params);
 
-        assertThat(result.choices().get(0).message().content()).hasValue("Hey!");
+        assertThat(result.choicesOrThrow().get(0).messageOrThrow().content()).hasValue("Hey!");
     }
 
     @Test
@@ -84,7 +84,7 @@ class MockOpenaiJavaTest {
                     ChatCompletionUserMessageParam.builder()
                         .role(JsonValue.from("user"))
                         .content("Just say 'Hello!'").build())))
-            .model(ChatModel.GPT_4O_MINI)
+            .model(ChatModel.GPT_5_4_MINI)
             .build();
 
         assertThatExceptionOfType(UnexpectedStatusCodeException.class)

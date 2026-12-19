@@ -35,10 +35,10 @@ internal abstract class AbstractOpenaiResponsesTest : AbstractOpenaiTest() {
     }
 
     protected fun verifyResponse(response: com.openai.models.responses.Response) {
-        response.id() shouldStartWith "resp_"
+        response.idOrThrow() shouldStartWith "resp_"
 
         response
-            .model()
+            .modelOrThrow()
             .chat()
             .orElseThrow()
             .asString() shouldBe modelName
@@ -46,14 +46,14 @@ internal abstract class AbstractOpenaiResponsesTest : AbstractOpenaiTest() {
         response.temperature().orElseThrow() shouldBe temperatureValue
         response.maxOutputTokens().orElseThrow() shouldBe maxCompletionTokensValue
 
-        response.createdAt() shouldBeGreaterThanOrEqualTo startTimestamp.epochSecond.toDouble()
+        response.createdAtOrThrow() shouldBeGreaterThanOrEqualTo startTimestamp.epochSecond.toDouble()
 
         response.usage() shouldBePresent {
-            it.outputTokens().shouldBeLessThanOrEqual(maxCompletionTokensValue)
-            it.outputTokens().shouldBePositive()
-            it.inputTokens().shouldBePositive()
-            it.inputTokensDetails().cachedTokens().shouldBeNonNegative()
-            it.outputTokensDetails().reasoningTokens().shouldBePositive()
+            it.outputTokensOrThrow().shouldBeLessThanOrEqual(maxCompletionTokensValue)
+            it.outputTokensOrThrow().shouldBePositive()
+            it.inputTokensOrThrow().shouldBePositive()
+            it.inputTokensDetailsOrThrow().cachedTokensOrThrow().shouldBeNonNegative()
+            it.outputTokensDetailsOrThrow().reasoningTokensOrThrow().shouldBePositive()
         }
     }
 }

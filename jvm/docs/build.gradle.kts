@@ -13,8 +13,8 @@ kotlin {
     coreLibrariesVersion = libs.versions.kotlinStdlib.get()
     compilerOptions {
         jvmTarget = JvmTarget.JVM_17
-        languageVersion = KotlinVersion.KOTLIN_2_2
-        apiVersion = KotlinVersion.KOTLIN_2_2
+        languageVersion = KotlinVersion.KOTLIN_2_3
+        apiVersion = KotlinVersion.KOTLIN_2_3
     }
 }
 
@@ -39,43 +39,7 @@ dependencies {
     dokka(project(":mokksy-client-kotlin"))
     dokka(project(":mokksy-server"))
 
-    testImplementation(project(":a2a-client"))
-
-    testImplementation(platform(libs.ktor.bom))
-    testImplementation(libs.ktor.client.content.negotiation)
-    testImplementation(libs.ktor.client.core)
-    testImplementation(libs.ktor.client.java)
-    testImplementation(libs.ktor.serialization.kotlinx.json)
-    testImplementation(libs.ktor.sse)
-
-    testImplementation(libs.kotlinx.serialization.json)
-    testImplementation(libs.kotlinx.coroutines.core.jvm)
-
     testImplementation(kotlin("test"))
-    testImplementation(libs.kotest.assertions.core)
-    testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.assertj.core)
-
-    implementation(libs.anthropic.java)
-    implementation(libs.google.genai)
-    implementation(libs.openai.java)
-
-    testImplementation(platform(libs.langchain4j.bom))
-    testImplementation(libs.langchain4j.anthropic)
-    testImplementation(libs.langchain4j.gemini)
-    testImplementation(libs.langchain4j.kotlin)
-    testImplementation(libs.langchain4j.ollama)
-    testImplementation(libs.langchain4j.openai)
-
-    testImplementation(platform(libs.spring.ai.bom))
-    testImplementation(platform(libs.spring.bom))
-    testImplementation(libs.spring.ai.client.chat)
-    testImplementation(libs.spring.ai.gemini)
-    testImplementation(libs.spring.ai.ollama)
-    testImplementation(libs.spring.ai.openai)
-
-    testImplementation(libs.kotlinLogging)
-    testRuntimeOnly(libs.slf4j.simple)
 }
 
 tasks.test {
