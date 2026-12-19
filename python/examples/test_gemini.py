@@ -7,8 +7,9 @@ import pytest
 from _helpers import SDK_TIMEOUT, SHORT_TIMEOUT, SLOW_REPLY, new_model
 from google import genai
 from google.genai import errors, types
+from google.oauth2.credentials import Credentials
 
-from mokksy import GeminiFunctionCall, MokksyClient
+from mokksy import Gemini, GeminiFunctionCall, MokksyClient
 
 WEATHER_CALL: GeminiFunctionCall = {"name": "get_weather", "args": {"city": "Tallinn"}}
 
@@ -61,7 +62,7 @@ def client(mokksy: MokksyClient) -> Iterator[genai.Client]:
 def test_generate_content_text_finish_reason_and_matching(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-87, CLIENT-29]
+    # [PY-70, GEMINI-3, GEMINI-1]
     stub = (
         mokksy.gemini.generate(model)
         .temperature(0.5)
@@ -89,7 +90,7 @@ def test_generate_content_text_finish_reason_and_matching(
 def test_a_custom_finish_reason_surfaces_as_the_sdk_enum(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-87, CLIENT-29]
+    # [PY-70, GEMINI-3, GEMINI-1]
     stub = mokksy.gemini.generate(model).finish_reason("MAX_TOKENS").reply_text("Cut o")
 
     response = generate(client, model, "hi")
@@ -101,7 +102,7 @@ def test_a_custom_finish_reason_surfaces_as_the_sdk_enum(
 def test_streams_text_across_chunks_then_an_empty_chunk_with_the_finish_reason(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-87, CLIENT-29]
+    # [PY-70, GEMINI-3, GEMINI-1]
     stub = mokksy.gemini.generate(model).delay_between_chunks(0.005).reply_stream(["1", "2", "3"])
 
     parts = stream(client, model, "count")
@@ -112,7 +113,7 @@ def test_streams_text_across_chunks_then_an_empty_chunk_with_the_finish_reason(
 
 
 def test_usage_metadata_counts_request_and_reply_words(mokksy: MokksyClient, client: genai.Client, model: str) -> None:
-    # [PY-70, SRV-130, CLIENT-29]
+    # [PY-70, SRV-130, GEMINI-1]
     stub = mokksy.gemini.generate(model).reply_text("Hello there world")
 
     usage = generate(client, model, "say hello now").usage_metadata
@@ -125,7 +126,7 @@ def test_usage_metadata_counts_request_and_reply_words(mokksy: MokksyClient, cli
 def test_generate_content_returns_function_calls_in_order(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-78, CLIENT-29]
+    # [PY-70, GEMINI-4, GEMINI-1]
     stub = mokksy.gemini.generate(model).reply_function_calls(WEATHER_CALL, {"name": "get_time"})
 
     response = generate(client, model, "weather?")
@@ -139,7 +140,7 @@ def test_generate_content_returns_function_calls_in_order(
 def test_a_stream_sends_the_function_call_in_its_final_chunk(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
-    # [PY-70, SRV-78, CLIENT-29]
+    # [PY-70, GEMINI-4, GEMINI-1]
     stub = mokksy.gemini.generate(model).reply_stream(["Checking"], function_calls=[WEATHER_CALL])
 
     parts = stream(client, model, "weather?")
@@ -151,7 +152,7 @@ def test_a_stream_sends_the_function_call_in_its_final_chunk(
 
 
 def test_chat_sends_the_latest_user_message(mokksy: MokksyClient, client: genai.Client, model: str) -> None:
-    # [PY-70, SRV-87, CLIENT-29]
+    # [PY-70, GEMINI-3, GEMINI-1]
     stub = mokksy.gemini.generate(model).user_message_contains("second").reply_text("2nd")
     chat = client.chats.create(
         model=model,
@@ -183,7 +184,7 @@ def test_http_error_becomes_sdk_exception(
     error_status: str,
     error: type[errors.APIError],
 ) -> None:
-    # [PY-70, PY-71, SRV-73, CLIENT-29, CLIENT-23]
+    # [PY-70, PY-71, SRV-73, GEMINI-1, CLIENT-23]
     stub = mokksy.gemini.generate(model).reply_error(
         status, json.dumps({"error": {"code": status, "message": "nope", "status": error_status}})
     )
@@ -198,8 +199,146 @@ def test_http_error_becomes_sdk_exception(
 
 
 def test_reply_slower_than_the_sdk_timeout_raises_timeout_error(mokksy: MokksyClient, model: str) -> None:
-    # [PY-70, PY-71, SRV-70, CLIENT-29]
+    # [PY-70, PY-71, SRV-70, GEMINI-1]
     mokksy.gemini.generate(model).delay(SLOW_REPLY).reply_text("too late")
 
     with pytest.raises(httpx2.TimeoutException), gemini_at(mokksy, timeout=SHORT_TIMEOUT) as client:
         generate(client, model, "hi")
+
+
+def vertex_at(mokksy: MokksyClient) -> genai.Client:
+    options = types.HttpOptions(base_url=mokksy.base_url, retry_options=types.HttpRetryOptions(attempts=1))
+    credentials = Credentials("dummy")  # pyright: ignore[reportUnknownMemberType]
+    return genai.Client(
+        vertexai=True, project="test-project", location="us-central1", credentials=credentials, http_options=options
+    )
+
+
+@pytest.fixture(params=["developer", "vertex"])
+def variant(request: pytest.FixtureRequest, mokksy: MokksyClient) -> Iterator[tuple[Gemini, genai.Client]]:
+    """The stubs and the official client of one Gemini variant."""
+    vertex = request.param == "vertex"
+    stubs = mokksy.gemini.vertex("test-project", "us-central1") if vertex else mokksy.gemini
+    with vertex_at(mokksy) if vertex else gemini_at(mokksy) as client:
+        yield stubs, client
+
+
+def test_function_result_selects_the_follow_up_reply(variant: tuple[Gemini, genai.Client], model: str) -> None:
+    # [PY-70, GEMINI-10, GEMINI-2]
+    stubs, client = variant
+    stubs.generate(model).reply_function_calls(WEATHER_CALL)
+    follow_up = stubs.generate(model).tool_result("get_weather").tool_result_contains("sunny")
+    follow_up.reply_text("It is sunny.")
+    chat = client.chats.create(model=model)
+
+    first = chat.send_message("weather?")  # pyright: ignore[reportUnknownMemberType]
+    result = types.Part.from_function_response(name="get_weather", response={"sky": "sunny"})
+    second = chat.send_message(result)  # pyright: ignore[reportUnknownMemberType]
+
+    assert function_calls(first) == [("get_weather", {"city": "Tallinn"})]
+    assert second.text == "It is sunny."
+
+
+def test_structured_output_usage_safety_and_parts(variant: tuple[Gemini, genai.Client], model: str) -> None:
+    # [PY-70, GEMINI-10, GEMINI-6, GEMINI-8, GEMINI-2]
+    stubs, client = variant
+    (
+        stubs.generate(model)
+        .match_equals("/generationConfig/responseMimeType", "application/json")
+        .usage({"cachedContentTokenCount": 2, "thoughtsTokenCount": 12})
+        .finish_reason("SAFETY")
+        .safety_rating("HARM_CATEGORY_HARASSMENT", "HIGH")
+        .reply_text(
+            '{"city": "Tallinn"}',
+            parts=[{"inlineData": {"mimeType": "image/png", "data": "AA=="}, "thoughtSignature": "c2ln"}],
+        )
+    )
+
+    response = generate(
+        client, model, "say hello now", types.GenerateContentConfig(response_mime_type="application/json")
+    )
+
+    assert response.candidates and response.candidates[0].content and response.candidates[0].content.parts
+    image, text = response.candidates[0].content.parts
+    assert json.loads(text.text or "") == {"city": "Tallinn"}
+    assert image.inline_data and image.inline_data.mime_type == "image/png"
+    assert image.thought_signature == b"sig"  # base64 `c2ln`
+    assert finish_reason(response) == types.FinishReason.SAFETY
+    ratings = response.candidates[0].safety_ratings
+    assert ratings and ratings[0].probability == types.HarmProbability.HIGH
+    assert response.usage_metadata and response.usage_metadata.thoughts_token_count == 12
+    assert response.usage_metadata.cached_content_token_count == 2
+
+
+def test_blocked_prompt_has_no_candidates(variant: tuple[Gemini, genai.Client], model: str) -> None:
+    # [PY-70, GEMINI-10, GEMINI-7, GEMINI-2]
+    stubs, client = variant
+    stubs.generate(model).reply_blocked("SAFETY")
+    stubs.generate(model).reply_blocked_stream("PROHIBITED_CONTENT")
+
+    buffered = generate(client, model, "hi")
+    streamed = stream(client, model, "hi")
+
+    assert not buffered.candidates and buffered.prompt_feedback
+    assert buffered.prompt_feedback.block_reason == types.BlockedReason.SAFETY
+    assert [(c.candidates, c.prompt_feedback and c.prompt_feedback.block_reason) for c in streamed] == [
+        (None, types.BlockedReason.PROHIBITED_CONTENT)
+    ]
+
+
+def test_count_tokens(variant: tuple[Gemini, genai.Client], model: str) -> None:
+    # [PY-70, GEMINI-10, GEMINI-2]
+    stubs, client = variant
+    stubs.generate(model).reply_token_count(1234)
+
+    counted = client.models.count_tokens(model=model, contents="hi")  # pyright: ignore[reportUnknownMemberType]
+    assert counted.total_tokens == 1234
+
+
+@pytest.mark.parametrize("inputs", [["first"], ["first", "second"]])
+def test_embed_content(variant: tuple[Gemini, genai.Client], inputs: list[str]) -> None:
+    # [PY-70, GEMINI-11, GEMINI-9, GEMINI-2]
+    stubs, client = variant
+    # other ids are either multimodal, which merges a list into one input, or call `:predict` on Vertex AI
+    model = new_model("gemini-embedding-001")
+    vectors = [[float(i), 0.5] for i in range(len(inputs))]
+    stub = stubs.embed(model).task_type("RETRIEVAL_QUERY").output_dimensionality(2).input_contains("first")
+    stub.reply_embeddings(vectors[0], *vectors[1:])
+
+    response = client.models.embed_content(  # pyright: ignore[reportUnknownMemberType]
+        model=model,
+        contents=[*inputs],
+        config=types.EmbedContentConfig(task_type="RETRIEVAL_QUERY", output_dimensionality=2),
+    )
+
+    assert [e.values for e in response.embeddings or []] == vectors
+
+
+def test_embed_error_beats_a_reply_with_the_same_filters(variant: tuple[Gemini, genai.Client]) -> None:
+    # [PY-70, GEMINI-11, GEMINI-2]
+    stubs, client = variant
+    model = new_model("gemini-embedding-001")
+    stubs.embed(model).task_type("RETRIEVAL_QUERY").reply_embeddings([1.0])
+    error = '{"error": {"code": 400, "message": "nope", "status": "INVALID_ARGUMENT"}}'
+    stubs.embed(model).task_type("RETRIEVAL_QUERY").reply_error(400, error)
+
+    with pytest.raises(errors.ClientError):
+        client.models.embed_content(  # pyright: ignore[reportUnknownMemberType]
+            model=model, contents="hi", config=types.EmbedContentConfig(task_type="RETRIEVAL_QUERY")
+        )
+
+
+def test_a_text_embedding_model_calls_predict(mokksy: MokksyClient) -> None:
+    # [PY-70, GEMINI-11, GEMINI-9, GEMINI-2]
+    model = new_model("text-embedding-005")
+    stub = mokksy.gemini.vertex("test-project", "us-central1").embed(model)
+    stub.task_type("RETRIEVAL_QUERY").output_dimensionality(2).reply_embeddings([0.0, 0.5], [1.0, 0.5])
+
+    with vertex_at(mokksy) as client:
+        response = client.models.embed_content(  # pyright: ignore[reportUnknownMemberType]
+            model=model,
+            contents=["first", "second"],
+            config=types.EmbedContentConfig(task_type="RETRIEVAL_QUERY", output_dimensionality=2),
+        )
+
+    assert [e.values for e in response.embeddings or []] == [[0.0, 0.5], [1.0, 0.5]]

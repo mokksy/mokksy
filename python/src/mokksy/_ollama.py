@@ -40,6 +40,14 @@ class OllamaChatStub(_OllamaOptions, ToolCallsStub):
     def system_message_contains(self, text: str) -> Self:
         return self.match_contains("/messages/[role=system]/content", text)
 
+    def tool_result(self, name: str) -> Self:
+        """The history holds a result of the tool `name`."""
+        return self.match_equals("/messages/[role=tool]/tool_name", name)
+
+    def tool_result_contains(self, text: str) -> Self:
+        """A tool result in the history contains `text`."""
+        return self.match_contains("/messages/[role=tool]/content", text)
+
 
 class OllamaGenerateStub(_OllamaOptions, StreamAwareStub):
     """Ollama `/api/generate`; streams by default, like [OllamaChatStub]."""

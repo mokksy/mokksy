@@ -55,3 +55,17 @@ def test_ollama_generate(mokksy: MokksyClient) -> None:
         assert post(mokksy, "/api/generate", {**body, **wrong, "stream": False}).status_code == 404
     buffered.verify(times=1)
     streamed.verify(times=1)
+
+
+def test_ollama_matches_tool_results(mokksy: MokksyClient) -> None:
+    # [CLIENT-67]
+    model = unique("llama")
+    stub = mokksy.ollama.chat().model(model).tool_result("get_weather").tool_result_contains("sunny").reply_text("ok")
+
+    def status(name: str) -> int:
+        message = {"role": "tool", "tool_name": name, "content": "sunny"}
+        return post(mokksy, "/api/chat", {"model": model, "stream": False, "messages": [message]}).status_code
+
+    assert status("get_time") == 404
+    assert status("get_weather") == 200
+    stub.verify(times=1)

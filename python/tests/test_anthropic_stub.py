@@ -53,3 +53,17 @@ def test_anthropic_error_beats_a_reply_with_the_same_filters(mokksy: MokksyClien
     mokksy.anthropic.messages().model(model).reply_text("fine")
     mokksy.anthropic.messages().model(model).reply_error(529, '{"type":"error"}')
     assert post(mokksy, "/v1/messages", anthropic_body(model)).status_code == 529
+
+
+def test_anthropic_matches_tool_results(mokksy: MokksyClient) -> None:
+    # [CLIENT-67]
+    model = unique("claude")
+    stub = mokksy.anthropic.messages().model(model).tool_result_contains("sunny").reply_text("ok")
+
+    block = {"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "sunny"}]}
+    result = anthropic_body(model, messages=[{"role": "user", "content": [block]}])
+    plain = anthropic_body(model, messages=[{"role": "user", "content": "sunny"}])
+
+    assert post(mokksy, "/v1/messages", plain).status_code == 404
+    assert post(mokksy, "/v1/messages", result).status_code == 200
+    stub.verify(times=1)

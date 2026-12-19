@@ -14,6 +14,10 @@ class AnthropicMessagesStub(ChatStub):
     def top_k(self, value: int) -> Self:
         return self.match_equals("/top_k", value)
 
+    def tool_result_contains(self, text: str) -> Self:
+        """A tool result in the history contains `text`."""
+        return self.match_contains("/messages/*/content/[type=tool_result]/content", text)
+
 
 class Anthropic:
     """The Anthropic endpoints of a client: `client.anthropic.messages()`."""

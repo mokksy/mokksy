@@ -78,13 +78,14 @@ single request. `delay(seconds)` and `delay_between_chunks(seconds)` take second
 |----------------------------------|--------------------------------------------------------------------------------------------------------------------|
 | `mokksy.openai`                  | `.chat()`, `.responses()`, `.embeddings()`, `.moderation()`                                                         |
 | `mokksy.anthropic`               | `.messages()`                                                                                                       |
-| `mokksy.gemini`                  | `.generate(model, api_version="v1")`                                                                                |
+| `mokksy.gemini`                  | `.generate(model)`, `.embed(model)`, `.vertex(project, location)`                                                   |
 | `mokksy.ollama`                  | `.chat()`, `.generate()`, `.embed()`                                                                                |
 | `mokksy.mcp(path="/mcp")`        | `.method(name)`, `.tool_name()`, `.prompt_name()`, `.resource_uri()`, then `reply_result`, `reply_tool_text`, `reply_rpc_error`, `reply_result_as_sse` |
 | `mokksy.a2a(path="/")`           | `.method(name)`, `.response_id()`, then `reply_result`, `reply_rpc_error`, `reply_events`, `reply_events_then_error`, `reply_bare_events` |
 | `mokksy.agent_card(card)`        | Serves an A2A agent card at `<prefix>/.well-known/agent-card.json`                                                  |
 
-Gemini stubs use the SDK's default API version, `v1`; pass `api_version="v1beta"` for older SDKs or LangChain4j.
+Gemini stubs use the SDK's default API version, `v1` (`v1beta1` on Vertex AI); pass `api_version="v1beta"` for older SDKs
+or LangChain4j.
 
 ```python
 model = "gpt-4o"
@@ -93,6 +94,11 @@ mokksy.openai.chat().model(model).tool_call("get_weather", {"city": "Tallinn"}).
 mokksy.openai.embeddings().model("text-embedding-3-small").reply_embeddings([0.1, 0.2], [0.3, 0.4])
 mokksy.anthropic.messages().model("claude-sonnet-4-5").top_k(5).reply_text("Hi")
 mokksy.gemini.generate("gemini-2.0-flash").user_message_contains("hi").reply_text("Hello")
+mokksy.gemini.generate("gemini-2.0-flash").tool_result("get_weather").reply_text("It is sunny.")
+mokksy.gemini.generate("gemini-2.0-flash").reply_blocked("SAFETY")  # no candidates, only promptFeedback
+mokksy.gemini.generate("gemini-2.0-flash").reply_token_count(1234)
+mokksy.gemini.embed("gemini-embedding-001").task_type("RETRIEVAL_QUERY").reply_embeddings([0.1, 0.2])
+mokksy.gemini.vertex("p", "us-central1").generate("gemini-2.0-flash").reply_text("Hello")
 mokksy.ollama.chat().model("llama3.2").reply_text("Hi")
 mokksy.mcp().method("tools/call").tool_name("add").reply_tool_text("3")
 ```

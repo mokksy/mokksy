@@ -166,3 +166,19 @@ def test_openai_responses_error_priority(mokksy: MokksyClient) -> None:
     )
     body = {"model": model, "instructions": "be terse", "input": "ping"}
     assert post(mokksy, "/v1/responses", body).status_code == 503
+
+
+def test_openai_matches_tool_results(mokksy: MokksyClient) -> None:
+    # [CLIENT-67]
+    model = unique("gpt")
+    chat = mokksy.openai.chat().model(model).tool_result_contains("sunny").reply_text("chat")
+    responses = mokksy.openai.responses().model(model).tool_result_contains("sunny").reply_text("responses")
+
+    result = {"role": "tool", "tool_call_id": "c1", "content": "sunny"}
+    output = {"type": "function_call_output", "call_id": "c1", "output": "sunny"}
+
+    assert post(mokksy, "/v1/chat/completions", chat_body(model)).status_code == 404
+    assert post(mokksy, "/v1/chat/completions", {"model": model, "messages": [result]}).status_code == 200
+    assert post(mokksy, "/v1/responses", {"model": model, "input": [output]}).status_code == 200
+    chat.verify(times=1)
+    responses.verify(times=1)
