@@ -7,7 +7,8 @@ import java.util.List;
 /**
  * Base fluent builder for an HTTP stub. Subclasses add provider-specific matchers and a terminal
  * {@code reply*} that calls {@link #send}. {@code jsonPath} is a JSON pointer extended with {@code *}
- * and {@code [key=value]} filters, e.g. {@code /messages/[role=user]/content}.
+ * and {@code [key=value]} filters, {@code **} (the value and all its descendants) and {@code {a,b}} (either key),
+ * e.g. {@code /messages/[role=user]/content}.
  */
 public abstract class Stub<S extends Stub<S>> {
   private final MokksyServer server;
@@ -122,6 +123,13 @@ public abstract class Stub<S extends Stub<S>> {
     return chunkDelay.toMillis() != 0 ? ",\"chunkDelayMs\":" + chunkDelay.toMillis() : "";
   }
 
+  private boolean suffixIsRegex;
+
+  /** When set, the {@code pathSuffix} of a reply is a regular expression, and the path before it is matched literally. */
+  protected final void suffixIsRegex(boolean value) {
+    this.suffixIsRegex = value;
+  }
+
   /** Registers the stub; {@code fieldsJson} are extra members of the {@code respond} object. */
   protected final RegisteredStub send(String kind, String fieldsJson) {
     return send(kind, fieldsJson, "", 0, List.of());
@@ -137,7 +145,9 @@ public abstract class Stub<S extends Stub<S>> {
       List<String> extraMatchers) {
     var all = new ArrayList<>(matchers);
     all.addAll(extraMatchers);
-    var stub = new StringBuilder("{\"method\":").append(Json.str(method)).append(",\"path\":").append(Json.str(path + pathSuffix));
+    var stub = new StringBuilder("{\"method\":").append(Json.str(method)).append(",\"path\":")
+        .append(Json.str((suffixIsRegex ? path.replaceAll("[.*+?^${}()|\\[\\]\\\\]", "\\\\$0") : path) + pathSuffix));
+    if (suffixIsRegex) stub.append(",\"pathIsRegex\":true");
     if (!headers.isEmpty()) stub.append(",\"headers\":{").append(String.join(",", headers)).append('}');
     if (!bodyContains.isEmpty()) stub.append(",\"bodyContains\":[").append(String.join(",", bodyContains)).append(']');
     if (!all.isEmpty()) stub.append(",\"match\":[").append(String.join(",", all)).append(']');

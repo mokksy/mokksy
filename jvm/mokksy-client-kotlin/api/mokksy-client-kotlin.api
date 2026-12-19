@@ -304,6 +304,7 @@ public final class dev/mokksy/kotlin/client/anthropic/Anthropic {
 }
 
 public final class dev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub : dev/mokksy/kotlin/client/ChatStub {
+	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub;
 	public final fun topK (J)Ldev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub;
 	public final fun userId (Ljava/lang/String;)Ldev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub;
 }
@@ -330,15 +331,25 @@ public final class dev/mokksy/kotlin/client/anthropic/AnthropicSpecKt {
 }
 
 public final class dev/mokksy/kotlin/client/gemini/Gemini {
+	public final fun embed (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiEmbedStub;
+	public static synthetic fun embed$default (Ldev/mokksy/kotlin/client/gemini/Gemini;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/kotlin/client/gemini/GeminiEmbedStub;
 	public final fun generate (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun model (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public static synthetic fun model$default (Ldev/mokksy/kotlin/client/gemini/Gemini;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun stream (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public final fun vertex (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/Gemini;
 }
 
 public final class dev/mokksy/kotlin/client/gemini/GeminiDslKt {
 	public static final fun responds (Ldev/mokksy/kotlin/client/gemini/GeminiStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun respondsStream (Ldev/mokksy/kotlin/client/gemini/GeminiStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/mokksy/kotlin/client/gemini/GeminiEmbedStub : dev/mokksy/kotlin/client/Stub {
+	public final fun inputContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiEmbedStub;
+	public final fun outputDimensionality (I)Ldev/mokksy/kotlin/client/gemini/GeminiEmbedStub;
+	public final fun replyEmbeddings ([F[[FLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun taskType (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiEmbedStub;
 }
 
 public final class dev/mokksy/kotlin/client/gemini/GeminiReply {
@@ -371,15 +382,25 @@ public final class dev/mokksy/kotlin/client/gemini/GeminiStub : dev/mokksy/kotli
 	public final fun finishReason (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun modelVersion (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public final fun part (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public final fun replyBlocked (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyBlockedStream (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyParts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyTokenCount (JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun replyTokenCount$default (Ldev/mokksy/kotlin/client/gemini/GeminiStub;JLjava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun safetyRating (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun seed (J)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun temperature (D)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun toolCall (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public final fun toolResult (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun topK (D)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun topP (D)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public final fun usage (Lkotlinx/serialization/json/JsonObject;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 }
 
@@ -407,6 +428,8 @@ public final class dev/mokksy/kotlin/client/ollama/Ollama {
 public final class dev/mokksy/kotlin/client/ollama/OllamaChatStub : dev/mokksy/kotlin/client/ollama/OllamaStub {
 	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
 	public final fun toolCalls (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
+	public final fun toolResult (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
+	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
 	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
 }
 
@@ -481,6 +504,7 @@ public final class dev/mokksy/kotlin/client/openai/OpenAi {
 
 public final class dev/mokksy/kotlin/client/openai/OpenaiChatStub : dev/mokksy/kotlin/client/ChatStub {
 	public final fun seed (I)Ldev/mokksy/kotlin/client/openai/OpenaiChatStub;
+	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/OpenaiChatStub;
 }
 
 public final class dev/mokksy/kotlin/client/openai/OpenaiDslKt {
@@ -520,6 +544,7 @@ public final class dev/mokksy/kotlin/client/openai/ResponsesStub : dev/mokksy/ko
 	public final fun model (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun temperature (D)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 }
 

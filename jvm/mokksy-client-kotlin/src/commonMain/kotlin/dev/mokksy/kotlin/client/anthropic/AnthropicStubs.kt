@@ -21,6 +21,10 @@ public class AnthropicMessagesStub internal constructor(
         "/system",
         "/max_tokens",
     ) {
+    /** A tool result in the history contains `text`. */
+    public fun toolResultContains(text: String): AnthropicMessagesStub =
+        matchContains("/messages/*/content/[type=tool_result]/content", text)
+
     public fun topK(value: Long): AnthropicMessagesStub = matchValue("/top_k", value)
 
     /** Matches `metadata.user_id`. */
