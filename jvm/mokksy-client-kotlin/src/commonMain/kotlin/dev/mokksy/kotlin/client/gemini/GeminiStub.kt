@@ -17,7 +17,8 @@ import kotlin.time.Duration
 
 /**
  * Gemini endpoints; obtain with [MokksyServer.gemini]. [model] targets the official Developer API routes by model,
- * [generate] and [stream] take a concrete route such as [GeminiStub.vertexPath]. [vertex] returns the same group
+ * [generate] and [stream] take a concrete route such as [GeminiStub.vertexPath]. [vertex] returns
+ * the same group
  * for Vertex AI.
  */
 public class Gemini internal constructor(
@@ -26,7 +27,8 @@ public class Gemini internal constructor(
     private val defaultApiVersion: String = "v1",
 ) {
     /**
-     * Vertex AI routes of [project] in [location]; their `apiVersion` is `v1beta1` by default, like the SDK's.
+     * Vertex AI routes of [project] in [location]; their `apiVersion` is `v1beta1` by default, like
+     * the SDK's.
      *
      * ```kotlin
      * mokksy.gemini().vertex("p", "us-central1").model("gemini-2.0-flash").replyText("Hi")
@@ -35,11 +37,13 @@ public class Gemini internal constructor(
     public fun vertex(
         project: String,
         location: String,
-    ): Gemini = Gemini(server, "/projects/$project/locations/$location/publishers/google", "v1beta1")
+    ): Gemini =
+        Gemini(server, "/projects/$project/locations/$location/publishers/google", "v1beta1")
 
     /**
      * Stubs for [model] at `/{apiVersion}/models/{model}:generateContent` and `:streamGenerateContent`;
-     * [GeminiStub.replyText] answers the first, [GeminiStub.replyStream] the second, [GeminiStub.replyError] both.
+     * [GeminiStub.replyText] answers the first, [GeminiStub.replyStream] the second,
+     * [GeminiStub.replyError] both.
      * [apiVersion] is the SDK's: `v1` by default, `v1beta1` on Vertex AI.
      */
     public fun model(
@@ -102,7 +106,10 @@ public class GeminiStub internal constructor(
 
     public fun userMessageContains(text: String): GeminiStub = matchContains("/contents/[role=user]/parts", text)
 
-    /** The history holds a result of the function [name]. It stays there on later turns, so consider [once]. */
+    /**
+     * The history holds a result of the function [name]. It stays there on later turns, so consider
+     * [once].
+     */
     public fun toolResult(name: String): GeminiStub =
         matchValue("/contents/*/parts/*/functionResponse/name", name)
 
@@ -125,7 +132,9 @@ public class GeminiStub internal constructor(
             }
     }
 
-    /** Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`. */
+    /**
+     * Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`.
+     */
     public fun part(json: String): GeminiStub = apply { parts += Json.parseToJsonElement(json) }
 
     public fun finishReason(value: String): GeminiStub = apply { finishReason = value }
@@ -160,7 +169,8 @@ public class GeminiStub internal constructor(
     public suspend fun replyBlocked(blockReason: String): RegisteredStub =
         generate { put("blockReason", blockReason) }
 
-    public suspend fun replyStream(chunks: List<String>): RegisteredStub = stream { put("chunks", strings(chunks)) }
+    public suspend fun replyStream(chunks: List<String>): RegisteredStub =
+        stream { put("chunks", strings(chunks)) }
 
     /** [replyBlocked] for `streamGenerateContent`. */
     public suspend fun replyBlockedStream(blockReason: String): RegisteredStub =

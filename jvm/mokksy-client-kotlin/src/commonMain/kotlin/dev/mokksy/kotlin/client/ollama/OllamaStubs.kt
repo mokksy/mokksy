@@ -91,7 +91,10 @@ public class OllamaChatStub internal constructor(
     public fun systemMessageContains(text: String): OllamaChatStub =
         matchContains("/messages/[role=system]/content", text)
 
-    /** The history holds a result of the tool `name`, sent as `tool_name`; LangChain4j does not send it. */
+    /**
+     * The history holds a result of the tool `name`, sent as `tool_name`; LangChain4j does not send
+     * it.
+     */
     public fun toolResult(name: String): OllamaChatStub =
         matchValue("/messages/[role=tool]/tool_name", name)
 

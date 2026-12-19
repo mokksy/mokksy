@@ -10,11 +10,14 @@ import kotlinx.serialization.json.buildJsonArray
 private const val ROUTES = ":(embedContent|batchEmbedContents|predict)"
 
 /**
- * Gemini embeddings: one stub for `embedContent`, `batchEmbedContents` and Vertex AI `predict`; obtain with
+ * Gemini embeddings: one stub for `embedContent`, `batchEmbedContents` and Vertex AI `predict`;
+ * obtain with
  * [Gemini.embed].
  *
  * ```kotlin
- * mokksy.gemini().embed("gemini-embedding-001").taskType("RETRIEVAL_QUERY").replyEmbeddings(floatArrayOf(0.1f, 0.2f))
+ * mokksy.gemini().embed("gemini-embedding-001")
+ *     .taskType("RETRIEVAL_QUERY")
+ *     .replyEmbeddings(floatArrayOf(0.1f, 0.2f))
  * ```
  */
 public class GeminiEmbedStub internal constructor(
@@ -27,9 +30,11 @@ public class GeminiEmbedStub internal constructor(
     }
 
     /** E.g. `RETRIEVAL_QUERY`. */
-    public fun taskType(value: String): GeminiEmbedStub = matchValue("/**/{taskType,task_type}", value)
+    public fun taskType(value: String): GeminiEmbedStub =
+        matchValue("/**/{taskType,task_type}", value)
 
-    public fun outputDimensionality(value: Int): GeminiEmbedStub = matchValue("/**/outputDimensionality", value)
+    public fun outputDimensionality(value: Int): GeminiEmbedStub =
+        matchValue("/**/outputDimensionality", value)
 
     /** Some input contains [text]. */
     public fun inputContains(text: String): GeminiEmbedStub =
@@ -43,7 +48,11 @@ public class GeminiEmbedStub internal constructor(
         send("gemini.embed", ROUTES) {
             put(
                 "embeddings",
-                buildJsonArray { (listOf(first) + rest).forEach { row -> addJsonArray { row.forEach { add(it) } } } },
+                buildJsonArray {
+                    (listOf(first) + rest).forEach { row ->
+                        addJsonArray { row.forEach { add(it) } }
+                    }
+                },
             )
         }
 }

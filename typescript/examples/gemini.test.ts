@@ -296,7 +296,7 @@ test("Vertex AI: a text-embedding model calls predict", async (mokksy) => {
 
 test("toolCall replies with a function call, and replyError also fails a stream", async (mokksy) => {
   // [CLIENT-24, CLIENT-36]
-  const gemini = new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl: mokksy.baseUrl } });
+  const gemini = geminiAt(mokksy.baseUrl);
   const caller = `gemini-${crypto.randomUUID()}`;
   const broken = `gemini-${crypto.randomUUID()}`;
   await mokksy.gemini(caller).toolCall("get_weather", { city: "Tallinn" }).replyToolCalls();
@@ -312,7 +312,7 @@ test("toolCall replies with a function call, and replyError also fails a stream"
 
 test("embed inputContains reads the input text, not the request metadata", async (mokksy) => {
   // [GEMINI-11]
-  const gemini = new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl: mokksy.baseUrl } });
+  const gemini = geminiAt(mokksy.baseUrl);
   const model = embedModel();
   await mokksy.geminiEmbed(model).replyEmbeddings([0]);
   await mokksy.geminiEmbed(model).inputContains("user").replyEmbeddings([1]);

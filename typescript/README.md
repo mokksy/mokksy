@@ -39,7 +39,7 @@ await mokksy.gemini("gemini-2.0-flash").topK(40).systemMessageContains("pirate")
 await mokksy.gemini("gemini-2.0-flash").replyStream(["1", "2", "3"]);
 await mokksy.gemini("gemini-2.0-flash").replyFunctionCalls({ name: "get_weather", args: { city: "Tallinn" } });
 await mokksy.gemini("gemini-2.0-flash").toolResult("get_weather").replyText("It is sunny.");
-await mokksy.gemini("gemini-2.0-flash").replyBlocked("SAFETY"); // no candidates, only promptFeedback
+await mokksy.gemini("gemini-blocked").replyBlocked("SAFETY"); // no candidates, only promptFeedback
 await mokksy.gemini("gemini-2.0-flash").replyTokenCount(1234); // countTokens
 await mokksy.geminiEmbed("gemini-embedding-001").taskType("RETRIEVAL_QUERY").replyEmbeddings([0.25, 0.5]);
 // Vertex AI: the same builders on the project routes, `v1beta1` by default
