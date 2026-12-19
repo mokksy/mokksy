@@ -15,7 +15,8 @@ import kotlin.time.Duration
 
 /**
  * Base fluent builder for an HTTP stub. Subclasses add provider-specific matchers and a terminal
- * `reply*` that registers it. A `jsonPath` is a JSON pointer extended with `*`, `[key=value]`, `**`, `{a,b}`
+ * `reply*` that registers it. A `jsonPath` is a JSON pointer extended with `*`, `[key=value]`,
+ * `**`, `{a,b}`
  * filters, e.g. `/messages/[role=user]/content`.
  */
 @Suppress("UNCHECKED_CAST", "TooManyFunctions", "AbstractClassCanBeConcreteClass")
@@ -149,7 +150,8 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         val stub =
             buildJsonObject {
                 put("method", method)
-                // A suffix that is a group, such as `:(a|b)`, is a regular expression; the path before it is matched literally.
+                // A suffix that is a group, such as `:(a|b)`, is a regular expression; the path
+                // before it is matched literally.
                 if (pathSuffix.startsWith(":(")) {
                     put("path", path.replace(regexMetacharacters) { "\\" + it.value } + pathSuffix)
                     put("pathIsRegex", true)

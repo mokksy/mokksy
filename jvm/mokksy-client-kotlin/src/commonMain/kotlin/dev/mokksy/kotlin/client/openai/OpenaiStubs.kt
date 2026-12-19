@@ -50,7 +50,8 @@ public class ResponsesStub internal constructor(
     server: MokksyServer,
 ) : Stub<ResponsesStub>(server, "/v1/responses") {
     init {
-        // Specificity is compared before priority: an always-true condition offsets the `stream` condition of replyText.
+        // Specificity is compared before priority: an always-true condition offsets the `stream`
+        // condition of replyText.
         errorPriority = 1
         errorMatch = listOf(matcher("method", "equals", JsonPrimitive("POST")))
     }
