@@ -91,6 +91,14 @@ public class OllamaChatStub internal constructor(
     public fun systemMessageContains(text: String): OllamaChatStub =
         matchContains("/messages/[role=system]/content", text)
 
+    /** The history holds a result of the tool `name`, sent as `tool_name`; LangChain4j does not send it. */
+    public fun toolResult(name: String): OllamaChatStub =
+        matchValue("/messages/[role=tool]/tool_name", name)
+
+    /** A tool result in the history contains `text`. */
+    public fun toolResultContains(text: String): OllamaChatStub =
+        matchContains("/messages/[role=tool]/content", text)
+
     /**
      * Native tool calls to attach to the assistant message: a JSON array of `{name, arguments?, id?}` objects
      * (`arguments` is an object; `id` is optional).

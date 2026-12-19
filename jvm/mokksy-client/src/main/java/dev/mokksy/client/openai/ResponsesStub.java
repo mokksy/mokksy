@@ -25,6 +25,17 @@ public final class ResponsesStub extends Stub<ResponsesStub> {
   /** Any string inside {@code input} (text, image URL, file id or file name) must contain {@code text}. */
   public ResponsesStub inputContains(String text) { return matchContains("/input", text); }
 
+  /** A tool result in the history contains {@code text}. */
+  public ResponsesStub toolResultContains(String text) { return matchContains("/input/[type=function_call_output]/output", text); }
+
+  /** Priority 1 wins against an equally specific reply. */
+  @Override
+  public RegisteredStub replyError(int status, String body, String contentType) {
+    // Specificity is compared before priority: an always-true condition offsets the `stream` condition of replyText.
+    return send("raw", rawFields(status, body, contentType, java.util.Map.of()), "", 1,
+        java.util.List.of("{\"path\":\"method\",\"equals\":\"POST\"}"));
+  }
+
   public RegisteredStub replyText(String text) {
     return send("openai.responses", "\"text\":" + json(text), "", 0,
         java.util.List.of("{\"path\":\"/stream\",\"equalsOrMissing\":false}"));

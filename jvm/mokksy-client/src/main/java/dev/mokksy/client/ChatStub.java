@@ -14,7 +14,7 @@ import java.util.List;
  *     .replyToolCalls();
  * // the next turn carries the tool result; this stub is more specific, so it wins
  * mokksy.openai().chat().userMessageContains("weather")
- *     .matchContains("/messages/[role=tool]/content", "sunny")
+ *     .toolResultContains("sunny")
  *     .replyText("It is sunny");
  * }</pre>
  */

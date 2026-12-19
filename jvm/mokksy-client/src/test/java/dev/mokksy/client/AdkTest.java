@@ -68,7 +68,7 @@ class AdkTest {
      */
     @Test()
     void shouldCallAgent() {
-        // [CLIENT-29]
+        // [GEMINI-1]
         final var rootAgent = initAgent();
 
         InMemoryRunner runner = new InMemoryRunner(rootAgent);

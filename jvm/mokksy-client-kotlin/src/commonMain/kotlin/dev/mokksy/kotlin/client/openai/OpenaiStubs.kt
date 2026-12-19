@@ -39,12 +39,22 @@ public class OpenaiChatStub internal constructor(
         "/max_completion_tokens",
     ) {
     public fun seed(value: Int): OpenaiChatStub = matchValue("/seed", value)
+
+    /** A tool result in the history contains `text`. */
+    public fun toolResultContains(text: String): OpenaiChatStub =
+        matchContains("/messages/[role=tool]/content", text)
 }
 
 /** OpenAI Responses API stubs (`POST /v1/responses`); input items are matched by substring. */
 public class ResponsesStub internal constructor(
     server: MokksyServer,
 ) : Stub<ResponsesStub>(server, "/v1/responses") {
+    init {
+        // Specificity is compared before priority: an always-true condition offsets the `stream` condition of replyText.
+        errorPriority = 1
+        errorMatch = listOf(matcher("method", "equals", JsonPrimitive("POST")))
+    }
+
     public fun model(value: String): ResponsesStub = matchValue("/model", value)
 
     public fun temperature(value: Double): ResponsesStub = matchValue("/temperature", value)
@@ -57,6 +67,10 @@ public class ResponsesStub internal constructor(
 
     /** Any string inside `input` (text, image URL, file id or file name) must contain [text]. */
     public fun inputContains(text: String): ResponsesStub = matchContains("/input", text)
+
+    /** A tool result in the history contains `text`. */
+    public fun toolResultContains(text: String): ResponsesStub =
+        matchContains("/input/[type=function_call_output]/output", text)
 
     public suspend fun replyText(text: String): RegisteredStub {
         val notStreaming = matcher("/stream", "equalsOrMissing", JsonPrimitive(false))

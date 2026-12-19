@@ -9,6 +9,9 @@ public final class AnthropicMessagesStub extends ChatStub<AnthropicMessagesStub>
     super(server, "/v1/messages", "anthropic.messages", "finishReason", "/system", "/max_tokens");
   }
 
+  /** A tool result in the history contains {@code text}. */
+  public AnthropicMessagesStub toolResultContains(String text) { return matchContains("/messages/*/content/[type=tool_result]/content", text); }
+
   public AnthropicMessagesStub topK(long v) { return matchEquals("/top_k", String.valueOf(v)); }
 
   /** Matches {@code metadata.user_id}. */

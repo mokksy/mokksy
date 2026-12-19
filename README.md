@@ -38,7 +38,7 @@ Full documentation: https://mokksy.dev/. If you are an LLM or agent, read https:
 | **Chat / messages**  | ✅              | ✅         | ✅      | ✅        | ✅ (any JSON-RPC method) | ✅ (results, errors) |
 | **Streaming**        | ✅              | ✅         | ✅      | ✅ NDJSON | ✅ SSE events           | ✅ SSE `message`  |
 | **Tool calls**       | ✅              | ✅         | ✅      | ✅        | -                      | `tools/call`     |
-| **Embeddings**       | ✅              | -         | ❌      | ✅        | -                      | -                |
+| **Embeddings**       | ✅              | -         | ✅      | ✅        | -                      | -                |
 | **Moderation**       | ✅              | -         | -      | -        | -                      | -                |
 | **Additional APIs**  | Responses (sync and SSE) | -  | -      | Generate | Agent card             | -                |
 
@@ -70,7 +70,7 @@ The former `ai-mocks-*` Kotlin mock modules were removed; the Rust server replac
 | `mokksy-client`     | Rust client and admin API types, generated from its `openapi.yaml`                              |
 | `mokksy-core`       | Transport-neutral engine: stub model, matching, stub store, journal, provider `Registry`        |
 | `mokksy-openai`     | OpenAI chat completions (sync and SSE), responses, embeddings, moderation                       |
-| `mokksy-gemini`      | Gemini `generateContent` (sync and SSE)                                                         |
+| `mokksy-gemini`      | Gemini `generateContent` (sync and SSE) and embeddings, Developer API and Vertex AI             |
 | `mokksy-anthropic`  | Anthropic messages (sync and SSE)                                                               |
 | `mokksy-ollama`     | Ollama chat, generate (sync and NDJSON) and embed                                               |
 | `mokksy-a2a`        | A2A: JSON-RPC results, errors and SSE event streams for any method name (1.0.0 `SendMessage`; 0.3.0 `message/send` also works) |
@@ -133,8 +133,25 @@ The JVM clients run the first server binary they find:
 In this repository, run `cargo build` in `rust/` once and JUnit tests start straight from the IDE (rebuild after
 changing Rust code).
 
-For Gemini, use `gemini()` in Java and Kotlin and `gemini.generate` or `gemini.generate.stream` in raw stubs.
+For Gemini, use `gemini()` in Java and Kotlin, and in raw stubs `gemini.generate`, `gemini.generate.stream` or
+`gemini.embed` (with `embeddings`, an array of vectors).
 `gemini().model(model)` stubs the SDK's default API version, `v1`; use `model(model, "v1beta")` for older SDKs or LangChain4j.
+`gemini().vertex(project, location)` serves the same builders on the Vertex AI routes (`v1beta1` by default).
+
+```java
+var gemini = mokksy.gemini();
+// function results are matched anywhere in the history, so later turns match too; add once() if that matters
+gemini.model(model).toolResult("get_weather").replyText("It is sunny.");
+// structured output is the JSON text of the reply
+gemini.model(model).matchEquals("/generationConfig/responseMimeType", "\"application/json\"").replyText("{\"city\":\"Tallinn\"}");
+gemini.model(model).replyBlocked("SAFETY");          // no candidates, only promptFeedback
+gemini.model(model).replyTokenCount(1234);           // countTokens
+gemini.embed("gemini-embedding-001").taskType("RETRIEVAL_QUERY").replyEmbeddings(new float[] {0.1f, 0.2f});
+```
+
+Replies also take `usage(...)` overrides, `safetyRating(...)` and raw `Part` objects (`part(...)`, then `replyParts()`).
+Give one vector per input. Multimodal embedding models merge a list of strings into one input.
+One `embed(model)` stub answers `embedContent`, `batchEmbedContents` and Vertex AI `predict` (`text-embedding-*`).
 
 Python ([guide](python/README.md)):
 
@@ -296,7 +313,8 @@ A stub registered with `?scope={id}` matches only requests under `/__scope/{id}`
 To check that every stub was used, call `verifyNoUnmatchedStubs()` on the Java, Kotlin or TypeScript client. It
 fails if a registered stub has not matched any request since the journal was last cleared.
 
-Stub matchers are JSON paths with `*` and `[key=value]` filters (for example `/messages/[role=user]/content`);
+Stub matchers are JSON paths with `*` and `[key=value]` filters (for example `/messages/[role=user]/content`), `**` for any
+depth and `{a,b}` for either key;
 a matcher `path` can also be `header:<name>`, `query:<name>`, `cookie:<name>`, `path` or `method`, and `matches` is a regular
 expression over the whole value (for example `{"path": "header:x-tenant", "matches": "ac.*"}`);
 the server prefers a matching stub in the request's scope, then more matching conditions, higher `priority`,

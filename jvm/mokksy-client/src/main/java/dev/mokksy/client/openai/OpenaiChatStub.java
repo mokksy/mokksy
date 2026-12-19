@@ -10,5 +10,8 @@ public final class OpenaiChatStub extends ChatStub<OpenaiChatStub> {
         "/max_completion_tokens");
   }
 
+  /** A tool result in the history contains {@code text}. */
+  public OpenaiChatStub toolResultContains(String text) { return matchContains("/messages/[role=tool]/content", text); }
+
   public OpenaiChatStub seed(int v) { return matchEquals("/seed", String.valueOf(v)); }
 }
