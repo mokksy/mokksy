@@ -67,6 +67,8 @@ ktor-client-darwin = { module = "io.ktor:ktor-client-darwin" }
 ktor-client-java = { module = "io.ktor:ktor-client-java" }
 ktor-client-logging = { module = "io.ktor:ktor-client-logging" }
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json" }
+ktor-server-core = { module = "io.ktor:ktor-server-core" }
+ktor-server-test-host = { module = "io.ktor:ktor-server-test-host" }
 ktor-sse = { module = "io.ktor:ktor-sse" }
 langchain4j-anthropic = { group = "dev.langchain4j", name = "langchain4j-anthropic" }
 langchain4j-bom = { group = "dev.langchain4j", name = "langchain4j-bom", version.ref = "langchain4j" }

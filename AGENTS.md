@@ -37,6 +37,8 @@ development purposes.
 - `typescript/mokksy`: TypeScript server launcher and client; `typescript/examples`: conformance tests with the official SDKs
 - `jvm/mokksy-server`: Java launcher for the embedded server process
 - `jvm/conformance`: conformance tests
+- `examples/`: the code behind the mokksy.dev documentation (`make examples-test`). The site copies named
+  `snips-start` regions from these files, so renaming a file or a region breaks its build. See `examples/README.md`.
 - `jvm/a2a-client`: Agent2Agent (A2A) client used by tests
 - `jvm/a2a-models`: Agent2Agent (A2A) 1.0.0 protocol models
   ([specification](https://a2a-protocol.org/latest/specification/))

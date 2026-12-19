@@ -1,0 +1,23 @@
+stubs:
+  - name: order-updates
+    method: POST
+    path: /orders/stream
+    respond:
+      kind: stream
+      framing: sse
+      steps:
+        - chunk: {status: processing}
+        - chunk: {status: shipped}
+          delayMs: 100
+        - chunk: {status: delivered}
+          delayMs: 100
+  - name: data-feed
+    method: GET
+    path: /feed
+    respond:
+      kind: stream
+      framing: raw
+      steps:
+        - chunk: "chunk-one\n"
+        - chunk: "chunk-two\n"
+          delayMs: 50
