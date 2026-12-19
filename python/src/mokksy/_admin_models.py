@@ -72,7 +72,7 @@ class StreamCommand:
 @dataclass(frozen=True, kw_only=True)
 class Matcher:
     """
-    `path` selects the target. Empty or starting with `/`: the parsed body, as a JSON pointer extended with `*` (any array element) and `[key=value]` (array elements whose `key` equals `value`). `header:<name>` (name case-insensitive), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` and `method`: the matching part of the request, as strings; an absent header, parameter or cookie has no values. Equality comparisons on `method` ignore ASCII case. At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required.
+    `path` selects the target. Empty or starting with `/`: the parsed body, as a JSON pointer extended with `*` (any array element), `[key=value]` (array elements whose `key` equals `value`), `**` (the value and all its descendants) and `{a,b}` (the object keys `a` and `b`). `header:<name>` (name case-insensitive), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` and `method`: the matching part of the request, as strings; an absent header, parameter or cookie has no values. Equality comparisons on `method` ignore ASCII case. At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required.
 
     """
 

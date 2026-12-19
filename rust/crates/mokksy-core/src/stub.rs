@@ -136,7 +136,7 @@ impl Stub {
 }
 
 /// `path` is a JSON pointer into the body extended with `*` (any array element) and `[key=value]` (array elements
-/// whose `key` equals `value`), or `header:<name>`, `query:<name>`, `cookie:<name>`, `path` or `method`.
+/// whose `key` equals `value`), `**` (the value and all its descendants) and `{a,b}` (the keys `a` and `b`), or `header:<name>`, `query:<name>`, `cookie:<name>`, `path` or `method`.
 #[derive(Debug, Deserialize)]
 pub struct Matcher {
     pub path: String,

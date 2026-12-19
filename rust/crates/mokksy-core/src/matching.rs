@@ -161,7 +161,23 @@ pub fn resolve<'a>(path: &str, root: &'a Value) -> Vec<&'a Value> {
                         next.extend(a.iter().filter(|e| e.get(k).and_then(Value::as_str) == Some(want)));
                     }
                 }
-                (s, Value::Object(o)) => next.extend(o.get(s)),
+                ("**", _) => {
+                    let mut stack = vec![v];
+                    while let Some(v) = stack.pop() {
+                        next.push(v);
+                        match v {
+                            Value::Array(a) => stack.extend(a),
+                            Value::Object(o) => stack.extend(o.values()),
+                            _ => {}
+                        }
+                    }
+                }
+                (s, Value::Object(o)) => {
+                    match s.strip_prefix('{').and_then(|s| s.strip_suffix('}')).filter(|k| k.contains(',')) {
+                        Some(keys) => next.extend(keys.split(',').filter_map(|k| o.get(k))),
+                        None => next.extend(o.get(s)),
+                    }
+                }
                 (s, Value::Array(a)) => next.extend(s.parse::<usize>().ok().and_then(|i| a.get(i))),
                 _ => {}
             }
@@ -372,5 +388,24 @@ mod tests {
         .unwrap();
         let stub = Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap();
         assert_eq!(evaluate(&stub, &request(Value::Null)).failed, ["header 'x-tenant': mismatch"]);
+    }
+
+    #[test]
+    fn pointers_reach_any_depth_and_alternative_keys() {
+        // [SRV-47]
+        let body = json!({"a": {"task_type": "x"}, "b": [{"c": {"taskType": "y"}}], "taskType": "z"});
+        let found = |path| {
+            let mut all: Vec<_> = resolve(path, &body).iter().map(|v| v.as_str().unwrap()).collect();
+            all.sort_unstable();
+            all
+        };
+        assert_eq!(found("/**/{taskType,task_type}"), ["x", "y", "z"]);
+        assert_eq!(found("/**/taskType"), ["y", "z"]);
+        assert_eq!(found("/{a,b}/**/task_type"), ["x"]);
+        assert_eq!(found("/**/missing"), Vec::<&str>::new());
+
+        // braces without a comma are a literal key, as in OpenAPI path templates
+        let templates = json!({"{id}": "literal", "id": "other"});
+        assert_eq!(resolve("/{id}", &templates), [&json!("literal")]);
     }
 }
