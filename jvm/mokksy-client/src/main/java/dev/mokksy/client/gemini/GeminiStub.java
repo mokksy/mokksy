@@ -94,7 +94,7 @@ public final class GeminiStub extends Stub<GeminiStub> {
     return send("gemini.generate", extras().substring(1), suffix(":generateContent"), 0);
   }
 
-  /** Blocks the prompt: no candidates, only {@code promptFeedback.blockReason}, e.g. {@code SAFETY}. */
+  /** Blocks the prompt: no candidates; {@code promptFeedback.blockReason} is set, e.g. {@code SAFETY}. */
   public RegisteredStub replyBlocked(String blockReason) {
     return send("gemini.generate", "\"blockReason\":" + json(blockReason) + extras(), suffix(":generateContent"), 0);
   }

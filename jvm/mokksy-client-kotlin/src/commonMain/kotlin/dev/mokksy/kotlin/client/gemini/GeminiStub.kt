@@ -165,7 +165,7 @@ public class GeminiStub internal constructor(
 
     public suspend fun replyText(text: String): RegisteredStub = generate { put("text", text) }
 
-    /** Blocks the prompt: no candidates, only `promptFeedback.blockReason`, e.g. `SAFETY`. */
+    /** Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`. */
     public suspend fun replyBlocked(blockReason: String): RegisteredStub =
         generate { put("blockReason", blockReason) }
 

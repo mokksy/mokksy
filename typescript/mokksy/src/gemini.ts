@@ -77,7 +77,7 @@ export class GeminiStub extends Stub {
   replyParts(first: GeminiPart, ...rest: GeminiPart[]) {
     return this.#generate({ parts: [first, ...rest] });
   }
-  /** Blocks the prompt: no candidates, only `promptFeedback.blockReason`, e.g. `SAFETY`. */
+  /** Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`. */
   replyBlocked(blockReason: string) {
     return this.#generate({ blockReason });
   }
