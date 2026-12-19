@@ -129,8 +129,8 @@ export class MokksyClient implements StubAdmin {
   /** Ollama `/api/embed`. */
   ollamaEmbed(): OllamaEmbedStub { return new OllamaEmbedStub(this, "/api/embed"); }
 
-  /** Gemini Developer API stubs for `model`; `apiVersion` is the SDK's, `v1beta` by default. */
-  gemini(model: string, apiVersion = "v1beta"): GeminiStub {
+  /** Gemini Developer API stubs for `model`; `apiVersion` is the SDK's, `v1` by default. */
+  gemini(model: string, apiVersion = "v1"): GeminiStub {
     return new GeminiStub(this, `/${apiVersion}/models/${model}`, model);
   }
 

@@ -105,14 +105,14 @@ internal class ResponsesImageInputTest : AbstractOpenaiResponsesTest() {
         val response = timedValue.value
 
         logger.debug { "Response: $response" }
-        val message = response.output().first().asMessage()
+        val message = response.outputOrThrow().first().asMessage()
 
         val assistantText =
             message
-                .content()
+                .contentOrThrow()
                 .first()
                 .asOutputText()
-                .text()
+                .textOrThrow()
         logger.info { "Assistant text: $assistantText" }
 
         assistantText shouldContainIgnoringCase "creature"

@@ -99,11 +99,11 @@ internal class StreamingChatCompletionOpenaiTest : AbstractOpenaiTest() {
                     .peek { println("Received: $it") }
                     .peek {
                         // validation
-                        it.model() shouldBe modelName
+                        it.modelOrThrow() shouldBe modelName
                     }.flatMap { completion: ChatCompletionChunk ->
-                        completion.choices().stream()
+                        completion.choicesOrThrow().stream()
                     }.flatMap { choice: ChatCompletionChunk.Choice ->
-                        choice.delta().content().stream()
+                        choice.deltaOrThrow().content().stream()
                     }.forEach {
                         result.append(it)
                         print(it)

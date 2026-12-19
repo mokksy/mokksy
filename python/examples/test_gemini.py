@@ -16,7 +16,6 @@ WEATHER_CALL: GeminiFunctionCall = {"name": "get_weather", "args": {"city": "Tal
 def gemini_at(mokksy: MokksyClient, timeout: float = SDK_TIMEOUT) -> genai.Client:
     options = types.HttpOptions(
         base_url=mokksy.base_url,
-        api_version="v1beta",
         timeout=int(timeout * 1000),
         retry_options=types.HttpRetryOptions(attempts=1),
     )

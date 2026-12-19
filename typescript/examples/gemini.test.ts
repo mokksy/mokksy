@@ -3,7 +3,7 @@ import { ApiError, FinishReason, GoogleGenAI } from "@google/genai";
 import { test } from "./mokksy.ts";
 
 const geminiAt = (baseUrl: string, timeout?: number) =>
-  new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl, apiVersion: "v1beta", timeout } });
+  new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl, timeout } });
 const newModel = () => `gemini-${crypto.randomUUID()}`;
 const weatherCall = { name: "get_weather", args: { city: "Tallinn" } };
 

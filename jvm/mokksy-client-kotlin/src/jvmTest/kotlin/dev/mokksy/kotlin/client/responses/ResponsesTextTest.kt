@@ -39,13 +39,13 @@ internal class ResponsesTextTest : AbstractOpenaiResponsesTest() {
         timedValue.duration shouldBeGreaterThan 200.milliseconds
         val response = timedValue.value
 
-        val message = response.output().first().asMessage()
+        val message = response.outputOrThrow().first().asMessage()
         logger.info { "Response message: $message" }
         message
-            .content()
+            .contentOrThrow()
             .first()
             .asOutputText()
-            .text() shouldBe "Find. Create. Sell."
+            .textOrThrow() shouldBe "Find. Create. Sell."
 
         verifyResponse(response)
     }

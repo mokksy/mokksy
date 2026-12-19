@@ -39,11 +39,11 @@ class JavaClientTest {
     var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl() + "/v1").build();
 
     var sync = client.chat().completions().create(params(model, "sync"));
-    assertThat(sync.choices().get(0).message().content()).contains("Hello");
+    assertThat(sync.choicesOrThrow().get(0).messageOrThrow().content()).contains("Hello");
 
     var sb = new StringBuilder();
     try (var s = client.chat().completions().createStreaming(params(model, "stream"))) {
-      s.stream().flatMap(c -> c.choices().stream()).flatMap(c -> c.delta().content().stream()).forEach(sb::append);
+      s.stream().flatMap(c -> c.choicesOrThrow().stream()).flatMap(c -> c.deltaOrThrow().content().stream()).forEach(sb::append);
     }
     assertThat(sb).hasToString("abc");
   }

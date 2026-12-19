@@ -24,8 +24,8 @@ internal abstract class AbstractAnthropicIntegrationTest {
         modelName =
             arrayOf(
                 Model.CLAUDE_HAIKU_4_5.asString(),
-                Model.CLAUDE_OPUS_4_5.asString(),
-                Model.CLAUDE_OPUS_4_5_20251101.asString(),
+                Model.CLAUDE_OPUS_5_5.asString(),
+                Model.CLAUDE_SONNET_5_5.asString(),
                 Model.CLAUDE_OPUS_4_6.asString(),
                 Model.CLAUDE_SONNET_4_6.asString(),
             ).random()

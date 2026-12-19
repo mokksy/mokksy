@@ -6,7 +6,7 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_2
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3
 import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 
 plugins {
@@ -18,8 +18,8 @@ kotlin {
     abiValidation()
 
     compilerOptions {
-        languageVersion = KOTLIN_2_2
-        apiVersion = KOTLIN_2_2
+        languageVersion = KOTLIN_2_3
+        apiVersion = KOTLIN_2_3
         allWarningsAsErrors = true
         extraWarnings = true
         freeCompilerArgs =

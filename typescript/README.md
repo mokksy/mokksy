@@ -31,10 +31,10 @@ await mokksy.openaiEmbeddings().model("my-embed").replyEmbeddings([0.25, 0.5]);
 await mokksy.openaiModeration().model("my-mod").category("violence", 0.9).replyFlagged(true);
 ```
 
-Gemini (the model is part of the path):
+Gemini (the model is part of the path; routes use the SDK's default API version `v1`, pass `"v1beta"` as the second argument for older SDKs or LangChain4j):
 
 ```ts
-// new GoogleGenAI({ apiKey: "test", httpOptions: { baseUrl: mokksy.baseUrl, apiVersion: "v1beta" } })
+// new GoogleGenAI({ apiKey: "test", httpOptions: { baseUrl: mokksy.baseUrl } })
 await mokksy.gemini("gemini-2.0-flash").topK(40).systemMessageContains("pirate").finishReason("MAX_TOKENS").replyText("Arr");
 await mokksy.gemini("gemini-2.0-flash").replyStream(["1", "2", "3"]);
 await mokksy.gemini("gemini-2.0-flash").replyFunctionCalls({ name: "get_weather", args: { city: "Tallinn" } });

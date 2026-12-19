@@ -60,17 +60,17 @@ class ToolCallTest {
       first = client.chat().completions().create(params.build());
     }
 
-    var choice = first.choices().get(0);
-    assertThat(choice.finishReason()).isEqualTo(ChatCompletion.Choice.FinishReason.TOOL_CALLS);
-    var call = choice.message().toolCalls().orElseThrow().get(0).asFunction();
-    assertThat(call.function().name()).isEqualTo("get_weather");
-    assertThat(call.function().arguments()).isEqualTo(ARGUMENTS);
+    var choice = first.choicesOrThrow().get(0);
+    assertThat(choice.finishReason()).contains(ChatCompletion.Choice.FinishReason.TOOL_CALLS);
+    var call = choice.messageOrThrow().toolCallsOrThrow().get(0).asFunction();
+    assertThat(call.functionOrThrow().nameOrThrow()).isEqualTo("get_weather");
+    assertThat(call.functionOrThrow().argumentsOrThrow()).isEqualTo(ARGUMENTS);
 
     var second = client.chat().completions().create(params
-        .addMessage(choice.message())
-        .addMessage(ChatCompletionToolMessageParam.builder().toolCallId(call.id()).content("sunny").build())
+        .addMessage(choice.messageOrThrow())
+        .addMessage(ChatCompletionToolMessageParam.builder().toolCallId(call.idOrThrow()).content("sunny").build())
         .build());
-    assertThat(second.choices().get(0).message().content()).contains("It is sunny");
+    assertThat(second.choicesOrThrow().get(0).messageOrThrow().content()).contains("It is sunny");
   }
 
   @ParameterizedTest
@@ -104,7 +104,7 @@ class ToolCallTest {
     var result = ToolResultBlockParam.builder().toolUseId(call.id()).content("sunny").build();
     var second = client.messages().create(params
         .addMessage(first)
-        .addUserMessageOfBlockParams(List.of(ContentBlockParam.ofToolResult(result)))
+        .addUserMessageOfContentBlockParams(List.of(ContentBlockParam.ofToolResult(result)))
         .build());
     assertThat(second.content().get(0).text().orElseThrow().text()).isEqualTo("It is sunny");
   }

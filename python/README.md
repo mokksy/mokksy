@@ -78,11 +78,13 @@ single request. `delay(seconds)` and `delay_between_chunks(seconds)` take second
 |----------------------------------|--------------------------------------------------------------------------------------------------------------------|
 | `mokksy.openai`                  | `.chat()`, `.responses()`, `.embeddings()`, `.moderation()`                                                         |
 | `mokksy.anthropic`               | `.messages()`                                                                                                       |
-| `mokksy.gemini`                  | `.generate(model, api_version="v1beta")`                                                                            |
+| `mokksy.gemini`                  | `.generate(model, api_version="v1")`                                                                                |
 | `mokksy.ollama`                  | `.chat()`, `.generate()`, `.embed()`                                                                                |
 | `mokksy.mcp(path="/mcp")`        | `.method(name)`, `.tool_name()`, `.prompt_name()`, `.resource_uri()`, then `reply_result`, `reply_tool_text`, `reply_rpc_error`, `reply_result_as_sse` |
 | `mokksy.a2a(path="/")`           | `.method(name)`, `.response_id()`, then `reply_result`, `reply_rpc_error`, `reply_events`, `reply_events_then_error`, `reply_bare_events` |
 | `mokksy.agent_card(card)`        | Serves an A2A agent card at `<prefix>/.well-known/agent-card.json`                                                  |
+
+Gemini stubs use the SDK's default API version, `v1`; pass `api_version="v1beta"` for older SDKs or LangChain4j.
 
 ```python
 model = "gpt-4o"

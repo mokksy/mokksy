@@ -32,7 +32,7 @@ const builders: Record<string, (c: StubRegistry) => Promise<unknown>> = {
   "mcp-tool-text": (c) => new McpStub(c, "/mcp").method("tools/call").toolName("echo").replyToolText("pong"),
   "ollama-chat-stream": (c) => new OllamaChatStub(c, "/api/chat", "ollama.chat").model("llama3.2").replyStream(["Hel", "lo"]),
   "gemini-generate-text": (c) =>
-    new GeminiStub(c, "/v1beta/models/gemini-2.0-flash", "gemini-2.0-flash").replyText("Hello"),
+    new GeminiStub(c, "/v1/models/gemini-2.0-flash", "gemini-2.0-flash").replyText("Hello"),
   "a2a-result": (c) =>
     new A2AStub(c, "/a2a").method("SendMessage").replyResult({ message: { role: "ROLE_AGENT", parts: [{ text: "hi" }] } }),
 };

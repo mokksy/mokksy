@@ -34,7 +34,12 @@ test("system prompt, temperature and max tokens matchers accept the SDK request"
     .replyText("Arr!");
 
   const message = await anthropic.messages.create({
-    model, system: [{ type: "text", text: "Talk like a pirate", cache_control: { type: "ephemeral" } }], temperature: 0.5, max_tokens: 77, messages: userHi,
+    model,
+    system: [{ type: "text", text: "Talk like a pirate", cache_control: { type: "ephemeral" } }],
+    // @ts-expect-error @anthropic-ai/sdk 1.x dropped the typed `temperature` parameter
+    temperature: 0.5,
+    max_tokens: 77,
+    messages: userHi,
   });
 
   const [block] = message.content;

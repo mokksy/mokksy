@@ -47,11 +47,11 @@ internal class EmbeddingsOpenaiTest : AbstractOpenaiTest() {
         timedValue.duration shouldBeGreaterThanOrEqualTo 200.milliseconds
         val result = timedValue.value
 
-        result.model() shouldBe "text-embedding-3-small"
-        result.data() shouldHaveSize 1
-        val embedding = result.data().first()
-        embedding.embedding() shouldBe listOf(0.1f, 0.2f, 0.3f)
-        embedding.index() shouldBe 0
+        result.modelOrThrow() shouldBe "text-embedding-3-small"
+        result.dataOrThrow() shouldHaveSize 1
+        val embedding = result.dataOrThrow().first()
+        embedding.embeddingOrThrow() shouldBe listOf(0.1f, 0.2f, 0.3f)
+        embedding.indexOrThrow() shouldBe 0
     }
 
     @Test
@@ -86,12 +86,12 @@ internal class EmbeddingsOpenaiTest : AbstractOpenaiTest() {
         timedValue.duration shouldBeGreaterThanOrEqualTo 100.milliseconds
         val result = timedValue.value
 
-        result.model() shouldBe inputModel
-        result.data() shouldHaveSize 2
-        result.data()[0].embedding() shouldBe listOf(0.1f, 0.2f, 0.3f)
-        result.data()[0].index() shouldBe 0
-        result.data()[1].embedding() shouldBe listOf(0.4f, 0.5f, 0.6f)
-        result.data()[1].index() shouldBe 1
+        result.modelOrThrow() shouldBe inputModel
+        result.dataOrThrow() shouldHaveSize 2
+        result.dataOrThrow()[0].embeddingOrThrow() shouldBe listOf(0.1f, 0.2f, 0.3f)
+        result.dataOrThrow()[0].indexOrThrow() shouldBe 0
+        result.dataOrThrow()[1].embeddingOrThrow() shouldBe listOf(0.4f, 0.5f, 0.6f)
+        result.dataOrThrow()[1].indexOrThrow() shouldBe 1
     }
 
     @Test

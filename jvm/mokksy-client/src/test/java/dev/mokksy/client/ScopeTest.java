@@ -30,7 +30,7 @@ class ScopeTest {
   private static String ask(MokksyServer server, String question) {
     var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(server.baseUrl() + "/v1").maxRetries(0).build();
     var params = ChatCompletionCreateParams.builder().model("gpt-4o").addUserMessage(question).build();
-    return client.chat().completions().create(params).choices().get(0).message().content().orElseThrow();
+    return client.chat().completions().create(params).choicesOrThrow().get(0).messageOrThrow().content().orElseThrow();
   }
 
   /** Every repetition registers the same matchers, and they run in parallel. */

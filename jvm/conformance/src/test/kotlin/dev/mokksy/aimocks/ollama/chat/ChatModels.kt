@@ -4,9 +4,9 @@ package dev.mokksy.aimocks.ollama.chat
 
 import dev.mokksy.aimocks.ollama.model.Format
 import dev.mokksy.aimocks.ollama.model.ModelOptions
-import kotlinx.schema.json.JsonSchema
-import kotlinx.schema.json.JsonSchemaBuilder
-import kotlinx.schema.json.jsonSchema
+import me.kpavlov.kt.schema.json.JsonSchema
+import me.kpavlov.kt.schema.json.JsonSchemaBuilder
+import me.kpavlov.kt.schema.json.jsonSchema
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
