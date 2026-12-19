@@ -4,7 +4,7 @@ import { describeMisses, RecordedRequest, type WireJournalEntry } from "./journa
 import { A2AStub } from "./a2a.ts";
 import { AnthropicMessagesStub, anthropicMessagesApi } from "./anthropic.ts";
 import { ChatStub } from "./chat.ts";
-import { GeminiStub } from "./gemini.ts";
+import { GeminiEmbedStub, geminiPath, GeminiStub, type GeminiVertex } from "./gemini.ts";
 import { McpStub } from "./mcp.ts";
 import { OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub } from "./ollama.ts";
 import { EmbeddingsStub, ModerationStub, OpenAIChatStub, openaiChatApi, ResponsesStub } from "./openai.ts";
@@ -129,9 +129,17 @@ export class MokksyClient implements StubAdmin {
   /** Ollama `/api/embed`. */
   ollamaEmbed(): OllamaEmbedStub { return new OllamaEmbedStub(this, "/api/embed"); }
 
-  /** Gemini Developer API stubs for `model`; `apiVersion` is the SDK's, `v1` by default. */
-  gemini(model: string, apiVersion = "v1"): GeminiStub {
-    return new GeminiStub(this, `/${apiVersion}/models/${model}`, model);
+  /**
+   * Gemini stubs for `model`: the Developer API, or Vertex AI when `vertex` is given.
+   * `apiVersion` is the SDK's, `v1` by default, or `v1beta1` on Vertex AI.
+   */
+  gemini(model: string, apiVersion?: string, vertex?: GeminiVertex): GeminiStub {
+    return new GeminiStub(this, geminiPath(model, apiVersion, vertex), model);
+  }
+
+  /** Gemini embedding stubs; the arguments are those of `gemini`. */
+  geminiEmbed(model: string, apiVersion?: string, vertex?: GeminiVertex): GeminiEmbedStub {
+    return new GeminiEmbedStub(this, geminiPath(model, apiVersion, vertex));
   }
 
   /** MCP stubs (stateless JSON-RPC; the request `id` is echoed). */

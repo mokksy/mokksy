@@ -8,4 +8,6 @@ export const anthropicMessagesApi: ChatApi = {
 /** Anthropic messages; unlike other {@link ChatStub}s it can match `top_k`. */
 export class AnthropicMessagesStub extends ChatStub {
   topK(v: number) { return this.matchEquals("/top_k", v); }
+  /** A tool result in the history contains `text`. */
+  toolResultContains(text: string) { return this.matchContains("/messages/*/content/[type=tool_result]/content", text); }
 }

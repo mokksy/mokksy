@@ -156,3 +156,23 @@ test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", asy
     await s.reset();
   }
 });
+
+test("matches a tool result in the history", async (mokksy) => {
+  // [CLIENT-67]
+  const anthropic = new Anthropic({ baseURL: mokksy.baseUrl, apiKey: "test-key", maxRetries: 0 });
+  const model = `claude-${crypto.randomUUID()}`;
+  await mokksy.anthropicMessages().model(model).replyText("no result");
+  await mokksy.anthropicMessages().model(model).toolResultContains("sunny").replyText("It is sunny.");
+
+  const ask = async (messages: Anthropic.MessageParam[]) => {
+    const message = await anthropic.messages.create({ model, max_tokens: 64, messages });
+    return message.content[0].type === "text" ? message.content[0].text : "";
+  };
+
+  assert.equal(await ask([{ role: "user", content: "sunny?" }]), "no result");
+  assert.equal(await ask([
+    { role: "user", content: "Weather?" },
+    { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "get_weather", input: {} }] },
+    { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "sunny" }] },
+  ]), "It is sunny.");
+});

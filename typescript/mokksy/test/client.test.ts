@@ -396,7 +396,7 @@ test("shared reuses one server until stopShared", async () => {
 });
 
 test("gemini stubs by model on v1 routes, with replyError winning", async () => {
-  // [CLIENT-27, CLIENT-28, CLIENT-29, CLIENT-23, CLIENT-36]
+  // [CLIENT-27, CLIENT-28, GEMINI-1, CLIENT-23, CLIENT-36]
   const model = `gemini-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
