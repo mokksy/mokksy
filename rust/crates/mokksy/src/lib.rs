@@ -110,9 +110,16 @@ mod tests {
     #[test]
     fn default_registry_bundles_every_provider() {
         let r = default_registry();
-        for kind in
-            ["raw", "openai.chat", "anthropic.messages", "ollama.chat", "mcp.result", "gemini.generate", "a2a.result"]
-        {
+        for kind in [
+            "raw",
+            "openai.chat",
+            "anthropic.messages",
+            "ollama.chat",
+            "mcp.result",
+            "gemini.generate",
+            "gemini.embed",
+            "a2a.result",
+        ] {
             assert!(r.get(kind).is_some(), "{kind} is not registered");
         }
     }
