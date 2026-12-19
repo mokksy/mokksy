@@ -1,4 +1,14 @@
 import dev.detekt.gradle.extensions.FailOnSeverity
+import java.lang.module.ModuleDescriptor.Version
+
+buildscript {
+    val freemarkerFix by extra("2.3.35")
+
+    // Kover's report library brings a vulnerable FreeMarker; the pins below do not reach the plugin classpath
+    dependencies.constraints {
+        classpath("org.freemarker:freemarker:$freemarkerFix")
+    }
+}
 
 plugins {
     base
@@ -16,8 +26,8 @@ allprojects {
         mavenLocal()
     }
 
-    // Pins transitive dependencies to versions that fix published advisories.
-    // Remove a pin once the library that pulls it in has caught up.
+    // Minimum versions of transitive dependencies that fix published advisories; newer ones are kept.
+    // Remove a minimum once the library that pulls it in has caught up.
     configurations.configureEach {
         resolutionStrategy {
             // org.lz4 has no fix; the maintained fork is a drop-in replacement
@@ -35,12 +45,22 @@ allprojects {
                             requested.name in setOf("jackson-core", "jackson-databind") -> "2.23.1"
                         requested.group == "tools.jackson.core" &&
                             requested.name in setOf("jackson-core", "jackson-databind") -> "3.3.1"
-                        requested.group == "org.freemarker" && requested.name == "freemarker" -> "2.3.35"
+                        requested.group == "org.freemarker" && requested.name == "freemarker" -> rootProject.extra["freemarkerFix"] as String
                         requested.group == "org.jsoup" && requested.name == "jsoup" -> "1.24.1"
                         requested.group == "com.google.guava" && requested.name == "guava" -> "33.8.0-jre"
+                        requested.group == "org.apache.httpcomponents.client5" && requested.name == "httpclient5" -> "5.6.6"
+                        requested.group == "org.apache.httpcomponents.core5" &&
+                            requested.name in setOf("httpcore5", "httpcore5-h2") -> "5.4.4"
+                        requested.group == "org.json" && requested.name == "json" -> "20261213"
+                        requested.group == "io.opentelemetry" && requested.name == "opentelemetry-api" -> "1.67.0"
                         else -> null
                     }
-                if (pinned != null) {
+                // ranges and missing versions are not comparable, so they get the minimum too
+                val version = requested.version.orEmpty()
+                val isOlder =
+                    version.firstOrNull()?.isDigit() != true ||
+                        pinned != null && Version.parse(version) < Version.parse(pinned)
+                if (pinned != null && isOlder) {
                     useVersion(pinned)
                     because("security advisory fix")
                 }

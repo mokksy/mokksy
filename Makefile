@@ -36,13 +36,6 @@ apidocs:
 	mkdir -p docs/public/apidocs/api && \
 	cp rust/crates/mokksy-client/openapi.yaml docs/public/apidocs/api/mokksy.oas3.yaml
 
-.PHONY: knit
-knit:
-	@echo "🪡🧶 Running Knit..."
-	@rm -rf jvm/docs/build
-	@$(GRADLE) knit :docs:test
-	@echo "✅ Knit completed!"
-
 .PHONY: lint
 lint:
 	@$(GRADLE) detekt
@@ -196,7 +189,7 @@ py-upgrade:
 upgrade: rust-upgrade ts-upgrade py-upgrade
 
 .PHONY: all
-all: clean format lint rust-fmt py-format ci py-package-test knit apidocs
+all: clean format lint rust-fmt py-format ci py-package-test apidocs
 
 # Same checks as the jobs in .github/workflows/build.yml, except the jar smoke test (binaries/ is empty locally).
 # All clients get a release binary and no debug one exists, as on a fresh runner.
