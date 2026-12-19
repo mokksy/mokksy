@@ -19,6 +19,7 @@ use mokksy_client::types::{
 };
 use mokksy_core::registry::{Field, COMMON_FIELDS};
 use mokksy_core::request::ScopeFilter;
+use mokksy_core::spec::check_event;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -208,14 +209,15 @@ async fn streams(State(s): State<Shared>, filter: Filter) -> Json<Vec<StreamInfo
     Json(open.into_iter().map(|(id, path, stub_id)| StreamInfo { id, path, stub_id }).collect())
 }
 
-fn command_of(c: StreamCommand) -> Command {
+fn command_of(c: StreamCommand) -> Result<Command, String> {
+    c.event.as_deref().map(check_event).transpose()?;
     let data = c.data.map(|v| v.as_str().map_or_else(|| v.to_string(), String::from)).unwrap_or_default();
-    match c.action {
+    Ok(match c.action {
         StreamCommandAction::Chunk => Command::Chunk((c.event, data)),
         StreamCommandAction::Error => Command::Chunk((c.event.or_else(|| Some("error".into())), data)),
         StreamCommandAction::Close => Command::Close,
         StreamCommandAction::Abort => Command::Abort,
-    }
+    })
 }
 
 async fn stream_command(
@@ -223,12 +225,14 @@ async fn stream_command(
     Path(id): Path<String>,
     payload: Result<Json<StreamCommand>, JsonRejection>,
 ) -> Response {
-    match payload {
-        Ok(Json(c)) => match s.streams.send(&id, command_of(c)) {
-            true => StatusCode::NO_CONTENT.into_response(),
-            false => StatusCode::NOT_FOUND.into_response(),
-        },
-        Err(e) => error(e.body_text()),
+    let command = match payload {
+        Ok(Json(c)) => command_of(c),
+        Err(e) => Err(e.body_text()),
+    };
+    match command.map(|c| s.streams.send(&id, c)) {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => error(e),
     }
 }
 
@@ -240,7 +244,8 @@ async fn stream_ws(State(s): State<Shared>, Path(id): Path<String>, ws: WebSocke
 async fn relay(s: Shared, id: String, mut socket: WebSocket) {
     while let Some(Ok(message)) = socket.recv().await {
         let Message::Text(text) = message else { continue };
-        let delivered = serde_json::from_str::<StreamCommand>(&text).is_ok_and(|c| s.streams.send(&id, command_of(c)));
+        let command = serde_json::from_str::<StreamCommand>(&text).map_err(|e| e.to_string()).and_then(command_of);
+        let delivered = command.is_ok_and(|c| s.streams.send(&id, c));
         if !delivered && socket.send(Message::Text(r#"{"error":"command rejected"}"#.into())).await.is_err() {
             break;
         }

@@ -2,7 +2,7 @@
 mod common;
 
 use common::client;
-use futures_util::SinkExt;
+use futures_util::{SinkExt, StreamExt};
 use mokksy_client::{types, Client, ClientInfo};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
@@ -147,6 +147,24 @@ async fn websocket_commands_reach_the_open_connection() {
     ws.send(Message::text(r#"{"action":"chunk","data":{"n":1}}"#)).await.unwrap();
 
     assert_eq!(response.chunk().await.unwrap().unwrap(), "{\"n\":1}\n");
+}
+
+#[tokio::test]
+async fn websocket_rejects_an_event_with_a_line_break() {
+    // [SRV-114, SRV-112]
+    let c = client().await;
+    register(&c, "/live-ws-event", json!({"kind": "live"})).await;
+    let mut response = reqwest::get(format!("{}/live-ws-event", c.baseurl())).await.unwrap();
+    let id = only_stream(&c).await;
+
+    let ws_url = format!("{}/__mokksy/streams/{id}/ws", c.baseurl().replacen("http", "ws", 1));
+    let (mut ws, _) = tokio_tungstenite::connect_async(ws_url).await.unwrap();
+    ws.send(Message::text(r#"{"action":"chunk","event":"a\nevent: forged","data":"x"}"#)).await.unwrap();
+    let reply = ws.next().await.unwrap().unwrap();
+    assert_eq!(reply.to_text().unwrap(), r#"{"error":"command rejected"}"#);
+
+    ws.send(Message::text(r#"{"action":"chunk","data":"ok"}"#)).await.unwrap();
+    assert_eq!(response.chunk().await.unwrap().unwrap(), "data: ok\n\n", "the forged frame never reached the body");
 }
 
 #[tokio::test]

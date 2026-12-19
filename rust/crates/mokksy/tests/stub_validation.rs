@@ -28,6 +28,13 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         (call(json!({"arguments": {}})), "needs a `name`"),
         (call(json!({"name": "f", "arguments": "{}"})), "must be a JSON object"),
         (call(json!({"name": "f", "args": {}})), "unknown field `args`"),
+        // [SRV-29]
+        (json!({"kind": "sse", "frames": [{"event": "a\nb", "data": "x"}]}), "`event` must not contain a line break"),
+        (
+            json!({"kind": "stream", "steps": [{"chunk": "x", "event": "a\rb"}]}),
+            "`event` must not contain a line break",
+        ),
+        (json!({"kind": "stream", "steps": [{"chunk": "x", "event": 5}]}), "`event` must be a string"),
     ] {
         let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": "/x", "respond": respond})).await;
         assert_eq!(status, 400, "{respond} -> {body}");
@@ -40,6 +47,16 @@ async fn a_bad_stream_command_is_a_400() {
     let base = serve(mokksy::app()).await;
     let (status, body) = post(format!("{base}/__mokksy/streams/s/commands"), &json!({"action": "zzz"})).await;
     assert_eq!(status, 400, "{body}");
+}
+
+#[tokio::test]
+async fn a_stream_command_event_with_a_line_break_is_a_400() {
+    // [SRV-112]
+    let base = serve(mokksy::app()).await;
+    let command = json!({"action": "chunk", "event": "a\nevent: forged", "data": "x"});
+    let (status, body) = post(format!("{base}/__mokksy/streams/s/commands"), &command).await;
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("line break"), "{body}");
 }
 
 #[tokio::test]

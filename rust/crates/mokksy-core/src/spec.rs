@@ -10,6 +10,14 @@ pub fn check_keys(item: &Value, allowed: &[&str], what: &str) -> Result<(), Stri
     }
 }
 
+/// Fails if an SSE event name holds a line break, which would end the `event:` field and start a forged one.
+pub fn check_event(event: &str) -> Result<(), String> {
+    match event.contains(['\n', '\r']) {
+        true => Err(format!("`event` must not contain a line break, got {event:?}")),
+        false => Ok(()),
+    }
+}
+
 /// A tool call the mocked model asks for.
 #[derive(Debug)]
 pub struct ToolCall {

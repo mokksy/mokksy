@@ -382,7 +382,7 @@ components:
         event:
           type: string
           nullable: true
-          description: SSE event name.
+          description: SSE event name; must not contain a line break.
     Stub:
       type: object
       additionalProperties: false

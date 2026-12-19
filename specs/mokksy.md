@@ -37,7 +37,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-26** MUST — Reject a `respond` field that its `kind` does not use, has the wrong type, or is required and missing. Check the common fields on every kind: `delayMs` and `chunkDelayMs` are non-negative integers, `headers` is an object.
 - **SRV-27** MUST — Reject a matcher whose non-empty `path` neither starts with `/` nor names a target of SRV-138 (with a non-empty name for `header:`, `query:` and `cookie:`).
 - **SRV-28** MUST — Reject a matcher that has none of `equals`, `equalsOrMissing`, `contains`, `matches` and `near`. When used, `equalsOrMissing` must be the only condition.
-- **SRV-29** MUST — Reject an invalid regular expression, a response status outside 200-599, content type or response header at registration.
+- **SRV-29** MUST — Reject an invalid regular expression, a response status outside 200-599, content type or response header at registration, and an SSE `event` name that is not a string or holds a line break.
 - ~~**SRV-30** MUST — Answer `413` to a stub larger than the body limit (SRV-6).~~ Retired: merged into SRV-6.
 
 ## Matching
@@ -113,7 +113,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 - **SRV-110** MUST — Hold the connection of a `live` stub open and return its stream id in `x-mokksy-stream-id`.
 - **SRV-111** MUST — List open streams on `GET /__mokksy/streams`, filtered by `scope` and `path`.
-- **SRV-112** MUST — Accept `chunk`, `error`, `close` and `abort` on `POST /__mokksy/streams/{id}/commands`, answering `204`.
+- **SRV-112** MUST — Accept `chunk`, `error`, `close` and `abort` on `POST /__mokksy/streams/{id}/commands`, answering `204`; answer `400` to an `event` name that holds a line break.
 - **SRV-113** MUST — Answer `404` to a command for a stream that is not open.
 - **SRV-114** MUST — Accept the same commands as text messages on the WebSocket `/__mokksy/streams/{id}/ws`.
 - **SRV-115** MUST — On `POST /__mokksy/reset` and `DELETE /__mokksy/stubs`, end the open live streams in the scopes selected by SRV-103; on `DELETE /__mokksy/stubs/{id}`, end that stub's streams.

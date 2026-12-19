@@ -65,7 +65,7 @@ class StreamCommand:
     """
     event: str | None = None
     """
-    SSE event name.
+    SSE event name; must not contain a line break.
     """
 
 
