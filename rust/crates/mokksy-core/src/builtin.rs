@@ -1,7 +1,7 @@
 //! Provider-neutral encoders: plain HTTP (`raw`) and generic SSE (`sse`).
 use crate::plan::{Frame, Framing, Plan, Step};
 use crate::registry::{Field, Registry};
-use crate::spec::{check_keys, str_of};
+use crate::spec::{check_event, check_keys, str_of};
 use serde_json::Value;
 
 pub fn register(r: &mut Registry) {
@@ -55,10 +55,16 @@ fn status_of(spec: &Value) -> Result<Option<u16>, String> {
 /// `{data?, event?}`
 fn frame_of(frame: &Value) -> Result<Frame, String> {
     check_keys(frame, &["data", "event"], "an sse frame")?;
-    if frame.get("event").is_some_and(|e| !e.is_string() && !e.is_null()) {
-        return Err("sse frame `event` must be a string".into());
+    Ok((event_of(frame)?, frame.get("data").map(text_of).unwrap_or_default()))
+}
+
+/// The optional SSE `event` name of a frame or step; `null` counts as absent.
+fn event_of(item: &Value) -> Result<Option<String>, String> {
+    match item.get("event") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(e)) => check_event(e).map(|()| Some(e.clone())),
+        Some(other) => Err(format!("`event` must be a string, got {other}")),
     }
-    Ok((str_of(frame, "event").map(String::from), frame.get("data").map(text_of).unwrap_or_default()))
 }
 
 fn framing_of(spec: &Value) -> Result<Framing, String> {
@@ -77,11 +83,11 @@ fn step_of(step: &Value) -> Result<Step, String> {
         None => 0,
         Some(v) => v.as_u64().ok_or_else(|| format!("step `delayMs` must be a non-negative integer, got {v}"))?,
     };
-    let event = |default: Option<&str>| str_of(step, "event").or(default).map(String::from);
+    let event = event_of(step)?;
     if let Some(chunk) = step.get("chunk") {
-        Ok(Step::Chunk { delay_ms, frame: (event(None), text_of(chunk)) })
+        Ok(Step::Chunk { delay_ms, frame: (event, text_of(chunk)) })
     } else if let Some(error) = step.get("error") {
-        Ok(Step::Chunk { delay_ms, frame: (event(Some("error")), text_of(error)) })
+        Ok(Step::Chunk { delay_ms, frame: (event.or_else(|| Some("error".into())), text_of(error)) })
     } else if step.get("abort").and_then(Value::as_bool) == Some(true) {
         Ok(Step::Abort { delay_ms })
     } else {
