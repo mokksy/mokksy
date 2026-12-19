@@ -24,7 +24,7 @@ serde.workspace = true
 serde-saphyr = "3"
 
 [dev-dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["json", "http2"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "http2"] }
 tempfile = "3"
 tokio-tungstenite = "0.30"
 futures-util = "0.3"
