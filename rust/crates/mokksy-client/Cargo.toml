@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-progenitor-client = "0.11"
+progenitor-client = "0.17"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
 serde.workspace = true
 serde_json.workspace = true
