@@ -3,7 +3,8 @@ import { ApiError, FinishReason, GoogleGenAI } from "@google/genai";
 import { test } from "./mokksy.ts";
 
 const geminiAt = (baseUrl: string, timeout?: number) =>
-  new GoogleGenAI({ apiKey: "test-key", httpOptions: { baseUrl, timeout } });
+  // explicit v1 (the SDK default) so a GOOGLE_GENAI_API_VERSION override cannot move requests off the v1 stubs
+  new GoogleGenAI({ apiKey: "test-key", apiVersion: "v1", httpOptions: { baseUrl, timeout } });
 const newModel = () => `gemini-${crypto.randomUUID()}`;
 const weatherCall = { name: "get_weather", args: { city: "Tallinn" } };
 
