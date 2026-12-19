@@ -179,29 +179,10 @@ fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {
     serde_json::to_value(entry).and_then(serde_json::from_value).expect("journal entry matches the spec")
 }
 
-/// The value a kind uses for a field the stub leaves out, where that is a fixed value.
-fn default_of(kind: &str, name: &str) -> Option<serde_json::Value> {
-    use serde_json::json;
-    let finish = |dflt: &str| (name == "finishReason").then(|| json!(dflt));
-    match (kind, name) {
-        (_, "delayMs" | "chunkDelayMs") => Some(json!(0)),
-        (_, "headers") => Some(json!({})),
-        ("raw" | "sse" | "stream" | "live", "status") => Some(json!(200)),
-        ("raw", "contentType") => Some(json!("application/json")),
-        ("stream" | "live", "framing") => Some(json!("sse")),
-        ("a2a.stream", "bare") => Some(json!(false)),
-        ("openai.moderation", "flagged") => Some(json!(false)),
-        // the OpenAI and Anthropic finish reasons depend on `toolCalls`, so they have no fixed default
-        (k, _) if k.starts_with("gemini.") => finish("STOP"),
-        (k, _) if k.starts_with("ollama.") => finish("stop"),
-        _ => None,
-    }
-}
-
 async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {
     let field = |kind: &str, &(name, field): &(&str, Field)| FieldInfo {
         name: name.into(),
-        default: default_of(kind, name),
+        default: s.registry.default_of(kind, name),
         type_: match field {
             Field::Str => "string",
             Field::Int | Field::UInt => "integer",

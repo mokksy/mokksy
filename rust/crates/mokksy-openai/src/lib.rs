@@ -203,4 +203,5 @@ pub fn register(r: &mut Registry) {
         f.push((None, "[DONE]".into()));
         Ok(Plan::sse(f))
     });
+    r.default_value("openai.moderation", "flagged", json!(false));
 }

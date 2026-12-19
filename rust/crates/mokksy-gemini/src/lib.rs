@@ -121,6 +121,9 @@ pub fn register(r: &mut Registry) {
         STREAM_FIELDS,
         stream,
     );
+    for kind in ["gemini.generate", "gemini.generate.stream"] {
+        r.default_value(kind, "finishReason", json!("STOP"));
+    }
 }
 
 #[cfg(test)]

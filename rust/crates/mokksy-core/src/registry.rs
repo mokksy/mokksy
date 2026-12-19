@@ -31,12 +31,18 @@ pub const COMMON_FIELDS: Fields =
     &[("kind", Field::Str), ("delayMs", Field::UInt), ("chunkDelayMs", Field::UInt), ("headers", Field::Object)];
 
 #[derive(Default)]
-pub struct Registry(HashMap<&'static str, (Encoder, Option<Fields>)>);
+pub struct Registry {
+    kinds: HashMap<&'static str, (Encoder, Option<Fields>)>,
+    /// Published values of fields a stub leaves out, by kind, then field.
+    defaults: HashMap<&'static str, HashMap<&'static str, Value>>,
+}
 
 impl Registry {
     /// Adds an encoder that accepts any `respond` fields.
     pub fn add(&mut self, kind: &'static str, encoder: Encoder) -> &mut Self {
-        self.0.insert(kind, (encoder, None));
+        // a replaced kind starts without the old encoder's defaults
+        self.defaults.remove(kind);
+        self.kinds.insert(kind, (encoder, None));
         self
     }
 
@@ -46,17 +52,47 @@ impl Registry {
             !fields.iter().any(|f| COMMON_FIELDS.iter().any(|c| c.0 == f.0)),
             "{kind} redeclares a common field"
         );
-        self.0.insert(kind, (encoder, Some(fields)));
+        // a replaced kind starts without the old encoder's defaults
+        self.defaults.remove(kind);
+        self.kinds.insert(kind, (encoder, Some(fields)));
         self
     }
 
+    /// Publishes the value `kind` uses when a stub leaves `field` out, on `GET /__mokksy/kinds`.
+    /// Declare it next to the encoder that applies it, and only when it is fixed.
+    ///
+    /// ```
+    /// # use mokksy_core::{plan::Plan, registry::{Field, Registry}};
+    /// let mut r = Registry::default();
+    /// r.add_checked("demo", &[("tone", Field::Str)], |_, _, _| Ok(Plan::sse(vec![])))
+    ///     .default_value("demo", "tone", serde_json::json!("calm"));
+    /// assert_eq!(r.default_of("demo", "tone"), Some(serde_json::json!("calm")));
+    /// ```
+    pub fn default_value(&mut self, kind: &'static str, field: &'static str, value: Value) -> &mut Self {
+        debug_assert!(
+            self.kinds.get(kind).and_then(|e| e.1).is_some_and(|fields| fields.iter().any(|f| f.0 == field)),
+            "{kind} does not declare `{field}`"
+        );
+        self.defaults.entry(kind).or_default().insert(field, value);
+        self
+    }
+
+    /// The value `kind` uses for `field` when a stub leaves it out, if that is a fixed value.
+    pub fn default_of(&self, kind: &str, field: &str) -> Option<Value> {
+        match field {
+            "delayMs" | "chunkDelayMs" => Some(Value::from(0)),
+            "headers" => Some(Value::Object(Default::default())),
+            _ => self.defaults.get(kind)?.get(field).cloned(),
+        }
+    }
+
     pub fn get(&self, kind: &str) -> Option<Encoder> {
-        self.0.get(kind).map(|entry| entry.0)
+        self.kinds.get(kind).map(|entry| entry.0)
     }
 
     /// Registered kinds sorted by name, with the fields each reads (`None`: any field is accepted).
     pub fn kinds(&self) -> impl Iterator<Item = (&'static str, Option<Fields>)> {
-        let mut kinds: Vec<_> = self.0.iter().map(|(kind, entry)| (*kind, entry.1)).collect();
+        let mut kinds: Vec<_> = self.kinds.iter().map(|(kind, entry)| (*kind, entry.1)).collect();
         kinds.sort_by_key(|k| k.0);
         kinds.into_iter()
     }
@@ -64,7 +100,7 @@ impl Registry {
     /// Validates the names and types of the fields of a `respond` object. `null` counts as absent.
     pub fn check_fields(&self, kind: &str, spec: &Value) -> Result<(), String> {
         // unchecked kinds accept unknown fields, but a common field still has its type
-        let fields = self.0.get(kind).and_then(|entry| entry.1);
+        let fields = self.kinds.get(kind).and_then(|entry| entry.1);
         for (name, value) in spec.as_object().into_iter().flatten() {
             if value.is_null() {
                 continue;

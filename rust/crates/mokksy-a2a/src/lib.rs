@@ -54,6 +54,7 @@ pub fn register(r: &mut Registry) {
         }
         Ok(Plan::sse(frames))
     });
+    r.default_value("a2a.stream", "bare", Value::Bool(false));
 }
 
 #[cfg(test)]
