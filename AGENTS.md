@@ -13,10 +13,6 @@ development purposes.
 - Supports true Server-Side Events (SSE) and streaming responses
 - Designed to overcome limitations in existing tools like WireMock
 - Provides a flexible, fluent Kotlin DSL API
-
-2. **AI-Mocks**
-
-- Specialized mock server implementations built on top of Mokksy
 - Currently supports:
   - OpenAI, Anthropic, Google Gemini (Gen AI SDK), Ollama, MCP and A2A, as provider crates under `rust/crates`
 - Allows developers to mock LLM API responses for testing and development
@@ -45,6 +41,11 @@ development purposes.
 
 ## Development Guidelines
 
+- Architecture and quality: Each and every PR is a small :gem: and engineering masterpiece.
+- TDD: red->green->refactoring.
+- Aim to finalize a work slice when reached 500-700 lines of code changed
+- External reviewers should not find issues, make up to 3 rounds of internal review and fix before finalising/commit. use stronger model for review and as weak as possible for coding.
+- Ask user if something is unclear
 - Use `git mv` command when renaming files to preserve git history, if possible
 - Never commit or push changes to git automatically. Always confirm.
 - Ensure new code follows existing code style and design patterns.
@@ -71,9 +72,8 @@ development purposes.
 ### Requirements
 
 - Requirements live in `specs/*.md` as `- **ID** LEVEL — text` lines (e.g. `SRV-131`, `CLIENT-25`).
+- Apply the `planning-and-requirements` skill when planning a feature or changing requirements.
 - Use the `spec17` skill (or the `spec17` MCP tools) if available, to find, trace and check requirements.
-- Before adding a requirement, check that its ID is unused in every `specs/*.md` file, and prefer extending
-  an existing requirement over adding a near-duplicate.
 - Tag every test you add or touch with the requirements it covers: `// [SRV-12, SRV-13]` as the first line
   of the test body (Rust, Kotlin, Java, TS).
 
