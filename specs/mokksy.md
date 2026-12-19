@@ -50,7 +50,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-44** MUST — Match each `cookiePatterns` entry as a regular expression over the whole cookie value.
 - **SRV-45** MUST — Fail a stub when the request sends a cookie listed in `absentCookies`.
 - **SRV-46** MUST — Require every `bodyContains` string to occur in the raw body.
-- **SRV-47** MUST — Resolve a matcher `path` as slash-separated object keys and zero-based array indices where `*` selects every array element and `[key=value]` selects elements whose string `key` equals `value`. An empty path is the whole body.
+- **SRV-47** MUST — Resolve a matcher `path` as slash-separated object keys and zero-based array indices where `*` selects every array element and `[key=value]` selects elements whose string `key` equals `value`. `**` selects the current value and all its descendants, and `{a,b}` selects the object keys `a` and `b`; braces without a comma are a literal key. An empty path is the whole body.
 - **SRV-48** MUST — Hold a matcher when any value its path selects satisfies it.
 - **SRV-49** MUST — Compare `equals` and `equalsOrMissing` numbers by numeric value. `equalsOrMissing` also matches when the path is absent.
 - **SRV-50** MUST — Apply `contains` to any string or scalar leaf under the selected value.
