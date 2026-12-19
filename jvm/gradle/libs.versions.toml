@@ -27,7 +27,6 @@ openrewrite = "7.39.0"
 slf4j = "2.0.20"
 spring = "7.1.1"
 spring-ai = "2.1.1"
-knit = "0.5.1"
 vanniktechMavenPublish = "0.37.0"
 
 [libraries]
@@ -88,6 +87,5 @@ spring-bom = { group = "org.springframework", name = "spring-framework-bom", ver
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
-knit = { id = "org.jetbrains.kotlinx.knit", version.ref = "knit" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 openrewrite = { id = "org.openrewrite.rewrite", version.ref = "openrewrite" }
