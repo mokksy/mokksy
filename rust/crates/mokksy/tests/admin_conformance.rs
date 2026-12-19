@@ -4,6 +4,7 @@ mod common;
 
 use common::{client, serve};
 use mokksy_client::{types, Client, ClientInfo};
+use mokksy_core::registry::Field;
 use serde_json::json;
 
 fn stub(path: &str) -> types::Stub {
@@ -172,6 +173,31 @@ async fn kinds_publish_kind_specific_defaults() {
     assert_eq!(default("ollama.chat", "finishReason"), Some(json!("stop")));
     assert_eq!(default("raw", "delayMs"), Some(json!(0)));
     assert_eq!(default("raw", "headers"), Some(json!({})));
+}
+
+#[tokio::test]
+async fn kinds_publish_only_the_defaults_their_provider_declares() {
+    // [SRV-132]
+    let mut registry = mokksy::default_registry();
+    registry
+        .add_checked("gemini.custom", &[("finishReason", Field::Str), ("tone", Field::Str)], |_, _, _| {
+            Ok(mokksy_core::plan::Plan::sse(vec![]))
+        })
+        .default_value("gemini.custom", "tone", json!("calm"));
+    registry.add_checked("gemini.generate", &[("finishReason", Field::Str)], |_, _, _| {
+        Ok(mokksy_core::plan::Plan::sse(vec![]))
+    });
+    let c = Client::new(&serve(mokksy::app_with(registry)).await);
+
+    let kinds = c.list_kinds().await.unwrap().into_inner();
+    let custom = kinds.iter().find(|k| k.kind == "gemini.custom").unwrap();
+    let default = |field: &str| custom.fields.iter().find(|f| f.name == field).unwrap().default.clone();
+    assert_eq!(default("finishReason"), None, "a kind name prefix must not imply a default");
+    assert_eq!(default("tone"), Some(json!("calm")));
+    assert_eq!(default("delayMs"), Some(json!(0)));
+    let replaced = kinds.iter().find(|k| k.kind == "gemini.generate").unwrap();
+    let finish = replaced.fields.iter().find(|f| f.name == "finishReason").unwrap();
+    assert_eq!(finish.default, None, "a replaced kind drops the bundled defaults");
 }
 
 #[tokio::test]

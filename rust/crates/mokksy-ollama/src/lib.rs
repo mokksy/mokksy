@@ -117,6 +117,9 @@ pub fn register(r: &mut Registry) {
         let body = json!({"model": model_of(spec, &req.body), "created_at": rfc3339(now()), "embeddings": rows, "total_duration": 1, "load_duration": 1, "prompt_eval_count": 1});
         Ok(Plan::json(200, &body))
     });
+    for kind in ["ollama.chat", "ollama.chat.stream", "ollama.generate", "ollama.generate.stream"] {
+        r.default_value(kind, "finishReason", json!("stop"));
+    }
 }
 
 #[cfg(test)]

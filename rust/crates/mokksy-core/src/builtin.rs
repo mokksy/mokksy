@@ -5,6 +5,7 @@ use crate::spec::{check_keys, str_of};
 use serde_json::Value;
 
 pub fn register(r: &mut Registry) {
+    let ok = || Value::from(200);
     r.add_checked("raw", &[("status", Field::Int), ("body", Field::Any), ("contentType", Field::Str)], |spec, _, _| {
         let status = status_of(spec)?.unwrap_or(200);
         let (default_ct, body) = match spec.get("body") {
@@ -36,6 +37,11 @@ pub fn register(r: &mut Registry) {
     r.add_checked("live", &[("framing", Field::Str), ("status", Field::Int)], |spec, _, _| {
         Ok(Plan::Live { framing: framing_of(spec)?, status: status_of(spec)? })
     });
+    for kind in ["raw", "sse", "stream", "live"] {
+        r.default_value(kind, "status", ok());
+    }
+    r.default_value("raw", "contentType", Value::from("application/json"));
+    r.default_value("stream", "framing", Value::from("sse")).default_value("live", "framing", Value::from("sse"));
 }
 
 /// The optional `status`; whether it is a valid HTTP status is checked at registration.
