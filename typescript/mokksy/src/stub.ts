@@ -71,7 +71,7 @@ export class Stub {
     this.#path = path;
   }
 
-  /** `path` is a JSON pointer into the request body, with `*` and `[key=value]` filters. */
+  /** `path` is a JSON pointer into the request body, with `*` and `[key=value]` filters, `**` and `{a,b}`. */
   matchEquals(path: string, equals: unknown): this { this.#match.push({ path, equals }); return this; }
   matchContains(path: string, contains: string): this { this.#match.push({ path, contains }); return this; }
   /** Matches a number within `epsilon` (default `1e-6`) of `near`, tolerating float rounding such as `0.7` sent as an f32. */
@@ -85,6 +85,9 @@ export class Stub {
   delayBetweenChunks(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); this.#chunkDelayMs = ms; return this; }
   /** Serve a single request, then remove the stub. */
   once(): this { this.#once = true; return this; }
+
+  /** When set, the route suffix of a reply is a regular expression, and the path before it is matched literally. */
+  protected suffixIsRegex = false;
 
   /** Stream-aware builders raise this: their replies carry a `stream` condition, which would otherwise outrank an error. */
   protected errorPriority = 0;
@@ -100,7 +103,10 @@ export class Stub {
   protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = [], priority = 0): Promise<RegisteredStub> {
     const headers = Object.fromEntries(this.#headers);
     return this.#client.register({
-      method: "POST", path: this.#path + pathSuffix,
+      method: "POST",
+      ...(this.suffixIsRegex
+        ? { path: this.#path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + pathSuffix, pathIsRegex: true }
+        : { path: this.#path + pathSuffix }),
       ...(Object.keys(headers).length > 0 && { headers }),
       ...(this.#match.length + extraMatch.length > 0 && { match: [...this.#match, ...extraMatch] }),
       ...(this.#once && { once: true }), ...(priority !== 0 && { priority }),

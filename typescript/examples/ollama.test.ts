@@ -158,3 +158,18 @@ test("a reply slower than the client timeout raises TimeoutError", async (mokksy
     await s.reset();
   }
 });
+
+test("matches a tool result by name and content", async (mokksy) => {
+  // [CLIENT-67]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
+  const model = newModel();
+  await mokksy.ollamaChat().model(model).replyText("no result");
+  await mokksy.ollamaChat().model(model).toolResult("get_weather").toolResultContains("sunny").replyText("It is sunny.");
+
+  const ask = async (tool_name: string) => (await ollama.chat({
+    model, stream: false, messages: [...userHi, { role: "tool", tool_name, content: "sunny" }],
+  })).message.content;
+
+  assert.equal(await ask("get_time"), "no result");
+  assert.equal(await ask("get_weather"), "It is sunny.");
+});

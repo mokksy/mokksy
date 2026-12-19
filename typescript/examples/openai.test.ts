@@ -210,3 +210,34 @@ test("scopes keep identical stubs apart", async (mokksy) => {
     await Promise.all([a.reset(), b.reset()]);
   }
 });
+
+test("matches a tool result in chat and responses history", async (mokksy) => {
+  // [CLIENT-67]
+  const openai = openaiAt(mokksy.baseUrl);
+  const model = newModel();
+  await mokksy.openaiChat().model(model).replyText("no result");
+  await mokksy.openaiChat().model(model).toolResultContains("sunny").replyText("It is sunny.");
+  await mokksy.openaiResponses().model(model).replyText("no result");
+  await mokksy.openaiResponses().model(model).toolResultContains("sunny").replyText("It is sunny.");
+
+  const plain = await openai.chat.completions.create({ model, messages: [{ role: "user", content: "sunny?" }] });
+  const chat = await openai.chat.completions.create({
+    model,
+    messages: [
+      { role: "user", content: "Weather?" },
+      { role: "assistant", tool_calls: [{ id: "c1", type: "function", function: { name: "get_weather", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "c1", content: [{ type: "text", text: "sunny" }] },
+    ],
+  });
+  const response = await openai.responses.create({
+    model,
+    input: [
+      { type: "function_call", call_id: "c1", name: "get_weather", arguments: "{}" },
+      { type: "function_call_output", call_id: "c1", output: "sunny" },
+    ],
+  });
+
+  assert.equal(plain.choices[0].message.content, "no result");
+  assert.equal(chat.choices[0].message.content, "It is sunny.");
+  assert.equal(response.output_text, "It is sunny.");
+});

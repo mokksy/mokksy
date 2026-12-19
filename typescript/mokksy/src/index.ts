@@ -2,7 +2,9 @@ export { MokksyServer } from "./server.ts";
 export { MokksyClient } from "./client.ts";
 export { ChatStub } from "./chat.ts";
 export { AnthropicMessagesStub } from "./anthropic.ts";
-export { GeminiStub, type GeminiFunctionCall } from "./gemini.ts";
+export {
+  GeminiEmbedStub, GeminiStub, type GeminiFunctionCall, type GeminiPart, type GeminiUsage, type GeminiVertex,
+} from "./gemini.ts";
 export { McpStub } from "./mcp.ts";
 export { A2AStub } from "./a2a.ts";
 export { OpenAIChatStub, ResponsesStub, EmbeddingsStub, ModerationStub } from "./openai.ts";

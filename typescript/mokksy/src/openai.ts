@@ -10,6 +10,8 @@ export const openaiChatApi: ChatApi = {
 /** OpenAI chat completions; unlike other {@link ChatStub}s it can match `seed`. */
 export class OpenAIChatStub extends ChatStub {
   seed(v: number) { return this.matchEquals("/seed", v); }
+  /** A tool result in the history contains `text`. */
+  toolResultContains(text: string) { return this.matchContains("/messages/[role=tool]/content", text); }
 }
 
 /** OpenAI Responses API. */
@@ -22,6 +24,8 @@ export class ResponsesStub extends Stub {
   /** Any string under `input` matches: text, image URL, file id or name. */
   inputContains(text: string) { return this.matchContains("/input", text); }
   userMessageContains(text: string) { return this.inputContains(text); }
+  /** A tool result in the history contains `text`. */
+  toolResultContains(text: string) { return this.matchContains("/input/[type=function_call_output]/output", text); }
 
   /** Buffered JSON; answers when `stream` is false or omitted. */
   replyText(text: string) {

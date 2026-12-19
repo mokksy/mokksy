@@ -34,6 +34,10 @@ export class OllamaChatStub extends OllamaStub {
 
   userMessageContains(text: string) { return this.matchContains("/messages/[role=user]/content", text); }
   systemMessageContains(text: string) { return this.matchContains("/messages/[role=system]/content", text); }
+  /** The history holds a result of the tool `name`. */
+  toolResult(name: string) { return this.matchEquals("/messages/[role=tool]/tool_name", name); }
+  /** A tool result in the history contains `text`. */
+  toolResultContains(text: string) { return this.matchContains("/messages/[role=tool]/content", text); }
   /** Adds a native tool call (`arguments` is an object); sent with the reply, or before the final line of a stream. */
   toolCall(name: string, args: object, id?: string) { this.#toolCalls.push({ name, arguments: args, ...(id !== undefined && { id }) }); return this; }
 
