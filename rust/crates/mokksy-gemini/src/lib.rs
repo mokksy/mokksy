@@ -67,7 +67,8 @@ fn usage(spec: &Value, prompt: u64, output: Option<u64>) -> Value {
     if given.is_none_or(|u| !u.contains_key("totalTokenCount")) {
         // cached tokens are part of the prompt, so they are not added
         let counted = ["promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", "toolUsePromptTokenCount"];
-        usage["totalTokenCount"] = json!(counted.iter().filter_map(|k| usage[*k].as_u64()).sum::<u64>());
+        let total = counted.iter().filter_map(|k| usage[*k].as_u64()).fold(0, u64::saturating_add);
+        usage["totalTokenCount"] = json!(total);
     }
     usage
 }
@@ -225,6 +226,13 @@ pub fn register(r: &mut Registry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_huge_usage_total_saturates() {
+        // [GEMINI-6]
+        let spec = json!({"usage": {"promptTokenCount": u64::MAX, "candidatesTokenCount": 1}});
+        assert_eq!(usage(&spec, 0, Some(0))["totalTokenCount"], json!(u64::MAX));
+    }
 
     #[test]
     fn stream_ends_with_an_empty_chunk() {

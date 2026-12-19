@@ -3,6 +3,7 @@ use crate::request::Request;
 use crate::stub::{Matcher, Stub};
 use serde_json::Value;
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 /// How well a stub fits a request: the number of conditions met, and a description of each one that is not.
 pub struct Evaluation {
@@ -22,19 +23,31 @@ impl Evaluation {
 
 /// Returns the specificity score if the stub matches, `None` otherwise.
 pub fn score(stub: &Stub, req: &Request) -> Option<usize> {
+    // most stubs are for other routes or scopes: skip them before their body conditions walk the request
+    if !in_scope(stub, req) || !path_matches(stub, req) {
+        return None;
+    }
     let e = evaluate(stub, req);
     e.failed.is_empty().then_some(e.score)
+}
+
+/// Unscoped stubs serve every request.
+fn in_scope(stub: &Stub, req: &Request) -> bool {
+    stub.scope.is_none() || stub.scope == req.scope
+}
+
+fn path_matches(stub: &Stub, req: &Request) -> bool {
+    stub.path_regex.as_ref().map_or_else(|| stub.path == req.path, |r| r.is_match(&req.path))
 }
 
 /// Checks every condition (no short-circuit), so a miss can be explained.
 pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
     let mut e = Evaluation { score: 0, failed: Vec::new() };
     // not scored: `Engine` ranks scoped stubs above shared ones on its own
-    if let Some(scope) = stub.scope.as_ref().filter(|s| req.scope.as_ref() != Some(s)) {
+    if let Some(scope) = stub.scope.as_ref().filter(|_| !in_scope(stub, req)) {
         e.failed.push(format!("scope: expected '{scope}'"));
     }
-    let path_ok = stub.path_regex.as_ref().map_or_else(|| stub.path == req.path, |r| r.is_match(&req.path));
-    e.check(path_ok, || format!("path: expected '{}' but was '{}'", stub.path, req.path));
+    e.check(path_matches(stub, req), || format!("path: expected '{}' but was '{}'", stub.path, req.path));
     if let Some(m) = &stub.method {
         e.check(m.eq_ignore_ascii_case(&req.method), || format!("method: expected {m} but was {}", req.method));
     }
@@ -153,6 +166,7 @@ pub fn resolve<'a>(path: &str, root: &'a Value) -> Vec<&'a Value> {
     let mut cur = vec![root];
     for seg in path.split('/').skip(1) {
         let mut next = Vec::new();
+        let mut seen = HashSet::new();
         for v in cur {
             match (seg, v) {
                 ("*", Value::Array(a)) => next.extend(a.iter()),
@@ -164,6 +178,10 @@ pub fn resolve<'a>(path: &str, root: &'a Value) -> Vec<&'a Value> {
                 ("**", _) => {
                     let mut stack = vec![v];
                     while let Some(v) = stack.pop() {
+                        // already walked from an ancestor, and so were its descendants
+                        if !seen.insert(std::ptr::from_ref(v)) {
+                            continue;
+                        }
                         next.push(v);
                         match v {
                             Value::Array(a) => stack.extend(a),
@@ -181,6 +199,10 @@ pub fn resolve<'a>(path: &str, root: &'a Value) -> Vec<&'a Value> {
                 (s, Value::Array(a)) => next.extend(s.parse::<usize>().ok().and_then(|i| a.get(i))),
                 _ => {}
             }
+        }
+        // `{a,a}` names a value twice; keeping each once stops the set from multiplying
+        if seg.starts_with('{') {
+            next.retain(|v| seen.insert(std::ptr::from_ref(*v)));
         }
         cur = next;
     }
@@ -208,6 +230,14 @@ mod tests {
 
     fn holds(m: &Matcher, body: &Value) -> bool {
         super::holds(m, &request(body.clone()))
+    }
+
+    #[test]
+    fn a_value_is_selected_once_however_many_ways_lead_to_it() {
+        // [SRV-47]
+        let body = json!({"a": {"b": 1}});
+        assert_eq!(resolve("/**/**", &body).len(), 3);
+        assert_eq!(resolve("/{a,a}/{b,b}", &body).len(), 1);
     }
 
     #[test]
