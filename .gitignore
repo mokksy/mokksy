@@ -203,3 +203,4 @@ coverage.xml
 *.pyc
 
 dist/
+examples/jvm/bin/

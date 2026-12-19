@@ -32,8 +32,8 @@ def test_binary_accepts_str_and_path(monkeypatch: pytest.MonkeyPatch) -> None:
     resolved = _resolve_binary(None)
     monkeypatch.delenv("MOKKSY_BIN", raising=False)
     for binary in (resolved, Path(resolved)):
-        with MokksyServer.start(binary=binary):
-            pass
+        with MokksyServer.start(binary=binary) as server:
+            assert httpx.get(f"{server.base_url}/__mokksy/health").is_success
 
 
 def test_explicit_binary_beats_mokksy_bin(monkeypatch: pytest.MonkeyPatch) -> None:
