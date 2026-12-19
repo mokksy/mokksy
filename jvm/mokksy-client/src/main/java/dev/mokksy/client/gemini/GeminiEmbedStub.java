@@ -19,7 +19,6 @@ public final class GeminiEmbedStub extends Stub<GeminiEmbedStub> {
 
   GeminiEmbedStub(MokksyServer server, String path) {
     super(server, path);
-    suffixIsRegex(true);
   }
 
   /** E.g. {@code RETRIEVAL_QUERY}. */

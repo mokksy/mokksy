@@ -37,8 +37,6 @@ public abstract class OllamaStub<S extends OllamaStub<S>> extends Stub<S> {
     return "";
   }
 
-  // Specificity is compared before priority: the always-true POST condition offsets the `stream` condition of the replies.
-  private static final String ANY_POST = "{\"path\":\"method\",\"equals\":\"POST\"}";
 
   /** Answers {@code stream: false} only; a request without the flag streams (Ollama default). */
   public RegisteredStub replyText(String text) {
