@@ -16,6 +16,10 @@ class OpenAIChatStub(ChatStub):
     def seed(self, value: int) -> Self:
         return self.match_equals("/seed", value)
 
+    def tool_result_contains(self, text: str) -> Self:
+        """A tool result in the history contains `text`."""
+        return self.match_contains("/messages/[role=tool]/content", text)
+
 
 class ResponsesStub(StreamAwareStub):
     """OpenAI Responses API."""
@@ -27,6 +31,10 @@ class ResponsesStub(StreamAwareStub):
 
     def max_output_tokens(self, value: int) -> Self:
         return self.match_equals("/max_output_tokens", value)
+
+    def tool_result_contains(self, text: str) -> Self:
+        """A tool result in the history contains `text`."""
+        return self.match_contains("/input/[type=function_call_output]/output", text)
 
     def instructions_contains(self, text: str) -> Self:
         return self.match_contains("/instructions", text)

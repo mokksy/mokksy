@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Mapping
 from typing import Literal, Protocol, Self
 
@@ -101,6 +102,9 @@ class Stub:
     _error_priority = 0
     """Stream-aware builders raise this: their replies carry a `stream` condition, which would outrank an error."""
 
+    _suffix_is_regex = False
+    """When set, the route suffix of a reply is a regular expression, and the path before it is matched literally."""
+
     def __init__(self, admin: StubAdmin, method: str, path: str) -> None:
         self._admin = admin
         self._method = method
@@ -113,7 +117,7 @@ class Stub:
         self._chunk_delay_ms = 0
 
     def match_equals(self, path: str, value: JsonValue) -> Self:
-        """Matches the JSON value at `path`, a JSON pointer into the request body with `*` and `[key=value]` filters.
+        """Matches the JSON value at `path`, a JSON pointer into the request body with `*` and `[key=value]` filters, `**` and `{a,b}`.
 
         Raises `ValueError` for `None`: the server reads `equals: null` as absent, so it cannot match JSON null.
         """
@@ -175,7 +179,10 @@ class Stub:
             respond["delayMs"] = self._delay_ms
         if self._chunk_delay_ms > 0:
             respond["chunkDelayMs"] = self._chunk_delay_ms
-        stub: dict[str, JsonValue] = {"method": self._method, "path": self._path + path_suffix}
+        path = re.sub(r"[.*+?^${}()|\[\]\\]", r"\\\g<0>", self._path) if self._suffix_is_regex else self._path
+        stub: dict[str, JsonValue] = {"method": self._method, "path": path + path_suffix}
+        if self._suffix_is_regex:
+            stub["pathIsRegex"] = True
         # Fields at their OpenAPI default are left out (SRV-144, CLIENT-66).
         if self._headers:
             stub["headers"] = dict(self._headers)

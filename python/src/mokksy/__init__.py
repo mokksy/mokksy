@@ -5,7 +5,7 @@ from mokksy._admin_models import ClosestStub, FieldInfo, KindInfo, StubInfo
 from mokksy._anthropic import Anthropic, AnthropicMessagesStub
 from mokksy._client import MokksyClient
 from mokksy._errors import MokksyError
-from mokksy._gemini import Gemini, GeminiFunctionCall, GeminiStub
+from mokksy._gemini import Gemini, GeminiEmbedStub, GeminiFunctionCall, GeminiPart, GeminiStub, GeminiUsage
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
 from mokksy._mcp import McpStub
@@ -24,8 +24,11 @@ __all__ = [
     "FieldInfo",
     "Framing",
     "Gemini",
+    "GeminiEmbedStub",
     "GeminiFunctionCall",
+    "GeminiPart",
     "GeminiStub",
+    "GeminiUsage",
     "HttpStub",
     "JsonValue",
     "KindInfo",

@@ -19,4 +19,4 @@ addopts = "-p mokksy.pytest_plugin --import-mode=importlib"
 [tool.pyright]
 typeCheckingMode = "strict"
 extraPaths = ["../../python/src"]
-include = ["quick_start", "first_integration_test", "clients", "stubbing", "streaming", "failure_simulation", "request_matching", "multipart", "verification", "file_config"]
+include = ["quick_start", "first_integration_test", "clients", "stubbing", "streaming", "failure_simulation", "request_matching", "multipart", "verification", "file_config", "gemini"]
