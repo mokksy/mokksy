@@ -18,6 +18,8 @@ env:
   JVM_VERSION: 17
   JVM_DISTRIBUTION: zulu
   PLATFORM: linux-x86_64
+  # CI only (local keeps the 4G in jvm/gradle.properties): a smaller Gradle and Kotlin daemon heap for the runners
+  GRADLE_OPTS: '"-Dorg.gradle.jvmargs=-Xmx3G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8 -Dkotlin.daemon.jvm.options=-Xmx2G"'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
@@ -242,6 +244,8 @@ jobs:
 
       - name: 🐘Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

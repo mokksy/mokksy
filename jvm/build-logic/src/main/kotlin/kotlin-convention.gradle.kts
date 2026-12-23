@@ -98,3 +98,16 @@ afterEvaluate {
         dependsOn(archives.allArtifacts.buildDependencies)
     }
 }
+
+// Reproducible resolution: lock the JVM classpaths only (native/macOS ones differ per OS).
+// Refresh after changing dependencies: ./gradlew resolveAndLockAll --write-locks
+val lockedClasspaths = setOf("jvmCompileClasspath", "jvmRuntimeClasspath", "jvmTestCompileClasspath", "jvmTestRuntimeClasspath")
+configurations
+    .matching { it.name in lockedClasspaths }
+    .configureEach { resolutionStrategy.activateDependencyLocking() }
+
+tasks.register("resolveAndLockAll") {
+    notCompatibleWithConfigurationCache("resolves configurations at execution time")
+    doFirst { require(gradle.startParameter.isWriteDependencyLocks) { "Run with --write-locks" } }
+    doLast { configurations.filter { it.name in lockedClasspaths }.forEach { it.resolve() } }
+}
