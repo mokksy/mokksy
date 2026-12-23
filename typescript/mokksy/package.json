@@ -1,7 +1,27 @@
 {
   "name": "@mokksy/mokksy",
   "version": "1.0.0-alpha.1",
-  "description": "Start the Mokksy mock server and register stubs from tests",
+  "description": "Mock server for LLM and agent APIs with real SSE streaming. Test OpenAI, Anthropic, Gemini, Ollama, MCP and A2A integrations from TypeScript and Node.js.",
+  "keywords": [
+    "mock",
+    "mock-server",
+    "mocking",
+    "testing",
+    "http-mock",
+    "llm",
+    "ai",
+    "openai",
+    "anthropic",
+    "claude",
+    "gemini",
+    "ollama",
+    "mcp",
+    "model-context-protocol",
+    "a2a",
+    "sse",
+    "streaming",
+    "typescript"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -27,6 +47,7 @@
     "node": ">=22.18"
   },
   "license": "Elastic-2.0",
+  "author": "Konstantin Pavlov",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mokksy/mokksy.git",
