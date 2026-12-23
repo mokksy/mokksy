@@ -14,6 +14,8 @@ on:
 env:
   JVM_VERSION: 25
   JVM_DISTRIBUTION: temurin
+  # CI only (local keeps the 4G in jvm/gradle.properties): a smaller Gradle and Kotlin daemon heap for the runners
+  GRADLE_OPTS: '"-Dorg.gradle.jvmargs=-Xmx3G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8 -Dkotlin.daemon.jvm.options=-Xmx2G"'
 
 jobs:
   verify-docs:
