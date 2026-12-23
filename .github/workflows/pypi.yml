@@ -42,7 +42,10 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     # Approval gate: configure required reviewers on the `pypi` environment.
+    # PyPI trusts this workflow and environment name (Trusted Publishing), so there is no token.
     environment: pypi
+    permissions:
+      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -55,6 +58,4 @@ jobs:
           enable-cache: false
 
       - name: Publish
-        env:
-          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
-        run: uv publish dist/*.whl
+        run: uv publish --trusted-publishing always dist/*.whl
