@@ -6,17 +6,17 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-progenitor-client = "0.11"
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+progenitor-client = "0.17"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream"] }
 serde.workspace = true
 serde_json.workspace = true
 futures-core = "0.3"
 bytes = "1"
 
 [build-dependencies]
-progenitor = "0.11"
+progenitor = "0.17"
 serde-saphyr = "3"
 serde_json.workspace = true
-prettyplease = "0.2"
+prettyplease = "0.3"
 openapiv3 = "2"
-syn = "2"
+syn = "3"

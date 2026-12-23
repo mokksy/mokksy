@@ -120,7 +120,7 @@ async fn oversized_request_is_a_413_and_is_journaled_as_unmatched() {
     let reply = reqwest::Client::new().post(format!("{url}/big")).body("x".repeat(2048)).send().await.unwrap();
     assert_eq!(reply.status(), 413);
 
-    let unmatched = Client::new(&url).list_unmatched(None, None, None).await.unwrap().into_inner();
+    let unmatched = Client::new(&url).unwrap().list_unmatched(None, None, None).await.unwrap().into_inner();
     assert_eq!(unmatched.len(), 1);
     assert_eq!(unmatched[0].path, "/big");
     assert!(unmatched[0].closest_stub.is_none());
@@ -187,7 +187,7 @@ async fn kinds_publish_only_the_defaults_their_provider_declares() {
     registry.add_checked("gemini.generate", &[("finishReason", Field::Str)], |_, _, _| {
         Ok(mokksy_core::plan::Plan::sse(vec![]))
     });
-    let c = Client::new(&serve(mokksy::app_with(registry)).await);
+    let c = Client::new(&serve(mokksy::app_with(registry)).await).unwrap();
 
     let kinds = c.list_kinds().await.unwrap().into_inner();
     let custom = kinds.iter().find(|k| k.kind == "gemini.custom").unwrap();
@@ -205,7 +205,7 @@ async fn unchecked_kind_lists_only_common_fields() {
     // [SRV-132]
     let mut registry = mokksy::default_registry();
     registry.add("custom.any", |_, _, _| Ok(mokksy_core::plan::Plan::sse(vec![])));
-    let c = Client::new(&serve(mokksy::app_with(registry)).await);
+    let c = Client::new(&serve(mokksy::app_with(registry)).await).unwrap();
 
     let kinds = c.list_kinds().await.unwrap().into_inner();
     let custom = kinds.iter().find(|k| k.kind == "custom.any").unwrap();

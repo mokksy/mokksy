@@ -12,5 +12,5 @@ pub async fn serve(app: axum::Router) -> String {
 
 /// Control client for a fresh bundled server.
 pub async fn client() -> Client {
-    Client::new(&serve(mokksy::app()).await)
+    Client::new(&serve(mokksy::app()).await).unwrap()
 }
