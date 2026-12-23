@@ -61,7 +61,8 @@ mavenPublishing {
 
     pom {
         name = project.name
-        description = project.description
+        // lazy: a module's build script sets its description after this plugin is applied
+        description = provider { project.description }
         url = "https://mokksy.dev"
         inceptionYear = "2025"
 
