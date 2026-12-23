@@ -893,7 +893,7 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
