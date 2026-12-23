@@ -5,7 +5,7 @@ For maintainers: this needs write access to the repository and the publishing cr
 ## Credentials
 
 - Maven Central: the `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets.
-- npm: the `NPM_TOKEN` secret, with publish access to the `@mokksy` scope without a 2FA prompt.
+- npm: no secret. `@mokksy/mokksy` trusts `npm-package.yml` in the `npm` environment (Trusted Publishing).
 - The `npm` environment should have required reviewers. Without them `publish=true` publishes with no approval step.
 - PyPI: no secret. The `mokksy` project trusts `pypi.yml` in the `pypi` environment (Trusted Publishing). The `pypi` environment should have required reviewers, like `npm`.
 - Homebrew: the `TAP_DEPLOY_KEY` secret, the private half of a deploy key with write access. The `main` ruleset must list deploy keys as a bypass actor.
@@ -53,7 +53,7 @@ python -m twine check dist/python/*.whl
 tar -tzf dist/npm/*.tgz
 ```
 
-Publish the Python wheels with `pypi.yml`; without `-f publish=true` it only downloads and checks them. The npm package publishes from CI with the `NPM_TOKEN` secret: run
+Publish the Python wheels with `pypi.yml`; without `-f publish=true` it only downloads and checks them. The npm package publishes from CI: run
 `npm-package.yml` with `-f publish=true` (and `-f npm-tag=alpha`), then approve the `npm` environment if it asks. The `alpha` tag
 keeps a prerelease from becoming the default `latest` version. PyPI users can install it with `pip install --pre mokksy` or an explicit version.
 
