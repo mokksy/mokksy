@@ -239,6 +239,25 @@ def test_responses_stream_and_buffered_stubs_coexist_for_the_same_model(
     streamed.verify(times=1)
 
 
+def test_responses_tool_calls_buffered_and_streamed(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+    # [PY-70, SRV-79, SRV-85, CLIENT-24]
+    mokksy.openai.responses().model(model).tool_call("get_weather", WEATHER).reply_tool_calls()
+    mokksy.openai.responses().model(model).tool_call("get_weather", WEATHER).reply_stream(["Checking"])
+
+    buffered = client.responses.create(model=model, input="weather?")
+    with client.responses.stream(model=model, input="weather?") as stream:
+        streamed = stream.get_final_response()
+
+    assert [o.type for o in buffered.output] == ["function_call"]
+    assert streamed.output_text == "Checking"
+    for response in (buffered, streamed):
+        call = response.output[-1]
+        assert call.type == "function_call"
+        assert call.name == "get_weather"
+        assert json.loads(call.arguments) == WEATHER
+        assert call.call_id
+
+
 def test_scopes_keep_identical_stubs_apart(mokksy_server: MokksyClient, model: str) -> None:
     # [PY-70, CLIENT-50, SRV-101, CLIENT-31]
     with mokksy_server.scope() as a, mokksy_server.scope() as b:

@@ -6,13 +6,17 @@ import dev.mokksy.kotlin.client.RegisteredStub
 import dev.mokksy.kotlin.client.Stub
 import dev.mokksy.kotlin.client.matcher
 import dev.mokksy.kotlin.client.rows
+import dev.mokksy.kotlin.client.strings
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlin.time.Duration
 
 /** OpenAI endpoints; obtain with [MokksyServer.openai]. */
 public class OpenAi internal constructor(
@@ -45,10 +49,22 @@ public class OpenaiChatStub internal constructor(
         matchContains("/messages/[role=tool]/content", text)
 }
 
-/** OpenAI Responses API stubs (`POST /v1/responses`); input items are matched by substring. */
+/**
+ * OpenAI Responses API stubs (`POST /v1/responses`); input items are matched by substring.
+ *
+ * ```kotlin
+ * mokksy.openai().responses().userMessageContains("weather")
+ *     .toolCall("get_weather", """{"city":"Tallinn"}""")
+ *     .replyToolCalls()
+ * ```
+ */
+@Suppress("TooManyFunctions")
 public class ResponsesStub internal constructor(
     server: MokksyServer,
 ) : Stub<ResponsesStub>(server, "/v1/responses") {
+    private val toolCalls = mutableListOf<JsonObject>()
+    private var chunkDelay = Duration.ZERO
+
     init {
         // Specificity is compared before priority: an always-true condition offsets the `stream`
         // condition of replyText.
@@ -73,9 +89,52 @@ public class ResponsesStub internal constructor(
     public fun toolResultContains(text: String): ResponsesStub =
         matchContains("/input/[type=function_call_output]/output", text)
 
+    public fun delayBetweenChunks(value: Duration): ResponsesStub {
+        chunkDelay = value
+        return this
+    }
+
+    /** Adds a `function_call` output item to the reply; [arguments] is a JSON object. */
+    public fun toolCall(
+        name: String,
+        arguments: String,
+    ): ResponsesStub {
+        toolCalls +=
+            buildJsonObject {
+                put("name", name)
+                put("arguments", Json.parseToJsonElement(arguments))
+            }
+        return this
+    }
+
+    /** Answers requests with `stream` false or omitted. */
     public suspend fun replyText(text: String): RegisteredStub {
-        val notStreaming = matcher("/stream", "equalsOrMissing", JsonPrimitive(false))
-        return send("openai.responses", extraMatch = listOf(notStreaming)) { put("text", text) }
+        return send("openai.responses", extraMatch = listOf(notStreaming())) {
+            put("text", text)
+            putToolCalls()
+        }
+    }
+
+    /** Replies with the tool calls added by [toolCall] and no text. For a stream, use `replyStream(emptyList())`. */
+    public suspend fun replyToolCalls(): RegisteredStub {
+        check(toolCalls.isNotEmpty()) { "call toolCall(...) before replyToolCalls()" }
+        return send("openai.responses", extraMatch = listOf(notStreaming())) { putToolCalls() }
+    }
+
+    /** Server-sent events, one `response.output_text.delta` per chunk; answers only `stream: true`. */
+    public suspend fun replyStream(chunks: List<String>): RegisteredStub {
+        val streaming = matcher("/stream", "equals", JsonPrimitive(true))
+        return send("openai.responses.stream", extraMatch = listOf(streaming)) {
+            put("chunks", strings(chunks))
+            putToolCalls()
+            putChunkDelay(chunkDelay)
+        }
+    }
+
+    private fun notStreaming() = matcher("/stream", "equalsOrMissing", JsonPrimitive(false))
+
+    private fun JsonObjectBuilder.putToolCalls() {
+        if (toolCalls.isNotEmpty()) put("toolCalls", JsonArray(toolCalls.toList()))
     }
 }
 

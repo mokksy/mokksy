@@ -348,11 +348,20 @@ mokksy.openai().chat().userMessageContains("weather")
     .replyText("It is sunny");
 ```
 
+`openai().responses()` replies with `function_call` output items the same way:
+
+```java
+mokksy.openai().responses().userMessageContains("weather")
+    .toolCall("get_weather", "{\"city\":\"Tallinn\"}")
+    .replyToolCalls();                                  // streaming: replyStream(List.of())
+```
+
 `anthropic().messages()` has the same methods; match its tool result with `matchContains("", "tool_result")`. The Kotlin
 and TypeScript clients have `toolCall` and `replyToolCalls` too. In raw JSON the field is `"toolCalls": [{"name": "get_weather", "arguments": {...}}]`, with an
 optional `id`, on `openai.chat`, `anthropic.messages`, `gemini.generate`, `ollama.chat` and their `.stream` kinds
 (Gemini and Ollama send an `id` only when set). Every LLM kind uses the same reply field names: `text`,
-`chunks`, `toolCalls`, `finishReason`, `messageId`, `model`; a kind rejects a field it cannot honour. The finish reason
+`chunks`, `toolCalls`, `finishReason`, `messageId`, `model`; `openai.responses` and its `.stream` kind also take
+`toolCalls`. A kind rejects a field it cannot honour. The finish reason
 defaults to `tool_calls` or `tool_use` (OpenAI, Anthropic); Gemini defaults to `STOP` and Ollama to `stop`.
 
 ### Config file

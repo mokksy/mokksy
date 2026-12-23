@@ -1,4 +1,4 @@
-//! OpenAI Chat Completions wire format.
+//! OpenAI wire formats: Chat Completions, Responses, Embeddings and Moderations.
 use base64::{engine::general_purpose::STANDARD, Engine};
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
@@ -24,8 +24,9 @@ const MODERATION_CATEGORIES: [&str; 13] = [
 const EMBEDDINGS_FIELDS: &[(&str, Field)] = &[("embeddings", Field::Array), ("model", Field::Str)];
 const MODERATION_FIELDS: &[(&str, Field)] =
     &[("flagged", Field::Bool), ("categories", Field::Array), ("model", Field::Str)];
-const RESPONSES_FIELDS: &[(&str, Field)] = &[("text", Field::Str), ("model", Field::Str)];
-const RESPONSES_STREAM_FIELDS: &[(&str, Field)] = &[("chunks", Field::Array), ("model", Field::Str)];
+const RESPONSES_FIELDS: &[(&str, Field)] = &[("text", Field::Str), ("toolCalls", Field::Array), ("model", Field::Str)];
+const RESPONSES_STREAM_FIELDS: &[(&str, Field)] =
+    &[("chunks", Field::Array), ("toolCalls", Field::Array), ("model", Field::Str)];
 const CHAT_FIELDS: &[(&str, Field)] = &[
     ("text", Field::Str),
     ("toolCalls", Field::Array),
@@ -53,22 +54,44 @@ fn function_call(call: &ToolCall, arguments: String) -> Value {
     json!({"id": call.id, "type": "function", "function": {"name": call.name, "arguments": arguments}})
 }
 
-/// A Responses API `response` object; `completed: false` gives the in-progress snapshot (empty output, null usage).
-fn response(spec: &Value, req: &Value, id: u64, text: &str, completed: bool, created_at: u64) -> Value {
-    let (input, output) = (tokens_in(&req["input"]) + tokens_in(&req["instructions"]), tokens(text));
-    let content = json!([{"type": "output_text", "text": text, "annotations": []}]);
-    let items = json!([{"id": format!("msg_{id:x}"), "type": "message", "role": "assistant", "status": "completed", "content": content}]);
+fn message_item(id: u64, status: &str, content: Value) -> Value {
+    json!({"id": format!("msg_{id:x}"), "type": "message", "role": "assistant", "status": status, "content": content})
+}
+
+fn output_text(text: &str) -> Value {
+    json!({"type": "output_text", "text": text, "annotations": []})
+}
+
+/// The `i`th tool call as a Responses output item; its `call_id` is what the client answers with.
+fn call_item(id: u64, i: usize, call: &ToolCall, arguments: &str, status: &str) -> Value {
+    json!({"id": format!("fc_{id:x}_{i}"), "type": "function_call", "call_id": call.id, "name": call.name,
+        "arguments": arguments, "status": status})
+}
+
+/// The output items of a finished response: the message, if it has text, then the tool calls.
+fn output_items(id: u64, text: Option<&str>, calls: &[ToolCall]) -> Vec<Value> {
+    let message = text.map(|t| message_item(id, "completed", json!([output_text(t)])));
+    let calls = calls.iter().enumerate().map(|(i, c)| call_item(id, i, c, &c.arguments.to_string(), "completed"));
+    message.into_iter().chain(calls).collect()
+}
+
+/// A Responses API `response` object; without `done` (output items and reply text) it is the in-progress snapshot.
+fn response(spec: &Value, req: &Value, id: u64, done: Option<(Vec<Value>, &str)>, created_at: u64) -> Value {
+    let status = if done.is_some() { "completed" } else { "in_progress" };
+    let usage = done.as_ref().map(|(_, text)| {
+        let (input, output) = (tokens_in(&req["input"]) + tokens_in(&req["instructions"]), tokens(text));
+        json!({"input_tokens": input, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+            "output_tokens": output, "output_tokens_details": {"reasoning_tokens": output / 3},
+            "total_tokens": input + output})
+    });
     json!({
-        "id": format!("resp_{id:x}"), "object": "response", "created_at": created_at,
-        "status": if completed { "completed" } else { "in_progress" },
+        "id": format!("resp_{id:x}"), "object": "response", "created_at": created_at, "status": status,
         "model": model_of(spec, req), "instructions": req["instructions"], "temperature": req["temperature"],
         "top_p": req.get("top_p").cloned().unwrap_or(json!(1.0)), "max_output_tokens": req["max_output_tokens"],
         "parallel_tool_calls": true, "tool_choice": "auto", "tools": [], "truncation": "disabled",
         "error": null, "incomplete_details": null, "metadata": null,
-        "output": if completed { items } else { json!([]) },
-        "usage": if completed { json!({"input_tokens": input, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
-                      "output_tokens": output, "output_tokens_details": {"reasoning_tokens": output / 3},
-                      "total_tokens": input + output}) } else { Value::Null }
+        "output": done.map_or_else(Vec::new, |(items, _)| items),
+        "usage": usage
     })
 }
 
@@ -122,32 +145,86 @@ pub fn register(r: &mut Registry) {
         Ok(Plan::json(200, &body))
     });
     r.add_checked("openai.responses", RESPONSES_FIELDS, |spec, req, id| {
-        let text = str_of(spec, "text").ok_or("openai.responses needs `text`")?;
-        Ok(Plan::json(200, &response(spec, &req.body, id, text, true, now())))
+        let calls = tool_calls_of(spec, "call", id)?;
+        let text = str_of(spec, "text");
+        if text.is_none() && calls.is_empty() {
+            return Err("openai.responses needs `text` or `toolCalls`".into());
+        }
+        let done = (output_items(id, text, &calls), text.unwrap_or_default());
+        Ok(Plan::json(200, &response(spec, &req.body, id, Some(done), now())))
     });
     r.add_checked("openai.responses.stream", RESPONSES_STREAM_FIELDS, |spec, req, id| {
-        let chunks = chunks_of(spec)?;
-        let text = chunks.concat();
-        let (item, part) = (format!("msg_{id:x}"), json!({"type": "output_text", "text": "", "annotations": []}));
-        let message = |status: &str, content: Value| json!({"id": item, "type": "message", "role": "assistant", "status": status, "content": content});
+        let calls = tool_calls_of(spec, "call", id)?;
+        // tool calls alone make a response without a message
+        let chunks = if spec.get("chunks").is_none() && !calls.is_empty() { None } else { Some(chunks_of(spec)?) };
+        let chunks = chunks.filter(|c| !c.is_empty() || calls.is_empty());
+        let text = chunks.as_ref().map(|c| c.concat());
         let created_at = now();
-        let started = |text: &str, done: bool| response(spec, &req.body, id, text, done, created_at);
+        let started = response(spec, &req.body, id, None, created_at);
         let mut events = vec![
-            ("response.created", json!({"response": started("", false)})),
-            ("response.in_progress", json!({"response": started("", false)})),
-            ("response.output_item.added", json!({"output_index": 0, "item": message("in_progress", json!([]))})),
-            ("response.content_part.added", json!({"item_id": item, "output_index": 0, "content_index": 0, "part": part})),
+            ("response.created", json!({"response": started})),
+            ("response.in_progress", json!({"response": started})),
         ];
-        events.extend(chunks.iter().map(|c| {
-            ("response.output_text.delta", json!({"item_id": item, "output_index": 0, "content_index": 0, "delta": c, "logprobs": []}))
-        }));
-        let done = json!({"type": "output_text", "text": text, "annotations": []});
-        events.extend([
-            ("response.output_text.done", json!({"item_id": item, "output_index": 0, "content_index": 0, "text": text, "logprobs": []})),
-            ("response.content_part.done", json!({"item_id": item, "output_index": 0, "content_index": 0, "part": done})),
-            ("response.output_item.done", json!({"output_index": 0, "item": message("completed", json!([done]))})),
-            ("response.completed", json!({"response": started(&text, true)})),
-        ]);
+        let mut output_index = 0;
+        if let (Some(chunks), Some(text)) = (&chunks, &text) {
+            let item = format!("msg_{id:x}");
+            events.extend([
+                (
+                    "response.output_item.added",
+                    json!({"output_index": 0, "item": message_item(id, "in_progress", json!([]))}),
+                ),
+                (
+                    "response.content_part.added",
+                    json!({"item_id": item, "output_index": 0, "content_index": 0, "part": output_text("")}),
+                ),
+            ]);
+            events.extend(chunks.iter().map(|c| {
+                (
+                    "response.output_text.delta",
+                    json!({"item_id": item, "output_index": 0, "content_index": 0, "delta": c, "logprobs": []}),
+                )
+            }));
+            events.extend([
+                (
+                    "response.output_text.done",
+                    json!({"item_id": item, "output_index": 0, "content_index": 0, "text": text, "logprobs": []}),
+                ),
+                (
+                    "response.content_part.done",
+                    json!({"item_id": item, "output_index": 0, "content_index": 0, "part": output_text(text)}),
+                ),
+                (
+                    "response.output_item.done",
+                    json!({"output_index": 0, "item": message_item(id, "completed", json!([output_text(text)]))}),
+                ),
+            ]);
+            output_index = 1;
+        }
+        // like the real API: the item without arguments, then the arguments, then the finished item
+        for (i, call) in calls.iter().enumerate() {
+            let (at, item, arguments) = (output_index + i, format!("fc_{id:x}_{i}"), call.arguments.to_string());
+            events.extend([
+                (
+                    "response.output_item.added",
+                    json!({"output_index": at, "item": call_item(id, i, call, "", "in_progress")}),
+                ),
+                (
+                    "response.function_call_arguments.delta",
+                    json!({"item_id": item, "output_index": at, "delta": arguments}),
+                ),
+                (
+                    "response.function_call_arguments.done",
+                    json!({"item_id": item, "output_index": at, "name": call.name, "arguments": arguments}),
+                ),
+                (
+                    "response.output_item.done",
+                    json!({"output_index": at, "item": call_item(id, i, call, &arguments, "completed")}),
+                ),
+            ]);
+        }
+        let text = text.as_deref();
+        let done = (output_items(id, text, &calls), text.unwrap_or_default());
+        events.push(("response.completed", json!({"response": response(spec, &req.body, id, Some(done), created_at)})));
         let frames = events.into_iter().enumerate().map(|(i, (name, mut data))| {
             data["type"] = json!(name);
             data["sequence_number"] = json!(i);

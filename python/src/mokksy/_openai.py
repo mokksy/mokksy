@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from typing import Self
 
-from mokksy._chat import ChatStub, InputStub, StreamAwareStub
+from mokksy._chat import ChatStub, InputStub, ToolCallsStub
 from mokksy._json import JsonValue
 from mokksy._stub import RegisteredStub, StubAdmin
 
@@ -21,7 +21,7 @@ class OpenAIChatStub(ChatStub):
         return self.match_contains("/messages/[role=tool]/content", text)
 
 
-class ResponsesStub(StreamAwareStub):
+class ResponsesStub(ToolCallsStub):
     """OpenAI Responses API."""
 
     _kind = "openai.responses"
