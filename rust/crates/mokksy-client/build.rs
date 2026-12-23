@@ -3,8 +3,9 @@ fn main() {
     println!("cargo:rerun-if-changed=openapi.yaml");
     let spec: openapiv3::OpenAPI =
         serde_saphyr::from_str(&std::fs::read_to_string("openapi.yaml").unwrap()).expect("openapi.yaml");
-    let mut generator = progenitor::Generator::default();
-    let tokens = generator.generate_tokens(&spec).expect("generate admin API");
+    let generator =
+        progenitor::Generator::build(&progenitor::GenerationSettings::default(), &spec).expect("generate admin API");
+    let tokens = generator.generate_sdk().into_stream();
     let file = syn::parse2(tokens).expect("generated code parses");
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("admin.rs");
     // The generator serializes scalar fields that equal their `default:`; clients must omit them.
@@ -20,8 +21,8 @@ fn main() {
         ("#[serde(default)]\n        pub once:", format!("#[serde(default, {skip})]\n        pub once:")),
         ("#[serde(default)]\n        pub priority:", format!("#[serde(default, {skip})]\n        pub priority:")),
         (
-            "#[serde(default, skip_serializing_if = \"::std::option::Option::is_none\")]\n        pub epsilon:",
-            "#[serde(default, skip_serializing_if = \"crate::is_default_epsilon\")]\n        pub epsilon:".to_string(),
+            "#[serde(default = \"defaults::matcher_epsilon\")]\n        pub epsilon:",
+            "#[serde(default = \"defaults::matcher_epsilon\", skip_serializing_if = \"crate::is_default_epsilon\")]\n        pub epsilon:".to_string(),
         ),
     ] {
         let n = code.matches(pattern).count();
