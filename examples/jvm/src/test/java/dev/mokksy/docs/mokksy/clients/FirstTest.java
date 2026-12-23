@@ -6,7 +6,7 @@ import dev.mokksy.client.MokksyServer;
 class FirstTest {
     public static void main(String[] args) throws Exception {
         try (var mokksy = MokksyServer.start()) {
-            mokksy.openai().chat().model("gpt-4o").userMessageContains("hello").replyText("Hi there");
+            mokksy.openai().chat().model("gpt-6-luna").userMessageContains("hello").replyText("Hi there");
 
             // point the OpenAI SDK at mokksy.baseUrl() + "/v1" and run your code
 

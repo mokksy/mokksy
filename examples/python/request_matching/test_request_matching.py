@@ -27,9 +27,9 @@ def test_priority(mokksy: MokksyClient) -> None:
         "respond": {"kind": "raw", "status": 400, "body": {"error": "unsupported model"}},
     })
     # Specific: the default priority is 0
-    mokksy.stub("POST", "/v1/chat/completions").match_equals("/model", "gpt-4").reply_text("gpt-4 reply")
+    mokksy.stub("POST", "/v1/chat/completions").match_equals("/model", "gpt-6.2-sol").reply_text("gpt-6.2-sol reply")
 
     url = f"{mokksy.base_url}/v1/chat/completions"
-    assert httpx.post(url, json={"model": "gpt-4"}).status_code == 200
-    assert httpx.post(url, json={"model": "gpt-3"}).status_code == 400
+    assert httpx.post(url, json={"model": "gpt-6.2-sol"}).status_code == 200
+    assert httpx.post(url, json={"model": "gpt-6-luna"}).status_code == 400
 # snips-end: request_matching_priority

@@ -41,7 +41,7 @@ public abstract class Stub<S : Stub<S>> internal constructor(
 
     internal fun self(): S = this as S
 
-    /** Requires the value at [jsonPath] to equal the given JSON literal, e.g. `"\"gpt-4o\""` or `"0.5"`. */
+    /** Requires the value at [jsonPath] to equal the given JSON literal, e.g. `"\"gpt-6-luna\""` or `"0.5"`. */
     public fun matchEquals(
         jsonPath: String,
         jsonLiteral: String,

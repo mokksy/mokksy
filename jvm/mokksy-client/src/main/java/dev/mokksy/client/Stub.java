@@ -54,7 +54,7 @@ public abstract class Stub<S extends Stub<S>> {
         .collect(java.util.stream.Collectors.joining(",", "[", "]"));
   }
 
-  /** Requires the value at {@code jsonPath} to equal the given JSON literal (e.g. {@code "\"gpt-4o\""}, {@code "0.5"}). */
+  /** Requires the value at {@code jsonPath} to equal the given JSON literal (e.g. {@code "\"gpt-6-luna\""}, {@code "0.5"}). */
   public S matchEquals(String jsonPath, String jsonLiteral) {
     matchers.add("{\"path\":" + Json.str(jsonPath) + ",\"equals\":" + jsonLiteral + "}");
     return self();

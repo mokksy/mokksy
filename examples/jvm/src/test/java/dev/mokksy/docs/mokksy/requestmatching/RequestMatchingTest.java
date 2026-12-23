@@ -56,19 +56,19 @@ mokksy.register("""
 
 // Specific: the default priority is 0
 mokksy.stub(HttpStub.Method.POST, "/v1/chat/completions")
-    .matchEquals("/model", "\"gpt-4\"")
-    .reply("gpt-4 reply");
+    .matchEquals("/model", "\"gpt-6.2-sol\"")
+    .reply("gpt-6.2-sol reply");
 
 var specific = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/v1/chat/completions"))
-        .POST(HttpRequest.BodyPublishers.ofString("{\"model\":\"gpt-4\"}"))
+        .POST(HttpRequest.BodyPublishers.ofString("{\"model\":\"gpt-6.2-sol\"}"))
         .build(),
     HttpResponse.BodyHandlers.ofString());
 assertThat(specific.statusCode()).isEqualTo(200);
 
 var fallback = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/v1/chat/completions"))
-        .POST(HttpRequest.BodyPublishers.ofString("{\"model\":\"gpt-3\"}"))
+        .POST(HttpRequest.BodyPublishers.ofString("{\"model\":\"gpt-6-luna\"}"))
         .build(),
     HttpResponse.BodyHandlers.ofString());
 assertThat(fallback.statusCode()).isEqualTo(400);

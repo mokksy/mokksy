@@ -115,7 +115,7 @@ public class MokksyServer private constructor(
     /** Matches an HTTP method and exact path, for example `stub(HttpStub.Method.GET, "/health").reply("ok")`. */
     public fun stub(method: HttpStub.Method, path: String): HttpStub = HttpStub(this, method, path)
 
-    /** OpenAI stubs, for example `openai().chat().model("gpt-4o").replyText("Hi")`. */
+    /** OpenAI stubs, for example `openai().chat().model("gpt-6-luna").replyText("Hi")`. */
     public fun openai(): OpenAi = OpenAi(this)
 
     /** Anthropic stubs, for example `anthropic().messages().replyText("Hi")`. */

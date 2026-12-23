@@ -29,7 +29,7 @@ class ScopeTest {
 
   private static String ask(MokksyServer server, String question) {
     var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(server.baseUrl() + "/v1").maxRetries(0).build();
-    var params = ChatCompletionCreateParams.builder().model("gpt-4o").addUserMessage(question).build();
+    var params = ChatCompletionCreateParams.builder().model("gpt-6-luna").addUserMessage(question).build();
     return client.chat().completions().create(params).choicesOrThrow().get(0).messageOrThrow().content().orElseThrow();
   }
 
@@ -39,7 +39,7 @@ class ScopeTest {
     // [CLIENT-50, CLIENT-12]
     try (var scope = mokksy.scope()) {
       var reply = "reply of " + scope.baseUrl();
-      var stub = scope.openai().chat().model("gpt-4o").replyText(reply);
+      var stub = scope.openai().chat().model("gpt-6-luna").replyText(reply);
 
       assertThat(ask(scope, "hi")).isEqualTo(reply);
       assertThat(stub.matchCount()).isEqualTo(1);

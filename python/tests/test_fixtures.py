@@ -18,13 +18,13 @@ from mokksy._stub import HttpStub, RegisteredStub, StubAdmin
 FIXTURES = Path(__file__).parents[2] / "rust/crates/mokksy-client/fixtures"
 
 BUILDERS: dict[str, Callable[[StubAdmin], RegisteredStub]] = {
-    "openai-chat-text": lambda a: OpenAIChatStub(a, "/v1/chat/completions").model("gpt-4o").reply_text("Hello"),
+    "openai-chat-text": lambda a: OpenAIChatStub(a, "/v1/chat/completions").model("gpt-6-luna").reply_text("Hello"),
     "openai-chat-stream": lambda a: (
-        OpenAIChatStub(a, "/v1/chat/completions").model("gpt-4o").reply_stream(["Hel", "lo"])
+        OpenAIChatStub(a, "/v1/chat/completions").model("gpt-6-luna").reply_stream(["Hel", "lo"])
     ),
     "openai-chat-error-429": lambda a: (
         OpenAIChatStub(a, "/v1/chat/completions")
-        .model("gpt-4o")
+        .model("gpt-6-luna")
         .reply_error(429, '{"error":{"message":"rate limited"}}')
     ),
     "anthropic-text": lambda a: AnthropicMessagesStub(a, "/v1/messages").model("claude-sonnet-4-5").reply_text("Hello"),

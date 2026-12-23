@@ -44,13 +44,13 @@ await mokksy.register({
 // Specific: the default priority is 0
 await mokksy.register({
   method: "POST", path: "/v1/chat/completions",
-  match: [{ path: "/model", equals: "gpt-4" }],
-  respond: { kind: "raw", body: "gpt-4 reply" },
+  match: [{ path: "/model", equals: "gpt-6.2-sol" }],
+  respond: { kind: "raw", body: "gpt-6.2-sol reply" },
 });
 
 const chat = async (model: string) =>
   (await fetch(`${mokksy.baseUrl}/v1/chat/completions`, { method: "POST", body: JSON.stringify({ model }) })).status;
-assert.equal(await chat("gpt-4"), 200);
-assert.equal(await chat("gpt-3"), 400);
+assert.equal(await chat("gpt-6.2-sol"), 200);
+assert.equal(await chat("gpt-6-luna"), 400);
 // snips-end: ts_priority
 });

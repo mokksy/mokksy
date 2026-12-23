@@ -89,7 +89,7 @@ Gemini stubs use the SDK's default API version, `v1` (`v1beta1` on Vertex AI); p
 or LangChain4j.
 
 ```python
-model = "gpt-4o"
+model = "gpt-6-luna"
 mokksy.openai.chat().model(model).user_message_contains("say hello").reply_text("Hello!")
 mokksy.openai.chat().model(model).tool_call("get_weather", {"city": "Tallinn"}).reply_tool_calls()
 mokksy.openai.embeddings().model("text-embedding-3-small").reply_embeddings([0.1, 0.2], [0.3, 0.4])

@@ -19,7 +19,7 @@ internal abstract class AbstractMockOpenaiTest {
 
     @BeforeEach
     fun beforeEach() {
-        modelName = arrayOf("gpt-4o", "gpt-4o-mini", "o1", "o1-mini", "o3-mini").random()
+        modelName = arrayOf("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna").random()
         seedValue = Random.nextInt(1, 100500)
         topPValue = Random.nextDouble(0.1, 1.0)
         topKValue = Random.nextLong(1, 42)

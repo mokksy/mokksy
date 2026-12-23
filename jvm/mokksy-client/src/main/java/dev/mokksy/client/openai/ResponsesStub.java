@@ -8,7 +8,7 @@ import dev.mokksy.client.Stub;
  * OpenAI Responses API stubs ({@code POST /v1/responses}); input items are matched by substring.
  *
  * <pre>{@code
- * mokksy.openai().responses().model("gpt-4o").userMessageContains("hi").replyText("Hello");
+ * mokksy.openai().responses().model("gpt-6-luna").userMessageContains("hi").replyText("Hello");
  * }</pre>
  */
 public final class ResponsesStub extends Stub<ResponsesStub> {

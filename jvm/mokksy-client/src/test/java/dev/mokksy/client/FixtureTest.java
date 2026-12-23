@@ -57,19 +57,19 @@ class FixtureTest {
   @Test
   void openaiChatText() throws Exception {
     // [CLIENT-66]
-    assertSends("openai-chat-text", m -> m.openai().chat().model("gpt-4o").replyText("Hello"));
+    assertSends("openai-chat-text", m -> m.openai().chat().model("gpt-6-luna").replyText("Hello"));
   }
 
   @Test
   void openaiChatStream() throws Exception {
     // [CLIENT-66]
-    assertSends("openai-chat-stream", m -> m.openai().chat().model("gpt-4o").replyStream(List.of("Hel", "lo")));
+    assertSends("openai-chat-stream", m -> m.openai().chat().model("gpt-6-luna").replyStream(List.of("Hel", "lo")));
   }
 
   @Test
   void openaiChatError429() throws Exception {
     // [CLIENT-66]
-    assertSends("openai-chat-error-429", m -> m.openai().chat().model("gpt-4o")
+    assertSends("openai-chat-error-429", m -> m.openai().chat().model("gpt-6-luna")
         .replyError(429, "{\"error\":{\"message\":\"rate limited\"}}", "application/json"));
   }
 

@@ -53,11 +53,11 @@ mokksy.register(
 
 // Specific: the default priority is 0
 mokksy.stub(HttpStub.Method.POST, "/v1/chat/completions")
-    .matchEquals("/model", "\"gpt-4\"")
-    .reply("gpt-4 reply")
+    .matchEquals("/model", "\"gpt-6.2-sol\"")
+    .reply("gpt-6.2-sol reply")
 
-client.post("${mokksy.baseUrl()}/v1/chat/completions") { setBody("""{"model":"gpt-4"}""") }.status shouldBe HttpStatusCode.OK
-client.post("${mokksy.baseUrl()}/v1/chat/completions") { setBody("""{"model":"gpt-3"}""") }.status shouldBe HttpStatusCode.BadRequest
+client.post("${mokksy.baseUrl()}/v1/chat/completions") { setBody("""{"model":"gpt-6.2-sol"}""") }.status shouldBe HttpStatusCode.OK
+client.post("${mokksy.baseUrl()}/v1/chat/completions") { setBody("""{"model":"gpt-6-luna"}""") }.status shouldBe HttpStatusCode.BadRequest
 // snips-end: request_matching_priority
         }
     }

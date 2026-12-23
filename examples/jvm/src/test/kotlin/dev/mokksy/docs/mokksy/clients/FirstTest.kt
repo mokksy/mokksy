@@ -7,7 +7,7 @@ import dev.mokksy.kotlin.client.start
 
 suspend fun main() {
     MokksyServer.start().use { mokksy ->
-        mokksy.openai().chat().model("gpt-4o").userMessageContains("hello") responds {
+        mokksy.openai().chat().model("gpt-6-luna").userMessageContains("hello") responds {
             text = "Hi there"
         }
 
