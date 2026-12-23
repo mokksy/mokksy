@@ -92,6 +92,8 @@ jobs:
         if: ${{ env.DRY_RUN == 'true' }}
         working-directory: jvm
         run: |
+          # configures the signed Maven Central path, which publishToMavenLocal skips
+          ./gradlew -Pversion="$VERSION" publishToMavenCentral --dry-run
           ./gradlew -Pversion="$VERSION" publishToMavenLocal
           find ~/.m2/repository/dev/mokksy -path "*/$VERSION/*.pom" | sort
 

@@ -47,7 +47,8 @@ mavenPublishing {
     }
     publishToMavenCentral(automaticRelease = false)
 
-    coordinates(project.group.toString(), project.name, project.version.toString())
+    // a module renames its artifact in its own gradle.properties (artifactId=...): signing reads it right after this
+    coordinates(project.group.toString(), findProperty("artifactId")?.toString() ?: project.name, project.version.toString())
 
     val dokkaJar = JavadocJar.Dokka("dokkaHtmlForJavadoc")
     when {

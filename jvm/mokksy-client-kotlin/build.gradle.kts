@@ -130,6 +130,3 @@ tasks.withType<KotlinNativeTest>().configureEach {
         doFirst { (this as KotlinNativeTest).environment("MOKKSY_URL", server.get().url) }
     }
 }
-
-// published as dev.mokksy:mokksy-kotlin
-mavenPublishing { coordinates(artifactId = "mokksy-kotlin") }
