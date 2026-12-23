@@ -6,6 +6,13 @@ on:
       - created
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'LICENSE'
+      - '**/README.md'
   pull_request:
     branches: [ "main" ]
   # Allow running this workflow manually from the Actions tab

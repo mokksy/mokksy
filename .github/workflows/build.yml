@@ -6,7 +6,12 @@ on:
   push:
     branches: [ "main" ]
     paths-ignore:
-      - AGENTS.md
+      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'LICENSE'
+      - '**/README.md'
   pull_request:
     branches: [ "main" ]
     paths-ignore:
