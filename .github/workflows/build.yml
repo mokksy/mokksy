@@ -159,7 +159,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 22.18
           cache: npm
           cache-dependency-path: typescript/package-lock.json
 
@@ -168,12 +168,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/$PLATFORM/mokksy"
           make ts-test MOKKSY_BIN="$RUNNER_TEMP/bin/$PLATFORM/mokksy"
 
-      - name: Set up Node 22 for the package smoke test
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22.24
-
-      - name: Smoke test the packed TypeScript package on Node 22
+      - name: Smoke test the packed TypeScript package
         run: make ts-package-test
 
   python:
@@ -256,7 +251,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 22.18
 
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
