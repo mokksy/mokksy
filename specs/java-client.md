@@ -13,3 +13,7 @@ These requirements cover `jvm/mokksy-client` and its JVM launcher in `jvm/mokksy
 - **JAVA-12** MUST — Throw `IllegalStateException` when the chosen binary cannot be launched or prints unexpected startup output.
 - **JAVA-13** MUST — Forward the server's request log to `System.err`.
 - **JAVA-14** MUST — Not leave a started server running after the JVM exits (SRV-4).
+
+## Plain HTTP
+
+- **JAVA-15** MUST — `stub(method, path)` also offers `replyJson(status, body)`, an `application/json` body reply, and `replyHeader(name, value)`, which adds a response header to whichever reply follows. A header passed to `reply` wins over the same name.

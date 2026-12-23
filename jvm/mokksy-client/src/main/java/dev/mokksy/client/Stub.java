@@ -19,6 +19,7 @@ public abstract class Stub<S extends Stub<S>> {
   private final List<String> bodyContains = new ArrayList<>();
   private boolean once;
   private Duration delay = Duration.ZERO;
+  final java.util.Map<String, String> replyHeaders = new java.util.LinkedHashMap<>();
 
   protected Stub(MokksyServer server, String path) {
     this(server, "POST", path);
@@ -106,7 +107,9 @@ public abstract class Stub<S extends Stub<S>> {
   }
 
   final RegisteredStub raw(int status, String body, String contentType, java.util.Map<String, String> headers) {
-    return send("raw", rawFields(status, body, contentType, headers));
+    var merged = new java.util.LinkedHashMap<>(replyHeaders);
+    merged.putAll(headers);
+    return send("raw", rawFields(status, body, contentType, merged));
   }
 
   /** The {@code raw} reply members; {@code status} and {@code contentType} are left out at their defaults (200, JSON). */
