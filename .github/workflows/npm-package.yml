@@ -65,4 +65,4 @@ jobs:
         env:
           NPM_TAG: ${{ inputs.npm-tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish dist/*.tgz --tag "$NPM_TAG" --access public --provenance
+        run: npm publish ./dist/*.tgz --tag "$NPM_TAG" --access public --provenance

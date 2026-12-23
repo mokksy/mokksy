@@ -9,17 +9,21 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency: tap
 
 jobs:
   tap:
     runs-on: ubuntu-latest
+    # holds TAP_DEPLOY_KEY and allows only the default branch
+    environment: homebrew
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
+          # the main ruleset lets deploy keys push; GITHUB_TOKEN may not
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
 
       - name: Write the formula from the release archives
         env:

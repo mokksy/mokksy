@@ -6,8 +6,9 @@ the request journal. Requires Python 3.13+. The only dependency is `httpx`.
 
 ## Install
 
-Not published to PyPI yet. Build a wheel from `python/` with `uvx --from "maturin>=1.9,<2" maturin build`, or take the
-wheel artifacts of the `Build Python wheels` workflow, and `pip install` the `.whl`.
+```sh
+pip install --pre mokksy
+```
 
 The wheel bundles the `mokksy` executable for the platform (Linux x86_64 and aarch64, macOS aarch64, Windows x86_64), so there is
 nothing else to install. `MokksyServer.start()` runs the first executable it finds:
@@ -159,4 +160,4 @@ make py-typecheck      # pyright --strict
 make py-package-test   # builds the wheel with maturin and checks it in a fresh venv
 ```
 
-See [`examples/`](examples/) for tests with the official OpenAI, Anthropic, Gemini, Ollama, MCP and A2A SDKs.
+See [`examples/`](https://github.com/mokksy/mokksy/tree/main/python/examples) for tests with the official OpenAI, Anthropic, Gemini, Ollama, MCP and A2A SDKs.
