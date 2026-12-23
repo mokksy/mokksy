@@ -20,6 +20,25 @@ public final class HttpStub extends Stub<HttpStub> {
     super(server, method.name(), path);
   }
 
+  /**
+   * Adds a response header to the reply.
+   *
+   * <pre>{@code
+   * mokksy.stub(HttpStub.Method.POST, "/items")
+   *     .replyHeader("Location", "/items/42")
+   *     .replyJson(201, "{\"id\":\"42\"}");
+   * }</pre>
+   */
+  public HttpStub replyHeader(String name, String value) {
+    replyHeaders.put(name, value);
+    return this;
+  }
+
+  /** Registers an {@code application/json} response with a status that permits a body. */
+  public RegisteredStub replyJson(int status, String body) {
+    return reply(new BodyStatus(status), body, "application/json");
+  }
+
   /** Registers a 200 text/plain response. */
   public RegisteredStub reply(String body) {
     return raw(200, body, "text/plain", Map.of());

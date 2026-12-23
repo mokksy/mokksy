@@ -231,6 +231,9 @@ try (var scope = mokksy.scope()) {
     var health = scope.stub(HttpStub.Method.GET, "/health").reply("ok");
     // Run the application against scope.baseUrl().
     assertThat(health.matchCount()).isEqualTo(1);
+    scope.stub(HttpStub.Method.POST, "/items")
+        .replyHeader("Location", "/items/42")
+        .replyJson(201, "{\"id\":42}");
 }
 ```
 

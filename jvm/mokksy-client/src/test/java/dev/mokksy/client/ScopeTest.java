@@ -146,6 +146,20 @@ class ScopeTest {
   }
 
   @Test
+  void replyJsonSendsTheStatusBodyAndAddedHeaders() throws Exception {
+    // [JAVA-15]
+    try (var scope = mokksy.scope()) {
+      scope.stub(HttpStub.Method.GET, "/items").replyHeader("Location", "/items/42").replyJson(201, "{\"id\":\"42\"}");
+      var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(scope.baseUrl() + "/items")).build();
+      var reply = java.net.http.HttpClient.newHttpClient().send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+      assertThat(reply.statusCode()).isEqualTo(201);
+      assertThat(reply.headers().firstValue("content-type")).contains("application/json");
+      assertThat(reply.headers().firstValue("location")).contains("/items/42");
+      assertThat(reply.body()).isEqualTo("{\"id\":\"42\"}");
+    }
+  }
+
+  @Test
   void contentlessStatusesCannotBeUsedForBodyReplies() {
     // [CLIENT-26]
     for (int status : new int[]{199, 204, 205, 304, 600}) {
