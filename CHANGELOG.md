@@ -17,6 +17,7 @@ First alpha of Mokksy 1.0. APIs may change before 1.0.
 ### Added
 
 - Server binaries for Linux x86_64 and arm64 (static musl), macOS arm64 and Windows x86_64.
+- Docker image `mokksy/mokksy` for Linux amd64 and arm64.
 - Clients:
   - Java: `dev.mokksy:mokksy`
   - Kotlin Multiplatform (JVM, macOS arm64): `dev.mokksy:mokksy-kotlin`

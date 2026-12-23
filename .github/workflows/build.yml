@@ -261,9 +261,30 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/$PLATFORM/mokksy"
           make examples-test MOKKSY_BIN="$RUNNER_TEMP/bin/$PLATFORM/mokksy"
 
+  # packs the binary like a release archive; dockerhub.yml publishes the image
+  docker:
+    needs: [ rust-binary ]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: ${{ runner.temp }}/bin
+
+      - name: Build and smoke test the Docker image
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
+          chmod +x "$RUNNER_TEMP/bin/$PLATFORM/mokksy"
+          mkdir "$RUNNER_TEMP/image"
+          tar -czf "$RUNNER_TEMP/image/mokksy-$V-$PLATFORM.tar.gz" -C "$RUNNER_TEMP/bin/$PLATFORM" mokksy -C "$GITHUB_WORKSPACE" LICENSE
+          bash scripts/docker-smoke.sh "$RUNNER_TEMP/image" "$V"
+
   # the required status check: passes only when every job above passed
   build:
-    needs: [ rust-verify, rust-binary, jvm, typescript, python, examples ]
+    needs: [ rust-verify, rust-binary, jvm, typescript, python, examples, docker ]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:

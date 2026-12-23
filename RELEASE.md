@@ -8,6 +8,7 @@ For maintainers: this needs write access to the repository and the publishing cr
 - npm: no secret. `@mokksy/mokksy` trusts `npm-package.yml` in the `npm` environment (Trusted Publishing).
 - The `npm` environment should have required reviewers. Without them `publish=true` publishes with no approval step.
 - PyPI: no secret. The `mokksy` project trusts `pypi.yml` in the `pypi` environment (Trusted Publishing). The `pypi` environment should have required reviewers, like `npm`.
+- Docker Hub: the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (an access token with read and write scope) organization secrets. `dockerhub.yml` runs in the `dockerhub` environment; without required reviewers there, publishing a release pushes the image with no approval step.
 - Homebrew: the `TAP_DEPLOY_KEY` secret, the private half of a deploy key with write access. The `main` ruleset must list deploy keys as a bypass actor.
 
 ## Steps
@@ -69,6 +70,11 @@ with rustup, uv and Node), tests the package, and asks for `NPM_TOKEN` if the va
 Publish the GitHub draft as a prerelease yourself. This starts `publish.yml` to upload the JVM artifacts to Maven Central
 for review. Check the deployment in the Central Portal and publish it there yourself. If needed, rerun it with
 `gh workflow run publish.yml --ref 1.0.0-alpha.1 -f dry-run=false`.
+
+Publishing the prerelease also starts `dockerhub.yml`, which packs the Linux archives into `mokksy/mokksy:<version>` on
+Docker Hub. Promoting it to stable publishes it again, with the `latest` tag if it is GitHub's latest release. To
+publish an existing release by hand, run `gh workflow run dockerhub.yml -f tag=1.0.0-alpha.1`; add `-f latest=true` to
+move `latest` to it. Runs go one at a time, so approve or cancel a waiting run to let the next one start.
 
 After publishing the prerelease, `gh workflow run tap.yml -f tag=1.0.0-alpha.1` updates the Homebrew formula and
 commits it to the default branch. For a stable release, promote the prerelease after the formula is updated with
