@@ -8,8 +8,7 @@ For maintainers: this needs write access to the repository and the publishing cr
 - npm: the `NPM_TOKEN` secret, with publish access to the `@mokksy` scope without a 2FA prompt.
 - The `npm` environment should have required reviewers. Without them `publish=true` publishes with no approval step.
 - PyPI: the `PYPI_TOKEN` secret. The `pypi` environment should have required reviewers, like `npm`.
-- Homebrew: `TAP_DEPLOY_KEY` in the `homebrew` environment (limited to `main`), the private half of a deploy key with write
-  access. The `main` ruleset must list deploy keys as a bypass actor.
+- Homebrew: the `TAP_DEPLOY_KEY` secret, the private half of a deploy key with write access. The `main` ruleset must list deploy keys as a bypass actor.
 
 ## Steps
 

@@ -16,8 +16,6 @@ concurrency: tap
 jobs:
   tap:
     runs-on: ubuntu-latest
-    # holds TAP_DEPLOY_KEY and allows only the default branch
-    environment: homebrew
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
