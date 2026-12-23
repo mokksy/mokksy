@@ -40,67 +40,12 @@ The [`Makefile`](Makefile) includes several helpful targets to make your develop
 
 ## Releases
 
-The tag is the version from `rust/Cargo.toml` (for example `1.0.0` or `1.0.0-alpha.1`).
-Set it in these files and merge to `main`:
+Releases are made by the maintainers. As a contributor you don't need to tag, publish, or bump versions: open a pull
+request and it ships with the next release. Maintainers follow [RELEASE.md](RELEASE.md).
 
-- `rust/Cargo.toml` (then `cargo build` to update `Cargo.lock`); the Python wheel takes this version
-- `typescript/mokksy/package.json` (then `npm install` in `typescript/`)
-
-`jvm/gradle.properties` stays `1.0.0-SNAPSHOT`: the Maven artifacts get the version from the release tag.
-
-Build the macOS ARM64 archive and Python wheel locally on Apple Silicon. The upload checks that the current commit
-is the release tag and tracked files are clean. Create a draft release first; nothing below publishes it or a package.
-Replace the example version in every command for later releases.
-
-```sh
-git tag 1.0.0-alpha.1
-git push origin 1.0.0-alpha.1
-gh release create 1.0.0-alpha.1 --draft --prerelease --generate-notes --title 1.0.0-alpha.1 --verify-tag
-make macos-release UPLOAD=1
-gh workflow run prerelease.yml --ref 1.0.0-alpha.1
-gh workflow run publish.yml --ref 1.0.0-alpha.1 -f dry-run=true
-gh workflow run python-wheels.yml --ref 1.0.0-alpha.1 -f linux-aarch64=true -f windows=true
-gh workflow run npm-package.yml --ref 1.0.0-alpha.1 -f linux-aarch64=true -f windows=true -f release-tag=1.0.0-alpha.1
-```
-
-Wait for all workflows and inspect the artifacts. The prerelease workflow uploads Linux and Windows archives to the
-draft. The Maven and npm workflows verify the checksum and include the locally uploaded macOS archive; the Maven dry
-run publishes to Maven Local only. The Python workflow builds Linux and Windows wheels; the macOS wheel is in the draft.
-The optional macOS runner remains available for manual builds, but is not needed for this release process.
-
-Download the packages using the workflow run IDs and inspect them before publishing. The Python wheel version for
-`1.0.0-alpha.1` is `1.0.0a1`.
-
-```sh
-gh run download <python-run-id> -p 'wheel-*' -D dist/python
-gh release download 1.0.0-alpha.1 -p 'mokksy-*-macosx_*_arm64.whl' -D dist/python/macos
-gh run download <npm-run-id> -n npm-package -D dist/npm
-python -m twine check dist/python/*/*.whl
-tar -tzf dist/npm/*.tgz
-```
-
-Publish the verified Python artifacts yourself. The npm package publishes from CI: run `npm-package.yml` with
-`-f publish=true` (and `-f npm-tag=alpha`), then approve the `npm` environment. The first release of a new npm package
-must be published by hand, because trusted publishing can only be configured once the package exists. The `alpha` tag
-keeps a prerelease from becoming the default `latest` version. PyPI users can install it with `pip install --pre mokksy` or an explicit version.
-
-```sh
-python -m twine upload dist/python/*/*.whl
-npm publish dist/npm/*.tgz --tag alpha --access public   # first release only
-```
-
-Publish the GitHub draft as a prerelease yourself. This starts `publish.yml` to upload the JVM artifacts to Maven Central
-for review. Check the deployment in the Central Portal and publish it there yourself. If needed, rerun it with
-`gh workflow run publish.yml --ref 1.0.0-alpha.1 -f dry-run=false`.
-
-After publishing the prerelease, `gh workflow run tap.yml -f tag=1.0.0-alpha.1` updates the Homebrew formula and
-commits it to the default branch. For a stable release, promote the prerelease after the formula is updated with
-`gh release edit <version> --prerelease=false --latest`.
-
-To test the local macOS build without uploading, run `make macos-release`. To try Linux builds without a release, run
-`gh workflow run binaries.yml --ref <branch>`; add `-f linux-aarch64=true -f windows=true` for the other CI platforms.
-
-Run `make package-smoke` to build the host Python wheel and npm package, install them in temporary projects, and test their bundled servers. It needs Rust, uv, Python 3.13, Node, and the TypeScript workspace dependencies (`npm ci` in `typescript/`).
+To check that your change still packages correctly, run `make package-smoke`. It builds the host Python wheel and npm
+package, installs them in temporary projects, and tests their bundled servers. It needs Rust, uv, Python 3.13, Node, and
+the TypeScript workspace dependencies (`npm ci` in `typescript/`).
 
 ## Contribution terms
 

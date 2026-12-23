@@ -82,6 +82,11 @@ package-smoke:
 macos-release:
 	@bash scripts/macos-release.sh $(if $(UPLOAD),upload,build)
 
+# Build the npm package with all four server binaries; PUBLISH=1 also publishes it (asks for NPM_TOKEN).
+.PHONY: npm-release
+npm-release:
+	@bash scripts/npm-release.sh $(if $(PUBLISH),publish,build)
+
 .PHONY: py-lint
 py-lint:
 	@cd python && uv run ruff check . && uv run ruff format --check .

@@ -3,10 +3,6 @@ name: Build npm package
 on:
   workflow_dispatch:
     inputs:
-      linux-aarch64: { description: "Also build Linux arm64", type: boolean, default: false }
-      windows: { description: "Also build Windows x86_64", type: boolean, default: false }
-      macos: { description: "Also build macOS arm64", type: boolean, default: false }
-      release-tag: { description: "Draft release tag containing the locally built macOS archive", type: string, default: "" }
       publish: { description: "Publish the package to npm after building it", type: boolean, default: false }
       npm-tag: { description: "npm dist-tag to publish under", type: string, default: "alpha" }
 
@@ -14,43 +10,25 @@ permissions:
   contents: read
 
 jobs:
-  binaries:
-    uses: ./.github/workflows/binaries.yml
-    with:
-      linux-aarch64: ${{ inputs.linux-aarch64 }}
-      windows: ${{ inputs.windows }}
-      macos: ${{ inputs.macos }}
-
   package:
-    needs: binaries
     runs-on: ubuntu-latest
     permissions:
       # GitHub requires write access to discover draft releases.
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: binary-*
-          path: typescript/mokksy/binaries
-          merge-multiple: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Download the locally built macOS binary
-        if: ${{ inputs.release-tag != '' }}
+      # run on the release tag, after prerelease.yml has uploaded the archives
+      - name: Download the server binaries from the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release-tag }}
         run: |
           V=$(node -p "require('./typescript/mokksy/package.json').version")
-          [ "$TAG" = "$V" ] || { echo "release tag must be $V"; exit 1; }
-          [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" = "$TAG" ] || { echo 'Run on the same release tag'; exit 1; }
-          name="mokksy-$V-macos-aarch64.tar.gz"
-          gh release download "$TAG" -p "$name" -p "$name.sha256" -D macos
-          (cd macos && sha256sum -c "$name.sha256")
-          mkdir -p typescript/mokksy/binaries/macos-aarch64
-          tar -xzf "macos/$name" -C typescript/mokksy/binaries/macos-aarch64 mokksy
+          [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" = "$V" ] || { echo "run on the release tag $V"; exit 1; }
+          bash scripts/release-binaries.sh "$V" typescript/mokksy/binaries
+
       - name: Pack and test installed package
         working-directory: typescript
         run: |
@@ -73,7 +51,7 @@ jobs:
     environment: npm
     permissions:
       contents: read
-      id-token: write # npm trusted publishing and provenance
+      id-token: write # provenance
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -81,9 +59,10 @@ jobs:
           path: dist
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24 # trusted publishing needs npm 11.5.1+
+          node-version: 24
           registry-url: https://registry.npmjs.org
       - name: Publish
         env:
           NPM_TAG: ${{ inputs.npm-tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish dist/*.tgz --tag "$NPM_TAG" --access public --provenance

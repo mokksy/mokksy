@@ -1,41 +1,78 @@
-# How to Release to Maven Central
+# Releasing
 
-1. Delete git tag, if needed:
+For maintainers: this needs write access to the repository and the publishing credentials.
 
-   ```shell
-   git tag -d v0.2.0
-   ```
-2. Perform the release
+## Credentials
 
-    ```shell
-    export GPG_TTY=$(tty)
-    echo "test" | gpg --clearsign
-    
-    SONATYPE_USERNAME=...
-    SONATYPE_PASSWORD=...
-    
-    cd jvm && ./gradlew clean build sourcesJar check publishToMavenCentral \
-    --stacktrace --rerun-tasks --warning-mode=all \
-    -PmavenCentralUsername="$SONATYPE_USERNAME" \
-    -PmavenCentralPassword="$SONATYPE_PASSWORD"
-    ```
+- Maven Central: the `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets.
+- npm: the `NPM_TOKEN` secret, with publish access to the `@mokksy` scope without a 2FA prompt.
+- The `npm` environment should have required reviewers. Without them `publish=true` publishes with no approval step.
+- PyPI: your own account, used by `twine`.
 
-   https://stackoverflow.com/a/57591830/3315474
+## Steps
 
-   In case of GPG error `gpg: signing failed: Screen or window too small`, [try this](https://stackoverflow.com/a/67498543/3315474):
+The tag is the version from `rust/Cargo.toml` (for example `1.0.0` or `1.0.0-alpha.1`).
+Set it in these files and merge to `main`:
 
-   ```shell
-   export GPG_TTY=$(tty)
-   gpgconf --kill gpg-agent
-   gpg -K --keyid-format SHORT
-            
-   # Test
-   echo "test" | gpg --clearsign
-   ```
+- `rust/Cargo.toml` (then `cargo build` to update `Cargo.lock`); the Python wheel takes this version
+- `typescript/mokksy/package.json` (then `npm install` in `typescript/`)
 
-3. Push
+`jvm/gradle.properties` stays `1.0.0-SNAPSHOT`: the Maven artifacts get the version from the release tag.
 
-   ```shell
-   git push origin 
-   git push origin --tags
-   ```
+GitHub Actions builds every release artifact, macOS included. Create a draft release first; nothing below publishes it
+or a package. Replace the example version in every command for later releases.
+
+```sh
+git tag 1.0.0-alpha.1
+git push origin 1.0.0-alpha.1
+gh release create 1.0.0-alpha.1 --draft --prerelease --generate-notes --title 1.0.0-alpha.1 --verify-tag
+gh workflow run prerelease.yml --ref 1.0.0-alpha.1
+```
+
+The prerelease workflow builds the server archives and Python wheels for all four platforms in one macOS job, runs
+the Linux and Windows outputs on their own runners, and uploads everything to the draft. When it has finished, run the
+other two. Both verify the checksums of the draft's archives and pack those binaries; the Maven dry run publishes to
+Maven Local only.
+
+```sh
+gh workflow run publish.yml --ref 1.0.0-alpha.1 -f dry-run=true
+gh workflow run npm-package.yml --ref 1.0.0-alpha.1
+```
+
+Wait for all workflows and inspect the artifacts. GitHub's macOS runners can queue for a long time; rerun the workflow
+if the build job is cancelled while waiting.
+
+Download the packages and inspect them before publishing. The Python wheel version for
+`1.0.0-alpha.1` is `1.0.0a1`.
+
+```sh
+gh release download 1.0.0-alpha.1 -p '*.whl' -D dist/python
+gh run download <npm-run-id> -n npm-package -D dist/npm
+python -m twine check dist/python/*.whl
+tar -tzf dist/npm/*.tgz
+```
+
+Publish the verified Python artifacts yourself. The npm package publishes from CI with the `NPM_TOKEN` secret: run
+`npm-package.yml` with `-f publish=true` (and `-f npm-tag=alpha`), then approve the `npm` environment if it asks. The `alpha` tag
+keeps a prerelease from becoming the default `latest` version. PyPI users can install it with `pip install --pre mokksy` or an explicit version.
+
+```sh
+python -m twine upload dist/python/*.whl
+gh workflow run npm-package.yml --ref 1.0.0-alpha.1 -f publish=true -f npm-tag=alpha
+```
+
+To publish npm from your machine instead, run `make npm-release PUBLISH=1`. It cross-builds the server (Apple Silicon,
+with rustup, uv and Node), tests the package, and asks for `NPM_TOKEN` if the variable is not set. Without
+`PUBLISH=1` it only builds the package into `dist/npm-release/`.
+
+Publish the GitHub draft as a prerelease yourself. This starts `publish.yml` to upload the JVM artifacts to Maven Central
+for review. Check the deployment in the Central Portal and publish it there yourself. If needed, rerun it with
+`gh workflow run publish.yml --ref 1.0.0-alpha.1 -f dry-run=false`.
+
+After publishing the prerelease, `gh workflow run tap.yml -f tag=1.0.0-alpha.1` updates the Homebrew formula and
+commits it to the default branch. For a stable release, promote the prerelease after the formula is updated with
+`gh release edit <version> --prerelease=false --latest`.
+
+To test the local macOS build without uploading, run `make macos-release`. To try Linux builds without a release, run
+`gh workflow run binaries.yml --ref <branch>`. To cross-build other targets, add `-f wheels=true` (maturin brings the
+cross linkers) and `-f platforms='...'`; `macos-aarch64` also needs `-f runner=macos-latest`.

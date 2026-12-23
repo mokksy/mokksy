@@ -1,34 +1,26 @@
 name: Build server binaries
 
+# One job builds every requested platform, so a release waits for a macOS runner only once.
+# Normal builds: linux-x86_64 on Linux. Releases (prerelease.yml): all four, cross-built on macOS.
 on:
   workflow_call:
     inputs:
-      linux-aarch64: { type: boolean, default: false }
-      windows: { type: boolean, default: false }
-      macos: { type: boolean, default: false }
-  # a manual run is a dry run of the release build
+      runner: { type: string, default: ubuntu-latest }
+      platforms: { description: "Space separated: linux-x86_64 linux-aarch64 windows-x86_64 macos-aarch64", type: string, default: linux-x86_64 }
+      wheels: { description: "Also build the Python wheels", type: boolean, default: false }
+  # a manual run is a dry run of the build
   workflow_dispatch:
     inputs:
-      linux-aarch64: { description: "Also build linux-aarch64", type: boolean, default: false }
-      windows: { description: "Also build Windows x86_64", type: boolean, default: false }
-      macos: { description: "Also build macOS aarch64", type: boolean, default: false }
+      runner: { type: string, default: ubuntu-latest }
+      platforms: { description: "Space separated: linux-x86_64 linux-aarch64 windows-x86_64 macos-aarch64", type: string, default: linux-x86_64 }
+      wheels: { description: "Also build the Python wheels", type: boolean, default: false }
 
 permissions:
   contents: read
 
 jobs:
   build:
-    strategy:
-      matrix:
-        # platform names must match jvm/mokksy-server/build.gradle.kts and ServerBinary.platform(); Linux is static musl, so it also runs on Alpine
-        # linux-x86_64 always builds; the inputs add the others. Releases ask for all of them.
-        include: >-
-          ${{ fromJSON(format('[{0}{1}{2}{3}]',
-            '{"platform":"linux-x86_64","os":"ubuntu-latest","target":"x86_64-unknown-linux-musl"}',
-            inputs.linux-aarch64 && ',{"platform":"linux-aarch64","os":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-musl"}' || '',
-            inputs.windows && ',{"platform":"windows-x86_64","os":"windows-latest","target":"x86_64-pc-windows-msvc"}' || '',
-            inputs.macos && ',{"platform":"macos-aarch64","os":"macos-latest","target":"aarch64-apple-darwin"}' || '')) }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ inputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,29 +28,51 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-          key: ${{ matrix.target }}
+          key: ${{ inputs.platforms }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Build
-        working-directory: rust
-        shell: bash
-        run: |
-          rustup target add ${{ matrix.target }}
-          cargo build --release --locked -p mokksy --target ${{ matrix.target }}
-          ext=""
-          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
-          mkdir -p ../dist/${{ matrix.platform }}
-          cp target/${{ matrix.target }}/release/mokksy$ext ../dist/${{ matrix.platform }}/
+      - name: Set up uv
+        if: ${{ inputs.wheels }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: false
 
-      # every leg builds for its runner's own platform, so each one can run its binary
+      - name: Build
+        shell: bash
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          WHEELS: ${{ inputs.wheels }}
+        run: bash scripts/build-binaries.sh . "$WHEELS" $PLATFORMS
+
+      # only the runner's own platform can run here; prerelease.yml verifies the cross-built ones
       - name: Smoke test
         shell: bash
-        run: dist/${{ matrix.platform }}/mokksy* --version
+        env:
+          WHEELS: ${{ inputs.wheels }}
+        run: |
+          case "$(uname -sm)" in
+            'Linux x86_64') host=linux-x86_64 ;;
+            'Darwin arm64') host=macos-aarch64 ;;
+            *) exit 0 ;;
+          esac
+          [ -d dist/$host ] || exit 0
+          dist/$host/mokksy --version
+          [ "$WHEELS" = true ] || exit 0
+          export MOKKSY_WHEEL="$(ls "$PWD"/wheels/$host/*.whl)"
+          cd python && MOKKSY_PACKAGE_TEST=1 UV_LOCKED=1 uv run pytest tests/test_package.py -q
 
       # the jobs that use these artifacts run in the same workflow run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: binary-${{ matrix.platform }}
+          name: binaries
           path: dist
           retention-days: 1
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.wheels }}
+        with:
+          name: wheels
+          path: wheels/*/*.whl
           if-no-files-found: error

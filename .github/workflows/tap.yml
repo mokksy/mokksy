@@ -1,6 +1,6 @@
 name: Homebrew tap
 
-# Writes Formula/mokksy.rb from a prerelease's archives. Run before promoting it. See CONTRIBUTING.md.
+# Writes Formula/mokksy.rb from a prerelease's archives. Run before promoting it. See RELEASE.md.
 on:
   workflow_dispatch:
     inputs:

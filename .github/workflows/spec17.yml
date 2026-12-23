@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - 'CHANGELOG.md'
       - 'CONTRIBUTING.md'
+      - 'RELEASE.md'
       - 'AGENTS.md'
       - 'CLAUDE.md'
       - 'LICENSE'

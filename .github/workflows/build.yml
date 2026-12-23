@@ -8,6 +8,7 @@ on:
     paths-ignore:
       - 'CHANGELOG.md'
       - 'CONTRIBUTING.md'
+      - 'RELEASE.md'
       - 'AGENTS.md'
       - 'CLAUDE.md'
       - 'LICENSE'
@@ -85,7 +86,7 @@ jobs:
       # mokksy-server packs binaries/ into its jar
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: binary-${{ env.PLATFORM }}
+          name: binaries
           path: jvm/mokksy-server/binaries
 
       # artifacts lose the executable bit
@@ -152,7 +153,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: binary-${{ env.PLATFORM }}
+          name: binaries
           path: ${{ runner.temp }}/bin
 
       - name: Set up Node
@@ -189,7 +190,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: binary-${{ env.PLATFORM }}
+          name: binaries
           path: ${{ runner.temp }}/bin
 
       - name: Set up uv
@@ -238,7 +239,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: binary-${{ env.PLATFORM }}
+          name: binaries
           path: ${{ runner.temp }}/bin
 
       - name: Set up JDK ${{ env.JVM_VERSION }}
