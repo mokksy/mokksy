@@ -7,7 +7,7 @@ For maintainers: this needs write access to the repository and the publishing cr
 - Maven Central: the `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets.
 - npm: the `NPM_TOKEN` secret, with publish access to the `@mokksy` scope without a 2FA prompt.
 - The `npm` environment should have required reviewers. Without them `publish=true` publishes with no approval step.
-- PyPI: the `PYPI_TOKEN` secret. The `pypi` environment should have required reviewers, like `npm`.
+- PyPI: no secret. The `mokksy` project trusts `pypi.yml` in the `pypi` environment (Trusted Publishing). The `pypi` environment should have required reviewers, like `npm`.
 - Homebrew: the `TAP_DEPLOY_KEY` secret, the private half of a deploy key with write access. The `main` ruleset must list deploy keys as a bypass actor.
 
 ## Steps
