@@ -57,7 +57,7 @@ the admin API (`/__mokksy/*`). Matching, SSE/NDJSON streaming, delays and the re
 | [`mokksy-server`](jvm/mokksy-server/)           | Jar with the native server for Linux, macOS and Windows, and a Java launcher   |
 | [`mokksy-client`](jvm/mokksy-client/)                | Java client: starts or connects to a server, registers stubs                   |
 | [`mokksy-client-kotlin`](jvm/mokksy-client-kotlin/)        | Kotlin Multiplatform client and DSL (JVM, macOS arm64)                         |
-| [`typescript/mokksy`](typescript/mokksy/)       | Zero-dependency TypeScript server launcher and client (Node 24+)            |
+| [`typescript/mokksy`](typescript/mokksy/)       | Zero-dependency TypeScript server launcher and client (Node 22.18+)         |
 | [`typescript/examples`](typescript/examples/)   | Examples with the official SDKs, run as conformance tests                      |
 | [`python`](python/)                             | Python client with a pytest plugin; the wheel bundles the server (Python 3.13+) |
 
@@ -461,7 +461,7 @@ Rust and client targets:
 | `make integration-test` | Builds the binary, then runs the Java/Kotlin (JUnit) and TypeScript client tests      |
 
 The client tests start the real `mokksy` binary and drive it with the official OpenAI and Anthropic SDKs.
-Requires a Rust toolchain (`cargo`), JDK 17+ and Node 24+.
+Requires a Rust toolchain (`cargo`), JDK 17+ and Node 22.18+.
 `make ci` (what CI runs) also needs `cargo-deny` and `cargo-llvm-cov`; `make rust-tools` installs them (`rustup component add llvm-tools-preview`, then
 `cargo install cargo-deny cargo-llvm-cov --locked`). `make ci` stops early if either is missing.
 

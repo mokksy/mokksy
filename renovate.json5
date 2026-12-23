@@ -23,6 +23,19 @@
         "digest"
       ],
       "automerge": true
+    },
+    {
+      "description": "Keep the minimum Node.js version; bump it by hand",
+      "matchDepNames": ["node"],
+      "enabled": false
+    },
+    {
+      "description": "Bump Kotlin and kotlinx.serialization by hand",
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlin[.:]/",
+        "/^org\\.jetbrains\\.kotlinx:kotlinx-serialization/"
+      ],
+      "enabled": false
     }
   ]
 }

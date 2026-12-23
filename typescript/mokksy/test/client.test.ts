@@ -169,13 +169,17 @@ test("connecting to nothing fails", async () => {
 
 test("unmatched stubs are reported", async () => {
   // [CLIENT-41]
-  using own = await MokksyServer.start(BIN);
-  const isolated = new MokksyClient(own.baseUrl);
-  await isolated.register({ path: "/ping", respond: { kind: "raw" } });
-  await assert.rejects(isolated.verifyNoUnmatchedStubs(), /ping/);
+  const own = await MokksyServer.start(BIN);
+  try {
+    const isolated = new MokksyClient(own.baseUrl);
+    await isolated.register({ path: "/ping", respond: { kind: "raw" } });
+    await assert.rejects(isolated.verifyNoUnmatchedStubs(), /ping/);
 
-  await fetch(`${isolated.baseUrl}/ping`);
-  await isolated.verifyNoUnmatchedStubs();
+    await fetch(`${isolated.baseUrl}/ping`);
+    await isolated.verifyNoUnmatchedStubs();
+  } finally {
+    own.close();
+  }
 });
 
 test("verify passes for the expected count and fails with the near misses", async () => {
