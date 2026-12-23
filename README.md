@@ -190,6 +190,15 @@ mokksy --host 0.0.0.0 --port 4242
 java -jar mokksy-server.jar --host 0.0.0.0 --port 4242
 ```
 
+Or run the [`mokksy/mokksy`](https://hub.docker.com/r/mokksy/mokksy) Docker image (Linux amd64 and arm64). Arguments
+after the image name go to the server, except `--host`: the image always listens on `0.0.0.0`. `--init` makes Ctrl-C
+work:
+
+```shell
+docker run --rm --init -p 127.0.0.1:4242:4242 mokksy/mokksy:<version>
+docker run --rm --init -p 127.0.0.1:4242:4242 -v "$PWD/stubs.yaml:/stubs.yaml:ro" mokksy/mokksy:<version> --config /stubs.yaml
+```
+
 Then connect to it instead of starting one:
 
 ```java
