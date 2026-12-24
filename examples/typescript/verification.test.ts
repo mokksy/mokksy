@@ -67,3 +67,14 @@ test("reset", async () => {
 await mokksy.reset();
 // snips-end: ts_reset
 });
+
+test("verify", async () => {
+  // [CLIENT-40, CLIENT-41]
+// snips-start: ts_unmatched_stubs
+await mokksy.verifyNoUnmatchedStubs();
+// snips-end: ts_unmatched_stubs
+
+// snips-start: ts_unexpected_requests
+await mokksy.verifyNoUnexpectedRequests();
+// snips-end: ts_unexpected_requests
+});

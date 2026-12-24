@@ -1,6 +1,7 @@
 package dev.mokksy.docs.mokksy.failuresimulation
 
 import dev.mokksy.kotlin.client.HttpStub
+import dev.mokksy.kotlin.client.respondsError
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -111,6 +112,24 @@ mokksy.register("""{"method":"GET","path":"/partial-stream","respond":{"kind":"s
 
 shouldThrow<IOException> { client.get("${mokksy.baseUrl()}/partial-stream").bodyAsText() }
 // snips-end: failure_simulation_partial
+        }
+    }
+
+    @Test
+    fun `wrong data`() {
+        // [SRV-145, CLIENT-23]
+        runBlocking {
+// snips-start: kotlin_failure_simulation_wrong_data
+mokksy.openai().chat().model("gpt-6-luna") respondsError {
+    status = 200
+    body = """
+    {"id": "c", "object": "chat.completion", "created": 0, "model": "gpt-6-luna",
+     "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": null,
+       "tool_calls": [{"id": "call-1", "type": "function",
+         "function": {"name": "get_weather", "arguments": "{\"city\":"}}]}}]}
+    """
+}
+// snips-end: kotlin_failure_simulation_wrong_data
         }
     }
 }

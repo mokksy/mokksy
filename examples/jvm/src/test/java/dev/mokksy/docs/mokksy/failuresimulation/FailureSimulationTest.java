@@ -126,4 +126,17 @@ assertThatThrownBy(() -> httpClient.send(request, HttpResponse.BodyHandlers.ofSt
     .isInstanceOf(IOException.class);
 // snips-end: failure_simulation_partial
     }
+
+    @Test
+    void wrongData() {
+        // [SRV-145, CLIENT-23]
+// snips-start: java_failure_simulation_wrong_data
+mokksy.openai().chat().model("gpt-6-luna").replyError(200, """
+    {"id": "c", "object": "chat.completion", "created": 0, "model": "gpt-6-luna",
+     "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": null,
+       "tool_calls": [{"id": "call-1", "type": "function",
+         "function": {"name": "get_weather", "arguments": "{\\"city\\":"}}]}}]}
+    """, "application/json");
+// snips-end: java_failure_simulation_wrong_data
+    }
 }

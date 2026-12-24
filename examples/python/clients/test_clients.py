@@ -1,10 +1,19 @@
 import runpy
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from mokksy import MokksyClient, MokksyServer
 
 HERE = Path(__file__).parent
+
+
+# snips-start: clients_scope_python
+@pytest.fixture(autouse=True)
+def no_unexpected_requests(mokksy: MokksyClient) -> Iterator[None]:
+    yield
+    mokksy.verify_no_unexpected_requests()
+# snips-end: clients_scope_python
 
 
 # [CLIENT-40]
@@ -23,3 +32,8 @@ def test_remote_example_runs(monkeypatch: pytest.MonkeyPatch) -> None:
 
         monkeypatch.setattr(MokksyClient, "connect", fake_connect)
         runpy.run_path(str(HERE / "remote.py"))
+
+
+# [CLIENT-22, CLIENT-23, CLIENT-60]
+def test_stub_examples_run() -> None:
+    runpy.run_path(str(HERE / "stubs.py"))

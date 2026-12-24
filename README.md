@@ -5,14 +5,15 @@
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/100bb4b0f6744188b86f38464a48da93)](https://app.codacy.com/gh/mokksy/mokksy/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 [![Codacy Coverage](https://app.codacy.com/project/badge/Coverage/100bb4b0f6744188b86f38464a48da93)](https://app.codacy.com/gh/mokksy/mokksy/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage)
 [![codecov](https://codecov.io/github/mokksy/mokksy/graph/badge.svg?token=449G80QY5S)](https://codecov.io/github/mokksy/mokksy)
-![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/mokksy/mokksy?utm_source=oss&utm_medium=github&utm_campaign=mokksy%2Fmokksy&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)
 
 [![Documentation](https://img.shields.io/badge/docs-website-blue)](https://mokksy.dev/)
 [![API Reference](https://img.shields.io/badge/api-reference-blue)](https://mokksy.github.io/mokksy/)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/mokksy/mokksy)
 
-![Kotlin API](https://img.shields.io/badge/Kotlin-2.4-%237F52FF.svg?logo=kotlin&logoColor=white)
+![Node](https://img.shields.io/badge/Node-22.18+-%23339933.svg?logo=nodedotjs&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.13+-%233776AB.svg?logo=python&logoColor=white)
 ![Java](https://img.shields.io/badge/JVM-17-%23ED8B00.svg)
+![Kotlin API](https://img.shields.io/badge/Kotlin-2.4-%237F52FF.svg?logo=kotlin&logoColor=white)
 
 <img src="docs/mokksy-mascot-256.png" alt="Mokksy mascot" width="256" align="right">
 

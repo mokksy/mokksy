@@ -7,9 +7,9 @@ After changing an example, run `make docs-sync` in `mokksy.dev`.
 
 | Folder        | What                                                          |
 |---------------|---------------------------------------------------------------|
-| `jvm/`        | Java and Kotlin, the Gradle module `:examples` of `jvm/`      |
+| `jvm/`        | Java and Kotlin, the Gradle module `:examples` of `jvm/`; Spring AI has its own source set |
 | `python/`     | pytest examples against `python/src`                          |
-| `typescript/` | `node --test` examples against `typescript/mokksy`            |
+| `typescript/` | `node --test` examples against `typescript/mokksy`; `scripts/` holds whole programs. |
 | `config/`     | YAML stub files, loaded by a Python test                      |
 
 Run them all with `make examples-test`. Snippet bodies are not indented: the pages show them verbatim.
