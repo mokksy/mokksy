@@ -3,7 +3,7 @@ name = "mokksy-doc-examples"
 version = "0.0.0"
 description = "Tested Python behind the code blocks of mokksy.dev"
 requires-python = ">=3.13"
-dependencies = ["httpx>=0.27"]
+dependencies = ["httpx>=0.27", "openai>=3.65", "anthropic>=2.17", "google-genai>=3.7"]
 
 [dependency-groups]
 dev = ["pytest", "pyright"]
@@ -19,4 +19,4 @@ addopts = "-p mokksy.pytest_plugin --import-mode=importlib"
 [tool.pyright]
 typeCheckingMode = "strict"
 extraPaths = ["../../python/src"]
-include = ["quick_start", "first_integration_test", "clients", "stubbing", "streaming", "failure_simulation", "request_matching", "multipart", "verification", "file_config", "gemini"]
+include = ["quick_start", "first_integration_test", "clients", "stubbing", "streaming", "failure_simulation", "request_matching", "multipart", "verification", "file_config", "gemini", "ai", "home"]

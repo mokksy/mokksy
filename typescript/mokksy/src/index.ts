@@ -1,5 +1,5 @@
 export { MokksyServer } from "./server.ts";
-export { MokksyClient } from "./client.ts";
+export { MokksyClient, type ClientClass } from "./client.ts";
 export { ChatStub, type ChatApi } from "./chat.ts";
 export { AnthropicMessagesStub } from "./anthropic.ts";
 export {
@@ -9,5 +9,5 @@ export { McpStub } from "./mcp.ts";
 export { A2AStub } from "./a2a.ts";
 export { OpenAIChatStub, ResponsesStub, EmbeddingsStub, ModerationStub } from "./openai.ts";
 export { OllamaChatStub, OllamaGenerateStub, OllamaEmbedStub } from "./ollama.ts";
-export { RegisteredStub, type StubAdmin } from "./stub.ts";
+export { RegisteredStub, Stub, type StubAdmin, type StubRegistry } from "./stub.ts";
 export type { ClosestStub, JsonObject, JsonValue, RecordedRequest } from "./journal.ts";

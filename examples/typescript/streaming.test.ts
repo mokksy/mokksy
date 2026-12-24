@@ -49,3 +49,22 @@ const response = await fetch(`${mokksy.baseUrl}/download`, { method: "POST" });
 assert.equal(await response.text(), "part-1\npart-2\n");
 // snips-end: ts_raw
 });
+
+test("sse", async () => {
+  // [SRV-75, SRV-76]
+// snips-start: ts_sse
+await mokksy.register({
+  method: "POST",
+  path: "/sse",
+  respond: {
+    kind: "stream", framing: "sse",
+    steps: [{ chunk: "One", delayMs: 200 }, { chunk: "Two", delayMs: 50 }],
+  },
+});
+
+const response = await fetch(`${mokksy.baseUrl}/sse`, { method: "POST" });
+assert.equal(response.status, 200);
+assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream/);
+assert.match(await response.text(), /data: One\r?\n\r?\ndata: Two/);
+// snips-end: ts_sse
+});

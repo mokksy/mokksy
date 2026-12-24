@@ -1,3 +1,6 @@
+import runpy
+from pathlib import Path
+
 import httpx
 import pytest
 from mokksy import MokksyClient
@@ -78,3 +81,8 @@ def test_partial_failure(mokksy: MokksyClient) -> None:
     with pytest.raises(httpx.RemoteProtocolError):
         httpx.get(f"{mokksy.base_url}/partial-stream")
 # snips-end: failure_simulation_partial
+
+
+# [SRV-145, CLIENT-23]
+def test_wrong_data() -> None:
+    runpy.run_path(str(Path(__file__).with_name("wrong_data.py")))

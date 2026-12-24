@@ -136,7 +136,7 @@ jvm-it:
 # The code behind the mokksy.dev documentation, see examples/README.md
 .PHONY: examples-test
 examples-test: $(SERVER_DEP)
-	MOKKSY_BIN="$(SERVER_BIN)" $(GRADLE) $(GRADLE_ARGS) :examples:test
+	MOKKSY_BIN="$(SERVER_BIN)" $(GRADLE) $(GRADLE_ARGS) :examples:test :examples:springAiTest
 	@cd examples/python && MOKKSY_BIN="$(SERVER_BIN)" uv run pyright && MOKKSY_BIN="$(SERVER_BIN)" uv run pytest -q
 	@cd examples/typescript && npm install --no-audit --no-fund && MOKKSY_BIN="$(SERVER_BIN)" npm test
 

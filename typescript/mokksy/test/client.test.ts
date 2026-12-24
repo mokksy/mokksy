@@ -399,6 +399,68 @@ test("shared reuses one server until stopShared", async () => {
   await MokksyClient.stopShared();
 });
 
+class CustomClient extends MokksyClient {
+  static override defaultBinary() { return BIN; }
+  custom() { return "custom"; }
+}
+
+test("a subclass gets its own type and binary from every factory", async () => {
+  // [CLIENT-69]
+  const { MOKKSY_URL } = process.env;
+  delete process.env.MOKKSY_URL;
+  try {
+    const opened = await CustomClient.open();
+    try {
+      assert.equal(opened.custom(), "custom");
+      assert.equal(opened.scope().custom(), "custom");
+      assert.equal((await CustomClient.connect(opened.baseUrl)).custom(), "custom");
+    } finally {
+      opened.close();
+    }
+    await assert.rejects(CustomClient.open({ binary: "/no/such/mokksy" }), /ENOENT/);
+  } finally {
+    if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
+  }
+});
+
+test("a failed client constructor closes the server opened for it", async (context) => {
+  // [CLIENT-12, CLIENT-69]
+  const { MOKKSY_URL } = process.env;
+  delete process.env.MOKKSY_URL;
+  context.after(() => {
+    if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
+  });
+  const close = context.mock.fn();
+  const opened: MokksyServer = Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close });
+  context.mock.method(MokksyServer, "start", async () => opened);
+  class FailingClient extends MokksyClient {
+    constructor(baseUrl: string, scope?: string) {
+      super(baseUrl, scope);
+      throw new Error("client initialization failed");
+    }
+  }
+  await assert.rejects(FailingClient.open(), /client initialization failed/);
+  assert.equal(close.mock.callCount(), 1);
+});
+
+test("each class shares its own server", async () => {
+  // [CLIENT-65, CLIENT-69]
+  const other = await MokksyServer.start(BIN);
+  try {
+    const base = await MokksyClient.shared({ url: server.baseUrl });
+    const custom = await CustomClient.shared({ url: other.baseUrl });
+    assert.equal(custom.custom(), "custom");
+    assert.notEqual(custom.baseUrl, base.baseUrl);
+
+    await CustomClient.stopShared();
+    assert.equal((await MokksyClient.shared()).baseUrl, base.baseUrl);
+  } finally {
+    await CustomClient.stopShared();
+    await MokksyClient.stopShared();
+    other.close();
+  }
+});
+
 test("gemini stubs by model on v1 routes, with replyError winning", async () => {
   // [CLIENT-27, CLIENT-28, GEMINI-1, CLIENT-23, CLIENT-36]
   const model = `gemini-${crypto.randomUUID()}`;
