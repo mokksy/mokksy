@@ -7,7 +7,7 @@ the request journal. Requires Python 3.13+. The only dependency is `httpx`.
 ## Install
 
 ```sh
-pip install --pre mokksy
+pip install mokksy
 ```
 
 The wheel bundles the `mokksy` executable for the platform (Linux x86_64 and aarch64, macOS aarch64, Windows x86_64), so there is

@@ -54,12 +54,13 @@ tar -tzf dist/npm/*.tgz
 ```
 
 Publish the Python wheels with `pypi.yml`; without `-f publish=true` it only downloads and checks them. The npm package publishes from CI: run
-`npm-package.yml` with `-f publish=true` (and `-f npm-tag=alpha`), then approve the `npm` environment if it asks. The `alpha` tag
-keeps a prerelease from becoming the default `latest` version. PyPI users can install it with `pip install --pre mokksy` or an explicit version.
+`npm-package.yml` with `-f publish=true` (and `-f npm-tag=latest`), then approve the `npm` environment if it asks. Until the first stable release, prereleases
+take the `latest` tag so that a plain `npm install` gets them. After it, publish them with `-f npm-tag=alpha`. PyPI has
+no such tag: `pip install mokksy` picks a prerelease only while no stable version exists.
 
 ```sh
 gh workflow run pypi.yml --ref 1.0.0-alpha.1 -f publish=true
-gh workflow run npm-package.yml --ref 1.0.0-alpha.1 -f publish=true -f npm-tag=alpha
+gh workflow run npm-package.yml --ref 1.0.0-alpha.1 -f publish=true -f npm-tag=latest
 ```
 
 To publish npm from your machine instead, run `make npm-release PUBLISH=1`. It cross-builds the server (Apple Silicon,
