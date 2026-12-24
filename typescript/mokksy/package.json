@@ -1,6 +1,6 @@
 {
   "name": "@mokksy/mokksy",
-  "version": "1.0.0-alpha.1",
+  "version": "1.0.0-alpha.2",
   "description": "Mock server for LLM and agent APIs with real SSE streaming. Test OpenAI, Anthropic, Gemini, Ollama, MCP and A2A integrations from TypeScript and Node.js.",
   "keywords": [
     "mock",
