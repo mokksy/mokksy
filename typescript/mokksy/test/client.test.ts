@@ -461,6 +461,56 @@ test("each class shares its own server", async () => {
   }
 });
 
+test("subclass factories prefer the explicit binary and environment over their default", async (context) => {
+  // [CLIENT-12, CLIENT-69]
+  const start = context.mock.method(MokksyServer, "start", async () =>
+    Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close() {}, unref() {} }));
+  const { MOKKSY_URL, MOKKSY_BIN } = process.env;
+  delete process.env.MOKKSY_URL;
+  process.env.MOKKSY_BIN = "environment";
+  try {
+    (await CustomClient.open({ binary: "explicit" })).close();
+    await CustomClient.shared();
+    await CustomClient.stopShared();
+    delete process.env.MOKKSY_BIN;
+    (await CustomClient.open()).close();
+    assert.deepEqual(start.mock.calls.map(({ arguments: args }) => args), [["explicit"], ["environment"], [BIN]]);
+  } finally {
+    await CustomClient.stopShared();
+    if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
+    if (MOKKSY_BIN !== undefined) process.env.MOKKSY_BIN = MOKKSY_BIN;
+  }
+});
+
+test("shared startup reserves the child before subclass code and owns its teardown", async (context) => {
+  // [CLIENT-65, CLIENT-69]
+  const { MOKKSY_URL, MOKKSY_BIN } = process.env;
+  delete process.env.MOKKSY_URL;
+  delete process.env.MOKKSY_BIN;
+  const close = context.mock.fn();
+  const start = context.mock.method(MokksyServer, "start", async () =>
+    Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close, unref() {} }));
+  let nested: Promise<MokksyClient> | undefined;
+  class SharedClient extends MokksyClient {
+    static override defaultBinary() {
+      nested = SharedClient.shared({ binary: "nested" });
+      return BIN;
+    }
+    override close() { throw new Error("subclass cleanup failed"); }
+  }
+  try {
+    const client = await SharedClient.shared();
+    assert.equal((await nested)?.baseUrl, client.baseUrl);
+    assert.equal(start.mock.callCount(), 1);
+    await SharedClient.stopShared();
+    assert.equal(close.mock.callCount(), 1);
+  } finally {
+    await SharedClient.stopShared();
+    if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
+    if (MOKKSY_BIN !== undefined) process.env.MOKKSY_BIN = MOKKSY_BIN;
+  }
+});
+
 test("gemini stubs by model on v1 routes, with replyError winning", async () => {
   // [CLIENT-27, CLIENT-28, GEMINI-1, CLIENT-23, CLIENT-36]
   const model = `gemini-${crypto.randomUUID()}`;
