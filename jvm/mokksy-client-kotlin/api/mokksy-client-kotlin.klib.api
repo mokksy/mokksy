@@ -394,14 +394,18 @@ final class dev.mokksy.kotlin.client.openai/ResponsesSpec { // dev.mokksy.kotlin
 }
 
 final class dev.mokksy.kotlin.client.openai/ResponsesStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.openai/ResponsesStub> { // dev.mokksy.kotlin.client.openai/ResponsesStub|null[0]
+    final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
     final fun inputContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.inputContains|inputContains(kotlin.String){}[0]
     final fun instructionsContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.instructionsContains|instructionsContains(kotlin.String){}[0]
     final fun maxOutputTokens(kotlin/Long): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.maxOutputTokens|maxOutputTokens(kotlin.Long){}[0]
     final fun model(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.model|model(kotlin.String){}[0]
     final fun temperature(kotlin/Double): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.temperature|temperature(kotlin.Double){}[0]
+    final fun toolCall(kotlin/String, kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.toolCall|toolCall(kotlin.String;kotlin.String){}[0]
     final fun toolResultContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.toolResultContains|toolResultContains(kotlin.String){}[0]
     final fun userMessageContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.userMessageContains|userMessageContains(kotlin.String){}[0]
+    final suspend fun replyStream(kotlin.collections/List<kotlin/String>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/ResponsesStub.replyStream|replyStream(kotlin.collections.List<kotlin.String>){}[0]
     final suspend fun replyText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/ResponsesStub.replyText|replyText(kotlin.String){}[0]
+    final suspend fun replyToolCalls(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/ResponsesStub.replyToolCalls|replyToolCalls(){}[0]
 }
 
 final class dev.mokksy.kotlin.client/ErrorReply { // dev.mokksy.kotlin.client/ErrorReply|null[0]

@@ -160,7 +160,7 @@ test("moderation", async (mokksy) => {
 });
 
 test("responses", async (mokksy) => {
-  // [SRV-82]
+  // [SRV-82, SRV-130]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiResponses().model(model).instructionsContains("pirate").inputContains("hello").replyText("Arr!");
@@ -191,6 +191,27 @@ test("responses stream and buffered stubs coexist for the same model", async (mo
 
   assert.deepEqual(deltas, ["Ar", "r!"]);
   assert.equal(response.output_text, "Arr!");
+});
+
+test("responses tool calls, buffered and streamed", async (mokksy) => {
+  // [SRV-79, SRV-85, CLIENT-24]
+  const openai = openaiAt(mokksy.baseUrl);
+  const model = newModel();
+  await mokksy.openaiResponses().model(model).toolCall("get_weather", weather).replyToolCalls();
+  await mokksy.openaiResponses().model(model).toolCall("get_weather", weather).replyStream(["Checking"]);
+
+  const buffered = await openai.responses.create({ model, input: "weather?" });
+  const streamed = await openai.responses.stream({ model, input: "weather?" }).finalResponse();
+
+  assert.deepEqual(buffered.output.map((o) => o.type), ["function_call"]);
+  assert.equal(streamed.output_text, "Checking");
+  for (const response of [buffered, streamed]) {
+    const call = response.output.at(-1);
+    assert.ok(call?.type === "function_call");
+    assert.equal(call.name, "get_weather");
+    assert.deepEqual(JSON.parse(call.arguments), weather);
+    assert.ok(call.call_id);
+  }
 });
 
 test("scopes keep identical stubs apart", async (mokksy) => {

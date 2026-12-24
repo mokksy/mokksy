@@ -49,6 +49,25 @@ class JavaClientTest {
   }
 
   @Test
+  void respondsWithToolCallsOnTheResponsesApi() {
+    // [CLIENT-24, SRV-79]
+    var model = "gpt-" + UUID.randomUUID();
+    mokksy.openai().responses().model(model).toolCall("get_weather", "{\"city\":\"Tallinn\"}").replyToolCalls();
+    mokksy.openai().responses().model(model).delayBetweenChunks(Duration.ofMillis(5)).replyStream(List.of("a", "b"));
+    var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl() + "/v1").build();
+    var params = com.openai.models.responses.ResponseCreateParams.builder().model(model).input("hi").build();
+
+    var response = client.responses().create(params);
+    assertThat(response.outputOrThrow().get(0).asFunctionCall().nameOrThrow()).isEqualTo("get_weather");
+
+    var sb = new StringBuilder();
+    try (var s = client.responses().createStreaming(params)) {
+      s.stream().flatMap(e -> e.outputTextDelta().stream()).forEach(d -> sb.append(d.deltaOrThrow()));
+    }
+    assertThat(sb).hasToString("ab");
+  }
+
+  @Test
   void unmatchedStubIsReported() throws Exception {
     // [CLIENT-41]
     // own server: the check covers every stub registered on it

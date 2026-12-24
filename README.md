@@ -87,7 +87,7 @@ Java (no Kotlin runtime needed):
 
 ```java
 try (var mokksy = MokksyServer.start()) {
-    mokksy.openai().chat().model("gpt-4o").userMessageContains("hello").replyText("Hi there");
+    mokksy.openai().chat().model("gpt-6-luna").userMessageContains("hello").replyText("Hi there");
     // point the official OpenAI SDK at mokksy.baseUrl() + "/v1"
 }
 ```
@@ -100,7 +100,7 @@ Java client, and every call that talks to the server is `suspend`:
 // On the JVM, MokksyServer.start() launches one for you.
 val mokksy = MokksyServer.connect("http://127.0.0.1:4242")
 
-mokksy.openai().chat().model("gpt-4o").userMessageContains("stream me") respondsStream {
+mokksy.openai().chat().model("gpt-6-luna").userMessageContains("stream me") respondsStream {
     chunks = listOf("All", " we", " need")
     delayBetweenChunks = 10.milliseconds
 }
@@ -113,7 +113,7 @@ TypeScript:
 ```ts
 const server = await MokksyServer.start(); // runs the mokksy process
 const mokksy = new MokksyClient(server.baseUrl);
-await mokksy.openaiChat().model("gpt-4o").userMessageContains("hello").replyText("Hi there");
+await mokksy.openaiChat().model("gpt-6-luna").userMessageContains("hello").replyText("Hi there");
 server.close();
 ```
 
@@ -157,7 +157,7 @@ Python ([guide](python/README.md)):
 
 ```python
 with MokksyServer.start() as mokksy:  # runs the mokksy process
-    mokksy.openai.chat().model("gpt-4o").user_message_contains("hello").reply_text("Hi there")
+    mokksy.openai.chat().model("gpt-6-luna").user_message_contains("hello").reply_text("Hi there")
 ```
 
 In pytest, the `mokksy` fixture gives each test its own scope of a shared server.
@@ -357,11 +357,20 @@ mokksy.openai().chat().userMessageContains("weather")
     .replyText("It is sunny");
 ```
 
+`openai().responses()` replies with `function_call` output items the same way:
+
+```java
+mokksy.openai().responses().userMessageContains("weather")
+    .toolCall("get_weather", "{\"city\":\"Tallinn\"}")
+    .replyToolCalls();                                  // streaming: replyStream(List.of())
+```
+
 `anthropic().messages()` has the same methods; match its tool result with `matchContains("", "tool_result")`. The Kotlin
 and TypeScript clients have `toolCall` and `replyToolCalls` too. In raw JSON the field is `"toolCalls": [{"name": "get_weather", "arguments": {...}}]`, with an
 optional `id`, on `openai.chat`, `anthropic.messages`, `gemini.generate`, `ollama.chat` and their `.stream` kinds
 (Gemini and Ollama send an `id` only when set). Every LLM kind uses the same reply field names: `text`,
-`chunks`, `toolCalls`, `finishReason`, `messageId`, `model`; a kind rejects a field it cannot honour. The finish reason
+`chunks`, `toolCalls`, `finishReason`, `messageId`, `model`; `openai.responses` and its `.stream` kind also take
+`toolCalls`. A kind rejects a field it cannot honour. The finish reason
 defaults to `tool_calls` or `tool_use` (OpenAI, Anthropic); Gemini defaults to `STOP` and Ollama to `stop`.
 
 ### Config file
@@ -376,7 +385,7 @@ stubs:
     path: /v1/chat/completions
     match:
       - path: /model
-        equals: gpt-4o
+        equals: gpt-6-luna
     respond:
       kind: openai.chat
       text: Hello

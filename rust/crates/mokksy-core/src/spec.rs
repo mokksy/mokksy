@@ -52,16 +52,6 @@ pub fn tokens(text: &str) -> u64 {
     text.split_whitespace().count() as u64
 }
 
-/// [`tokens`] summed over every string leaf of a JSON value, for request inputs.
-pub fn tokens_in(v: &Value) -> u64 {
-    match v {
-        Value::String(s) => tokens(s),
-        Value::Array(a) => a.iter().map(tokens_in).sum(),
-        Value::Object(o) => o.values().map(tokens_in).sum(),
-        _ => 0,
-    }
-}
-
 pub fn str_of<'a>(spec: &'a Value, key: &str) -> Option<&'a str> {
     spec.get(key).and_then(Value::as_str)
 }
@@ -70,6 +60,14 @@ pub fn str_of<'a>(spec: &'a Value, key: &str) -> Option<&'a str> {
 pub fn chunks_of(spec: &Value) -> Result<Vec<String>, String> {
     let chunks = spec.get("chunks").and_then(Value::as_array).ok_or("streaming replies need `chunks`")?;
     chunks.iter().map(|c| c.as_str().map(String::from).ok_or_else(|| "`chunks` must be strings".into())).collect()
+}
+
+/// [`chunks_of`], except that a reply with tool calls may leave `chunks` out.
+pub fn optional_chunks(spec: &Value, calls: &[ToolCall]) -> Result<Vec<String>, String> {
+    if spec.get("chunks").is_none() && !calls.is_empty() {
+        return Ok(Vec::new());
+    }
+    chunks_of(spec)
 }
 
 pub fn model_of(spec: &Value, req: &Value) -> String {

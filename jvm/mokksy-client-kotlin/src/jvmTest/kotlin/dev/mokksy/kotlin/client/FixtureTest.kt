@@ -75,20 +75,20 @@ internal class FixtureTest {
     @Test
     suspend fun `openai chat text`() {
         // [CLIENT-66]
-        assertSends("openai-chat-text") { it.openai().chat().model("gpt-4o").replyText("Hello") }
+        assertSends("openai-chat-text") { it.openai().chat().model("gpt-6-luna").replyText("Hello") }
     }
 
     @Test
     suspend fun `openai chat stream`() {
         // [CLIENT-66]
-        assertSends("openai-chat-stream") { it.openai().chat().model("gpt-4o").replyStream(listOf("Hel", "lo")) }
+        assertSends("openai-chat-stream") { it.openai().chat().model("gpt-6-luna").replyStream(listOf("Hel", "lo")) }
     }
 
     @Test
     suspend fun `openai chat error 429`() {
         // [CLIENT-66]
         assertSends("openai-chat-error-429") {
-            it.openai().chat().model("gpt-4o")
+            it.openai().chat().model("gpt-6-luna")
                 .replyError(429, """{"error":{"message":"rate limited"}}""", "application/json")
         }
     }

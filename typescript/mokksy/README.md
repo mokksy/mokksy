@@ -25,7 +25,7 @@ await mokksy.openaiChat().userMessageContains("hello").replyStream(["Hi ", "ther
 
 const openai = new OpenAI({ baseURL: `${mokksy.baseUrl}/v1`, apiKey: "test-key" });
 const stream = await openai.chat.completions.create({
-  model: "gpt-4o",
+  model: "gpt-6-luna",
   messages: [{ role: "user", content: "hello" }],
   stream: true,
 });

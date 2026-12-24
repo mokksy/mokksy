@@ -3,15 +3,24 @@ package dev.mokksy.client.openai;
 import dev.mokksy.client.MokksyServer;
 import dev.mokksy.client.RegisteredStub;
 import dev.mokksy.client.Stub;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * OpenAI Responses API stubs ({@code POST /v1/responses}); input items are matched by substring.
  *
  * <pre>{@code
- * mokksy.openai().responses().model("gpt-4o").userMessageContains("hi").replyText("Hello");
+ * mokksy.openai().responses().model("gpt-6-luna").userMessageContains("hi").replyText("Hello");
  * }</pre>
  */
 public final class ResponsesStub extends Stub<ResponsesStub> {
+  private static final String NOT_STREAMING = "{\"path\":\"/stream\",\"equalsOrMissing\":false}";
+  private static final String STREAMING = "{\"path\":\"/stream\",\"equals\":true}";
+
+  private final List<String> toolCalls = new ArrayList<>();
+  private Duration chunkDelay = Duration.ZERO;
+
   ResponsesStub(MokksyServer server) {
     super(server, "/v1/responses");
   }
@@ -35,8 +44,41 @@ public final class ResponsesStub extends Stub<ResponsesStub> {
         java.util.List.of(ANY_POST));
   }
 
+  public ResponsesStub delayBetweenChunks(Duration v) { this.chunkDelay = v; return this; }
+
+  /**
+   * Adds a {@code function_call} output item to the reply; {@code argumentsJson} is a JSON object.
+   *
+   * <pre>{@code
+   * mokksy.openai().responses().userMessageContains("weather")
+   *     .toolCall("get_weather", "{\"city\":\"Tallinn\"}")
+   *     .replyToolCalls();
+   * }</pre>
+   */
+  public ResponsesStub toolCall(String name, String argumentsJson) {
+    toolCalls.add("{\"name\":" + json(name) + ",\"arguments\":" + argumentsJson + "}");
+    return this;
+  }
+
+  /** Answers requests with {@code stream} false or omitted. */
   public RegisteredStub replyText(String text) {
-    return send("openai.responses", "\"text\":" + json(text), "", 0,
-        java.util.List.of("{\"path\":\"/stream\",\"equalsOrMissing\":false}"));
+    return send("openai.responses", "\"text\":" + json(text) + toolCallsField(), "", 0, List.of(NOT_STREAMING));
+  }
+
+  /** Replies with the tool calls added by {@link #toolCall} and no text. For a stream, use {@code replyStream(List.of())}. */
+  public RegisteredStub replyToolCalls() {
+    if (toolCalls.isEmpty()) throw new IllegalStateException("call toolCall(...) before replyToolCalls()");
+    return send("openai.responses", toolCallsField().substring(1), "", 0, List.of(NOT_STREAMING));
+  }
+
+  /** Server-sent events, one {@code response.output_text.delta} per chunk; answers only {@code stream: true}. */
+  public RegisteredStub replyStream(List<String> chunks) {
+    return send("openai.responses.stream",
+        "\"chunks\":" + json(chunks) + toolCallsField() + chunkDelayField(chunkDelay), "", 0, List.of(STREAMING));
+  }
+
+  /** The {@code toolCalls} member with a leading comma, or nothing. */
+  private String toolCallsField() {
+    return toolCalls.isEmpty() ? "" : ",\"toolCalls\":[" + String.join(",", toolCalls) + "]";
   }
 }

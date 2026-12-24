@@ -150,7 +150,7 @@ stubs:
     path: /v1/chat/completions
     match:
       - path: /model
-        equals: gpt-4o
+        equals: gpt-6-luna
     respond:
       kind: openai.chat
       text: Hello
@@ -163,7 +163,7 @@ stubs:
 
     let chat = reqwest::Client::new()
         .post(format!("{base}/v1/chat/completions"))
-        .json(&serde_json::json!({"model": "gpt-4o", "messages": []}))
+        .json(&serde_json::json!({"model": "gpt-6-luna", "messages": []}))
         .send()
         .await
         .unwrap();

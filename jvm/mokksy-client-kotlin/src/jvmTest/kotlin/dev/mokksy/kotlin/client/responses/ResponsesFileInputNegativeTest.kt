@@ -46,7 +46,7 @@ internal class ResponsesFileInputNegativeTest {
         maxCompletionTokensValue = Random.nextLong(100, 500)
         mock.openai().responses {
             temperature = temperatureValue
-            model = "gpt-4o-mini"
+            model = "gpt-6-luna"
             containsInputFileWithNamed(filename)
             containsInputFileWithId(fileId)
         } responds {
@@ -115,7 +115,7 @@ internal class ResponsesFileInputNegativeTest {
             .builder()
             .temperature(temperatureValue)
             .maxOutputTokens(maxCompletionTokensValue)
-            .model("gpt-4o-mini")
+            .model("gpt-6-luna")
             .instructions("You are a file expert")
             .input(input)
             .build()

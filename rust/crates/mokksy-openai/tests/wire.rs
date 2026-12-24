@@ -24,7 +24,7 @@ fn weather() -> Value {
 
 fn completion(message: Value, finish: &str, words: u64) -> Value {
     json!({"id": "chatcmpl-7", "object": "chat.completion", "created": 0, "model": "m",
-        "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+        "choices": [{"index": 0, "message": message, "logprobs": null, "finish_reason": finish}],
         "usage": {"prompt_tokens": 1, "completion_tokens": words, "total_tokens": 1 + words}})
 }
 
@@ -191,4 +191,141 @@ fn openai_responses_stream() {
     assert!(done["usage"].is_object());
     assert_eq!(done["output"][0]["content"][0]["text"], "Hello");
     assert_eq!(done["created_at"], frames[0].1["response"]["created_at"]);
+}
+
+fn function_call_item(arguments: &str, status: &str) -> Value {
+    json!({"id": "fc_7_0", "type": "function_call", "call_id": "call_7_0", "name": "get_weather",
+        "arguments": arguments, "status": status})
+}
+
+const ARGUMENTS: &str = "{\"city\":\"Tallinn\"}";
+
+#[test]
+fn openai_responses_with_a_tool_call() {
+    // [SRV-85]
+    let v = body(json!({"kind": "openai.responses", "toolCalls": weather()}));
+    assert_eq!(v["output"], json!([function_call_item(ARGUMENTS, "completed")]));
+    assert_eq!(v["usage"]["output_tokens"], 0);
+
+    let v = body(json!({"kind": "openai.responses", "text": "Checking", "toolCalls": weather()}));
+    assert_eq!(v["output"][0]["type"], "message");
+    assert_eq!(v["output"][1], function_call_item(ARGUMENTS, "completed"));
+}
+
+#[test]
+fn openai_responses_needs_text_or_tool_calls() {
+    // [SRV-85]
+    for spec in [json!({"kind": "openai.responses"}), json!({"kind": "openai.responses", "toolCalls": []})] {
+        let encode = registry().get("openai.responses").unwrap();
+        let error = encode(&spec, &testing::request(json!({"model": "m"})), testing::ID).err().unwrap();
+        assert!(error.contains("`text` or `toolCalls`"), "{error}");
+    }
+}
+
+#[test]
+fn openai_responses_stream_with_a_tool_call() {
+    // [SRV-79, SRV-85]
+    let frames = events(
+        json!({"kind": "openai.responses.stream", "toolCalls": weather()}),
+        json!({"model": "m", "stream": true}),
+    );
+    let names: Vec<&str> = frames.iter().map(|(event, _)| event.as_deref().unwrap()).collect();
+    assert_eq!(
+        names,
+        [
+            "response.created",
+            "response.in_progress",
+            "response.output_item.added",
+            "response.function_call_arguments.delta",
+            "response.function_call_arguments.done",
+            "response.output_item.done",
+            "response.completed",
+        ]
+    );
+    assert_eq!(frames[2].1["item"], function_call_item("", "in_progress"));
+    assert_eq!(frames[3].1["delta"], ARGUMENTS);
+    assert_eq!(
+        (frames[4].1["arguments"].as_str(), frames[4].1["name"].as_str()),
+        (Some(ARGUMENTS), Some("get_weather"))
+    );
+    for (i, (_, data)) in frames.iter().enumerate() {
+        assert_eq!(data["sequence_number"], i);
+    }
+    for (_, data) in &frames[2..6] {
+        assert_eq!(data["output_index"], 0);
+    }
+    assert_eq!(frames[6].1["response"]["output"], json!([function_call_item(ARGUMENTS, "completed")]));
+}
+
+#[test]
+fn openai_responses_stream_puts_tool_calls_after_the_message() {
+    // [SRV-79, SRV-85]
+    let frames = events(
+        json!({"kind": "openai.responses.stream", "chunks": ["Hi"], "toolCalls": weather()}),
+        json!({"model": "m", "stream": true}),
+    );
+    let added: Vec<_> = frames
+        .iter()
+        .filter(|(event, _)| event.as_deref() == Some("response.output_item.added"))
+        .map(|(_, data)| (data["output_index"].as_u64().unwrap(), data["item"]["type"].as_str().unwrap()))
+        .collect();
+    assert_eq!(added, [(0, "message"), (1, "function_call")]);
+    assert_eq!(frames.last().unwrap().1["response"]["output"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn openai_responses_counts_only_the_text_of_list_input() {
+    // [SRV-130]
+    let request = json!({"instructions": "be brief", "input": [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hello there"}]},
+        {"role": "user", "content": "again"},
+        {"type": "function_call", "call_id": "c1", "name": "get_weather", "arguments": "{}"},
+        {"type": "function_call_output", "call_id": "c1", "output": "sunny"}]});
+    let v = response_to(json!({"kind": "openai.responses", "text": "Hi"}), request);
+    assert_eq!(v["usage"]["input_tokens"], 6);
+}
+
+#[test]
+fn openai_responses_repeats_the_request_settings() {
+    // [SRV-82]
+    let settings = json!({"tools": [{"type": "function", "name": "get_weather", "parameters": {}, "strict": true}],
+        "tool_choice": "required", "parallel_tool_calls": false, "temperature": 0.25, "top_p": 0.5});
+    let v = response_to(json!({"kind": "openai.responses", "toolCalls": weather()}), settings.clone());
+    for (key, value) in settings.as_object().unwrap() {
+        assert_eq!(&v[key], value, "{key}");
+    }
+    let v = response_to(json!({"kind": "openai.responses", "text": "Hi"}), json!({"temperature": null}));
+    let expected = [json!([]), json!("auto"), json!(true), json!(1.0), json!(1.0)];
+    for (key, value) in ["tools", "tool_choice", "parallel_tool_calls", "temperature", "top_p"].iter().zip(expected) {
+        assert_eq!(v[key], value, "{key}");
+    }
+}
+
+#[test]
+fn openai_chat_stream_keeps_one_id_and_creation_time() {
+    // [SRV-80]
+    let spec = json!({"kind": "openai.chat.stream", "chunks": ["a", "b"]});
+    let frames = testing::frames(testing::plan(&registry(), spec, json!({"model": "m"})));
+    let stamps: std::collections::HashSet<String> = frames
+        .iter()
+        .filter_map(|(_, data)| serde_json::from_str::<Value>(data).ok())
+        .map(|v| format!("{} {}", v["id"], v["created"]))
+        .collect();
+    assert_eq!(stamps.len(), 1, "{stamps:?}");
+}
+
+#[test]
+fn openai_responses_stream_with_empty_chunks_has_no_message() {
+    // [SRV-79, SRV-85]
+    let frames = events(
+        json!({"kind": "openai.responses.stream", "chunks": [], "toolCalls": weather()}),
+        json!({"model": "m", "stream": true}),
+    );
+    let output = &frames.last().unwrap().1["response"]["output"];
+    assert_eq!(output, &json!([function_call_item(ARGUMENTS, "completed")]));
+}
+
+fn response_to(spec: Value, request: Value) -> Value {
+    let Plan::Body { body, .. } = testing::plan(&registry(), spec, request) else { panic!("expected a body") };
+    testing::parse(&body)
 }

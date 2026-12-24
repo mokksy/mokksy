@@ -25,9 +25,9 @@ function fakeRegistry() {
 }
 
 const builders: Record<string, (c: StubRegistry) => Promise<unknown>> = {
-  "openai-chat-text": (c) => new OpenAIChatStub(c, "/v1/chat/completions", openaiChatApi).model("gpt-4o").replyText("Hello"),
-  "openai-chat-stream": (c) => new OpenAIChatStub(c, "/v1/chat/completions", openaiChatApi).model("gpt-4o").replyStream(["Hel", "lo"]),
-  "openai-chat-error-429": (c) => new OpenAIChatStub(c, "/v1/chat/completions", openaiChatApi).model("gpt-4o").replyError(429, '{"error":{"message":"rate limited"}}'),
+  "openai-chat-text": (c) => new OpenAIChatStub(c, "/v1/chat/completions", openaiChatApi).model("gpt-6-luna").replyText("Hello"),
+  "openai-chat-stream": (c) => new OpenAIChatStub(c, "/v1/chat/completions", openaiChatApi).model("gpt-6-luna").replyStream(["Hel", "lo"]),
+  "openai-chat-error-429": (c) => new OpenAIChatStub(c, "/v1/chat/completions", openaiChatApi).model("gpt-6-luna").replyError(429, '{"error":{"message":"rate limited"}}'),
   "anthropic-text": (c) => new AnthropicMessagesStub(c, "/v1/messages", anthropicMessagesApi).model("claude-sonnet-4-5").replyText("Hello"),
   "mcp-tool-text": (c) => new McpStub(c, "/mcp").method("tools/call").toolName("echo").replyToolText("pong"),
   "ollama-chat-stream": (c) => new OllamaChatStub(c, "/api/chat", "ollama.chat").model("llama3.2").replyStream(["Hel", "lo"]),

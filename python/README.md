@@ -7,7 +7,7 @@ the request journal. Requires Python 3.13+. The only dependency is `httpx`.
 ## Install
 
 ```sh
-pip install --pre mokksy
+pip install mokksy
 ```
 
 The wheel bundles the `mokksy` executable for the platform (Linux x86_64 and aarch64, macOS aarch64, Windows x86_64), so there is
@@ -89,9 +89,10 @@ Gemini stubs use the SDK's default API version, `v1` (`v1beta1` on Vertex AI); p
 or LangChain4j.
 
 ```python
-model = "gpt-4o"
+model = "gpt-6-luna"
 mokksy.openai.chat().model(model).user_message_contains("say hello").reply_text("Hello!")
 mokksy.openai.chat().model(model).tool_call("get_weather", {"city": "Tallinn"}).reply_tool_calls()
+mokksy.openai.responses().model(model).tool_call("get_weather", {"city": "Tallinn"}).reply_tool_calls()
 mokksy.openai.embeddings().model("text-embedding-3-small").reply_embeddings([0.1, 0.2], [0.3, 0.4])
 mokksy.anthropic.messages().model("claude-sonnet-4-5").top_k(5).reply_text("Hi")
 mokksy.gemini.generate("gemini-2.0-flash").user_message_contains("hi").reply_text("Hello")

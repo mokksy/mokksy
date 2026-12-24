@@ -181,7 +181,7 @@ public final class MokksyServer implements Server {
     return new HttpStub(this, method, path);
   }
 
-  /** OpenAI stubs, e.g. {@code openai().chat().model("gpt-4o").replyText("Hi")}. */
+  /** OpenAI stubs, e.g. {@code openai().chat().model("gpt-6-luna").replyText("Hi")}. */
   public OpenAi openai() {
     return new OpenAi(this);
   }

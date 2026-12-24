@@ -2,7 +2,7 @@
 from mokksy import MokksyServer
 
 with MokksyServer.start() as mokksy:
-    mokksy.openai.chat().model("gpt-4o").user_message_contains("hello").reply_text("Hi there")
+    mokksy.openai.chat().model("gpt-6-luna").user_message_contains("hello").reply_text("Hi there")
 
     # Point the OpenAI SDK at f"{mokksy.base_url}/v1" and run your code.
 

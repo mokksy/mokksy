@@ -30,7 +30,7 @@ internal abstract class AbstractOpenaiResponsesTest : AbstractOpenaiTest() {
     @BeforeEach
     fun beforeEachResponses() {
         // The SDK only resolves `model().chat()` for known chat model names.
-        modelName = arrayOf("gpt-4o", "gpt-4o-mini", "o1", "o1-mini", "o3-mini").random()
+        modelName = arrayOf("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna").random()
         maxCompletionTokensValue = Random.nextLong(100, 500)
     }
 

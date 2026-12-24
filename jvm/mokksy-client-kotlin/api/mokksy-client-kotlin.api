@@ -538,12 +538,16 @@ public final class dev/mokksy/kotlin/client/openai/ResponsesSpec {
 }
 
 public final class dev/mokksy/kotlin/client/openai/ResponsesStub : dev/mokksy/kotlin/client/Stub {
+	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun inputContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun instructionsContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun model (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+	public final fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun temperature (D)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+	public final fun toolCall (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 }

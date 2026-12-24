@@ -1,5 +1,5 @@
 import { ChatStub, type ChatApi } from "./chat.ts";
-import { Stub, streamIs } from "./stub.ts";
+import { Stub, streamIs, type Fields } from "./stub.ts";
 
 /** OpenAI chat completions, served by {@link ChatStub}. */
 export const openaiChatApi: ChatApi = {
@@ -17,6 +17,7 @@ export class OpenAIChatStub extends ChatStub {
 /** OpenAI Responses API. */
 export class ResponsesStub extends Stub {
   protected override errorPriority = 1;
+  #toolCalls: object[] = [];
   model(v: string) { return this.matchEquals("/model", v); }
   temperature(v: number) { return this.matchNear("/temperature", v); }
   maxOutputTokens(v: number) { return this.matchEquals("/max_output_tokens", v); }
@@ -27,13 +28,19 @@ export class ResponsesStub extends Stub {
   /** A tool result in the history contains `text`. */
   toolResultContains(text: string) { return this.matchContains("/input/[type=function_call_output]/output", text); }
 
+  /** Adds a `function_call` output item to the reply. */
+  toolCall(name: string, args: object) { this.#toolCalls.push({ name, arguments: args }); return this; }
+
   /** Buffered JSON; answers when `stream` is false or omitted. */
-  replyText(text: string) {
-    return this.reply("openai.responses", { text }, "", [streamIs(false, false)]);
-  }
+  replyText(text: string) { return this.#reply("openai.responses", { text }, false); }
+  /** Replies with the tool calls and no text. For a stream, use `replyStream([])`. */
+  replyToolCalls() { return this.#reply("openai.responses", {}, false); }
   /** SSE events (`response.output_text.delta` per chunk); answers only `stream: true`. */
-  replyStream(chunks: string[]) {
-    return this.reply("openai.responses.stream", { chunks }, "", [streamIs(true, false)]);
+  replyStream(chunks: string[]) { return this.#reply("openai.responses.stream", { chunks }, true); }
+
+  #reply(kind: string, fields: Fields, stream: boolean) {
+    const toolCalls = this.#toolCalls.length > 0 && { toolCalls: this.#toolCalls };
+    return this.reply(kind, { ...fields, ...toolCalls }, "", [streamIs(stream, false)]);
   }
 }
 

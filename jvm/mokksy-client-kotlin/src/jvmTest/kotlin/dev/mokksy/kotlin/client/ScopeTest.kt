@@ -41,7 +41,7 @@ internal class ScopeTest {
 
     private fun ask(server: MokksyServer): String {
         val client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl("${server.baseUrl()}/v1").build()
-        val params = ChatCompletionCreateParams.builder().model("gpt-4o").addUserMessage("hi").build()
+        val params = ChatCompletionCreateParams.builder().model("gpt-6-luna").addUserMessage("hi").build()
         val completion = client.chat().completions().create(params)
         return completion.choicesOrThrow().first().messageOrThrow().content().orElseThrow()
     }
@@ -52,7 +52,7 @@ internal class ScopeTest {
         // [CLIENT-50, CLIENT-30]
         mokksy.withScope { scope ->
             val reply = "reply of ${scope.baseUrl()}"
-            val stub = scope.openai().chat().model("gpt-4o") responds { text = reply }
+            val stub = scope.openai().chat().model("gpt-6-luna") responds { text = reply }
 
             ask(scope) shouldBe reply
             stub.matchCount() shouldBe 1
