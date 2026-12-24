@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from typing import Self
 
-from mokksy._chat import InputStub, StreamAwareStub, ToolCallsStub
+from mokksy._chat import ChatApi, InputStub, StreamAwareStub, ToolCallsStub
 from mokksy._json import JsonValue
 from mokksy._stub import RegisteredStub, Stub, StubAdmin
 
@@ -21,11 +21,11 @@ class _OllamaOptions(Stub):
     def seed(self, value: int) -> Self:
         return self.match_equals("/options/seed", value)
 
-    def max_tokens(self, value: int) -> Self:
+    def max_output_tokens(self, value: int) -> Self:
         return self.match_equals("/options/num_predict", value)
 
 
-class OllamaChatStub(_OllamaOptions, ToolCallsStub):
+class OllamaChatStub(_OllamaOptions, ToolCallsStub, ChatApi):
     """Ollama `/api/chat`; a stream carries tool calls before its final line.
 
     `reply_text` answers `stream: false`; `reply_stream` answers `stream: true` or omitted, as Ollama streams by default.

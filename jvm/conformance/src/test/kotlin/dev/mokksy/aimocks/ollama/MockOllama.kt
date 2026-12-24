@@ -50,7 +50,7 @@ class OllamaRequestSpec(private val stub: OllamaStub<*>) {
     var topK: Long? = null
         set(v) { field = v; v?.let { stub.topK(it.toInt()) } }
     var maxTokens: Long? = null
-        set(v) { field = v; v?.let { stub.maxTokens(it.toInt()) } }
+        set(v) { field = v; v?.let { stub.maxOutputTokens(it) } }
     var stream: Boolean? = null
         set(v) { field = v; v?.let(stub::stream) }
     var template: String? = null
@@ -130,9 +130,9 @@ class OllamaStreamReply {
 class OllamaStep(private val stub: OllamaStub<*>) {
     infix fun responds(block: OllamaReply.() -> Unit) {
         val r = OllamaReply().apply(block)
-        r.tools?.let {
+        r.tools?.forEach {
             require(stub is OllamaChatStub) { "tool calls are chat-only" }
-            stub.toolCalls(it.toJson().toString())
+            stub.toolCall(it.getValue("name").toString(), it["arguments"].toJson().toString(), it["id"]?.toString())
         }
         stub.delay(r.delay.java()).replyText(r.assistantContent.ifEmpty { r.responseContent })
     }

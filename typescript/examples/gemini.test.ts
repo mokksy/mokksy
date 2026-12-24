@@ -7,7 +7,7 @@ const geminiAt = (baseUrl: string, timeout?: number) =>
   // explicit v1 (the SDK default) so a GOOGLE_GENAI_API_VERSION override cannot move requests off the v1 stubs
   new GoogleGenAI({ apiKey: "test-key", apiVersion: "v1", httpOptions: { baseUrl, timeout } });
 const newModel = () => `gemini-${crypto.randomUUID()}`;
-const weatherCall = { name: "get_weather", args: { city: "Tallinn" } };
+const weather = { city: "Tallinn" };
 
 test("generateContent text, finish reason and matching", async (mokksy) => {
   // [GEMINI-3, GEMINI-1]
@@ -72,7 +72,7 @@ test("generateContent returns a function call", async (mokksy) => {
   // [GEMINI-4, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).replyFunctionCalls(weatherCall);
+  await mokksy.gemini(model).toolCall("get_weather", weather).replyToolCalls();
 
   const response = await gemini.models.generateContent({ model, contents: "weather?" });
 
@@ -85,7 +85,7 @@ test("a stream sends the function call in its final chunk", async (mokksy) => {
   // [GEMINI-4, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).replyStream(["Checking"], { functionCalls: [weatherCall] });
+  await mokksy.gemini(model).toolCall("get_weather", weather).replyStream(["Checking"]);
 
   const calls: unknown[] = [];
   const texts: (string | undefined)[] = [];
@@ -164,7 +164,7 @@ for (const { name, vertex, at } of variants) {
   test(`${name}: a function result selects the follow-up reply`, async (mokksy) => {
     // [GEMINI-10, GEMINI-1, GEMINI-2]
     const model = newModel();
-    await mokksy.gemini(model, undefined, vertex).replyFunctionCalls(weatherCall);
+    await mokksy.gemini(model, undefined, vertex).toolCall("get_weather", weather).replyToolCalls();
     await mokksy.gemini(model, undefined, vertex)
       .toolResult("get_weather").toolResultContains("sunny").replyText("It is sunny.");
     const chat = at(mokksy.baseUrl).chats.create({ model });
@@ -185,9 +185,8 @@ for (const { name, vertex, at } of variants) {
       .matchEquals("/generationConfig/responseMimeType", "application/json")
       .usage({ cachedContentTokenCount: 2, thoughtsTokenCount: 12 })
       .finishReason("SAFETY").safetyRating("HARM_CATEGORY_HARASSMENT", "HIGH")
-      .replyText('{"city":"Tallinn"}', {
-        parts: [{ inlineData: { mimeType: "image/png", data: "AA==" }, thoughtSignature: "c2ln" }],
-      });
+      .part({ inlineData: { mimeType: "image/png", data: "AA==" }, thoughtSignature: "c2ln" })
+      .replyText('{"city":"Tallinn"}');
 
     const response = await at(mokksy.baseUrl).models.generateContent({
       model, contents: "say hello now", config: { responseMimeType: "application/json" },
@@ -299,13 +298,13 @@ test("toolCall replies with a function call, and replyError also fails a stream"
   const gemini = geminiAt(mokksy.baseUrl);
   const caller = `gemini-${crypto.randomUUID()}`;
   const broken = `gemini-${crypto.randomUUID()}`;
-  await mokksy.gemini(caller).toolCall("get_weather", { city: "Tallinn" }).replyToolCalls();
+  await mokksy.gemini(caller).toolCall("get_weather", weather, "call-1").replyToolCalls();
   await mokksy.gemini(broken).replyError(400, JSON.stringify({ error: { code: 400, message: "bad" } }));
 
   const reply = await gemini.models.generateContent({ model: caller, contents: "hi" });
 
-  assert.deepEqual(reply.functionCalls?.map(({ name, args }) => ({ name, args })),
-    [{ name: "get_weather", args: { city: "Tallinn" } }]);
+  assert.deepEqual(reply.functionCalls?.map(({ id, name, args }) => ({ id, name, args })),
+    [{ id: "call-1", name: "get_weather", args: weather }]);
   await assert.rejects(gemini.models.generateContent({ model: broken, contents: "hi" }), { status: 400 });
   await assert.rejects(gemini.models.generateContentStream({ model: broken, contents: "hi" }), { status: 400 });
 });

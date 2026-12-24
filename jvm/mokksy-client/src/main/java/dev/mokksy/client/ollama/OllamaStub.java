@@ -20,11 +20,11 @@ public abstract class OllamaStub<S extends OllamaStub<S>> extends Stub<S> {
   }
 
   public S model(String v) { return matchEquals("/model", json(v)); }
-  public S temperature(double v) { return matchEquals("/options/temperature", String.valueOf(v)); }
+  public S temperature(double v) { return matchNear("/options/temperature", v); }
   public S seed(int v) { return matchEquals("/options/seed", String.valueOf(v)); }
-  public S topP(double v) { return matchEquals("/options/top_p", String.valueOf(v)); }
+  public S topP(double v) { return matchNear("/options/top_p", v); }
   public S topK(int v) { return matchEquals("/options/top_k", String.valueOf(v)); }
-  public S maxTokens(int v) { return matchEquals("/options/num_predict", String.valueOf(v)); }
+  public S maxOutputTokens(long v) { return matchEquals("/options/num_predict", String.valueOf(v)); }
   public S stream(boolean v) { return matchEquals("/stream", String.valueOf(v)); }
 
   public S delayBetweenChunks(Duration v) {
@@ -32,22 +32,19 @@ public abstract class OllamaStub<S extends OllamaStub<S>> extends Stub<S> {
     return self();
   }
 
-  /** Extra members of the {@code respond} object, each starting with a comma. */
-  String extraFields() {
-    return "";
-  }
-
-
   /** Answers {@code stream: false} only; a request without the flag streams (Ollama default). */
   public RegisteredStub replyText(String text) {
-    return send(kind, "\"text\":" + json(text) + extraFields(), "", 0,
-        List.of("{\"path\":\"/stream\",\"equals\":false}"));
+    return replyBuffered("\"text\":" + json(text) + toolCallsField());
+  }
+
+  final RegisteredStub replyBuffered(String fieldsJson) {
+    return send(kind, fieldsJson, "", 0, List.of("{\"path\":\"/stream\",\"equals\":false}"));
   }
 
   /** Answers {@code stream: true} or no flag. */
   public RegisteredStub replyStream(List<String> chunks) {
     return send(kind + ".stream",
-        "\"chunks\":" + json(chunks) + extraFields() + chunkDelayField(chunkDelay), "", 0,
+        "\"chunks\":" + json(chunks) + toolCallsField() + chunkDelayField(chunkDelay), "", 0,
         List.of("{\"path\":\"/stream\",\"equalsOrMissing\":true}"));
   }
 

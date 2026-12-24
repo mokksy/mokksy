@@ -30,7 +30,7 @@ test("system prompt, temperature and max tokens matchers accept the SDK request"
   // [SRV-84]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).systemMessageContains("pirate").temperature(0.5).maxTokens(77)
+  await mokksy.anthropicMessages().model(model).systemMessageContains("pirate").temperature(0.5).maxOutputTokens(77)
     .replyText("Arr!");
 
   const message = await anthropic.messages.create({
@@ -62,13 +62,14 @@ test("tool call", async (mokksy) => {
   // [SRV-84, SRV-85, CLIENT-24]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).toolCall("get_weather", weather).replyToolCalls();
+  await mokksy.anthropicMessages().model(model).toolCall("get_weather", weather, "call-1").replyToolCalls();
 
   const message = await anthropic.messages.create({ model, max_tokens: 100, messages: userHi });
 
   assert.equal(message.stop_reason, "tool_use");
   const [block] = message.content;
   assert.ok(block.type === "tool_use");
+  assert.equal(block.id, "call-1");
   assert.equal(block.name, "get_weather");
   assert.deepEqual(block.input, weather);
 });

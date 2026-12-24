@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from typing import Self
 
-from mokksy._chat import ChatStub, InputStub, ToolCallsStub
+from mokksy._chat import ChatApi, ChatStub, InputStub, ToolCallsStub
 from mokksy._json import JsonValue
 from mokksy._stub import RegisteredStub, StubAdmin
 
@@ -21,13 +21,16 @@ class OpenAIChatStub(ChatStub):
         return self.match_contains("/messages/[role=tool]/content", text)
 
 
-class ResponsesStub(ToolCallsStub):
+class ResponsesStub(ToolCallsStub, ChatApi):
     """OpenAI Responses API."""
 
     _kind = "openai.responses"
 
     def temperature(self, value: float) -> Self:
         return self.match_near("/temperature", value)
+
+    def top_p(self, value: float) -> Self:
+        return self.match_near("/top_p", value)
 
     def max_output_tokens(self, value: int) -> Self:
         return self.match_equals("/max_output_tokens", value)
@@ -38,6 +41,10 @@ class ResponsesStub(ToolCallsStub):
 
     def instructions_contains(self, text: str) -> Self:
         return self.match_contains("/instructions", text)
+
+    def system_message_contains(self, text: str) -> Self:
+        """Same as `instructions_contains`."""
+        return self.instructions_contains(text)
 
     def input_contains(self, text: str) -> Self:
         """Any string under `input` matches: text, image URL, file id or name."""

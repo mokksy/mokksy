@@ -49,7 +49,7 @@ class ChatRequestSpec(private val stub: OpenaiChatStub) {
     var temperature: Double? = null
         set(v) { field = v; v?.let(stub::temperature) }
     var maxTokens: Long? = null
-        set(v) { field = v; v?.let(stub::maxTokens) }
+        set(v) { field = v; v?.let(stub::maxOutputTokens) }
     var seed: Int? = null
         set(v) { field = v; v?.let(stub::seed) }
     var topP: Double? = null

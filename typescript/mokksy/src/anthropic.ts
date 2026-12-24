@@ -1,7 +1,7 @@
-import { ChatStub, type ChatApi } from "./chat.ts";
+import { ChatStub, type ChatWire } from "./chat.ts";
 
 /** Anthropic messages, served by {@link ChatStub}. */
-export const anthropicMessagesApi: ChatApi = {
+export const anthropicMessagesWire: ChatWire = {
   kind: "anthropic.messages", finishKey: "finishReason", systemPath: "/system", maxTokensPath: "/max_tokens",
 };
 

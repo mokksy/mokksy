@@ -15,7 +15,7 @@ def test_ollama_chat_matchers_and_error_priority(mokksy: MokksyClient) -> None:
         .top_p(0.9)
         .top_k(40)
         .seed(1)
-        .max_tokens(20)
+        .max_output_tokens(20)
         .user_message_contains("hello")
         .system_message_contains("terse")
         .reply_text("hey")

@@ -2,7 +2,7 @@
 use mokksy_core::plan::{Frame, Plan};
 use mokksy_core::registry::{Field, Fields};
 use mokksy_core::request::Request;
-use mokksy_core::spec::{model_of, now, optional_chunks, str_of, tokens, tool_calls_of, ToolCall};
+use mokksy_core::spec::{model_of, now, optional_chunks, optional_text, str_of, tokens, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 pub const FIELDS: Fields = &[
@@ -22,10 +22,7 @@ pub const STREAM_FIELDS: Fields = &[
 
 pub fn completion(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
     let calls = tool_calls_of(spec, "call", id)?;
-    let text = str_of(spec, "text");
-    if text.is_none() && calls.is_empty() {
-        return Err("openai.chat needs `text` or `toolCalls`".into());
-    }
+    let text = optional_text(spec, &calls, "openai.chat")?;
     let mut message = json!({"role": "assistant", "content": text, "refusal": null});
     if !calls.is_empty() {
         message["tool_calls"] = calls.iter().map(|c| function_call(c, c.arguments.to_string())).collect();

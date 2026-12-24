@@ -1,6 +1,6 @@
 # Python client
 
-The `mokksy` package lets Python tests start the Rust mock server or connect to a running instance, configure stubs, and point the SDK under test at `base_url`. Python adopts the shared requirements CLIENT-10 through CLIENT-13, CLIENT-20 through CLIENT-36, CLIENT-40 through CLIENT-42, CLIENT-50, CLIENT-51 and CLIENT-60 through CLIENT-63 as applicable. It excludes CLIENT-64 (the TypeScript `dist/`; PY-12 is the analog) and CLIENT-65 (`shared()`; the pytest session fixture replaces it). [Client contract](clients.md) · [AI-Mocks provider contract](ai-mocks.md) · [Server contract](mokksy.md)
+The `mokksy` package lets Python tests start the Rust mock server or connect to a running instance, configure stubs, and point the SDK under test at `base_url`. Python adopts the shared requirements CLIENT-10 through CLIENT-13, CLIENT-20 through CLIENT-36, CLIENT-40 through CLIENT-42, CLIENT-50, CLIENT-51 and CLIENT-60 through CLIENT-63 and CLIENT-66 through CLIENT-68 as applicable. It excludes CLIENT-64 (the TypeScript `dist/`; PY-12 is the analog) and CLIENT-65 (`shared()`; the pytest session fixture replaces it). [Client contract](clients.md) · [AI-Mocks provider contract](ai-mocks.md) · [Server contract](mokksy.md)
 
 The first release exposes a synchronous control API. Async SDK tests can configure stubs in a synchronous pytest fixture and use the fixture's URL with their async SDK.
 

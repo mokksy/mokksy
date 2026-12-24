@@ -3,9 +3,10 @@
 from mokksy._a2a import A2AStub
 from mokksy._admin_models import ClosestStub, FieldInfo, KindInfo, StubInfo
 from mokksy._anthropic import Anthropic, AnthropicMessagesStub
+from mokksy._chat import ChatApi
 from mokksy._client import MokksyClient
 from mokksy._errors import MokksyError
-from mokksy._gemini import Gemini, GeminiEmbedStub, GeminiFunctionCall, GeminiPart, GeminiStub, GeminiUsage
+from mokksy._gemini import Gemini, GeminiEmbedStub, GeminiPart, GeminiStub, GeminiUsage
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
 from mokksy._mcp import McpStub
@@ -19,13 +20,13 @@ __all__ = [
     "A2AStub",
     "Anthropic",
     "AnthropicMessagesStub",
+    "ChatApi",
     "ClosestStub",
     "EmbeddingsStub",
     "FieldInfo",
     "Framing",
     "Gemini",
     "GeminiEmbedStub",
-    "GeminiFunctionCall",
     "GeminiPart",
     "GeminiStub",
     "GeminiUsage",

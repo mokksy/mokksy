@@ -2,16 +2,13 @@ import type { MokksyClient } from "../src/index.ts";
 
 export function providerFixtures(mokksy: MokksyClient) {
   const gemini = mokksy.gemini("gemini-2.0-flash");
-  const call = { name: "get_weather", args: { cities: ["Tallinn"] } };
-  gemini.replyFunctionCalls(call, { name: "get_time" });
-  gemini.replyStream(["Checking"], { functionCalls: [call] });
-
-  // @ts-expect-error A function-only reply requires at least one call.
-  gemini.replyFunctionCalls();
-  // @ts-expect-error Arguments must be a JSON object at the top level.
-  gemini.replyFunctionCalls({ name: "get_weather", args: ["Tallinn"] });
-  // @ts-expect-error Function values cannot be sent as JSON.
-  gemini.replyStream([], { functionCalls: [{ name: "get_weather", args: { city: () => "Tallinn" } }] });
+  for (const chat of [gemini, mokksy.openaiChat(), mokksy.openaiResponses(), mokksy.anthropicMessages(), mokksy.ollamaChat()]) {
+    chat.toolCall("get_weather", { cities: ["Tallinn"] }).toolCall("get_time", {}, "call-1").toolCall("get_date");
+    // @ts-expect-error Arguments must be a JSON object at the top level.
+    chat.toolCall("get_weather", ["Tallinn"]);
+    // @ts-expect-error Function values cannot be sent as JSON.
+    chat.toolCall("get_weather", { city: () => "Tallinn" });
+  }
 
   mokksy.openaiChat().seed(1);
   mokksy.anthropicMessages().topK(5);

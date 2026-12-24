@@ -33,7 +33,7 @@ def test_anthropic_matchers(mokksy: MokksyClient) -> None:
         .temperature(0.3)
         .top_p(0.8)
         .top_k(40)
-        .max_tokens(64)
+        .max_output_tokens(64)
         .system_message_contains("pirate")
         .user_message_contains("hi")
         .finish_reason("max_tokens")

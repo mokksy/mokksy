@@ -85,6 +85,8 @@ def test_gemini_tool_call_and_error_on_both_routes(mokksy: MokksyClient) -> None
         assert post(mokksy, f"/v1/models/{broken.replace('.', 'x')}:{action}", {}).status_code == 404
     with pytest.raises(MokksyError):
         mokksy.gemini.generate(caller).reply_tool_calls()
+    with pytest.raises(MokksyError, match="part"):
+        mokksy.gemini.generate(caller).reply_parts()
 
 
 def test_gemini_embed_input_contains_reads_only_the_input_text(mokksy: MokksyClient) -> None:

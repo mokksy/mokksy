@@ -19,6 +19,7 @@ public abstract class Stub<S extends Stub<S>> {
   private final List<String> bodyContains = new ArrayList<>();
   private boolean once;
   private Duration delay = Duration.ZERO;
+  private final List<String> toolCalls = new ArrayList<>();
   final java.util.Map<String, String> replyHeaders = new java.util.LinkedHashMap<>();
 
   protected Stub(MokksyServer server, String path) {
@@ -124,6 +125,22 @@ public abstract class Stub<S extends Stub<S>> {
   /** {@code ,"chunkDelayMs":n}, or nothing for no delay. */
   protected static String chunkDelayField(Duration chunkDelay) {
     return chunkDelay.toMillis() != 0 ? ",\"chunkDelayMs\":" + chunkDelay.toMillis() : "";
+  }
+
+  /** Backs {@link ChatApi#toolCall(String, String, String)}. */
+  protected final S addToolCall(String name, String argumentsJson, String id) {
+    toolCalls.add("{\"name\":" + Json.str(name) + ",\"arguments\":" + argumentsJson
+        + (id == null ? "" : ",\"id\":" + Json.str(id)) + "}");
+    return self();
+  }
+
+  /** {@code ,"toolCalls":[...]}, or nothing without calls. */
+  protected final String toolCallsField() {
+    return toolCalls.isEmpty() ? "" : ",\"toolCalls\":[" + String.join(",", toolCalls) + "]";
+  }
+
+  protected final void requireToolCalls() {
+    if (toolCalls.isEmpty()) throw new IllegalStateException("call toolCall(...) before replyToolCalls()");
   }
 
   /** An always-true condition: specificity ranks above priority, so it offsets a reply's {@code stream} condition. */

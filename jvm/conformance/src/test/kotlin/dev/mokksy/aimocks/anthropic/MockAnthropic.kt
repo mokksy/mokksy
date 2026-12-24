@@ -31,7 +31,7 @@ class AnthropicRequestSpec(private val stub: AnthropicMessagesStub) {
     var temperature: Double? = null
         set(v) { field = v; v?.let(stub::temperature) }
     var maxTokens: Long? = null
-        set(v) { field = v; v?.let(stub::maxTokens) }
+        set(v) { field = v; v?.let(stub::maxOutputTokens) }
     var topP: Double? = null
         set(v) { field = v; v?.let(stub::topP) }
     var topK: Long? = null

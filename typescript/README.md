@@ -38,7 +38,7 @@ Gemini (the model is part of the path; routes use the SDK's default API version 
 // new GoogleGenAI({ apiKey: "test", httpOptions: { baseUrl: mokksy.baseUrl } })
 await mokksy.gemini("gemini-2.0-flash").topK(40).systemMessageContains("pirate").finishReason("MAX_TOKENS").replyText("Arr");
 await mokksy.gemini("gemini-2.0-flash").replyStream(["1", "2", "3"]);
-await mokksy.gemini("gemini-2.0-flash").replyFunctionCalls({ name: "get_weather", args: { city: "Tallinn" } });
+await mokksy.gemini("gemini-2.0-flash").toolCall("get_weather", { city: "Tallinn" }).replyToolCalls();
 await mokksy.gemini("gemini-tools").toolResult("get_weather").replyText("It is sunny.");
 await mokksy.gemini("gemini-blocked").replyBlocked("SAFETY"); // no candidates; promptFeedback has the block reason
 await mokksy.gemini("gemini-2.0-flash").replyTokenCount(1234); // countTokens

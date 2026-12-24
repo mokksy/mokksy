@@ -27,13 +27,14 @@ test("chat completion tool call", async (mokksy) => {
   // [SRV-80, SRV-85, CLIENT-24]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiChat().model(model).toolCall("get_weather", weather).replyToolCalls();
+  await mokksy.openaiChat().model(model).toolCall("get_weather", weather, "call-1").replyToolCalls();
 
   const { message, finish_reason } = (await openai.chat.completions.create({ model, messages: userHi })).choices[0];
 
   assert.ok(message.tool_calls);
   const call = message.tool_calls[0];
   assert.ok(call.type === "function");
+  assert.equal(call.id, "call-1");
   assert.equal(call.function.name, "get_weather");
   assert.deepEqual(JSON.parse(call.function.arguments), weather);
   assert.equal(finish_reason, "tool_calls");
@@ -197,8 +198,8 @@ test("responses tool calls, buffered and streamed", async (mokksy) => {
   // [SRV-79, SRV-85, CLIENT-24]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiResponses().model(model).toolCall("get_weather", weather).replyToolCalls();
-  await mokksy.openaiResponses().model(model).toolCall("get_weather", weather).replyStream(["Checking"]);
+  await mokksy.openaiResponses().model(model).toolCall("get_weather", weather, "call-1").replyToolCalls();
+  await mokksy.openaiResponses().model(model).toolCall("get_weather", weather, "call-1").replyStream(["Checking"]);
 
   const buffered = await openai.responses.create({ model, input: "weather?" });
   const streamed = await openai.responses.stream({ model, input: "weather?" }).finalResponse();
@@ -210,7 +211,7 @@ test("responses tool calls, buffered and streamed", async (mokksy) => {
     assert.ok(call?.type === "function_call");
     assert.equal(call.name, "get_weather");
     assert.deepEqual(JSON.parse(call.arguments), weather);
-    assert.ok(call.call_id);
+    assert.equal(call.call_id, "call-1");
   }
 });
 

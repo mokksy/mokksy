@@ -1,5 +1,5 @@
 import { AssertionError } from "node:assert";
-import { describeMisses, type RecordedRequest } from "./journal.ts";
+import { describeMisses, type JsonObject, type RecordedRequest } from "./journal.ts";
 
 export type Fields = Record<string, unknown>;
 
@@ -65,6 +65,7 @@ export class Stub {
   #once = false;
   #delayMs = 0;
   #chunkDelayMs = 0;
+  #toolCalls: object[] = [];
 
   constructor(client: StubRegistry, path: string) {
     this.#client = client;
@@ -85,6 +86,16 @@ export class Stub {
   delayBetweenChunks(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); this.#chunkDelayMs = ms; return this; }
   /** Serve a single request, then remove the stub. */
   once(): this { this.#once = true; return this; }
+
+  /** Backs `toolCall` of the chat builders. */
+  protected addToolCall(name: string, args: JsonObject, id?: string): this {
+    this.#toolCalls.push({ name, arguments: args, ...(id !== undefined && { id }) });
+    return this;
+  }
+  protected toolCallFields(): Fields { return this.#toolCalls.length > 0 ? { toolCalls: this.#toolCalls } : {}; }
+  protected requireToolCalls(): void {
+    if (this.#toolCalls.length === 0) throw new Error("call toolCall(...) before replyToolCalls()");
+  }
 
   /** Stream-aware builders raise this: their replies carry a `stream` condition, which would otherwise outrank an error. */
   protected errorPriority = 0;

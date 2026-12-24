@@ -4,7 +4,7 @@ import httpx
 import pytest
 from raw_http import chat_body, post, sse_data, unique
 
-from mokksy import MokksyClient, MokksyError
+from mokksy import MokksyClient
 
 # --- chat ---
 
@@ -35,7 +35,7 @@ def test_openai_chat_matchers(mokksy: MokksyClient) -> None:
         .temperature(0.7)
         .top_p(0.9)
         .seed(42)
-        .max_tokens(100)
+        .max_output_tokens(100)
         .user_message_contains("weather")
         .system_message_contains("pirate")
         .reply_text("ahoy")
@@ -88,13 +88,6 @@ def test_openai_chat_finish_reason(mokksy: MokksyClient) -> None:
     model = unique("gpt")
     mokksy.openai.chat().model(model).finish_reason("length").reply_text("cut")
     assert post(mokksy, "/v1/chat/completions", chat_body(model)).json()["choices"][0]["finish_reason"] == "length"
-
-
-def test_reply_tool_calls_without_tool_calls_fails(mokksy: MokksyClient) -> None:
-    # [CLIENT-24]
-    for builder in (mokksy.openai.chat(), mokksy.anthropic.messages(), mokksy.ollama.chat()):
-        with pytest.raises(MokksyError, match="tool_call"):
-            builder.reply_tool_calls()
 
 
 def test_builders_offer_only_their_endpoint_methods(mokksy: MokksyClient) -> None:

@@ -18,7 +18,7 @@ internal class AnthropicSdkMessagesTest : AbstractAnthropicTest() {
         mokksy.anthropic().messages {
             temperature = temperatureValue
             model = modelName
-            maxTokens = maxTokensValue
+            maxOutputTokens = maxTokensValue
             userId = userIdValue
             topP = 0.42
             topK = 100500

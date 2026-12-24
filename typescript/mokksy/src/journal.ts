@@ -1,4 +1,5 @@
-export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
+export type JsonObject = { readonly [key: string]: JsonValue };
 
 /** The stub that came closest to an unmatched request, and the conditions it failed. */
 export type ClosestStub = { readonly id: string; readonly name?: string | null; readonly failed: readonly string[] };

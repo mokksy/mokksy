@@ -2,6 +2,7 @@
 
 package dev.mokksy.kotlin.client.gemini
 
+import dev.mokksy.kotlin.client.ChatApi
 import dev.mokksy.kotlin.client.MokksyServer
 import dev.mokksy.kotlin.client.RegisteredStub
 import dev.mokksy.kotlin.client.Stub
@@ -77,10 +78,10 @@ public class GeminiStub internal constructor(
     server: MokksyServer,
     path: String,
     private val model: String? = null,
-) : Stub<GeminiStub>(server, path) {
+) : Stub<GeminiStub>(server, path),
+    ChatApi<GeminiStub> {
     private var finishReason: String? = null
     private var modelVersion: String? = model
-    private val toolCalls = mutableListOf<JsonObject>()
     private val parts = mutableListOf<JsonElement>()
     private val safetyRatings = mutableListOf<JsonObject>()
     private var usage: JsonObject? = null
@@ -100,11 +101,11 @@ public class GeminiStub internal constructor(
 
     public fun seed(value: Long): GeminiStub = matchValue("/generationConfig/seed", value)
 
-    public fun maxOutputTokens(value: Long): GeminiStub = matchValue("/generationConfig/maxOutputTokens", value)
+    override fun maxOutputTokens(value: Long): GeminiStub = matchValue("/generationConfig/maxOutputTokens", value)
 
-    public fun systemMessageContains(text: String): GeminiStub = matchContains("/systemInstruction", text)
+    override fun systemMessageContains(text: String): GeminiStub = matchContains("/systemInstruction", text)
 
-    public fun userMessageContains(text: String): GeminiStub = matchContains("/contents/[role=user]/parts", text)
+    override fun userMessageContains(text: String): GeminiStub = matchContains("/contents/[role=user]/parts", text)
 
     /**
      * The history holds a result of the function [name]. It stays there on later turns, so consider
@@ -114,7 +115,7 @@ public class GeminiStub internal constructor(
         matchValue("/contents/*/parts/*/functionResponse/name", name)
 
     /** The history holds a function result containing [text]. */
-    public fun toolResultContains(text: String): GeminiStub =
+    override fun toolResultContains(text: String): GeminiStub =
         matchContains("/contents/*/parts/*/functionResponse/response", text)
 
     /** `usageMetadata` fields that replace the computed counts, e.g. `thoughtsTokenCount`. */
@@ -141,19 +142,16 @@ public class GeminiStub internal constructor(
 
     public fun modelVersion(value: String): GeminiStub = apply { modelVersion = value }
 
-    public fun delayBetweenChunks(value: Duration): GeminiStub = apply { chunkDelay = value }
+    override fun delayBetweenChunks(value: Duration): GeminiStub = apply { chunkDelay = value }
 
-    /** Adds a function call with JSON object arguments, e.g. `toolCall("weather", "{}")`. */
-    public fun toolCall(name: String, arguments: String): GeminiStub = apply {
-        toolCalls += buildJsonObject {
-            put("name", name)
-            put("arguments", Json.parseToJsonElement(arguments))
-        }
-    }
+    override fun toolCall(
+        name: String,
+        arguments: String,
+        id: String?,
+    ): GeminiStub = addToolCall(name, arguments, id)
 
-    /** Replies with the calls added by [toolCall]. */
-    public suspend fun replyToolCalls(): RegisteredStub {
-        check(toolCalls.isNotEmpty()) { "call toolCall(...) before replyToolCalls()" }
+    override suspend fun replyToolCalls(): RegisteredStub {
+        requireToolCalls()
         return generate {}
     }
 
@@ -163,13 +161,13 @@ public class GeminiStub internal constructor(
         return generate {}
     }
 
-    public suspend fun replyText(text: String): RegisteredStub = generate { put("text", text) }
+    override suspend fun replyText(text: String): RegisteredStub = generate { put("text", text) }
 
     /** Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`. */
     public suspend fun replyBlocked(blockReason: String): RegisteredStub =
         generate { put("blockReason", blockReason) }
 
-    public suspend fun replyStream(chunks: List<String>): RegisteredStub =
+    override suspend fun replyStream(chunks: List<String>): RegisteredStub =
         stream { put("chunks", strings(chunks)) }
 
     /** [replyBlocked] for `streamGenerateContent`. */
@@ -205,7 +203,7 @@ public class GeminiStub internal constructor(
     private fun suffix(action: String) = if (model != null) action else ""
 
     private fun JsonObjectBuilder.putOptions() {
-        if (toolCalls.isNotEmpty()) put("toolCalls", JsonArray(toolCalls))
+        putToolCalls()
         if (parts.isNotEmpty()) put("parts", JsonArray(parts))
         if (safetyRatings.isNotEmpty()) put("safetyRatings", JsonArray(safetyRatings))
         usage?.let { put("usage", it) }
