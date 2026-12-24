@@ -30,7 +30,7 @@ internal class StreamingChatCompletionGeminiTest : AbstractGeminiTest() {
             .topP(topPValue)
             .userMessageContains("Just say 'Hello!'") respondsStream {
             // A pre-registered stub cannot replay timing inside a flow, so the gap becomes a uniform chunk delay.
-            responseChunks = tokens
+            chunks = tokens
             delay = initialDelay
             this.delayBetweenChunks = delayBetweenChunks
         }

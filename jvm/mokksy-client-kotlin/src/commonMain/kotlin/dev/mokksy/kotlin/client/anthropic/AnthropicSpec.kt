@@ -4,7 +4,7 @@ package dev.mokksy.kotlin.client.anthropic
 public class AnthropicSpec internal constructor(internal val stub: AnthropicMessagesStub) {
     public var model: String? = null
     public var temperature: Double? = null
-    public var maxTokens: Long? = null
+    public var maxOutputTokens: Long? = null
     public var topP: Double? = null
     public var topK: Long? = null
     public var userId: String? = null
@@ -13,7 +13,7 @@ public class AnthropicSpec internal constructor(internal val stub: AnthropicMess
     internal fun applyProperties() {
         model?.let(stub::model)
         temperature?.let(stub::temperature)
-        maxTokens?.let(stub::maxTokens)
+        maxOutputTokens?.let(stub::maxOutputTokens)
         topP?.let(stub::topP)
         topK?.let(stub::topK)
         userId?.let(stub::userId)

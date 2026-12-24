@@ -86,7 +86,7 @@ internal class ChatCompletionGeminiNegativeTest {
             .maxOutputTokens(maxCompletionTokensValue)
             .systemMessageContains(systemMessage)
             .userMessageContains("Just say 'Hello!'") responds {
-            content = "Ahoy there, matey! Hello!"
+            text = "Ahoy there, matey! Hello!"
             delay = 60.milliseconds
         }
 

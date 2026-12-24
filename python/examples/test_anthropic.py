@@ -58,7 +58,7 @@ def test_system_prompt_temperature_and_max_tokens_matchers_accept_the_sdk_reques
         .model(model)
         .system_message_contains("pirate")
         .temperature(0.5)
-        .max_tokens(77)
+        .max_output_tokens(77)
         .reply_text("Arr!")
     )
 

@@ -1,9 +1,7 @@
+import type { ChatApi } from "./chat.ts";
+import type { JsonObject } from "./journal.ts";
 import { Stub, type Fields, type StubRegistry } from "./stub.ts";
 
-type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
-type JsonObject = { readonly [key: string]: JsonValue };
-
-export type GeminiFunctionCall = { readonly name: string; readonly args?: JsonObject };
 /** A Gemini `Part`, sent as given, e.g. `{ inlineData: { mimeType, data } }`. */
 export type GeminiPart = JsonObject;
 /** `usageMetadata` fields that replace the computed counts; the total is recomputed unless set. */
@@ -17,13 +15,6 @@ export type GeminiUsage = {
 };
 /** Selects the Vertex AI routes. */
 export type GeminiVertex = { readonly project: string; readonly location: string };
-type ReplyOptions = { readonly functionCalls?: readonly GeminiFunctionCall[]; readonly parts?: readonly GeminiPart[] };
-
-const wire = (calls: readonly GeminiFunctionCall[]) => calls.map(({ name, args }) => ({ name, arguments: args }));
-const content = ({ functionCalls, parts }: ReplyOptions) => ({
-  ...(functionCalls && { toolCalls: wire(functionCalls) }),
-  ...(parts && { parts }),
-});
 
 /** The route of `model`; `apiVersion` defaults to the official SDK's: `v1`, or `v1beta1` on Vertex AI. */
 export function geminiPath(model: string, apiVersion?: string, vertex?: GeminiVertex): string {
@@ -32,12 +23,12 @@ export function geminiPath(model: string, apiVersion?: string, vertex?: GeminiVe
 }
 
 /** Gemini `generateContent`, `streamGenerateContent` and `countTokens`; the model is part of the path. */
-export class GeminiStub extends Stub {
+export class GeminiStub extends Stub implements ChatApi {
   #model: string;
   #finish: Fields = {};
   #usage: Fields = {};
   #ratings: { category: string; probability: string }[] = [];
-  #toolCalls: GeminiFunctionCall[] = [];
+  #parts: GeminiPart[] = [];
 
   constructor(client: StubRegistry, path: string, model: string) {
     super(client, path);
@@ -62,20 +53,16 @@ export class GeminiStub extends Stub {
   safetyRating(category: string, probability: string) { this.#ratings.push({ category, probability }); return this; }
 
   /** Adds a function call to the reply. */
-  toolCall(name: string, args: JsonObject) { this.#toolCalls.push({ name, args }); return this; }
+  toolCall(name: string, args: JsonObject = {}, id?: string) { return this.addToolCall(name, args, id); }
+  /** Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`. */
+  part(part: GeminiPart) { this.#parts.push(part); return this; }
 
-  replyText(text: string, options: ReplyOptions = {}) {
-    return this.#generate({ text, ...content(options) });
-  }
-  /** Replies with the calls added by `toolCall` and no text. For a stream, use `replyStream([])`. */
-  replyToolCalls() { return this.#generate({}); }
-  /** Replies with one or more function calls. */
-  replyFunctionCalls(first: GeminiFunctionCall, ...rest: GeminiFunctionCall[]) {
-    return this.#generate({ toolCalls: wire([first, ...rest]) });
-  }
-  /** Replies with raw `Part` objects. */
-  replyParts(first: GeminiPart, ...rest: GeminiPart[]) {
-    return this.#generate({ parts: [first, ...rest] });
+  replyText(text: string) { return this.#generate({ text }); }
+  async replyToolCalls() { this.requireToolCalls(); return this.#generate({}); }
+  /** Replies with the parts added by `part`; rejects if there are none. */
+  async replyParts() {
+    if (this.#parts.length === 0) throw new Error("call part(...) before replyParts()");
+    return this.#generate({});
   }
   /** Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`. */
   replyBlocked(blockReason: string) {
@@ -92,31 +79,24 @@ export class GeminiStub extends Stub {
     }, ":(generateContent|streamGenerateContent)", [], 1);
   }
   /** The final frame carries the finish reason, any function calls and any parts. */
-  replyStream(chunks: readonly string[], options: ReplyOptions = {}) {
-    return this.#stream({ chunks, ...content(options) });
-  }
+  replyStream(chunks: readonly string[]) { return this.#stream({ chunks }); }
   /** `replyBlocked` for `streamGenerateContent`. */
   replyBlockedStream(blockReason: string) {
     return this.#stream({ blockReason });
   }
 
   #generate(fields: Fields) {
-    return this.reply("gemini.generate", this.#withOptions(fields), ":generateContent");
+    return this.reply("gemini.generate", { ...fields, ...this.#options() }, ":generateContent");
   }
 
   #stream(fields: Fields) {
-    return this.reply("gemini.generate.stream", this.#withOptions(fields), ":streamGenerateContent");
-  }
-
-  /** `fields` plus what every reply of the builder carries; calls added by `toolCall` go before those of the reply. */
-  #withOptions(fields: Fields): Fields {
-    const calls = [...wire(this.#toolCalls), ...((fields.toolCalls as object[] | undefined) ?? [])];
-    return { ...fields, ...this.#options(), ...(calls.length > 0 && { toolCalls: calls }) };
+    return this.reply("gemini.generate.stream", { ...fields, ...this.#options() }, ":streamGenerateContent");
   }
 
   #options(): Fields {
     return {
-      model: this.#model, ...this.#finish, ...this.#usage,
+      model: this.#model, ...this.#finish, ...this.#usage, ...this.toolCallFields(),
+      ...(this.#parts.length > 0 && { parts: this.#parts }),
       ...(this.#ratings.length > 0 && { safetyRatings: this.#ratings }),
     };
   }

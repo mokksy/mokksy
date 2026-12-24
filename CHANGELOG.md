@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+The chat builders of all providers now share one API in every client. Recompile Java and Kotlin tests.
+
+- `maxTokens` (Python `max_tokens`) is now `maxOutputTokens` (`max_output_tokens`) on OpenAI chat, Anthropic and Ollama,
+  including the Kotlin `messages { }` and `responses { }` blocks. Kotlin Ollama now takes a `Long`.
+- Java and Kotlin: Ollama `toolCalls(json)` is replaced by `toolCall(name, arguments, id)`.
+- TypeScript and Python: Gemini `replyFunctionCalls`, the `functionCalls` option and `GeminiFunctionCall` are replaced by
+  `toolCall(...)` before `replyToolCalls()`, `replyText` or `replyStream`. `replyParts(...)` and the `parts` option are
+  replaced by `part(...)` before `replyParts()` or any other reply.
+- TypeScript: `replyToolCalls()` rejects when no `toolCall` was added. Tool call arguments must be JSON values.
+- Kotlin: `ResponsesReply` is replaced by the common `Reply`, whose property is `text`.
+- Kotlin: a reply block sets `text`, and a stream block `chunks`, for every provider. `content` and `responseChunks` of
+  Gemini (`GeminiReply`, `GeminiStreamReply`) and the aliases `assistantContent` and `responseChunks` are removed.
+- Java and Kotlin: `temperature` and `topP` match within 1e-6 on every provider, like the other clients, so values sent as
+  32-bit floats match.
+
+### Added
+
+- `ChatApi`: the interface of the OpenAI chat, OpenAI Responses, Anthropic, Gemini and Ollama chat builders, for
+  provider-neutral test helpers.
+- `toolCall` takes an optional call id, and its arguments may be left out.
+- `topP` and `systemMessageContains` on the Responses builder, and `respondsStream { }` for it in Kotlin.
+
 ## 1.0.0-alpha.1
 
 First alpha of Mokksy 1.0. APIs may change before 1.0.

@@ -2,7 +2,7 @@
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Fields};
 use mokksy_core::request::Request;
-use mokksy_core::spec::{model_of, now, optional_chunks, str_of, tokens, tool_calls_of, ToolCall};
+use mokksy_core::spec::{model_of, now, optional_chunks, optional_text, tokens, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 pub const FIELDS: Fields = &[("text", Field::Str), ("toolCalls", Field::Array), ("model", Field::Str)];
@@ -13,10 +13,7 @@ type Event = (&'static str, Value);
 
 pub fn buffered(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
     let calls = tool_calls_of(spec, "call", id)?;
-    let text = str_of(spec, "text");
-    if text.is_none() && calls.is_empty() {
-        return Err("openai.responses needs `text` or `toolCalls`".into());
-    }
+    let text = optional_text(spec, &calls, "openai.responses")?;
     let response = completed(in_progress(spec, &req.body, id), &req.body, id, text, &calls);
     Ok(Plan::json(200, &response))
 }

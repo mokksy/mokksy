@@ -159,7 +159,7 @@ internal class ToolCallTest : AbstractOpenaiTest() {
         mokksy
             .ollama().chat()
             .model(model)
-            .toolCalls("""[{"name":"get_weather","arguments":{"city":"Tallinn"}}]""")
+            .toolCall("get_weather", """{"city":"Tallinn"}""")
             .replyStream(emptyList())
 
         val response = CompletableFuture<ChatResponse>()

@@ -29,7 +29,7 @@ internal class ResponsesFileInputTest : AbstractOpenaiResponsesTest() {
             containsInputFileWithNamed(filename)
             containsInputFileWithId(fileId)
         } responds {
-            assistantContent = "The file is an image."
+            text = "The file is an image."
         }
     }
 

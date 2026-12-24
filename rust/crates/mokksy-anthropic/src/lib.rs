@@ -1,7 +1,7 @@
 //! Anthropic Messages wire format.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{model_of, optional_chunks, str_of, tokens, tool_calls_of, ToolCall};
+use mokksy_core::spec::{model_of, optional_chunks, optional_text, str_of, tokens, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 const MESSAGE_FIELDS: &[(&str, Field)] = &[
@@ -35,10 +35,7 @@ fn tool_use(call: &ToolCall, input: Value) -> Value {
 pub fn register(r: &mut Registry) {
     r.add_checked("anthropic.messages", MESSAGE_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "toolu", id)?;
-        let text = str_of(spec, "text");
-        if text.is_none() && calls.is_empty() {
-            return Err("anthropic.messages needs `text` or `toolCalls`".into());
-        }
+        let text = optional_text(spec, &calls, "anthropic.messages")?;
         let mut content: Vec<Value> = text.iter().map(|t| json!({"type": "text", "text": t})).collect();
         content.extend(calls.iter().map(|c| tool_use(c, c.arguments.clone())));
         let body = json!({

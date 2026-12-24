@@ -1,18 +1,14 @@
 import json
 from collections.abc import Mapping, Sequence
-from typing import NotRequired, Self, TypedDict, cast
+from typing import Self, TypedDict, cast
 
+from mokksy._chat import ChatApi, ToolCalls
 from mokksy._errors import MokksyError
 from mokksy._json import JsonValue
 from mokksy._stub import RegisteredStub, Stub, StubAdmin, raw_fields
 
 GeminiPart = Mapping[str, JsonValue]
 """A Gemini `Part`, sent as given, e.g. `{"inlineData": {"mimeType": ..., "data": ...}}`."""
-
-
-class GeminiFunctionCall(TypedDict):
-    name: str
-    args: NotRequired[Mapping[str, JsonValue]]
 
 
 class GeminiUsage(TypedDict, total=False):
@@ -26,31 +22,17 @@ class GeminiUsage(TypedDict, total=False):
     totalTokenCount: int
 
 
-def _wire(calls: Sequence[GeminiFunctionCall]) -> list[JsonValue]:
-    return [{"name": c["name"], "arguments": dict(c["args"])} if "args" in c else {"name": c["name"]} for c in calls]
-
-
-def _content(
-    function_calls: Sequence[GeminiFunctionCall] | None, parts: Sequence[GeminiPart] | None
-) -> dict[str, JsonValue]:
-    fields: dict[str, JsonValue] = {}
-    if function_calls is not None:
-        fields["toolCalls"] = _wire(function_calls)
-    if parts is not None:
-        fields["parts"] = [dict(p) for p in parts]
-    return fields
-
-
-class GeminiStub(Stub):
+class GeminiStub(ToolCalls, Stub, ChatApi):
     """Gemini `generateContent`, `streamGenerateContent` and `countTokens`; the model is part of the path."""
 
     def __init__(self, admin: StubAdmin, path: str, model: str) -> None:
-        super().__init__(admin, "POST", path)
+        ToolCalls.__init__(self)
+        Stub.__init__(self, admin, "POST", path)
         self._model = model
         self._finish: str | None = None
         self._usage: GeminiUsage | None = None
         self._ratings: list[JsonValue] = []
-        self._tool_calls: list[JsonValue] = []
+        self._parts: list[JsonValue] = []
 
     def temperature(self, value: float) -> Self:
         return self.match_near("/generationConfig/temperature", value)
@@ -95,36 +77,24 @@ class GeminiStub(Stub):
         self._ratings.append({"category": category, "probability": probability})
         return self
 
-    def reply_text(
-        self,
-        text: str,
-        *,
-        function_calls: Sequence[GeminiFunctionCall] | None = None,
-        parts: Sequence[GeminiPart] | None = None,
-    ) -> RegisteredStub:
-        return self._generate({"text": text} | _content(function_calls, parts))
-
-    def tool_call(self, name: str, arguments: Mapping[str, JsonValue] | None = None, *, id: str | None = None) -> Self:
-        """Adds a function call to the reply."""
-        call: dict[str, JsonValue] = {"name": name, "arguments": dict(arguments or {})}
-        if id is not None:
-            call["id"] = id
-        self._tool_calls.append(call)
+    def part(self, part: GeminiPart) -> Self:
+        """Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`."""
+        self._parts.append(dict(part))
         return self
+
+    def reply_text(self, text: str) -> RegisteredStub:
+        return self._generate({"text": text})
 
     def reply_tool_calls(self) -> RegisteredStub:
         """Replies with the calls added by `tool_call` and no text; raises [MokksyError] if there are none."""
-        if not self._tool_calls:
-            raise MokksyError("reply_tool_calls() needs at least one tool_call()")
+        self._require_tool_calls()
         return self._generate({})
 
-    def reply_function_calls(self, first: GeminiFunctionCall, *rest: GeminiFunctionCall) -> RegisteredStub:
-        """Replies with one or more function calls."""
-        return self._generate(_content([first, *rest], None))
-
-    def reply_parts(self, first: GeminiPart, *rest: GeminiPart) -> RegisteredStub:
-        """Replies with raw `Part` objects."""
-        return self._generate(_content(None, [first, *rest]))
+    def reply_parts(self) -> RegisteredStub:
+        """Replies with the parts added by `part`; raises [MokksyError] if there are none."""
+        if not self._parts:
+            raise MokksyError("reply_parts() needs at least one part()")
+        return self._generate({})
 
     def reply_blocked(self, block_reason: str) -> RegisteredStub:
         """Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`."""
@@ -137,16 +107,9 @@ class GeminiStub(Stub):
             body["cachedContentTokenCount"] = cached
         return self._reply("raw", {"body": json.dumps(body)}, path_suffix=":countTokens")
 
-    def reply_stream(
-        self,
-        chunks: Sequence[str],
-        *,
-        function_calls: Sequence[GeminiFunctionCall] | None = None,
-        parts: Sequence[GeminiPart] | None = None,
-    ) -> RegisteredStub:
+    def reply_stream(self, chunks: Sequence[str]) -> RegisteredStub:
         """The final frame carries the finish reason, any function calls and any parts."""
-        fields: dict[str, JsonValue] = {"chunks": [*chunks]}
-        return self._stream(fields | _content(function_calls, parts))
+        return self._stream({"chunks": [*chunks]})
 
     def reply_blocked_stream(self, block_reason: str) -> RegisteredStub:
         """`reply_blocked` for `streamGenerateContent`."""
@@ -158,26 +121,19 @@ class GeminiStub(Stub):
         return self._reply("raw", fields, priority=1, path_suffix=":(generateContent|streamGenerateContent)")
 
     def _generate(self, fields: dict[str, JsonValue]) -> RegisteredStub:
-        return self._reply("gemini.generate", self._with_options(fields), path_suffix=":generateContent")
+        return self._reply("gemini.generate", fields | self._options(), path_suffix=":generateContent")
 
     def _stream(self, fields: dict[str, JsonValue]) -> RegisteredStub:
-        return self._reply("gemini.generate.stream", self._with_options(fields), path_suffix=":streamGenerateContent")
-
-    def _with_options(self, fields: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        """`fields` plus what every reply of the builder carries; `tool_call` calls go before those of the reply."""
-        explicit = fields.get("toolCalls")
-        calls = [*self._tool_calls, *(explicit if isinstance(explicit, list) else [])]
-        merged: dict[str, JsonValue] = {**fields, **self._options()}
-        if calls:
-            merged["toolCalls"] = calls
-        return merged
+        return self._reply("gemini.generate.stream", fields | self._options(), path_suffix=":streamGenerateContent")
 
     def _options(self) -> dict[str, JsonValue]:
-        options: dict[str, JsonValue] = {"model": self._model}
+        options: dict[str, JsonValue] = {"model": self._model, **self._tool_call_fields()}
         if self._finish is not None:
             options["finishReason"] = self._finish
         if self._usage is not None:
             options["usage"] = cast("dict[str, JsonValue]", dict(self._usage))
+        if self._parts:
+            options["parts"] = [*self._parts]
         if self._ratings:
             options["safetyRatings"] = [*self._ratings]
         return options

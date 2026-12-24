@@ -9,9 +9,9 @@ from google import genai
 from google.genai import errors, types
 from google.oauth2.credentials import Credentials
 
-from mokksy import Gemini, GeminiFunctionCall, MokksyClient
+from mokksy import Gemini, MokksyClient
 
-WEATHER_CALL: GeminiFunctionCall = {"name": "get_weather", "args": {"city": "Tallinn"}}
+WEATHER = {"city": "Tallinn"}
 
 
 def gemini_at(mokksy: MokksyClient, timeout: float = SDK_TIMEOUT) -> genai.Client:
@@ -127,7 +127,7 @@ def test_generate_content_returns_function_calls_in_order(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
     # [PY-70, GEMINI-4, GEMINI-1]
-    stub = mokksy.gemini.generate(model).reply_function_calls(WEATHER_CALL, {"name": "get_time"})
+    stub = mokksy.gemini.generate(model).tool_call("get_weather", WEATHER).tool_call("get_time").reply_tool_calls()
 
     response = generate(client, model, "weather?")
 
@@ -141,7 +141,7 @@ def test_a_stream_sends_the_function_call_in_its_final_chunk(
     mokksy: MokksyClient, client: genai.Client, model: str
 ) -> None:
     # [PY-70, GEMINI-4, GEMINI-1]
-    stub = mokksy.gemini.generate(model).reply_stream(["Checking"], function_calls=[WEATHER_CALL])
+    stub = mokksy.gemini.generate(model).tool_call("get_weather", WEATHER).reply_stream(["Checking"])
 
     parts = stream(client, model, "weather?")
 
@@ -226,7 +226,7 @@ def variant(request: pytest.FixtureRequest, mokksy: MokksyClient) -> Iterator[tu
 def test_function_result_selects_the_follow_up_reply(variant: tuple[Gemini, genai.Client], model: str) -> None:
     # [PY-70, GEMINI-10, GEMINI-2]
     stubs, client = variant
-    stubs.generate(model).reply_function_calls(WEATHER_CALL)
+    stubs.generate(model).tool_call("get_weather", WEATHER).reply_tool_calls()
     follow_up = stubs.generate(model).tool_result("get_weather").tool_result_contains("sunny")
     follow_up.reply_text("It is sunny.")
     chat = client.chats.create(model=model)
@@ -248,10 +248,8 @@ def test_structured_output_usage_safety_and_parts(variant: tuple[Gemini, genai.C
         .usage({"cachedContentTokenCount": 2, "thoughtsTokenCount": 12})
         .finish_reason("SAFETY")
         .safety_rating("HARM_CATEGORY_HARASSMENT", "HIGH")
-        .reply_text(
-            '{"city": "Tallinn"}',
-            parts=[{"inlineData": {"mimeType": "image/png", "data": "AA=="}, "thoughtSignature": "c2ln"}],
-        )
+        .part({"inlineData": {"mimeType": "image/png", "data": "AA=="}, "thoughtSignature": "c2ln"})
+        .reply_text('{"city": "Tallinn"}')
     )
 
     response = generate(

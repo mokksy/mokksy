@@ -1,5 +1,6 @@
 package dev.mokksy.kotlin.client.openai
 
+import dev.mokksy.kotlin.client.ChatApi
 import dev.mokksy.kotlin.client.ChatStub
 import dev.mokksy.kotlin.client.MokksyServer
 import dev.mokksy.kotlin.client.RegisteredStub
@@ -7,10 +8,8 @@ import dev.mokksy.kotlin.client.Stub
 import dev.mokksy.kotlin.client.matcher
 import dev.mokksy.kotlin.client.rows
 import dev.mokksy.kotlin.client.strings
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -45,7 +44,7 @@ public class OpenaiChatStub internal constructor(
     public fun seed(value: Int): OpenaiChatStub = matchValue("/seed", value)
 
     /** A tool result in the history contains `text`. */
-    public fun toolResultContains(text: String): OpenaiChatStub =
+    override fun toolResultContains(text: String): OpenaiChatStub =
         matchContains("/messages/[role=tool]/content", text)
 }
 
@@ -61,9 +60,10 @@ public class OpenaiChatStub internal constructor(
 @Suppress("TooManyFunctions")
 public class ResponsesStub internal constructor(
     server: MokksyServer,
-) : Stub<ResponsesStub>(server, "/v1/responses") {
-    private val toolCalls = mutableListOf<JsonObject>()
-    private var chunkDelay = Duration.ZERO
+) : Stub<ResponsesStub>(server, "/v1/responses"),
+    ChatApi<ResponsesStub> {
+    internal var chunkDelay = Duration.ZERO
+        private set
 
     init {
         // Specificity is compared before priority: an always-true condition offsets the `stream`
@@ -74,55 +74,53 @@ public class ResponsesStub internal constructor(
 
     public fun model(value: String): ResponsesStub = matchValue("/model", value)
 
-    public fun temperature(value: Double): ResponsesStub = matchValue("/temperature", value)
+    public fun temperature(value: Double): ResponsesStub = matchNear("/temperature", value)
 
-    public fun maxOutputTokens(value: Long): ResponsesStub = matchValue("/max_output_tokens", value)
+    public fun topP(value: Double): ResponsesStub = matchNear("/top_p", value)
+
+    override fun maxOutputTokens(value: Long): ResponsesStub = matchValue("/max_output_tokens", value)
 
     public fun instructionsContains(text: String): ResponsesStub = matchContains("/instructions", text)
 
-    public fun userMessageContains(text: String): ResponsesStub = inputContains(text)
+    /** Same as [instructionsContains]. */
+    override fun systemMessageContains(text: String): ResponsesStub = instructionsContains(text)
+
+    override fun userMessageContains(text: String): ResponsesStub = inputContains(text)
 
     /** Any string inside `input` (text, image URL, file id or file name) must contain [text]. */
     public fun inputContains(text: String): ResponsesStub = matchContains("/input", text)
 
     /** A tool result in the history contains `text`. */
-    public fun toolResultContains(text: String): ResponsesStub =
+    override fun toolResultContains(text: String): ResponsesStub =
         matchContains("/input/[type=function_call_output]/output", text)
 
-    public fun delayBetweenChunks(value: Duration): ResponsesStub {
+    override fun delayBetweenChunks(value: Duration): ResponsesStub {
         chunkDelay = value
         return this
     }
 
-    /** Adds a `function_call` output item to the reply; [arguments] is a JSON object. */
-    public fun toolCall(
+    /** Adds a `function_call` output item to the reply; [arguments] is a JSON object, [id] becomes the `call_id`. */
+    override fun toolCall(
         name: String,
         arguments: String,
-    ): ResponsesStub {
-        toolCalls +=
-            buildJsonObject {
-                put("name", name)
-                put("arguments", Json.parseToJsonElement(arguments))
-            }
-        return this
-    }
+        id: String?,
+    ): ResponsesStub = addToolCall(name, arguments, id)
 
     /** Answers requests with `stream` false or omitted. */
-    public suspend fun replyText(text: String): RegisteredStub {
+    override suspend fun replyText(text: String): RegisteredStub {
         return send("openai.responses", extraMatch = listOf(notStreaming())) {
             put("text", text)
             putToolCalls()
         }
     }
 
-    /** Replies with the tool calls added by [toolCall] and no text. For a stream, use `replyStream(emptyList())`. */
-    public suspend fun replyToolCalls(): RegisteredStub {
-        check(toolCalls.isNotEmpty()) { "call toolCall(...) before replyToolCalls()" }
+    override suspend fun replyToolCalls(): RegisteredStub {
+        requireToolCalls()
         return send("openai.responses", extraMatch = listOf(notStreaming())) { putToolCalls() }
     }
 
     /** Server-sent events, one `response.output_text.delta` per chunk; answers only `stream: true`. */
-    public suspend fun replyStream(chunks: List<String>): RegisteredStub {
+    override suspend fun replyStream(chunks: List<String>): RegisteredStub {
         val streaming = matcher("/stream", "equals", JsonPrimitive(true))
         return send("openai.responses.stream", extraMatch = listOf(streaming)) {
             put("chunks", strings(chunks))
@@ -132,10 +130,6 @@ public class ResponsesStub internal constructor(
     }
 
     private fun notStreaming() = matcher("/stream", "equalsOrMissing", JsonPrimitive(false))
-
-    private fun JsonObjectBuilder.putToolCalls() {
-        if (toolCalls.isNotEmpty()) put("toolCalls", JsonArray(toolCalls.toList()))
-    }
 }
 
 /** OpenAI `/v1/embeddings` stubs. */

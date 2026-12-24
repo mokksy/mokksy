@@ -47,6 +47,8 @@ development purposes.
 - External reviewers should not find issues, make up to 3 rounds of internal review and fix before finalising/commit. use stronger model for review and as weak as possible for coding.
 - Ask user if something is unclear
 - Use `git mv` command when renaming files to preserve git history, if possible
+- Apply the `mokksy-development` skill when changing a test client API: same names across providers, same features in
+  every client.
 - Never commit or push changes to git automatically. Always confirm.
 - Ensure new code follows existing code style and design patterns.
 - Use MCP servers, if available, to edit code and run tests. Run terminal commands directly.

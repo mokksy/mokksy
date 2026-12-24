@@ -56,6 +56,14 @@ pub fn str_of<'a>(spec: &'a Value, key: &str) -> Option<&'a str> {
     spec.get(key).and_then(Value::as_str)
 }
 
+/// The optional `text` of a buffered reply, which needs text or a tool call; `kind` names the encoder in the error.
+pub fn optional_text<'a, T>(spec: &'a Value, calls: &[T], kind: &str) -> Result<Option<&'a str>, String> {
+    match str_of(spec, "text") {
+        None if calls.is_empty() => Err(format!("{kind} needs `text` or `toolCalls`")),
+        text => Ok(text),
+    }
+}
+
 /// The required `chunks` array of a streaming reply; it may be empty, but not missing.
 pub fn chunks_of(spec: &Value) -> Result<Vec<String>, String> {
     let chunks = spec.get("chunks").and_then(Value::as_array).ok_or("streaming replies need `chunks`")?;

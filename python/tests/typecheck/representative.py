@@ -1,6 +1,6 @@
 """Representative calls, checked with `pyright --strict`; not collected by pytest."""
 
-from mokksy import JsonValue, MokksyClient, MokksyError, MokksyServer, RecordedRequest, RegisteredStub
+from mokksy import ChatApi, JsonValue, MokksyClient, MokksyError, MokksyServer, RecordedRequest, RegisteredStub
 
 
 def check() -> None:
@@ -35,9 +35,7 @@ def check() -> None:
 
 
 def check_providers(mokksy: MokksyClient) -> None:
-    from mokksy import GeminiFunctionCall
-
-    mokksy.openai.chat().model("m").temperature(0.7).top_p(0.9).seed(1).max_tokens(5).user_message_contains(
+    mokksy.openai.chat().model("m").temperature(0.7).top_p(0.9).seed(1).max_output_tokens(5).user_message_contains(
         "u"
     ).system_message_contains("s").finish_reason("stop").tool_call("f", {"a": 1}).tool_call("g").reply_tool_calls()
     mokksy.openai.chat().model("m").once().delay(1).reply_stream(["a"]).verify(times=0)
@@ -47,22 +45,24 @@ def check_providers(mokksy: MokksyClient) -> None:
     ).input_contains("x").user_message_contains("u").reply_text("t")
     mokksy.openai.embeddings().model("m").input_contains("x").reply_embeddings([0.1], (0.2,))
     mokksy.openai.moderation().model("m").input_contains("x").category("c", 0.5, ["text"]).reply_flagged(True)
-    mokksy.anthropic.messages().model("m").top_k(1).top_p(0.1).max_tokens(3).reply_text("t")
+    mokksy.anthropic.messages().model("m").top_k(1).top_p(0.1).max_output_tokens(3).reply_text("t")
     typed_args: dict[str, int] = {"a": 1}
-    calls: list[GeminiFunctionCall] = [
-        {"name": "f", "args": {"a": None}},
-        {"name": "g"},
-        {"name": "h", "args": typed_args},
+    gemini = mokksy.gemini.generate("m", api_version="v1").top_k(3).seed(1).finish_reason("STOP")
+    gemini.part({"thought": True, "text": "t"}).tool_call("h", typed_args).reply_text("t")
+    gemini.reply_parts()
+    chats: list[ChatApi] = [
+        mokksy.openai.chat(),
+        mokksy.openai.responses(),
+        mokksy.anthropic.messages(),
+        mokksy.ollama.chat(),
+        gemini,
     ]
-    gemini = (
-        mokksy.gemini.generate("m", api_version="v1").temperature(0.1).top_p(0.1).top_k(3).seed(1).max_output_tokens(1)
-    )
-    gemini.system_message_contains("s").user_message_contains("u").finish_reason("STOP").reply_text(
-        "t", function_calls=calls
-    )
-    mokksy.gemini.generate("m").reply_function_calls({"name": "f"}, {"name": "g"})
-    mokksy.gemini.generate("m").reply_stream(["a"], function_calls=calls)
-    mokksy.ollama.chat().model("m").temperature(0.1).top_k(1).seed(1).max_tokens(1).tool_call("f").reply_tool_calls()
+    for chat in chats:
+        chat.max_output_tokens(1).tool_call("f", {"a": None}, id="c").reply_tool_calls()
+        chat.user_message_contains("u").system_message_contains("s").tool_result_contains("r").reply_stream(["a"])
+    mokksy.ollama.chat().model("m").temperature(0.1).top_k(1).seed(1).max_output_tokens(1).tool_call(
+        "f"
+    ).reply_tool_calls()
     mokksy.ollama.generate().prompt_contains("p").system_contains("s").reply_stream(["a"])
     mokksy.ollama.embed().input_contains("x").reply_embeddings([1.0])
     mokksy.mcp().method("tools/call").tool_name("t").prompt_name("p").resource_uri("u").reply_tool_text("x")

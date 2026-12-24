@@ -7,11 +7,13 @@ import pytest
 from fake_admin import FakeAdmin
 
 from mokksy._a2a import A2AStub
-from mokksy._anthropic import AnthropicMessagesStub
+from mokksy._anthropic import Anthropic, AnthropicMessagesStub
+from mokksy._chat import ChatApi
+from mokksy._errors import MokksyError
 from mokksy._gemini import Gemini
 from mokksy._mcp import McpStub
 from mokksy._ollama import Ollama
-from mokksy._openai import ModerationStub, OpenAIChatStub
+from mokksy._openai import ModerationStub, OpenAI, OpenAIChatStub
 from mokksy._streams import Framing, StreamScript, StreamStub
 from mokksy._stub import HttpStub, RegisteredStub, StubAdmin
 
@@ -73,9 +75,105 @@ def test_stream_and_moderation_defaults(fake_registry: FakeAdmin) -> None:
     ]
 
 
-def test_ollama_tool_call_id(fake_registry: FakeAdmin) -> None:
-    # [CLIENT-24, SRV-85]
-    Ollama(fake_registry).chat().tool_call("weather", {"city": "Tallinn"}, id="call-1").reply_tool_calls()
-    assert payloads(fake_registry)[0]["respond"]["toolCalls"] == [
-        {"name": "weather", "arguments": {"city": "Tallinn"}, "id": "call-1"}
+CHAT_BUILDERS: dict[str, Callable[[StubAdmin], ChatApi]] = {
+    "openai.chat": lambda a: OpenAI(a).chat().temperature(0.5).top_p(0.9),
+    "openai.responses": lambda a: OpenAI(a).responses().temperature(0.5).top_p(0.9),
+    "anthropic.messages": lambda a: Anthropic(a).messages().temperature(0.5).top_p(0.9),
+    "gemini.generate": lambda a: Gemini(a).generate("m").temperature(0.5).top_p(0.9),
+    "ollama.chat": lambda a: Ollama(a).chat().temperature(0.5).top_p(0.9),
+}
+
+
+# The request fields of the matchers: temperature, top_p, max_output_tokens, user message, system message, tool result.
+MATCH_PATHS = {
+    "openai.chat": [
+        "/temperature",
+        "/top_p",
+        "/max_completion_tokens",
+        "/messages/[role=user]/content",
+        "/messages/[role=system]/content",
+        "/messages/[role=tool]/content",
+    ],
+    "openai.responses": [
+        "/temperature",
+        "/top_p",
+        "/max_output_tokens",
+        "/input",
+        "/instructions",
+        "/input/[type=function_call_output]/output",
+    ],
+    "anthropic.messages": [
+        "/temperature",
+        "/top_p",
+        "/max_tokens",
+        "/messages/[role=user]/content",
+        "/system",
+        "/messages/*/content/[type=tool_result]/content",
+    ],
+    "gemini.generate": [
+        "/generationConfig/temperature",
+        "/generationConfig/topP",
+        "/generationConfig/maxOutputTokens",
+        "/contents/[role=user]/parts",
+        "/systemInstruction",
+        "/contents/*/parts/*/functionResponse/response",
+    ],
+    "ollama.chat": [
+        "/options/temperature",
+        "/options/top_p",
+        "/options/num_predict",
+        "/messages/[role=user]/content",
+        "/messages/[role=system]/content",
+        "/messages/[role=tool]/content",
+    ],
+}
+
+
+@pytest.mark.parametrize("kind", CHAT_BUILDERS)
+def test_common_chat_api(kind: str, fake_registry: FakeAdmin) -> None:
+    # [CLIENT-68, CLIENT-24, SRV-85]
+    chat = (
+        CHAT_BUILDERS[kind](fake_registry)
+        .max_output_tokens(7)
+        .user_message_contains("weather")
+        .system_message_contains("brief")
+        .tool_result_contains("sunny")
+        .delay_between_chunks(0.005)
+        .tool_call("weather", {"city": "Tallinn"}, id="call-1")
+        .tool_call("time")
+    )
+    chat.reply_tool_calls()
+    chat.reply_text("Checking")
+    chat.reply_stream(["Checking"])
+
+    replies = [s["respond"] for s in payloads(fake_registry)]
+    assert [(r["kind"], r.get("text"), r.get("chunks")) for r in replies] == [
+        (kind, None, None),
+        (kind, "Checking", None),
+        (f"{kind}.stream", None, ["Checking"]),
     ]
+    for reply in replies:
+        assert reply["toolCalls"] == [
+            {"name": "weather", "arguments": {"city": "Tallinn"}, "id": "call-1"},
+            {"name": "time", "arguments": {}},
+        ]
+    assert replies[2]["chunkDelayMs"] == 5
+    conditions: list[dict[str, Any]] = [
+        {"near": 0.5},
+        {"near": 0.9},
+        {"equals": 7},
+        {"contains": "weather"},
+        {"contains": "brief"},
+        {"contains": "sunny"},
+    ]
+    expected = [{"path": path, **condition} for path, condition in zip(MATCH_PATHS[kind], conditions, strict=True)]
+    for stub in payloads(fake_registry):
+        assert stub["match"][:6] == expected
+
+
+@pytest.mark.parametrize("kind", CHAT_BUILDERS)
+def test_reply_tool_calls_without_tool_calls_fails(kind: str, fake_registry: FakeAdmin) -> None:
+    # [CLIENT-24]
+    with pytest.raises(MokksyError, match="tool_call"):
+        CHAT_BUILDERS[kind](fake_registry).reply_tool_calls()
+    assert fake_registry.registered == []

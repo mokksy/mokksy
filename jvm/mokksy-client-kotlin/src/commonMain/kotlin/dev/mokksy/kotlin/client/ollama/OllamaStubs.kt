@@ -1,12 +1,12 @@
 package dev.mokksy.kotlin.client.ollama
 
+import dev.mokksy.kotlin.client.ChatApi
 import dev.mokksy.kotlin.client.MokksyServer
 import dev.mokksy.kotlin.client.RegisteredStub
 import dev.mokksy.kotlin.client.Stub
 import dev.mokksy.kotlin.client.matcher
 import dev.mokksy.kotlin.client.rows
 import dev.mokksy.kotlin.client.strings
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
@@ -38,15 +38,15 @@ public abstract class OllamaStub<S : OllamaStub<S>> internal constructor(
 
     public fun model(value: String): S = matchValue("/model", value)
 
-    public fun temperature(value: Double): S = matchValue("/options/temperature", value)
+    public fun temperature(value: Double): S = matchNear("/options/temperature", value)
 
     public fun seed(value: Int): S = matchValue("/options/seed", value)
 
-    public fun topP(value: Double): S = matchValue("/options/top_p", value)
+    public fun topP(value: Double): S = matchNear("/options/top_p", value)
 
     public fun topK(value: Int): S = matchValue("/options/top_k", value)
 
-    public fun maxTokens(value: Int): S = matchValue("/options/num_predict", value)
+    public fun maxOutputTokens(value: Long): S = matchValue("/options/num_predict", value)
 
     public fun stream(value: Boolean): S = matchEquals("/stream", value.toString())
 
@@ -55,8 +55,6 @@ public abstract class OllamaStub<S : OllamaStub<S>> internal constructor(
         return this as S
     }
 
-    internal open fun JsonObjectBuilder.extraFields() = Unit
-
     init {
         errorPriority = 1
         errorMatch = listOf(matcher("method", "equals", JsonPrimitive("POST")))
@@ -64,17 +62,24 @@ public abstract class OllamaStub<S : OllamaStub<S>> internal constructor(
 
     /** Answers `stream: false` only; a request without the flag streams (Ollama default). */
     public suspend fun replyText(text: String): RegisteredStub {
-        return send(kind, extraMatch = listOf(matcher("/stream", "equals", JsonPrimitive(false)))) {
+        return replyBuffered {
             put("text", text)
-            extraFields()
+            putToolCalls()
         }
     }
+
+    internal suspend fun replyBuffered(fields: JsonObjectBuilder.() -> Unit): RegisteredStub =
+        send(
+            kind,
+            extraMatch = listOf(matcher("/stream", "equals", JsonPrimitive(false))),
+            fields = fields,
+        )
 
     /** Answers `stream: true` or no flag. */
     public suspend fun replyStream(chunks: List<String>): RegisteredStub {
         return send("$kind.stream", extraMatch = listOf(matcher("/stream", "equalsOrMissing", JsonPrimitive(true)))) {
             put("chunks", strings(chunks))
-            extraFields()
+            putToolCalls()
             putChunkDelay(chunkDelay)
         }
     }
@@ -83,12 +88,12 @@ public abstract class OllamaStub<S : OllamaStub<S>> internal constructor(
 /** Ollama `/api/chat` stub. */
 public class OllamaChatStub internal constructor(
     server: MokksyServer,
-) : OllamaStub<OllamaChatStub>(server, "/api/chat", "ollama.chat") {
-    private var toolCallsJson: String? = null
+) : OllamaStub<OllamaChatStub>(server, "/api/chat", "ollama.chat"),
+    ChatApi<OllamaChatStub> {
+    override fun userMessageContains(text: String): OllamaChatStub =
+        matchContains("/messages/[role=user]/content", text)
 
-    public fun userMessageContains(text: String): OllamaChatStub = matchContains("/messages/[role=user]/content", text)
-
-    public fun systemMessageContains(text: String): OllamaChatStub =
+    override fun systemMessageContains(text: String): OllamaChatStub =
         matchContains("/messages/[role=system]/content", text)
 
     /**
@@ -99,17 +104,19 @@ public class OllamaChatStub internal constructor(
         matchValue("/messages/[role=tool]/tool_name", name)
 
     /** A tool result in the history contains `text`. */
-    public fun toolResultContains(text: String): OllamaChatStub =
+    override fun toolResultContains(text: String): OllamaChatStub =
         matchContains("/messages/[role=tool]/content", text)
 
-    /**
-     * Native tool calls to attach to the assistant message: a JSON array of `{name, arguments?, id?}` objects
-     * (`arguments` is an object; `id` is optional).
-     */
-    public fun toolCalls(json: String): OllamaChatStub = apply { toolCallsJson = json }
+    override fun toolCall(
+        name: String,
+        arguments: String,
+        id: String?,
+    ): OllamaChatStub = addToolCall(name, arguments, id)
 
-    override fun JsonObjectBuilder.extraFields() {
-        toolCallsJson?.let { put("toolCalls", Json.parseToJsonElement(it)) }
+    /** Answers `stream: false` only; for a stream, use `replyStream(emptyList())`. */
+    override suspend fun replyToolCalls(): RegisteredStub {
+        requireToolCalls()
+        return replyBuffered { putToolCalls() }
     }
 }
 

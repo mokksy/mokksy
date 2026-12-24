@@ -50,7 +50,7 @@ internal class ResponsesFileInputNegativeTest {
             containsInputFileWithNamed(filename)
             containsInputFileWithId(fileId)
         } responds {
-            assistantContent = "The file is an image."
+            text = "The file is an image."
         }
     }
 

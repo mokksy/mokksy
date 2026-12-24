@@ -105,7 +105,8 @@ mokksy.ollama.chat().model("llama3.2").reply_text("Hi")
 mokksy.mcp().method("tools/call").tool_name("add").reply_tool_text("3")
 ```
 
-OpenAI and Anthropic chat builders also have `temperature`, `top_p`, `max_tokens`, `system_message_contains` and `finish_reason`; the
+The chat builders of every provider share `max_output_tokens`, `user_message_contains`, `system_message_contains`,
+`tool_result_contains` and `tool_call` (see `ChatApi`), and also match `temperature` and `top_p`. On all but Gemini,
 `reply_text` answers `stream: false` requests and `reply_stream(chunks)` answers `stream: true` ones.
 
 ## Streams

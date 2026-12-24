@@ -1,17 +1,39 @@
-public abstract class dev/mokksy/kotlin/client/ChatStub : dev/mokksy/kotlin/client/Stub {
-	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/ChatStub;
+public abstract interface class dev/mokksy/kotlin/client/ChatApi {
+	public abstract fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public abstract fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public abstract fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public abstract fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public static synthetic fun toolCall$default (Ldev/mokksy/kotlin/client/ChatApi;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/kotlin/client/ChatApi;
+	public abstract fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public abstract fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+}
+
+public final class dev/mokksy/kotlin/client/ChatApi$DefaultImpls {
+	public static synthetic fun toolCall$default (Ldev/mokksy/kotlin/client/ChatApi;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/kotlin/client/ChatApi;
+}
+
+public abstract class dev/mokksy/kotlin/client/ChatStub : dev/mokksy/kotlin/client/Stub, dev/mokksy/kotlin/client/ChatApi {
+	public synthetic fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/ChatStub;
 	public final fun finishReason (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
-	public final fun maxTokens (J)Ldev/mokksy/kotlin/client/ChatStub;
+	public synthetic fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/ChatStub;
 	public final fun messageId (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
 	public final fun model (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
-	public final fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
+	public fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public synthetic fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
 	public final fun temperature (D)Ldev/mokksy/kotlin/client/ChatStub;
-	public final fun toolCall (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
+	public synthetic fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
 	public final fun topP (D)Ldev/mokksy/kotlin/client/ChatStub;
-	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
+	public synthetic fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
 }
 
 public final class dev/mokksy/kotlin/client/DslKt {
@@ -115,12 +137,10 @@ public final class dev/mokksy/kotlin/client/RegisteredStub {
 
 public final class dev/mokksy/kotlin/client/Reply {
 	public fun <init> ()V
-	public final fun getAssistantContent ()Ljava/lang/String;
 	public final fun getDelay-UwyO8pc ()J
 	public final fun getFinishReason ()Ljava/lang/String;
 	public final fun getMessageId ()Ljava/lang/String;
 	public final fun getText ()Ljava/lang/String;
-	public final fun setAssistantContent (Ljava/lang/String;)V
 	public final fun setDelay-LRDsOJo (J)V
 	public final fun setFinishReason (Ljava/lang/String;)V
 	public final fun setMessageId (Ljava/lang/String;)V
@@ -143,14 +163,12 @@ public final class dev/mokksy/kotlin/client/StreamReply {
 	public final fun getDelayBetweenChunks-UwyO8pc ()J
 	public final fun getFinishReason ()Ljava/lang/String;
 	public final fun getMessageId ()Ljava/lang/String;
-	public final fun getResponseChunks ()Ljava/util/List;
 	public final fun getResponseFlow ()Lkotlinx/coroutines/flow/Flow;
 	public final fun setChunks (Ljava/util/List;)V
 	public final fun setDelay-LRDsOJo (J)V
 	public final fun setDelayBetweenChunks-LRDsOJo (J)V
 	public final fun setFinishReason (Ljava/lang/String;)V
 	public final fun setMessageId (Ljava/lang/String;)V
-	public final fun setResponseChunks (Ljava/util/List;)V
 	public final fun setResponseFlow (Lkotlinx/coroutines/flow/Flow;)V
 }
 
@@ -304,19 +322,20 @@ public final class dev/mokksy/kotlin/client/anthropic/Anthropic {
 }
 
 public final class dev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub : dev/mokksy/kotlin/client/ChatStub {
-	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub;
+	public synthetic fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub;
 	public final fun topK (J)Ldev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub;
 	public final fun userId (Ljava/lang/String;)Ldev/mokksy/kotlin/client/anthropic/AnthropicMessagesStub;
 }
 
 public final class dev/mokksy/kotlin/client/anthropic/AnthropicSpec {
-	public final fun getMaxTokens ()Ljava/lang/Long;
+	public final fun getMaxOutputTokens ()Ljava/lang/Long;
 	public final fun getModel ()Ljava/lang/String;
 	public final fun getTemperature ()Ljava/lang/Double;
 	public final fun getTopK ()Ljava/lang/Long;
 	public final fun getTopP ()Ljava/lang/Double;
 	public final fun getUserId ()Ljava/lang/String;
-	public final fun setMaxTokens (Ljava/lang/Long;)V
+	public final fun setMaxOutputTokens (Ljava/lang/Long;)V
 	public final fun setModel (Ljava/lang/String;)V
 	public final fun setTemperature (Ljava/lang/Double;)V
 	public final fun setTopK (Ljava/lang/Long;)V
@@ -352,56 +371,38 @@ public final class dev/mokksy/kotlin/client/gemini/GeminiEmbedStub : dev/mokksy/
 	public final fun taskType (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiEmbedStub;
 }
 
-public final class dev/mokksy/kotlin/client/gemini/GeminiReply {
-	public fun <init> ()V
-	public final fun getContent ()Ljava/lang/String;
-	public final fun getDelay-UwyO8pc ()J
-	public final fun getFinishReason ()Ljava/lang/String;
-	public final fun setContent (Ljava/lang/String;)V
-	public final fun setDelay-LRDsOJo (J)V
-	public final fun setFinishReason (Ljava/lang/String;)V
-}
-
-public final class dev/mokksy/kotlin/client/gemini/GeminiStreamReply {
-	public fun <init> ()V
-	public final fun getDelay-UwyO8pc ()J
-	public final fun getDelayBetweenChunks-UwyO8pc ()J
-	public final fun getFinishReason ()Ljava/lang/String;
-	public final fun getResponseChunks ()Ljava/util/List;
-	public final fun getResponseFlow ()Lkotlinx/coroutines/flow/Flow;
-	public final fun setDelay-LRDsOJo (J)V
-	public final fun setDelayBetweenChunks-LRDsOJo (J)V
-	public final fun setFinishReason (Ljava/lang/String;)V
-	public final fun setResponseChunks (Ljava/util/List;)V
-	public final fun setResponseFlow (Lkotlinx/coroutines/flow/Flow;)V
-}
-
-public final class dev/mokksy/kotlin/client/gemini/GeminiStub : dev/mokksy/kotlin/client/Stub {
+public final class dev/mokksy/kotlin/client/gemini/GeminiStub : dev/mokksy/kotlin/client/Stub, dev/mokksy/kotlin/client/ChatApi {
 	public static final field Companion Ldev/mokksy/kotlin/client/gemini/GeminiStub$Companion;
-	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public synthetic fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun finishReason (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
-	public final fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public synthetic fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun modelVersion (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun part (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun replyBlocked (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyBlockedStream (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyParts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyTokenCount (JLjava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun replyTokenCount$default (Ldev/mokksy/kotlin/client/gemini/GeminiStub;JLjava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun safetyRating (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun seed (J)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
-	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public synthetic fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun temperature (D)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
-	public final fun toolCall (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public synthetic fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun toolResult (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
-	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public synthetic fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun topK (D)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun topP (D)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 	public final fun usage (Lkotlinx/serialization/json/JsonObject;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
-	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
+	public synthetic fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiStub;
 }
 
 public final class dev/mokksy/kotlin/client/gemini/GeminiStub$Companion {
@@ -425,12 +426,19 @@ public final class dev/mokksy/kotlin/client/ollama/Ollama {
 	public final fun generate ()Ldev/mokksy/kotlin/client/ollama/OllamaGenerateStub;
 }
 
-public final class dev/mokksy/kotlin/client/ollama/OllamaChatStub : dev/mokksy/kotlin/client/ollama/OllamaStub {
-	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
-	public final fun toolCalls (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
+public final class dev/mokksy/kotlin/client/ollama/OllamaChatStub : dev/mokksy/kotlin/client/ollama/OllamaStub, dev/mokksy/kotlin/client/ChatApi {
+	public synthetic fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public synthetic fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public synthetic fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
+	public synthetic fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
 	public final fun toolResult (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
-	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
-	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
+	public synthetic fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
+	public synthetic fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaChatStub;
 }
 
 public final class dev/mokksy/kotlin/client/ollama/OllamaDslKt {
@@ -451,7 +459,7 @@ public final class dev/mokksy/kotlin/client/ollama/OllamaGenerateStub : dev/mokk
 
 public abstract class dev/mokksy/kotlin/client/ollama/OllamaStub : dev/mokksy/kotlin/client/Stub {
 	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/ollama/OllamaStub;
-	public final fun maxTokens (I)Ldev/mokksy/kotlin/client/ollama/OllamaStub;
+	public final fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/ollama/OllamaStub;
 	public final fun model (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ollama/OllamaStub;
 	public final fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -504,51 +512,55 @@ public final class dev/mokksy/kotlin/client/openai/OpenAi {
 
 public final class dev/mokksy/kotlin/client/openai/OpenaiChatStub : dev/mokksy/kotlin/client/ChatStub {
 	public final fun seed (I)Ldev/mokksy/kotlin/client/openai/OpenaiChatStub;
-	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/OpenaiChatStub;
+	public synthetic fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/OpenaiChatStub;
 }
 
 public final class dev/mokksy/kotlin/client/openai/OpenaiDslKt {
 	public static final fun responds (Ldev/mokksy/kotlin/client/openai/EmbeddingsStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun responds (Ldev/mokksy/kotlin/client/openai/ModerationStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun responds (Ldev/mokksy/kotlin/client/openai/ResponsesStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun respondsStream (Ldev/mokksy/kotlin/client/openai/ResponsesStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun responses (Ldev/mokksy/kotlin/client/openai/OpenAi;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
-}
-
-public final class dev/mokksy/kotlin/client/openai/ResponsesReply {
-	public fun <init> ()V
-	public final fun getAssistantContent ()Ljava/lang/String;
-	public final fun getDelay-UwyO8pc ()J
-	public final fun setAssistantContent (Ljava/lang/String;)V
-	public final fun setDelay-LRDsOJo (J)V
 }
 
 public final class dev/mokksy/kotlin/client/openai/ResponsesSpec {
 	public final fun containsInputFileWithId (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun containsInputFileWithNamed (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun containsInputImageWithUrl (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
-	public final fun getMaxTokens ()Ljava/lang/Long;
+	public final fun getMaxOutputTokens ()Ljava/lang/Long;
 	public final fun getModel ()Ljava/lang/String;
 	public final fun getTemperature ()Ljava/lang/Double;
+	public final fun getTopP ()Ljava/lang/Double;
 	public final fun instructionsContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
-	public final fun setMaxTokens (Ljava/lang/Long;)V
+	public final fun setMaxOutputTokens (Ljava/lang/Long;)V
 	public final fun setModel (Ljava/lang/String;)V
 	public final fun setTemperature (Ljava/lang/Double;)V
+	public final fun setTopP (Ljava/lang/Double;)V
 	public final fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 }
 
-public final class dev/mokksy/kotlin/client/openai/ResponsesStub : dev/mokksy/kotlin/client/Stub {
-	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+public final class dev/mokksy/kotlin/client/openai/ResponsesStub : dev/mokksy/kotlin/client/Stub, dev/mokksy/kotlin/client/ChatApi {
+	public synthetic fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun inputContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun instructionsContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
-	public final fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+	public synthetic fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun maxOutputTokens (J)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun model (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
-	public final fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyStream (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyToolCalls (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public synthetic fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun systemMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 	public final fun temperature (D)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
-	public final fun toolCall (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
-	public final fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
-	public final fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+	public synthetic fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolCall (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+	public synthetic fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun toolResultContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+	public final fun topP (D)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
+	public synthetic fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatApi;
+	public fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/openai/ResponsesStub;
 }
 

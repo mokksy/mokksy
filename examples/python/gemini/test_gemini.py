@@ -14,7 +14,7 @@ def post(mokksy: MokksyClient, path: str, body: dict[str, Any]) -> Any:
 # [GEMINI-4, GEMINI-10]
 # snips-start: gemini_function_calling
 def test_function_calling(mokksy: MokksyClient) -> None:
-    mokksy.gemini.generate(MODEL).reply_function_calls({"name": "get_weather", "args": {"city": "Tallinn"}})
+    mokksy.gemini.generate(MODEL).tool_call("get_weather", {"city": "Tallinn"}).reply_tool_calls()
     # wins once the history holds the result of the function
     mokksy.gemini.generate(MODEL).tool_result("get_weather").reply_text("It is sunny.")
 

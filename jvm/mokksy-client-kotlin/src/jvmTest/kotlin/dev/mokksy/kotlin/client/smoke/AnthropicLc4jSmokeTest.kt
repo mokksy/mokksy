@@ -19,7 +19,7 @@ internal class AnthropicLc4jSmokeTest : ScopedMokksyTest() {
         mokksy.anthropic().messages {
             model = modelName
             userMessageContains("Lc4j anthropic smoke")
-        } responds { assistantContent = "Hello" }
+        } responds { text = "Hello" }
         val model = AnthropicChatModel.builder().apiKey("foo").baseUrl(mokksy.baseUrl() + "/v1")
             .modelName(modelName).build()
 

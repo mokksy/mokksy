@@ -1,6 +1,9 @@
 package dev.mokksy.kotlin.client.openai
 
 import dev.mokksy.kotlin.client.RegisteredStub
+import dev.mokksy.kotlin.client.Reply
+import dev.mokksy.kotlin.client.StreamReply
+import kotlinx.coroutines.flow.toList
 import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.Duration as KDuration
 
@@ -39,18 +42,20 @@ public suspend infix fun ModerationStub.responds(block: ModerationReply.() -> Un
 public class ResponsesSpec internal constructor(internal val stub: ResponsesStub) {
     public var model: String? = null
     public var temperature: Double? = null
-    public var maxTokens: Long? = null
+    public var topP: Double? = null
+    public var maxOutputTokens: Long? = null
 
     // applied once, after the block, so that the last assignment wins
     internal fun applyProperties() {
         model?.let(stub::model)
         temperature?.let(stub::temperature)
-        maxTokens?.let(stub::maxOutputTokens)
+        topP?.let(stub::topP)
+        maxOutputTokens?.let(stub::maxOutputTokens)
     }
 
     public fun instructionsContains(text: String): ResponsesStub = stub.instructionsContains(text)
 
-    public fun systemMessageContains(text: String): ResponsesStub = stub.instructionsContains(text)
+    public fun systemMessageContains(text: String): ResponsesStub = stub.systemMessageContains(text)
 
     public fun userMessageContains(text: String): ResponsesStub = stub.userMessageContains(text)
 
@@ -61,15 +66,24 @@ public class ResponsesSpec internal constructor(internal val stub: ResponsesStub
     public fun containsInputFileWithId(id: String): ResponsesStub = stub.inputContains(id)
 }
 
-public class ResponsesReply {
-    public var assistantContent: String = ""
-    public var delay: KDuration = ZERO
-}
+private const val UNSUPPORTED = "Responses stubs support neither finishReason nor messageId"
 
 public fun OpenAi.responses(block: ResponsesSpec.() -> Unit): ResponsesStub =
     responses().also { ResponsesSpec(it).apply(block).applyProperties() }
 
-public suspend infix fun ResponsesStub.responds(block: ResponsesReply.() -> Unit): RegisteredStub {
-    val r = ResponsesReply().also { it.delay = initialDelay }.apply(block)
-    return delay(r.delay).replyText(r.assistantContent)
+public suspend infix fun ResponsesStub.responds(block: Reply.() -> Unit): RegisteredStub {
+    val r = Reply().also { it.delay = initialDelay }.apply(block)
+    require(r.finishReason == null && r.messageId == null) { UNSUPPORTED }
+    return delay(r.delay).replyText(r.text)
+}
+
+public suspend infix fun ResponsesStub.respondsStream(block: StreamReply.() -> Unit): RegisteredStub {
+    val r =
+        StreamReply().also {
+            it.delay = initialDelay
+            it.delayBetweenChunks = chunkDelay
+        }.apply(block)
+    require(r.finishReason == null && r.messageId == null) { UNSUPPORTED }
+    val chunks = r.responseFlow?.toList() ?: r.chunks
+    return delay(r.delay).delayBetweenChunks(r.delayBetweenChunks).replyStream(chunks)
 }

@@ -1,7 +1,7 @@
 //! Ollama wire format: `/api/chat`, `/api/generate` (NDJSON streaming) and `/api/embed`.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{chunks_of, model_of, now, str_of, tool_calls_of};
+use mokksy_core::spec::{chunks_of, model_of, now, optional_text, str_of, tool_calls_of};
 use serde_json::{json, Value};
 
 /// RFC 3339 UTC timestamp from epoch seconds (civil-from-days, no date dependency).
@@ -75,10 +75,7 @@ const EMBED_FIELDS: &[(&str, Field)] = &[("embeddings", Field::Array), ("model",
 pub fn register(r: &mut Registry) {
     r.add_checked("ollama.chat", CHAT_FIELDS, |spec, req, _| {
         let calls = tool_calls(spec)?;
-        let text = str_of(spec, "text");
-        if text.is_none() && calls.is_empty() {
-            return Err("ollama.chat needs `text` or `toolCalls`".into());
-        }
+        let text = optional_text(spec, &calls, "ollama.chat")?;
         Ok(Plan::Body {
             status: 200,
             content_type: "application/json".into(),

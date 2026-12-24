@@ -1,5 +1,6 @@
 package dev.mokksy.client.gemini;
 
+import dev.mokksy.client.ChatApi;
 import dev.mokksy.client.MokksyServer;
 import dev.mokksy.client.RegisteredStub;
 import dev.mokksy.client.Stub;
@@ -12,12 +13,11 @@ import java.util.ArrayList;
  * Gemini {@code generateContent} / {@code streamGenerateContent} stubs. Obtain by model with
  * {@link Gemini#model(String)}, or with a concrete path (see {@link #vertexPath}) that already names the action.
  */
-public final class GeminiStub extends Stub<GeminiStub> {
+public final class GeminiStub extends Stub<GeminiStub> implements ChatApi<GeminiStub> {
   private String finishReason;
   private String modelVersion;
   private Duration chunkDelay = Duration.ZERO;
   private final boolean byModel;
-  private final List<String> toolCalls = new ArrayList<>();
   private final List<String> parts = new ArrayList<>();
   private final List<String> safetyRatings = new ArrayList<>();
   private String usage;
@@ -72,15 +72,12 @@ public final class GeminiStub extends Stub<GeminiStub> {
   public GeminiStub modelVersion(String v) { this.modelVersion = v; return this; }
   public GeminiStub delayBetweenChunks(Duration v) { this.chunkDelay = v; return this; }
 
-  /** Adds a function call with JSON object arguments, e.g. {@code toolCall("weather", "{}")}. */
-  public GeminiStub toolCall(String name, String argumentsJson) {
-    toolCalls.add("{\"name\":" + json(name) + ",\"arguments\":" + argumentsJson + "}");
-    return this;
-  }
+  @Override
+  public GeminiStub toolCall(String name, String argumentsJson, String id) { return addToolCall(name, argumentsJson, id); }
 
-  /** Replies with the calls added by {@link #toolCall(String, String)}. */
+  @Override
   public RegisteredStub replyToolCalls() {
-    if (toolCalls.isEmpty()) throw new IllegalStateException("call toolCall(...) before replyToolCalls()");
+    requireToolCalls();
     return send("gemini.generate", extras().substring(1), suffix(":generateContent"), 0);
   }
 
@@ -135,7 +132,7 @@ public final class GeminiStub extends Stub<GeminiStub> {
   private String suffix(String action) { return byModel ? action : ""; }
 
   private String extras() {
-    return (toolCalls.isEmpty() ? "" : ",\"toolCalls\":[" + String.join(",", toolCalls) + "]")
+    return toolCallsField()
         + (parts.isEmpty() ? "" : ",\"parts\":[" + String.join(",", parts) + "]")
         + (safetyRatings.isEmpty() ? "" : ",\"safetyRatings\":[" + String.join(",", safetyRatings) + "]")
         + (usage == null ? "" : ",\"usage\":" + usage)

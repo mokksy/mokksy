@@ -117,6 +117,10 @@ await mokksy.openaiChat().model("gpt-6-luna").userMessageContains("hello").reply
 server.close();
 ```
 
+The chat builders of OpenAI, Anthropic, Gemini and Ollama implement `ChatApi`, so the same method names work for each
+provider, and in each client. For example, `toolCall(name, arguments)` then `replyToolCalls()` asks for a tool call
+(Python: `tool_call`, `reply_tool_calls`).
+
 Add one dependency; it brings `mokksy-server`, so there is nothing to install:
 
 ```kotlin
@@ -353,7 +357,7 @@ mokksy.openai().chat().userMessageContains("weather")
     .toolCall("get_weather", "{\"city\":\"Tallinn\"}")
     .replyToolCalls();                                  // streaming: replyStream(List.of())
 mokksy.openai().chat().userMessageContains("weather")
-    .matchContains("/messages/[role=tool]/content", "sunny")
+    .toolResultContains("sunny")
     .replyText("It is sunny");
 ```
 
@@ -365,8 +369,8 @@ mokksy.openai().responses().userMessageContains("weather")
     .replyToolCalls();                                  // streaming: replyStream(List.of())
 ```
 
-`anthropic().messages()` has the same methods; match its tool result with `matchContains("", "tool_result")`. The Kotlin
-and TypeScript clients have `toolCall` and `replyToolCalls` too. In raw JSON the field is `"toolCalls": [{"name": "get_weather", "arguments": {...}}]`, with an
+`anthropic().messages()`, `gemini().model(...)` and `ollama().chat()` have the same methods, and so do the Kotlin,
+TypeScript and Python clients. In raw JSON the field is `"toolCalls": [{"name": "get_weather", "arguments": {...}}]`, with an
 optional `id`, on `openai.chat`, `anthropic.messages`, `gemini.generate`, `ollama.chat` and their `.stream` kinds
 (Gemini and Ollama send an `id` only when set). Every LLM kind uses the same reply field names: `text`,
 `chunks`, `toolCalls`, `finishReason`, `messageId`, `model`; `openai.responses` and its `.stream` kind also take

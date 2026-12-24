@@ -11,22 +11,24 @@ public class Reply {
     public var finishReason: String? = null
     public var messageId: String? = null
     public var delay: KDuration = ZERO
-
-    /** Legacy Anthropic names. */
-    public var assistantContent: String by ::text
 }
 
 public class StreamReply {
-    public var chunks: List<String> = emptyList()
+    internal var explicitChunks: List<String>? = null
+        private set
+
+    public var chunks: List<String>
+        get() = explicitChunks.orEmpty()
+        set(value) {
+            explicitChunks = value
+        }
+
     public var finishReason: String? = null
     public var messageId: String? = null
     /** Collected in full when the stub is registered, so it must be finite; use [delayBetweenChunks] for timing. */
     public var responseFlow: kotlinx.coroutines.flow.Flow<String>? = null
     public var delay: KDuration = ZERO
     public var delayBetweenChunks: KDuration = ZERO
-
-    /** Legacy Anthropic names. */
-    public var responseChunks: List<String> by ::chunks
 }
 
 public class ErrorReply {

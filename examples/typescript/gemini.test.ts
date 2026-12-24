@@ -26,7 +26,7 @@ test("function calling", async () => {
   // [GEMINI-4, GEMINI-10]
 // snips-start: ts_gemini_function_calling
 const model = "gemini-2.0-flash";
-await mokksy.gemini(model).replyFunctionCalls({ name: "get_weather", args: { city: "Tallinn" } });
+await mokksy.gemini(model).toolCall("get_weather", { city: "Tallinn" }).replyToolCalls();
 // wins once the history holds the result of the function
 await mokksy.gemini(model).toolResult("get_weather").replyText("It is sunny.");
 

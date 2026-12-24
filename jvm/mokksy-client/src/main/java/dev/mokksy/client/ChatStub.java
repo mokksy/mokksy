@@ -1,7 +1,6 @@
 package dev.mokksy.client;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -18,14 +17,13 @@ import java.util.List;
  *     .replyText("It is sunny");
  * }</pre>
  */
-public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> {
+public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> implements ChatApi<S> {
   private final String kind;
   private final String finishKey;
   private final String systemPath;
   private final String maxTokensPath;
   private String finishReason;
   private String messageId;
-  private final List<String> toolCalls = new ArrayList<>();
   private Duration chunkDelay = Duration.ZERO;
 
   protected ChatStub(MokksyServer server, String path, String kind, String finishKey, String systemPath,
@@ -38,9 +36,10 @@ public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> {
   }
 
   public S model(String v) { return matchEquals("/model", json(v)); }
-  public S temperature(double v) { return matchEquals("/temperature", String.valueOf(v)); }
-  public S topP(double v) { return matchEquals("/top_p", String.valueOf(v)); }
-  public S maxTokens(long v) { return matchEquals(maxTokensPath, String.valueOf(v)); }
+  public S temperature(double v) { return matchNear("/temperature", v); }
+  public S topP(double v) { return matchNear("/top_p", v); }
+  @Override
+  public S maxOutputTokens(long v) { return matchEquals(maxTokensPath, String.valueOf(v)); }
   public S userMessageContains(String text) { return matchContains("/messages/[role=user]/content", text); }
   public S systemMessageContains(String text) { return matchContains(systemPath, text); }
 
@@ -51,13 +50,11 @@ public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> {
   public S delayBetweenChunks(Duration v) { this.chunkDelay = v; return self(); }
 
   /**
-   * Adds a tool call to the reply; {@code argumentsJson} is a JSON object. The finish reason becomes
+   * Adds a tool call to the reply; {@code argumentsJson} is a JSON object and {@code id} may be null. The finish reason becomes
    * {@code tool_calls} (OpenAI) or {@code tool_use} (Anthropic) unless {@link #finishReason} is set.
    */
-  public S toolCall(String name, String argumentsJson) {
-    toolCalls.add("{\"name\":" + json(name) + ",\"arguments\":" + argumentsJson + "}");
-    return self();
-  }
+  @Override
+  public S toolCall(String name, String argumentsJson, String id) { return addToolCall(name, argumentsJson, id); }
 
   private static final String NOT_STREAMING = "{\"path\":\"/stream\",\"equalsOrMissing\":false}";
   private static final String STREAMING = "{\"path\":\"/stream\",\"equals\":true}";
@@ -72,9 +69,9 @@ public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> {
     return send("raw", rawFields(status, body, contentType, java.util.Map.of()), "", 1, List.of(ANY_POST));
   }
 
-  /** Replies with the tool calls added by {@link #toolCall} and no text. For a stream, use {@code replyStream(List.of())}. */
+  @Override
   public RegisteredStub replyToolCalls() {
-    if (toolCalls.isEmpty()) throw new IllegalStateException("call toolCall(...) before replyToolCalls()");
+    requireToolCalls();
     return send(kind, finish().substring(1), "", 0, List.of(NOT_STREAMING));
   }
 
@@ -85,7 +82,7 @@ public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> {
 
   /** The optional members, each with a leading comma. */
   private String finish() {
-    return (toolCalls.isEmpty() ? "" : ",\"toolCalls\":[" + String.join(",", toolCalls) + "]")
+    return toolCallsField()
         + (finishReason == null ? "" : ",\"" + finishKey + "\":" + json(finishReason))
         + (messageId == null ? "" : ",\"messageId\":" + json(messageId));
   }

@@ -1,3 +1,5 @@
+import type { ChatApi } from "./chat.ts";
+import type { JsonObject } from "./journal.ts";
 import { Stub, streamIs, type Fields, type StubRegistry } from "./stub.ts";
 
 /** Ollama chat and generate: `replyText` answers `stream: false`, `replyStream` answers `stream: true` or omitted. */
@@ -15,23 +17,20 @@ abstract class OllamaStub extends Stub {
   topP(v: number) { return this.matchNear("/options/top_p", v); }
   topK(v: number) { return this.matchEquals("/options/top_k", v); }
   seed(v: number) { return this.matchEquals("/options/seed", v); }
-  maxTokens(v: number) { return this.matchEquals("/options/num_predict", v); }
+  maxOutputTokens(v: number) { return this.matchEquals("/options/num_predict", v); }
 
-  protected fields(): Fields { return {}; }
-
-  replyText(text: string) {
-    return this.reply(this.#kind, { text, ...this.fields() }, "", [streamIs(false, true)]);
+  replyText(text: string) { return this.replyBuffered({ text }); }
+  protected replyBuffered(fields: Fields) {
+    return this.reply(this.#kind, { ...fields, ...this.toolCallFields() }, "", [streamIs(false, true)]);
   }
   /** NDJSON: one line per chunk, then a final line with `done: true`. */
-  replyStream(chunks: string[]) {
-    return this.reply(`${this.#kind}.stream`, { chunks, ...this.fields() }, "", [streamIs(true, true)]);
+  replyStream(chunks: readonly string[]) {
+    return this.reply(`${this.#kind}.stream`, { chunks, ...this.toolCallFields() }, "", [streamIs(true, true)]);
   }
 }
 
 /** Ollama `/api/chat`. */
-export class OllamaChatStub extends OllamaStub {
-  #toolCalls: object[] = [];
-
+export class OllamaChatStub extends OllamaStub implements ChatApi {
   userMessageContains(text: string) { return this.matchContains("/messages/[role=user]/content", text); }
   systemMessageContains(text: string) { return this.matchContains("/messages/[role=system]/content", text); }
   /** The history holds a result of the tool `name`. */
@@ -39,12 +38,9 @@ export class OllamaChatStub extends OllamaStub {
   /** A tool result in the history contains `text`. */
   toolResultContains(text: string) { return this.matchContains("/messages/[role=tool]/content", text); }
   /** Adds a native tool call (`arguments` is an object); sent with the reply, or before the final line of a stream. */
-  toolCall(name: string, args: object, id?: string) { this.#toolCalls.push({ name, arguments: args, ...(id !== undefined && { id }) }); return this; }
-
-  /** Replies with the tool calls and empty content; answers only `stream: false`. For a stream, use `replyStream([])`. */
-  replyToolCalls() { return this.replyText(""); }
-
-  protected override fields(): Fields { return this.#toolCalls.length > 0 ? { toolCalls: this.#toolCalls } : {}; }
+  toolCall(name: string, args: JsonObject = {}, id?: string) { return this.addToolCall(name, args, id); }
+  /** Answers only `stream: false`; for a stream, use `replyStream([])`. */
+  async replyToolCalls() { this.requireToolCalls(); return this.replyBuffered({}); }
 }
 
 /** Ollama `/api/generate`. */

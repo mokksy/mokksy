@@ -42,7 +42,7 @@ internal class ResponsesImageInputTest : AbstractOpenaiResponsesTest() {
             containsInputImageWithUrl(WIKIPEDIA_IMAGE_URL)
             containsInputImageWithUrl(imageResource)
         } responds {
-            assistantContent = """
+            text = """
                     The image depicts a cute, cartoonish creature resembling a small,
                     fluffy animal, possibly inspired by a bear or a similar character.
                     """

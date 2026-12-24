@@ -2,6 +2,7 @@ package dev.mokksy.kotlin.client
 
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -38,6 +39,8 @@ public abstract class Stub<S : Stub<S>> internal constructor(
     internal var errorPathSuffix = ""
     internal var errorPriority = 0
     internal var errorMatch: List<JsonObject> = emptyList()
+
+    private val toolCalls = mutableListOf<JsonObject>()
 
     internal fun self(): S = this as S
 
@@ -138,6 +141,29 @@ public abstract class Stub<S : Stub<S>> internal constructor(
     /** Puts `chunkDelayMs` unless it is zero. */
     internal fun JsonObjectBuilder.putChunkDelay(chunkDelay: Duration) {
         if (chunkDelay.inWholeMilliseconds != 0L) put("chunkDelayMs", chunkDelay.inWholeMilliseconds)
+    }
+
+    /** Backs [ChatApi.toolCall]. */
+    internal fun addToolCall(
+        name: String,
+        arguments: String,
+        id: String?,
+    ): S {
+        toolCalls +=
+            buildJsonObject {
+                put("name", name)
+                put("arguments", Json.parseToJsonElement(arguments))
+                id?.let { put("id", it) }
+            }
+        return self()
+    }
+
+    internal fun JsonObjectBuilder.putToolCalls() {
+        if (toolCalls.isNotEmpty()) put("toolCalls", JsonArray(toolCalls.toList()))
+    }
+
+    internal fun requireToolCalls() {
+        check(toolCalls.isNotEmpty()) { "call toolCall(...) before replyToolCalls()" }
     }
 
     internal suspend fun send(
