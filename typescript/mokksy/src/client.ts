@@ -40,10 +40,15 @@ export class MokksyClient implements StubAdmin {
    * log, verifications and `reset` cover only those. Call `reset` on it when done.
    */
   scope(): this {
-    return new (this.constructor as new (baseUrl: string, scope: string) => this)(this.#root, crypto.randomUUID());
+    const scope = crypto.randomUUID();
+    const client = new (this.constructor as new (baseUrl: string, scope: string) => this)(this.#root, scope);
+    if (client.#root !== this.#root || client.#scope !== scope || client.baseUrl !== `${this.#root}/__scope/${scope}`) {
+      throw new Error("Client constructor must forward the scope argument");
+    }
+    return client;
   }
 
-  /** The binary `open` and `shared` start when none is given; `undefined` leaves the choice to `MokksyServer.start`. */
+  /** The binary `open` and `shared` start when neither an explicit binary nor `MOKKSY_BIN` is set. */
   static defaultBinary(): string | undefined { return undefined; }
 
   /** Like the constructor, but fails right away if nothing is listening. */
@@ -70,7 +75,7 @@ export class MokksyClient implements StubAdmin {
     // [CLIENT-12]
     const url = options.url ?? process.env.MOKKSY_URL;
     if (url !== undefined) return MokksyClient.#connect(type, url);
-    const server = await MokksyServer.start(options.binary ?? type.defaultBinary());
+    const server = await MokksyServer.start(options.binary ?? process.env.MOKKSY_BIN ?? type.defaultBinary());
     try {
       const client = new type(server.baseUrl);
       client.#ownedServer = server;
@@ -92,7 +97,8 @@ export class MokksyClient implements StubAdmin {
   static async shared<T extends MokksyClient>(this: ClientClass<T>, options: { url?: string; binary?: string } = {}): Promise<T> {
     let shared = MokksyClient.#shared.get(this);
     if (shared === undefined) {
-      const starting: Promise<MokksyClient> = MokksyClient.#open(this, options).then(
+      // Reserve the shared startup before invoking subclass code.
+      const starting: Promise<MokksyClient> = Promise.resolve().then(() => MokksyClient.#open(this, options)).then(
         (owner) => {
           owner.#ownedServer?.unref();
           return owner;
@@ -107,7 +113,7 @@ export class MokksyClient implements StubAdmin {
       if (!MokksyClient.#exitHook) {
         MokksyClient.#exitHook = true;
         // sync: only a kill can run in an exit handler
-        process.once("exit", () => MokksyClient.#sharedOwners.forEach((owner) => owner.close()));
+        process.once("exit", () => MokksyClient.#sharedOwners.forEach((owner) => owner.#closeOwnedServer()));
       }
       starting.then(
         (owner) => {
@@ -121,14 +127,20 @@ export class MokksyClient implements StubAdmin {
 
   /** Stops the server of this class's `shared()`, if it was started; the next `shared()` starts a new one. */
   static async stopShared(): Promise<void> {
-    const owner = MokksyClient.#shared.get(this);
-    MokksyClient.#shared.delete(this);
-    MokksyClient.#sharedOwners.delete(this);
-    (await owner?.catch(() => undefined))?.close();
+    const type = typeof this === "function" ? this : MokksyClient;
+    const owner = MokksyClient.#shared.get(type);
+    MokksyClient.#shared.delete(type);
+    MokksyClient.#sharedOwners.delete(type);
+    const client = await owner?.catch(() => undefined);
+    if (client !== undefined) client.#closeOwnedServer();
   }
 
   /** Stops the server started by `open`; remote servers remain running. A no-op on scopes: close the parent. */
   close(): void {
+    this.#closeOwnedServer();
+  }
+
+  #closeOwnedServer(): void {
     this.#ownedServer?.close();
     this.#ownedServer = undefined;
   }

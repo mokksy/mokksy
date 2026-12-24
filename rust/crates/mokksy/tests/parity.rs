@@ -53,8 +53,15 @@ async fn invalid_stubs_are_rejected() {
 #[tokio::test]
 async fn forms_and_multipart_match_by_field() {
     // [SRV-52]
-    let base = serve(mokksy::app()).await;
+    let mut registry = mokksy::default_registry();
+    registry.add_body_decoder(|text| text.starts_with("user=").then(|| json!({"custom": text})));
+    let base = serve(mokksy::app_with(registry)).await;
     add(&base, json!({"path": "/form", "match": [{"path": "/user", "equals": "a b"}], "respond": raw("form")})).await;
+    add(
+        &base,
+        json!({"path": "/custom", "match": [{"path": "/custom", "equals": "user=a+b"}], "respond": raw("custom")}),
+    )
+    .await;
     add(
         &base,
         json!({"path": "/upload", "match": [
@@ -74,6 +81,14 @@ async fn forms_and_multipart_match_by_field() {
         .await
         .unwrap();
     assert_eq!(form.text().await.unwrap(), "form");
+    let custom = http
+        .post(format!("{base}/custom"))
+        .header("content-type", "application/x-custom")
+        .body("user=a+b")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(custom.text().await.unwrap(), "custom");
 
     let body = "--B\r\nContent-Disposition: form-data; name=\"user\"\r\n\r\nalice\r\n\
         --B\r\nContent-Disposition: form-data; name=\"avatar\"; filename=\"me.jpg\"\r\n\

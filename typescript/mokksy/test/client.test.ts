@@ -6,6 +6,10 @@ import { createServer, type AddressInfo } from "node:net";
 import { AssertionError } from "node:assert";
 import { MokksyClient, MokksyServer } from "../src/index.ts";
 import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { Stub, type RegisteredStub } from "../src/stub.ts";
 
@@ -404,6 +408,71 @@ class CustomClient extends MokksyClient {
   custom() { return "custom"; }
 }
 
+test("a bare after hook stops the base class shared server", async (context) => {
+  // [CLIENT-65]
+  const { MOKKSY_URL } = process.env;
+  delete process.env.MOKKSY_URL;
+  const close = context.mock.fn();
+  const start = context.mock.method(MokksyServer, "start", async () =>
+    Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close, unref() {} }));
+  try {
+    await context.test("suite with shared server cleanup", async (suite) => {
+      await MokksyClient.shared();
+      suite.after(MokksyClient.stopShared);
+    });
+    assert.equal(close.mock.callCount(), 1);
+    await MokksyClient.shared();
+    assert.equal(start.mock.callCount(), 2);
+  } finally {
+    await MokksyClient.stopShared();
+    if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
+  }
+});
+
+test("scope rejects a subclass that drops the scope argument", () => {
+  // [CLIENT-50, CLIENT-69]
+  class UnscopedClient extends MokksyClient {
+    constructor(baseUrl: string) { super(baseUrl); }
+  }
+  assert.throws(() => new UnscopedClient(server.baseUrl).scope(), /forward.*scope/);
+});
+
+test("closing a launcher sends EOF to its Mokksy child", { skip: process.platform === "win32" }, async () => {
+  // [CLIENT-13, CLIENT-65]
+  const directory = await mkdtemp(join(tmpdir(), "mokksy-wrapper-"));
+  const launcher = join(directory, "launcher");
+  const pidFile = join(directory, "child.pid");
+  const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
+  try {
+    await writeFile(launcher, `#!/bin/sh\ntrap '' TERM\nexec 3<&0\n${quote(BIN)} "$@" <&3 3<&- &\necho "$!" > ${quote(pidFile)}\nwait "$!"\n`, { mode: 0o700 });
+    const wrapped = await MokksyServer.start(launcher);
+    const health = await fetch(`${wrapped.baseUrl}/__mokksy/health`);
+    await health.body?.cancel();
+    assert.equal(health.status, 200);
+    wrapped.close();
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      try {
+        const health = await fetch(`${wrapped.baseUrl}/__mokksy/health`, { signal: AbortSignal.timeout(1000) });
+        await health.body?.cancel();
+      } catch (error) {
+        if (error instanceof TypeError) return;
+        throw error;
+      }
+      await delay(25);
+    }
+    assert.fail("the wrapped server remained reachable after close()");
+  } finally {
+    const pid = Number(await readFile(pidFile, "utf8").catch(() => ""));
+    if (pid > 0) {
+      try { process.kill(pid, "SIGKILL"); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      }
+    }
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("a subclass gets its own type and binary from every factory", async () => {
   // [CLIENT-69]
   const { MOKKSY_URL } = process.env;
@@ -458,6 +527,56 @@ test("each class shares its own server", async () => {
     await CustomClient.stopShared();
     await MokksyClient.stopShared();
     other.close();
+  }
+});
+
+test("subclass factories prefer the explicit binary and environment over their default", async (context) => {
+  // [CLIENT-12, CLIENT-69]
+  const start = context.mock.method(MokksyServer, "start", async () =>
+    Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close() {}, unref() {} }));
+  const { MOKKSY_URL, MOKKSY_BIN } = process.env;
+  delete process.env.MOKKSY_URL;
+  process.env.MOKKSY_BIN = "environment";
+  try {
+    (await CustomClient.open({ binary: "explicit" })).close();
+    await CustomClient.shared();
+    await CustomClient.stopShared();
+    delete process.env.MOKKSY_BIN;
+    (await CustomClient.open()).close();
+    assert.deepEqual(start.mock.calls.map(({ arguments: args }) => args), [["explicit"], ["environment"], [BIN]]);
+  } finally {
+    await CustomClient.stopShared();
+    if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
+    if (MOKKSY_BIN !== undefined) process.env.MOKKSY_BIN = MOKKSY_BIN;
+  }
+});
+
+test("shared startup reserves the child before subclass code and owns its teardown", async (context) => {
+  // [CLIENT-65, CLIENT-69]
+  const { MOKKSY_URL, MOKKSY_BIN } = process.env;
+  delete process.env.MOKKSY_URL;
+  delete process.env.MOKKSY_BIN;
+  const close = context.mock.fn();
+  const start = context.mock.method(MokksyServer, "start", async () =>
+    Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close, unref() {} }));
+  let nested: Promise<MokksyClient> | undefined;
+  class SharedClient extends MokksyClient {
+    static override defaultBinary() {
+      nested = SharedClient.shared({ binary: "nested" });
+      return BIN;
+    }
+    override close() { throw new Error("subclass cleanup failed"); }
+  }
+  try {
+    const client = await SharedClient.shared();
+    assert.equal((await nested)?.baseUrl, client.baseUrl);
+    assert.equal(start.mock.callCount(), 1);
+    await SharedClient.stopShared();
+    assert.equal(close.mock.callCount(), 1);
+  } finally {
+    await SharedClient.stopShared();
+    if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
+    if (MOKKSY_BIN !== undefined) process.env.MOKKSY_BIN = MOKKSY_BIN;
   }
 });
 
