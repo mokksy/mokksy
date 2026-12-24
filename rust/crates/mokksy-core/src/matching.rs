@@ -104,7 +104,7 @@ pub(crate) fn target(path: &str) -> Option<(&str, &str)> {
     if path.is_empty() || path.starts_with('/') {
         return Some(("body", path));
     }
-    if matches!(path, "path" | "method") {
+    if matches!(path, "path" | "method" | "text") {
         return Some((path, ""));
     }
     path.split_once(':').filter(|(kind, name)| matches!(*kind, "header" | "query" | "cookie") && !name.is_empty())
@@ -128,6 +128,16 @@ fn values<'a>(path: &str, req: &'a Request) -> Vec<Cow<'a, Value>> {
 }
 
 fn holds(m: &Matcher, req: &Request) -> bool {
+    if m.path == "text" {
+        let actual = req.text.as_str();
+        if let Some(expected) = &m.equals_or_missing {
+            return expected.as_str() == Some(actual);
+        }
+        return m.equals.as_ref().is_none_or(|v| v.as_str() == Some(actual))
+            && m.contains.as_ref().is_none_or(|c| actual.contains(c))
+            && m.regex.as_ref().is_none_or(|r| r.is_match(actual))
+            && m.near.is_none();
+    }
     let values = values(&m.path, req);
     let equals = |actual: &Value, expected: &Value| match (m.path.as_str(), actual.as_str(), expected.as_str()) {
         ("method", Some(actual), Some(expected)) => actual.eq_ignore_ascii_case(expected),
@@ -371,6 +381,8 @@ mod tests {
         };
         let req = request(Value::Null);
         let hit = |m: Value| score(&compiled(m), &req).is_some();
+        assert!(hit(json!({"path": "text", "equals": ""})));
+        assert!(!hit(json!({"path": "text", "equals": "different"})));
         assert!(hit(json!({"path": "header:X-Tenant", "equals": "acme"})));
         assert!(!hit(json!({"path": "header:x-tenant", "equals": "ACME"})));
         assert!(hit(json!({"path": "header:x-tenant", "matches": "ac.*"})));

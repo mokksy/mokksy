@@ -423,6 +423,26 @@ test("a subclass gets its own type and binary from every factory", async () => {
   }
 });
 
+test("a failed client constructor closes the server opened for it", async (context) => {
+  // [CLIENT-12, CLIENT-69]
+  const { MOKKSY_URL } = process.env;
+  delete process.env.MOKKSY_URL;
+  context.after(() => {
+    if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
+  });
+  const close = context.mock.fn();
+  const opened: MokksyServer = Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close });
+  context.mock.method(MokksyServer, "start", async () => opened);
+  class FailingClient extends MokksyClient {
+    constructor(baseUrl: string, scope?: string) {
+      super(baseUrl, scope);
+      throw new Error("client initialization failed");
+    }
+  }
+  await assert.rejects(FailingClient.open(), /client initialization failed/);
+  assert.equal(close.mock.callCount(), 1);
+});
+
 test("each class shares its own server", async () => {
   // [CLIENT-65, CLIENT-69]
   const other = await MokksyServer.start(BIN);

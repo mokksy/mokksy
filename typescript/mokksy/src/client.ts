@@ -71,9 +71,14 @@ export class MokksyClient implements StubAdmin {
     const url = options.url ?? process.env.MOKKSY_URL;
     if (url !== undefined) return MokksyClient.#connect(type, url);
     const server = await MokksyServer.start(options.binary ?? type.defaultBinary());
-    const client = new type(server.baseUrl);
-    client.#ownedServer = server;
-    return client;
+    try {
+      const client = new type(server.baseUrl);
+      client.#ownedServer = server;
+      return client;
+    } catch (error) {
+      server.close();
+      throw error;
+    }
   }
 
   static #shared = new Map<ClientClass<MokksyClient>, Promise<MokksyClient>>();

@@ -57,7 +57,10 @@ pub(crate) async fn handle(
     match bytes {
         Ok(bytes) => {
             req.text = String::from_utf8_lossy(&bytes).into_owned();
-            req.body = body::parse(&content_type, bytes).await;
+            req.body = match s.registry.decode_body(&req.text) {
+                Some(decoded) => decoded,
+                None => body::parse(&content_type, bytes).await,
+            };
         }
         // journaled as unmatched, so `verifyNoUnexpectedRequests` sees it
         Err(e) => {

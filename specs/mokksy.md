@@ -56,7 +56,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-50** MUST — Apply `contains` to any string or scalar leaf under the selected value.
 - **SRV-51** MUST — Accept a number for `near` within `epsilon`, default `1e-6`.
 - **SRV-52** MUST — Match URL-encoded and multipart bodies by field name; a repeated name becomes an array, and a file part exposes `filename`, `contentType`, `text` and `size`.
-- **SRV-138** MUST — Select a matcher's target by its `path`: `header:<name>` (name without regard to case), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` or `method` address that part of the request as strings, and an absent header, parameter or cookie has no values; an empty path or one starting with `/` addresses the body.
+- **SRV-138** MUST — Select a matcher's target by its `path`: `header:<name>` (name without regard to case), `query:<name>` (every value of the parameter), `cookie:<name>`, `path`, `method` or `text` address that part of the request as strings (`text` is the raw request body), and an absent header, parameter or cookie has no values; an empty path or one starting with `/` addresses the body.
 - **SRV-139** MUST — Hold a `matches` matcher when a selected string value matches its regular expression over the whole value; a non-string value does not.
 
 ## Stub selection

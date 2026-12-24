@@ -10,6 +10,10 @@ use std::collections::HashMap;
 /// `id` a unique counter.
 pub type Encoder = fn(spec: &Value, req: &Request, id: u64) -> Result<Plan, String>;
 
+/// Decodes a recognized request body into the value seen by body matchers and encoders.
+/// Return `None` for formats the decoder does not handle. The raw body stays available as `Request::text`.
+pub type BodyDecoder = fn(&str) -> Option<Value>;
+
 /// JSON type of a `respond` field.
 #[derive(Clone, Copy, Debug)]
 pub enum Field {
@@ -33,11 +37,23 @@ pub const COMMON_FIELDS: Fields =
 #[derive(Default)]
 pub struct Registry {
     kinds: HashMap<&'static str, (Encoder, Option<Fields>)>,
+    body_decoders: Vec<BodyDecoder>,
     /// Published values of fields a stub leaves out, by kind, then field.
     defaults: HashMap<&'static str, HashMap<&'static str, Value>>,
 }
 
 impl Registry {
+    /// Adds a body decoder. The first registered decoder that recognizes a body supplies its parsed value.
+    pub fn add_body_decoder(&mut self, decoder: BodyDecoder) -> &mut Self {
+        self.body_decoders.push(decoder);
+        self
+    }
+
+    /// Tries the configured decoders before the server's standard body parsing.
+    pub fn decode_body(&self, text: &str) -> Option<Value> {
+        self.body_decoders.iter().find_map(|decode| decode(text))
+    }
+
     /// Adds an encoder that accepts any `respond` fields.
     pub fn add(&mut self, kind: &'static str, encoder: Encoder) -> &mut Self {
         // a replaced kind starts without the old encoder's defaults
