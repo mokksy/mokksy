@@ -7,6 +7,7 @@ import dev.mokksy.kotlin.client.MokksyServer
 import dev.mokksy.kotlin.client.StreamScript
 import dev.mokksy.kotlin.client.StreamStub
 import dev.mokksy.kotlin.client.responds
+import dev.mokksy.kotlin.client.shared
 import dev.mokksy.kotlin.client.start
 import io.kotest.matchers.shouldBe
 import java.net.URI
@@ -125,32 +126,31 @@ MokksyServer.start().use { mokksy ->
         // [SRV-80]
         runBlocking {
 // snips-start: kotlin_home_openai_chat_completion
-// Start one mock server for the suite. Call mokksy.close() after all tests.
-val mokksy = MokksyServer.start()
-
-// Stub a chat completion
-mokksy.openai().chat()
-    .model("gpt-6-luna")
-    .userMessageContains("say 'Hello!'") responds {
-    text = "Hello!"
-}
-
-// Use the official OpenAI SDK
-val client = OpenAIOkHttpClient.builder()
-    .apiKey("test-key")
-    .baseUrl("${mokksy.baseUrl()}/v1")
-    .build()
-
-val result = client.chat().completions().create(
-    ChatCompletionCreateParams.builder()
+// The suite shares the server. Closing this scope removes only this test’s stubs.
+MokksyServer.shared().scope().use { mokksy ->
+    // Stub a chat completion
+    mokksy.openai().chat()
         .model("gpt-6-luna")
-        .addUserMessage("Just say 'Hello!'")
-        .build())
+        .userMessageContains("say 'Hello!'") responds {
+        text = "Hello!"
+    }
 
-println(result.choices().get().first().message().get().content().get()) // Hello!
+    // Use the official OpenAI SDK
+    val client = OpenAIOkHttpClient.builder()
+        .apiKey("test-key")
+        .baseUrl("${mokksy.baseUrl()}/v1")
+        .build()
+
+    val result = client.chat().completions().create(
+        ChatCompletionCreateParams.builder()
+            .model("gpt-6-luna")
+            .addUserMessage("Just say 'Hello!'")
+            .build())
+
+    println(result.choices().get().first().message().get().content().get()) // Hello!
+    result.choices().get().first().message().get().content().get() shouldBe "Hello!"
+}
 // snips-end: kotlin_home_openai_chat_completion
-result.choices().get().first().message().get().content().get() shouldBe "Hello!"
-mokksy.close()
         }
     }
 }

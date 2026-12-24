@@ -2,6 +2,7 @@ import runpy
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from mokksy import MokksyClient, MokksyServer
 
@@ -9,7 +10,7 @@ HERE = Path(__file__).parent
 
 
 # snips-start: clients_scope_python
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def no_unexpected_requests(mokksy: MokksyClient) -> Iterator[None]:
     yield
     mokksy.verify_no_unexpected_requests()
@@ -32,8 +33,15 @@ def test_remote_example_runs(monkeypatch: pytest.MonkeyPatch) -> None:
 
         monkeypatch.setattr(MokksyClient, "connect", fake_connect)
         runpy.run_path(str(HERE / "remote.py"))
+        assert httpx.get(f"{server.base_url}/ping").text == "pong"
+        server.verify_no_unexpected_requests()
 
 
 # [CLIENT-22, CLIENT-23, CLIENT-60]
-def test_stub_examples_run() -> None:
-    runpy.run_path(str(HERE / "stubs.py"))
+def test_stub_examples_run(mokksy: MokksyClient) -> None:
+    runpy.run_path(str(HERE / "stubs.py"))["run"](mokksy)
+    unexpected = [
+        request for request in mokksy.unmatched_requests()
+        if (request.method, request.path) != ("POST", "/live")  # The reader may poll before registration.
+    ]
+    assert not unexpected

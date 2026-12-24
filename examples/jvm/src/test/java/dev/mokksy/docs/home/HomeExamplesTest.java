@@ -104,30 +104,29 @@ try (var mokksy = MokksyServer.start()) {
     void openAiChat() {
         // [SRV-80]
 // snips-start: java_home_openai_chat_completion
-// Start one mock server for the suite. Call mokksy.close() after all tests.
-var mokksy = MokksyServer.start();
-
-// Stub a chat completion
-mokksy.openai().chat()
-    .model("gpt-6-luna")
-    .userMessageContains("say 'Hello!'")
-    .replyText("Hello!");
-
-// Use the official OpenAI SDK
-var client = OpenAIOkHttpClient.builder()
-    .apiKey("test-key")
-    .baseUrl(mokksy.baseUrl() + "/v1")
-    .build();
-
-var result = client.chat().completions().create(
-    ChatCompletionCreateParams.builder()
+// The suite shares the server. Closing this scope removes only this test’s stubs.
+try (var mokksy = MokksyServer.shared().scope()) {
+    // Stub a chat completion
+    mokksy.openai().chat()
         .model("gpt-6-luna")
-        .addUserMessage("Just say 'Hello!'")
-        .build());
+        .userMessageContains("say 'Hello!'")
+        .replyText("Hello!");
 
-System.out.println(result.choices().get().get(0).message().get().content().get()); // Hello!
+    // Use the official OpenAI SDK
+    var client = OpenAIOkHttpClient.builder()
+        .apiKey("test-key")
+        .baseUrl(mokksy.baseUrl() + "/v1")
+        .build();
+
+    var result = client.chat().completions().create(
+        ChatCompletionCreateParams.builder()
+            .model("gpt-6-luna")
+            .addUserMessage("Just say 'Hello!'")
+            .build());
+
+    System.out.println(result.choices().get().get(0).message().get().content().get()); // Hello!
+    assertThat(result.choices().get().get(0).message().get().content()).contains("Hello!");
+}
 // snips-end: java_home_openai_chat_completion
-        assertThat(result.choices().get().get(0).message().get().content()).contains("Hello!");
-        mokksy.close();
     }
 }
