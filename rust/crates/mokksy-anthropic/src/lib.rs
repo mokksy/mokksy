@@ -1,7 +1,7 @@
 //! Anthropic Messages wire format.
 use mokksy_core::plan::Plan;
 use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{chunks_of, model_of, str_of, tokens, tool_calls_of, ToolCall};
+use mokksy_core::spec::{model_of, optional_chunks, str_of, tokens, tool_calls_of, ToolCall};
 use serde_json::{json, Value};
 
 const MESSAGE_FIELDS: &[(&str, Field)] = &[
@@ -51,7 +51,7 @@ pub fn register(r: &mut Registry) {
     });
     r.add_checked("anthropic.messages.stream", STREAM_FIELDS, |spec, req, id| {
         let calls = tool_calls_of(spec, "toolu", id)?;
-        let chunks = if spec.get("chunks").is_none() && !calls.is_empty() { Vec::new() } else { chunks_of(spec)? };
+        let chunks = optional_chunks(spec, &calls)?;
         let model = model_of(spec, &req.body);
         let ev = |name: &str, v: Value| (Some(name.to_string()), v.to_string());
         let block_start = |index: usize, block: Value| {

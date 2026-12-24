@@ -202,7 +202,7 @@ def test_moderation(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
 
 
 def test_responses(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
-    # [PY-70, SRV-82]
+    # [PY-70, SRV-82, SRV-130]
     stub = (
         mokksy.openai.responses()
         .model(model)

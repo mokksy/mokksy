@@ -160,7 +160,7 @@ test("moderation", async (mokksy) => {
 });
 
 test("responses", async (mokksy) => {
-  // [SRV-82]
+  // [SRV-82, SRV-130]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   await mokksy.openaiResponses().model(model).instructionsContains("pirate").inputContains("hello").replyText("Arr!");
