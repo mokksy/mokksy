@@ -333,6 +333,11 @@ Registration fails with `400` on unknown fields (including fields of `respond` t
 `respond` field of the wrong type, on a matcher without `equals`, `equalsOrMissing`, `contains`, `matches` or `near`, and
 on a matcher path that is not a body pointer or a known target.
 
+How the admin API grows, as the design direction during the alphas and not a compatibility promise: new endpoints,
+new optional fields and new `respond` kinds are added, and clients ignore response fields they do not know.
+`/stubs`, `/requests`, `/unmatched` and `/streams` describe HTTP, so `method` and `path` stay required; other transports
+get resources of their own. The Rust crates make no compatibility promise.
+
 `?scope={id}` limits admin listing, removal, clearing and reset to one scope. Use `?unscoped=true` to limit
 those operations to stubs, requests and streams without a scope. Omitting both filters covers every scope.
 A stub registered with `?scope={id}` matches only requests under `/__scope/{id}`.
