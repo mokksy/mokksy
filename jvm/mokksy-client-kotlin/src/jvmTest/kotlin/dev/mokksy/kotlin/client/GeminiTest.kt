@@ -7,14 +7,19 @@ import com.google.genai.errors.ClientException
 import com.google.genai.errors.ServerException
 import com.google.genai.types.Content
 import com.google.genai.types.EmbedContentConfig
+import com.google.genai.types.FinishReason
 import com.google.genai.types.FunctionCall
 import com.google.genai.types.GenerateContentResponse
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
+import dev.mokksy.kotlin.client.gemini.responds
+import dev.mokksy.kotlin.client.gemini.respondsStream
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
@@ -36,6 +41,54 @@ internal class GeminiTest : ScopedMokksyTest() {
 
     private fun List<GenerateContentResponse>.functionCalls(): List<FunctionCall> =
         flatMap { it.functionCalls().orEmpty() }
+
+    @Test
+    suspend fun `should refuse a message id in the DSL`() {
+        // [CLIENT-28]
+        val stub = mokksy.gemini().model("gemini-${UUID.randomUUID()}")
+
+        shouldThrow<IllegalArgumentException> { stub responds { messageId = "m1" } }
+        shouldThrow<IllegalArgumentException> { stub respondsStream { messageId = "m1" } }
+    }
+
+    @Test
+    suspend fun `should reject a stream with no chunks or flow`() {
+        // [KT-30]
+        val stub = mokksy.gemini().model("gemini-${UUID.randomUUID()}")
+
+        shouldThrow<IllegalArgumentException> { stub respondsStream {} }
+    }
+
+    @Test
+    suspend fun `should prefer explicit empty chunks to a flow`() {
+        // [KT-30, GEMINI-1]
+        val model = "gemini-${UUID.randomUUID()}"
+        mokksy.gemini().model(model) respondsStream {
+            chunks = emptyList()
+            responseFlow = flowOf("ignored")
+        }
+
+        client().stream(model).joinToString("") { it.text().orEmpty() } shouldBe ""
+    }
+
+    @Test
+    suspend fun `should preserve the finish reason when stream collection fails`() {
+        // [KT-32, GEMINI-1]
+        val model = "gemini-${UUID.randomUUID()}"
+        val stub = mokksy.gemini().model(model)
+        shouldThrow<IllegalStateException> {
+            stub respondsStream {
+                finishReason = "MAX_TOKENS"
+                responseFlow = flow { error("collection failed") }
+            }
+        }
+        stub respondsStream { responseFlow = flowOf("hello") }
+
+        val responses = client().stream(model)
+        responses.joinToString("") { it.text().orEmpty() } shouldBe "hello"
+        val candidate = responses.last().candidates().orElseThrow().single()
+        candidate.finishReason().orElseThrow().knownEnum() shouldBe FinishReason.Known.STOP
+    }
 
     @Test
     suspend fun `should stub by model on v1 routes`() {

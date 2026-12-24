@@ -26,7 +26,7 @@ internal class AnthropicSdkMessagesTest : AbstractAnthropicTest() {
             userMessageContains("say 'He-he!'")
         } responds {
             messageId = messageIdValue
-            assistantContent = "He-he!"
+            text = "He-he!"
             delay = 50.milliseconds
         }
 

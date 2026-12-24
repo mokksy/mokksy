@@ -137,12 +137,10 @@ public final class dev/mokksy/kotlin/client/RegisteredStub {
 
 public final class dev/mokksy/kotlin/client/Reply {
 	public fun <init> ()V
-	public final fun getAssistantContent ()Ljava/lang/String;
 	public final fun getDelay-UwyO8pc ()J
 	public final fun getFinishReason ()Ljava/lang/String;
 	public final fun getMessageId ()Ljava/lang/String;
 	public final fun getText ()Ljava/lang/String;
-	public final fun setAssistantContent (Ljava/lang/String;)V
 	public final fun setDelay-LRDsOJo (J)V
 	public final fun setFinishReason (Ljava/lang/String;)V
 	public final fun setMessageId (Ljava/lang/String;)V
@@ -165,14 +163,12 @@ public final class dev/mokksy/kotlin/client/StreamReply {
 	public final fun getDelayBetweenChunks-UwyO8pc ()J
 	public final fun getFinishReason ()Ljava/lang/String;
 	public final fun getMessageId ()Ljava/lang/String;
-	public final fun getResponseChunks ()Ljava/util/List;
 	public final fun getResponseFlow ()Lkotlinx/coroutines/flow/Flow;
 	public final fun setChunks (Ljava/util/List;)V
 	public final fun setDelay-LRDsOJo (J)V
 	public final fun setDelayBetweenChunks-LRDsOJo (J)V
 	public final fun setFinishReason (Ljava/lang/String;)V
 	public final fun setMessageId (Ljava/lang/String;)V
-	public final fun setResponseChunks (Ljava/util/List;)V
 	public final fun setResponseFlow (Lkotlinx/coroutines/flow/Flow;)V
 }
 
@@ -373,30 +369,6 @@ public final class dev/mokksy/kotlin/client/gemini/GeminiEmbedStub : dev/mokksy/
 	public final fun outputDimensionality (I)Ldev/mokksy/kotlin/client/gemini/GeminiEmbedStub;
 	public final fun replyEmbeddings ([F[[FLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun taskType (Ljava/lang/String;)Ldev/mokksy/kotlin/client/gemini/GeminiEmbedStub;
-}
-
-public final class dev/mokksy/kotlin/client/gemini/GeminiReply {
-	public fun <init> ()V
-	public final fun getContent ()Ljava/lang/String;
-	public final fun getDelay-UwyO8pc ()J
-	public final fun getFinishReason ()Ljava/lang/String;
-	public final fun setContent (Ljava/lang/String;)V
-	public final fun setDelay-LRDsOJo (J)V
-	public final fun setFinishReason (Ljava/lang/String;)V
-}
-
-public final class dev/mokksy/kotlin/client/gemini/GeminiStreamReply {
-	public fun <init> ()V
-	public final fun getDelay-UwyO8pc ()J
-	public final fun getDelayBetweenChunks-UwyO8pc ()J
-	public final fun getFinishReason ()Ljava/lang/String;
-	public final fun getResponseChunks ()Ljava/util/List;
-	public final fun getResponseFlow ()Lkotlinx/coroutines/flow/Flow;
-	public final fun setDelay-LRDsOJo (J)V
-	public final fun setDelayBetweenChunks-LRDsOJo (J)V
-	public final fun setFinishReason (Ljava/lang/String;)V
-	public final fun setResponseChunks (Ljava/util/List;)V
-	public final fun setResponseFlow (Lkotlinx/coroutines/flow/Flow;)V
 }
 
 public final class dev/mokksy/kotlin/client/gemini/GeminiStub : dev/mokksy/kotlin/client/Stub, dev/mokksy/kotlin/client/ChatApi {

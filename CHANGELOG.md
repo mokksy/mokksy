@@ -14,6 +14,8 @@ The chat builders of all providers now share one API in every client. Recompile 
   replaced by `part(...)` before `replyParts()` or any other reply.
 - TypeScript: `replyToolCalls()` rejects when no `toolCall` was added. Tool call arguments must be JSON values.
 - Kotlin: `ResponsesReply` is replaced by the common `Reply`, whose property is `text`.
+- Kotlin: a reply block sets `text`, and a stream block `chunks`, for every provider. `content` and `responseChunks` of
+  Gemini (`GeminiReply`, `GeminiStreamReply`) and the aliases `assistantContent` and `responseChunks` are removed.
 - Java and Kotlin: `temperature` and `topP` match within 1e-6 on every provider, like the other clients, so values sent as
   32-bit floats match.
 

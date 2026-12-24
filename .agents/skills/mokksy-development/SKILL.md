@@ -25,9 +25,7 @@ Read [AGENTS.md](../../../AGENTS.md) first. Write the requirement with the
 | Output token limit | `maxOutputTokens` | `maxTokens`, `numPredict` |
 | Tool or function call in the reply | `toolCall`, then `replyToolCalls` | `functionCall`, `toolCalls(json)` |
 | Reply text in the Kotlin DSL | `text` | `assistantContent`, `content` |
-
-Known leftovers, not patterns to copy: `content` and `responseChunks` in the Gemini Kotlin DSL, and the legacy aliases in
-`Dsl.kt`.
+| Stream chunks in the Kotlin DSL | `chunks` | `responseChunks` |
 
 Only casing and idiom differ per language: Python `max_output_tokens`, keyword arguments and seconds; Java overloads where
 Kotlin has default arguments.

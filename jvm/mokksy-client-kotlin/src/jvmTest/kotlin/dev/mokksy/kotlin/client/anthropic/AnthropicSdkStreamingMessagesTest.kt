@@ -24,7 +24,7 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
             systemMessageContains("You are a person from 60s $seedValue")
             userMessageContains("do all need")
         } respondsStream {
-            responseChunks = tokens
+            chunks = tokens
             delay = 50.milliseconds
             delayBetweenChunks = 10.milliseconds
             finishReason = "end_turn"

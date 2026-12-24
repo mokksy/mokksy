@@ -227,40 +227,6 @@ final class dev.mokksy.kotlin.client.gemini/GeminiEmbedStub : dev.mokksy.kotlin.
     final suspend fun replyEmbeddings(kotlin/FloatArray, kotlin/Array<out kotlin/FloatArray>...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub.replyEmbeddings|replyEmbeddings(kotlin.FloatArray;kotlin.Array<out|kotlin.FloatArray>...){}[0]
 }
 
-final class dev.mokksy.kotlin.client.gemini/GeminiReply { // dev.mokksy.kotlin.client.gemini/GeminiReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.gemini/GeminiReply.<init>|<init>(){}[0]
-
-    final var content // dev.mokksy.kotlin.client.gemini/GeminiReply.content|{}content[0]
-        final fun <get-content>(): kotlin/String // dev.mokksy.kotlin.client.gemini/GeminiReply.content.<get-content>|<get-content>(){}[0]
-        final fun <set-content>(kotlin/String) // dev.mokksy.kotlin.client.gemini/GeminiReply.content.<set-content>|<set-content>(kotlin.String){}[0]
-    final var delay // dev.mokksy.kotlin.client.gemini/GeminiReply.delay|{}delay[0]
-        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client.gemini/GeminiReply.delay.<get-delay>|<get-delay>(){}[0]
-        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client.gemini/GeminiReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
-    final var finishReason // dev.mokksy.kotlin.client.gemini/GeminiReply.finishReason|{}finishReason[0]
-        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client.gemini/GeminiReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
-        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client.gemini/GeminiReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
-}
-
-final class dev.mokksy.kotlin.client.gemini/GeminiStreamReply { // dev.mokksy.kotlin.client.gemini/GeminiStreamReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.<init>|<init>(){}[0]
-
-    final var delay // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.delay|{}delay[0]
-        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.delay.<get-delay>|<get-delay>(){}[0]
-        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
-    final var delayBetweenChunks // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.delayBetweenChunks|{}delayBetweenChunks[0]
-        final fun <get-delayBetweenChunks>(): kotlin.time/Duration // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.delayBetweenChunks.<get-delayBetweenChunks>|<get-delayBetweenChunks>(){}[0]
-        final fun <set-delayBetweenChunks>(kotlin.time/Duration) // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.delayBetweenChunks.<set-delayBetweenChunks>|<set-delayBetweenChunks>(kotlin.time.Duration){}[0]
-    final var finishReason // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.finishReason|{}finishReason[0]
-        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
-        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
-    final var responseChunks // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.responseChunks|{}responseChunks[0]
-        final fun <get-responseChunks>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.responseChunks.<get-responseChunks>|<get-responseChunks>(){}[0]
-        final fun <set-responseChunks>(kotlin.collections/List<kotlin/String>?) // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.responseChunks.<set-responseChunks>|<set-responseChunks>(kotlin.collections.List<kotlin.String>?){}[0]
-    final var responseFlow // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.responseFlow|{}responseFlow[0]
-        final fun <get-responseFlow>(): kotlinx.coroutines.flow/Flow<kotlin/String>? // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.responseFlow.<get-responseFlow>|<get-responseFlow>(){}[0]
-        final fun <set-responseFlow>(kotlinx.coroutines.flow/Flow<kotlin/String>?) // dev.mokksy.kotlin.client.gemini/GeminiStreamReply.responseFlow.<set-responseFlow>|<set-responseFlow>(kotlinx.coroutines.flow.Flow<kotlin.String>?){}[0]
-}
-
 final class dev.mokksy.kotlin.client.gemini/GeminiStub : dev.mokksy.kotlin.client/ChatApi<dev.mokksy.kotlin.client.gemini/GeminiStub>, dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.gemini/GeminiStub> { // dev.mokksy.kotlin.client.gemini/GeminiStub|null[0]
     final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
     final fun finishReason(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.finishReason|finishReason(kotlin.String){}[0]
@@ -514,9 +480,6 @@ final class dev.mokksy.kotlin.client/RegisteredStub { // dev.mokksy.kotlin.clien
 final class dev.mokksy.kotlin.client/Reply { // dev.mokksy.kotlin.client/Reply|null[0]
     constructor <init>() // dev.mokksy.kotlin.client/Reply.<init>|<init>(){}[0]
 
-    final var assistantContent // dev.mokksy.kotlin.client/Reply.assistantContent|{}assistantContent[0]
-        final fun <get-assistantContent>(): kotlin/String // dev.mokksy.kotlin.client/Reply.assistantContent.<get-assistantContent>|<get-assistantContent>(){}[0]
-        final fun <set-assistantContent>(kotlin/String) // dev.mokksy.kotlin.client/Reply.assistantContent.<set-assistantContent>|<set-assistantContent>(kotlin.String){}[0]
     final var delay // dev.mokksy.kotlin.client/Reply.delay|{}delay[0]
         final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/Reply.delay.<get-delay>|<get-delay>(){}[0]
         final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/Reply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
@@ -549,9 +512,6 @@ final class dev.mokksy.kotlin.client/StreamReply { // dev.mokksy.kotlin.client/S
     final var messageId // dev.mokksy.kotlin.client/StreamReply.messageId|{}messageId[0]
         final fun <get-messageId>(): kotlin/String? // dev.mokksy.kotlin.client/StreamReply.messageId.<get-messageId>|<get-messageId>(){}[0]
         final fun <set-messageId>(kotlin/String?) // dev.mokksy.kotlin.client/StreamReply.messageId.<set-messageId>|<set-messageId>(kotlin.String?){}[0]
-    final var responseChunks // dev.mokksy.kotlin.client/StreamReply.responseChunks|{}responseChunks[0]
-        final fun <get-responseChunks>(): kotlin.collections/List<kotlin/String> // dev.mokksy.kotlin.client/StreamReply.responseChunks.<get-responseChunks>|<get-responseChunks>(){}[0]
-        final fun <set-responseChunks>(kotlin.collections/List<kotlin/String>) // dev.mokksy.kotlin.client/StreamReply.responseChunks.<set-responseChunks>|<set-responseChunks>(kotlin.collections.List<kotlin.String>){}[0]
     final var responseFlow // dev.mokksy.kotlin.client/StreamReply.responseFlow|{}responseFlow[0]
         final fun <get-responseFlow>(): kotlinx.coroutines.flow/Flow<kotlin/String>? // dev.mokksy.kotlin.client/StreamReply.responseFlow.<get-responseFlow>|<get-responseFlow>(){}[0]
         final fun <set-responseFlow>(kotlinx.coroutines.flow/Flow<kotlin/String>?) // dev.mokksy.kotlin.client/StreamReply.responseFlow.<set-responseFlow>|<set-responseFlow>(kotlinx.coroutines.flow.Flow<kotlin.String>?){}[0]
@@ -600,8 +560,8 @@ open class dev.mokksy.kotlin.client.a2a/RpcReply { // dev.mokksy.kotlin.client.a
 
 final fun (dev.mokksy.kotlin.client.anthropic/Anthropic).dev.mokksy.kotlin.client.anthropic/messages(kotlin/Function1<dev.mokksy.kotlin.client.anthropic/AnthropicSpec, kotlin/Unit>): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/messages|messages@dev.mokksy.kotlin.client.anthropic.Anthropic(kotlin.Function1<dev.mokksy.kotlin.client.anthropic.AnthropicSpec,kotlin.Unit>){}[0]
 final fun (dev.mokksy.kotlin.client.openai/OpenAi).dev.mokksy.kotlin.client.openai/responses(kotlin/Function1<dev.mokksy.kotlin.client.openai/ResponsesSpec, kotlin/Unit>): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/responses|responses@dev.mokksy.kotlin.client.openai.OpenAi(kotlin.Function1<dev.mokksy.kotlin.client.openai.ResponsesSpec,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.gemini/GeminiStub).dev.mokksy.kotlin.client.gemini/responds(kotlin/Function1<dev.mokksy.kotlin.client.gemini/GeminiReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/responds|responds@dev.mokksy.kotlin.client.gemini.GeminiStub(kotlin.Function1<dev.mokksy.kotlin.client.gemini.GeminiReply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.gemini/GeminiStub).dev.mokksy.kotlin.client.gemini/respondsStream(kotlin/Function1<dev.mokksy.kotlin.client.gemini/GeminiStreamReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/respondsStream|respondsStream@dev.mokksy.kotlin.client.gemini.GeminiStub(kotlin.Function1<dev.mokksy.kotlin.client.gemini.GeminiStreamReply,kotlin.Unit>){}[0]
+final suspend fun (dev.mokksy.kotlin.client.gemini/GeminiStub).dev.mokksy.kotlin.client.gemini/responds(kotlin/Function1<dev.mokksy.kotlin.client/Reply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/responds|responds@dev.mokksy.kotlin.client.gemini.GeminiStub(kotlin.Function1<dev.mokksy.kotlin.client.Reply,kotlin.Unit>){}[0]
+final suspend fun (dev.mokksy.kotlin.client.gemini/GeminiStub).dev.mokksy.kotlin.client.gemini/respondsStream(kotlin/Function1<dev.mokksy.kotlin.client/StreamReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/respondsStream|respondsStream@dev.mokksy.kotlin.client.gemini.GeminiStub(kotlin.Function1<dev.mokksy.kotlin.client.StreamReply,kotlin.Unit>){}[0]
 final suspend fun (dev.mokksy.kotlin.client.ollama/OllamaStub<*>).dev.mokksy.kotlin.client.ollama/responds(kotlin/Function1<dev.mokksy.kotlin.client/Reply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.ollama/responds|responds@dev.mokksy.kotlin.client.ollama.OllamaStub<*>(kotlin.Function1<dev.mokksy.kotlin.client.Reply,kotlin.Unit>){}[0]
 final suspend fun (dev.mokksy.kotlin.client.ollama/OllamaStub<*>).dev.mokksy.kotlin.client.ollama/respondsStream(kotlin/Function1<dev.mokksy.kotlin.client/StreamReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.ollama/respondsStream|respondsStream@dev.mokksy.kotlin.client.ollama.OllamaStub<*>(kotlin.Function1<dev.mokksy.kotlin.client.StreamReply,kotlin.Unit>){}[0]
 final suspend fun (dev.mokksy.kotlin.client.openai/EmbeddingsStub).dev.mokksy.kotlin.client.openai/responds(kotlin/Function1<dev.mokksy.kotlin.client.openai/EmbeddingsReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/responds|responds@dev.mokksy.kotlin.client.openai.EmbeddingsStub(kotlin.Function1<dev.mokksy.kotlin.client.openai.EmbeddingsReply,kotlin.Unit>){}[0]

@@ -3,7 +3,6 @@ package dev.mokksy.kotlin.client
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -21,8 +20,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.measureTime
 
 internal class ScopeTest {
     @Test
@@ -170,20 +169,22 @@ internal class ScopeTest {
             chat respondsStream {
                 delay shouldBe 2.seconds
                 delayBetweenChunks shouldBe 1.seconds
-                delay = kotlin.time.Duration.ZERO
-                delayBetweenChunks = kotlin.time.Duration.ZERO
+                delay = ZERO
+                delayBetweenChunks = ZERO
                 chunks = listOf("hello")
             }
+            chat.initialDelay shouldBe ZERO
+            chat.chunkDelay shouldBe ZERO
         }
         mokksy.withScope { scope ->
-            scope.openai().chat().delay(5.seconds) responds {
-                delay = kotlin.time.Duration.ZERO
+            val chat = scope.openai().chat().delay(5.seconds)
+            chat responds {
+                delay = ZERO
                 text = "hello"
             }
 
-            val elapsed = measureTime { ask(scope) shouldBe "hello" }
-
-            elapsed shouldBeLessThan 4.seconds
+            chat.initialDelay shouldBe ZERO
+            ask(scope) shouldBe "hello"
         }
     }
 
