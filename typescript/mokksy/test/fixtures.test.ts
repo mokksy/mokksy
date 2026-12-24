@@ -9,6 +9,7 @@ import { OllamaChatStub } from "../src/ollama.ts";
 import { GeminiStub } from "../src/gemini.ts";
 import { McpStub } from "../src/mcp.ts";
 import { RegisteredStub, type StubAdmin, type StubRegistry } from "../src/stub.ts";
+import { StreamScript, StreamStub } from "../src/streams.ts";
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(new URL(`../../../rust/crates/mokksy-client/fixtures/${name}.json`, import.meta.url), "utf8"));
@@ -150,5 +151,19 @@ test("moderation omits the false default", async () => {
   assert.deepEqual(registered.map((s) => (s as { respond: object }).respond), [
     { kind: "openai.moderation", categories: [] },
     { kind: "openai.moderation", categories: [], flagged: true },
+  ]);
+});
+
+test("stream builders register scripted and live payloads", async () => {
+  // [CLIENT-60]
+  const { registered, registry } = fakeRegistry();
+  const script = new StreamScript().chunk("hello").chunk({ n: 1 }, { delay: 12, event: "update" }).error("boom", { delay: 3 }).abort({ delay: 4 });
+  await new StreamStub(registry, "/script").framing("ndjson").replyScript(script);
+  await new StreamStub(registry, "/live").replyLive();
+  assert.deepEqual(registered, [
+    { method: "POST", path: "/script", respond: { kind: "stream", framing: "ndjson", steps: [
+      { chunk: "hello" }, { chunk: { n: 1 }, delayMs: 12, event: "update" }, { error: "boom", delayMs: 3 }, { abort: true, delayMs: 4 },
+    ] } },
+    { method: "POST", path: "/live", respond: { kind: "live" } },
   ]);
 });

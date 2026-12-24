@@ -39,6 +39,7 @@ The chat builders of all providers now share one API in every client. Recompile 
 
 ### Added
 
+- TypeScript: `stream(path)`, `StreamScript` and `awaitLiveStream(path, timeout)` for scripted and live streams.
 - Java: `RecordedRequest` and `ClosestStub`, with `body()`, `body(type)`, `body(pointer)` and `body(pointer, type)`
   for reading the request body as text, through a JSON pointer, or as your own type.
 - Java: `RegisteredStub.verify(times)`, which lists the unmatched requests that came closest to the stub.

@@ -39,10 +39,10 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 
 ## Scripted and live streams
 
-- **CLIENT-60** MUST — `replyScript` sends the chunks, errors and aborts of a `StreamScript` with their delays.
+- **CLIENT-60** MUST — `replyScript` sends the chunks, errors and aborts of a `StreamScript` with their delays. TypeScript delays are milliseconds.
 - **CLIENT-61** MUST — `awaitLiveStream(path, timeout)` returns a handle once a stream is open on `path`.
-- **CLIENT-62** MUST — `awaitLiveStream(path, timeout)` throws `IllegalStateException` when the deadline expires. The timeout covers the entire wait, including a stalled server response.
-- **CLIENT-63** MUST — `LiveStream` sends `chunk`, `error`, `close` and `abort`, and throws `IllegalStateException` when the server rejects the command.
+- **CLIENT-62** MUST — `awaitLiveStream(path, timeout)` throws `IllegalStateException` (TypeScript `Error`) when the deadline expires. The timeout covers the entire wait, including a stalled server response. TypeScript timeouts are milliseconds.
+- **CLIENT-63** MUST — `LiveStream` sends `chunk`, `error`, `close` and `abort`, and throws `IllegalStateException` (TypeScript `Error`) when the server rejects the command.
 
 ## Journal and provider matching
 

@@ -438,6 +438,23 @@ live.chunk("hello").error("slow down");
 live.close();
 ```
 
+In TypeScript the commands are the same; delays and the timeout are in milliseconds:
+
+```ts
+import { StreamScript } from "@mokksy/mokksy";
+
+await mokksy.stream("/events").replyScript(new StreamScript().chunk("hello").chunk({ n: 2 }, { delay: 200 }));
+
+await mokksy.stream("/live").replyLive();
+// ... the code under test POSTs to /live
+const live = await mokksy.awaitLiveStream("/live", 5_000);
+await live.chunk("hello");
+await live.close();
+```
+
+`stream(path)` stubs `POST`; for a live `GET` stream, such as an MCP client's, register
+`{ method: "GET", path, respond: { kind: "live" } }` with `register(...)`.
+
 ### A2A
 
 `mokksy.a2a()` mocks Agent2Agent JSON-RPC (`POST /`); `mokksy.agentCard(json)` serves the agent card. The server only
