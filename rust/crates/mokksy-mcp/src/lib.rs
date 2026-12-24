@@ -4,7 +4,7 @@
 //! `result`, so any MCP method (`tools/call`, `resources/read`, `server/discover`, ...) can be mocked without
 //! the server baking in one protocol revision. There is no session state; any request can hit any stub.
 use mokksy_core::plan::Plan;
-use mokksy_core::registry::{Field, Registry};
+use mokksy_core::registry::{Field, Fields, Registry};
 use mokksy_core::spec::{jsonrpc, rpc_error};
 use serde_json::Value;
 
@@ -16,8 +16,8 @@ fn error(spec: &Value, req: &Value) -> Result<Value, String> {
     Ok(jsonrpc(req, "error", rpc_error(spec, "mcp.error")?))
 }
 
-const RESULT_FIELDS: &[(&str, Field)] = &[("result", Field::Any)];
-const ERROR_FIELDS: &[(&str, Field)] = &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any)];
+const RESULT_FIELDS: Fields = &[("result", Field::Any)];
+const ERROR_FIELDS: Fields = &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any)];
 
 pub fn register(r: &mut Registry) {
     r.add_checked("mcp.result", RESULT_FIELDS, |spec, req, _| result(spec, &req.body).map(|v| Plan::json(200, &v)));

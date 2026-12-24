@@ -18,6 +18,10 @@ The chat builders of all providers now share one API in every client. Recompile 
   Gemini (`GeminiReply`, `GeminiStreamReply`) and the aliases `assistantContent` and `responseChunks` are removed.
 - Java and Kotlin: `temperature` and `topP` match within 1e-6 on every provider, like the other clients, so values sent as
   32-bit floats match.
+- Server: a tool call `id` that is not a string, and `ollama.embed` vectors that are not arrays of numbers, are rejected
+  at registration.
+- Server: Ollama replies follow the real API: `eval_count` is the number of words in the reply instead of 1, tool calls
+  carry `function.index`, and embed replies have no `created_at`.
 
 ### Added
 
@@ -25,6 +29,9 @@ The chat builders of all providers now share one API in every client. Recompile 
   provider-neutral test helpers.
 - `toolCall` takes an optional call id, and its arguments may be left out.
 - `topP` and `systemMessageContains` on the Responses builder, and `respondsStream { }` for it in Kotlin.
+- Server: Anthropic messages carry every field of the current API, such as `stop_details`, `container`, cache token
+  counts and the `caller` of a tool call. Streamed tool arguments start with an empty `input_json_delta`.
+- Server: `ollama.chat.stream` and `gemini.generate.stream` stubs with `toolCalls` may leave out `chunks`.
 
 ## 1.0.0-alpha.1
 

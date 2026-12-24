@@ -24,6 +24,9 @@ test("message text, stop reason, output tokens and model echo", async (mokksy) =
   assert.equal(message.stop_reason, "end_turn");
   assert.equal(message.model, model);
   assert.equal(message.usage.output_tokens, 3);
+  assert.equal(message.usage.cache_read_input_tokens, 0);
+  assert.equal(message.stop_details, null);
+  assert.equal(block.citations, null);
 });
 
 test("system prompt, temperature and max tokens matchers accept the SDK request", async (mokksy) => {
@@ -72,6 +75,7 @@ test("tool call", async (mokksy) => {
   assert.equal(block.id, "call-1");
   assert.equal(block.name, "get_weather");
   assert.deepEqual(block.input, weather);
+  assert.deepEqual(block.caller, { type: "direct" });
 });
 
 test("streams text deltas and final usage", async (mokksy) => {

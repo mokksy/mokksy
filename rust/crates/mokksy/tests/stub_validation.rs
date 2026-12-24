@@ -28,6 +28,8 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         (call(json!({"arguments": {}})), "needs a `name`"),
         (call(json!({"name": "f", "arguments": "{}"})), "must be a JSON object"),
         (call(json!({"name": "f", "args": {}})), "unknown field `args`"),
+        // [SRV-86]
+        (json!({"kind": "ollama.embed", "embeddings": [["a"]]}), "must be an array of numbers"),
         // [SRV-29]
         (json!({"kind": "sse", "frames": [{"event": "a\nb", "data": "x"}]}), "`event` must not contain a line break"),
         (
@@ -39,6 +41,21 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": "/x", "respond": respond})).await;
         assert_eq!(status, 400, "{respond} -> {body}");
         assert!(body.contains(reason), "{respond} -> {body}");
+    }
+}
+
+#[tokio::test]
+async fn a_tool_call_id_must_be_a_string_for_every_provider() {
+    // [SRV-85]
+    let base = serve(mokksy::app()).await;
+    for kind in ["openai.chat", "openai.responses", "anthropic.messages", "gemini.generate", "ollama.chat"] {
+        for (id, expected) in [(json!(7), 400), (json!(null), 201), (json!("c"), 201)] {
+            let respond = json!({"kind": kind, "toolCalls": [{"name": "f", "id": id}]});
+            let (status, body) =
+                post(format!("{base}/__mokksy/stubs"), &json!({"path": "/x", "respond": respond})).await;
+            assert_eq!(status, expected, "{respond} -> {body}");
+            assert!(expected != 400 || body.contains("tool call `id` must be a string"), "{respond} -> {body}");
+        }
     }
 }
 

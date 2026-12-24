@@ -6,8 +6,6 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlin.time.ExperimentalTime
-import kotlin.time.Instant
 
 /**
  * Represents a request to generate embeddings for a single string or list of string inputs with a provided model.
@@ -37,19 +35,15 @@ public data class EmbeddingsRequest(
  *
  * @property embeddings The generated embedding vectors
  * @property model The model name used for generation
- * @property createdAt Timestamp when the response was created
  * @property totalDuration Time spent generating the embeddings (in nanoseconds)
  * @property loadDuration Time spent loading the model (in nanoseconds)
  * @property promptEvalCount Number of tokens in the prompt
  * @property promptEvalDuration Time spent evaluating the prompt (in nanoseconds)
  */
 @Serializable
-@OptIn(ExperimentalTime::class)
 public data class EmbeddingsResponse(
     val embeddings: List<List<Float>>,
     val model: String,
-    @SerialName("created_at")
-    val createdAt: Instant,
     @SerialName("total_duration")
     val totalDuration: Long? = null,
     @SerialName("load_duration")

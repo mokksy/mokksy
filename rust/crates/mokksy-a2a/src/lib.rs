@@ -10,7 +10,7 @@
 //!
 //! Method names and payloads come from the stub, so 1.0.0 (`SendMessage`) and legacy 0.3.0 (`message/send`) both work.
 use mokksy_core::plan::Plan;
-use mokksy_core::registry::{Field, Registry};
+use mokksy_core::registry::{Field, Fields, Registry};
 use mokksy_core::spec::{jsonrpc, rpc_error};
 use serde_json::Value;
 
@@ -23,10 +23,9 @@ fn envelope(spec: &Value, req: &Value, key: &str, payload: Value) -> Value {
     out
 }
 
-const RESULT_FIELDS: &[(&str, Field)] = &[("result", Field::Any), ("id", Field::Any)];
-const ERROR_FIELDS: &[(&str, Field)] =
-    &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any), ("id", Field::Any)];
-const STREAM_FIELDS: &[(&str, Field)] =
+const RESULT_FIELDS: Fields = &[("result", Field::Any), ("id", Field::Any)];
+const ERROR_FIELDS: Fields = &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any), ("id", Field::Any)];
+const STREAM_FIELDS: Fields =
     &[("events", Field::Array), ("bare", Field::Bool), ("error", Field::Any), ("id", Field::Any)];
 
 pub fn register(r: &mut Registry) {

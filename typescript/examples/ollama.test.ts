@@ -7,17 +7,18 @@ const userHi = [{ role: "user" as const, content: "hi" }];
 const weather = { city: "Tallinn" };
 
 test("chat text", async (mokksy) => {
-  // [SRV-86]
+  // [SRV-86, SRV-130]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaChat().model(model).userMessageContains("say hello").replyText("Hello!");
+  await mokksy.ollamaChat().model(model).userMessageContains("say hello").replyText("Hello there!");
 
   const response = await ollama.chat({
     model, messages: [{ role: "user", content: "Please say hello" }], stream: false,
   });
 
   assert.equal(response.model, model);
-  assert.equal(response.message.content, "Hello!");
+  assert.equal(response.message.content, "Hello there!");
+  assert.equal(response.eval_count, 2);
   assert.equal(response.done, true);
   assert.equal(response.done_reason, "stop");
 });
