@@ -46,12 +46,10 @@ def run(mokksy: MokksyClient) -> None:
         """Poll until the stub exists, then read the stream to the end."""
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            reply = httpx.post(f"{mokksy.base_url}/live")
-            if reply.is_success:
-                return reply.text
-            assert reply.status_code == 404
+            if any(stub.path == "/live" for stub in mokksy.stubs()):
+                return httpx.post(f"{mokksy.base_url}/live").raise_for_status().text
             time.sleep(0.02)
-        raise AssertionError("the live stub did not answer")
+        raise AssertionError("the live stub was not registered")
 
     with ThreadPoolExecutor(max_workers=1) as executor:
         reader = executor.submit(read_live)
