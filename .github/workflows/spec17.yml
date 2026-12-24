@@ -35,8 +35,9 @@ jobs:
           fetch-depth: 0 # "changes" compares against the merge base
           persist-credentials: false
 
-      - uses: kpavlov/spec17@90df6623e8da281ac241b9145ad82d322e2f1570 # main, not yet released
+      - uses: kpavlov/spec17@fc899bdea49b499809251a0c28a9a674f7c7fd76 # main, not yet released
         with:
           version: 0.13.0
           summary: changes,problems,coverage
           pr-comment: true
+          requirement-diffs: true
