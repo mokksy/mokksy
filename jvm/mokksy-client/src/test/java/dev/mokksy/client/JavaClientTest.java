@@ -86,7 +86,7 @@ class JavaClientTest {
 
   @Test
   void unmatchedRequestIsJournaledUntilReset() throws Exception {
-    // [CLIENT-40, CLIENT-42]
+    // [CLIENT-40, CLIENT-42, CLIENT-35]
     // own server: reset() and the check cover everything registered on it
     try (var isolated = MokksyServer.start()) {
       var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(isolated.baseUrl() + "/v1").maxRetries(0).build();
@@ -94,11 +94,9 @@ class JavaClientTest {
       org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.chat().completions().create(params(model, "x")))
           .isInstanceOf(com.openai.errors.NotFoundException.class);
 
-      var journal = new com.fasterxml.jackson.databind.ObjectMapper().readTree(isolated.unmatchedRequests());
+      var journal = isolated.unmatchedRequests();
       assertThat(journal).hasSize(1);
-      var body = journal.get(0).at("/body");
-      if (body.isTextual()) body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body.asText());
-      assertThat(body.at("/model").asText()).isEqualTo(model);
+      assertThat(journal.get(0).body("/model")).isEqualTo(model);
 
       isolated.reset();
       isolated.verifyNoUnexpectedRequests();

@@ -295,10 +295,16 @@ Every `reply*` method returns the registered stub:
 ```java
 var weather = mokksy.openai().chat().userMessageContains("weather").replyText("Sunny");
 // ... run the code under test
-assertThat(weather.matchCount()).isEqualTo(1);
-assertThat(weather.requests()).contains("Tallinn");   // JSON array of the requests it served
+weather.verify(1);                                     // served exactly one request
+assertThat(weather.requests().get(0).body("/messages/0/content")).contains("Tallinn");
 weather.remove();
 ```
+
+`requests()` and `unmatchedRequests()` return `RecordedRequest`s with `method()`, `path()`, `headers()`, `query()`,
+`scope()`, `matchedStub()`, `closestStub()` and `receivedAtMs()`. In Java, `body()` and `body("/json/pointer")` return
+a JSON string's content or the JSON text of any other value, and `body(Map.class)` or `body("/messages", Message[].class)`
+convert it; each gives `null` when there is no value. `register(json)` and `agentCard(...)` return a `RegisteredStub`
+too. A failed `verify` throws an `AssertionError` that lists the unmatched requests that came closest to the stub.
 
 Explicit stub IDs must be nonempty and unique among active stubs and retained request matches. Clear the matching request history before reusing a served stub’s ID. A scoped client can remove only its own stubs.
 

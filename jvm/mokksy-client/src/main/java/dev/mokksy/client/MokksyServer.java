@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 
 /**
  * Control client for the Rust {@code mokksy}. All matching, streaming and journaling happen in
@@ -167,13 +168,24 @@ public final class MokksyServer implements Server {
     return scope == null ? server.baseUrl() : server.baseUrl() + "/__scope/" + scope;
   }
 
-  /** Registers a stub given as JSON (see the server's stub schema); returns its id. */
-  public String register(String stubJson) {
+  /**
+   * Registers a stub given as JSON (see the server's stub schema), for anything the builders do not cover.
+   *
+   * <pre>{@code
+   * var ping = mokksy.register("{\"method\":\"GET\",\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\",\"body\":\"pong\"}}");
+   * ping.verify(1);
+   * }</pre>
+   *
+   * @throws IllegalStateException with the server's answer if it rejects the stub
+   */
+  public RegisteredStub register(String stubJson) {
     var r = send("POST", "/__mokksy/stubs", stubJson);
     if (r.statusCode() != 201) {
       throw new IllegalStateException("Stub rejected: " + r.statusCode() + " " + r.body());
     }
-    return JsonParser.parseString(r.body()).getAsJsonObject().get("id").getAsString();
+    var id = JsonParser.parseString(r.body()).getAsJsonObject().get("id").getAsString();
+    var name = JsonParser.parseString(stubJson).getAsJsonObject().get("name");
+    return new RegisteredStub(this, id, name == null || name.isJsonNull() ? null : name.getAsString());
   }
 
   /** Matches an HTTP method and exact path, e.g. {@code stub(HttpStub.Method.GET, "/health").reply("ok")}. */
@@ -251,17 +263,17 @@ public final class MokksyServer implements Server {
   }
 
   /** Serves the agent card at {@code /.well-known/agent-card.json}. */
-  public String agentCard(String cardJson) {
+  public RegisteredStub agentCard(String cardJson) {
     return agentCard("", cardJson);
   }
 
   /** Serves the agent card at {@code <prefix>/.well-known/agent-card.json}. */
-  public String agentCard(String prefix, String cardJson) {
+  public RegisteredStub agentCard(String prefix, String cardJson) {
     return agentCard(prefix, cardJson, java.time.Duration.ZERO);
   }
 
   /** Like {@link #agentCard(String, String)}, answering after {@code delay}. */
-  public String agentCard(String prefix, String cardJson, java.time.Duration delay) {
+  public RegisteredStub agentCard(String prefix, String cardJson, java.time.Duration delay) {
     return register("{\"method\":\"GET\",\"path\":" + Json.str(prefix + "/.well-known/agent-card.json")
         + ",\"respond\":{\"kind\":\"raw\"" + (delay.toMillis() != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
         + ",\"body\":" + Json.str(cardJson) + "}}");
@@ -287,20 +299,34 @@ public final class MokksyServer implements Server {
     if (r.statusCode() / 100 != 2) throw new IllegalStateException("Reset failed: " + r.statusCode() + " " + r.body());
   }
 
-  /** All received requests as a JSON array. */
-  public String requests() {
-    return send("GET", "/__mokksy/requests", null).body();
+  /**
+   * All received requests, oldest first; on a {@link #scope()}, only its own.
+   *
+   * @throws IllegalStateException if the server refuses
+   */
+  public List<RecordedRequest> requests() {
+    return journal("/__mokksy/requests");
   }
 
-  /** Requests that matched no stub, as a JSON array. */
-  public String unmatchedRequests() {
-    return send("GET", "/__mokksy/unmatched", null).body();
+  /**
+   * Requests that matched no stub, oldest first, each with the stub that came closest.
+   *
+   * @throws IllegalStateException if the server refuses
+   */
+  public List<RecordedRequest> unmatchedRequests() {
+    return journal("/__mokksy/unmatched");
   }
 
+  /** Unmatched requests whose closest stub is {@code closestStubId}. */
+  List<RecordedRequest> unmatchedRequests(String closestStubId) {
+    return journal("/__mokksy/unmatched?stub=" + URLEncoder.encode(closestStubId, StandardCharsets.UTF_8));
+  }
+
+  /** Fails if a request arrived that matched no stub, listing each with the conditions its closest stub failed. */
   public void verifyNoUnexpectedRequests() {
     var unmatched = unmatchedRequests();
-    if (!unmatched.equals("[]")) {
-      throw new AssertionError("Unexpected requests: " + unmatched);
+    if (!unmatched.isEmpty()) {
+      throw new AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched));
     }
   }
 
@@ -318,6 +344,12 @@ public final class MokksyServer implements Server {
     var r = send("GET", "/__mokksy/requests?stub=" + encoded, null);
     if (r.statusCode() != 200) throw new IllegalStateException("Cannot read requests: " + r.statusCode() + " " + r.body());
     return r;
+  }
+
+  private List<RecordedRequest> journal(String path) {
+    var r = send("GET", path, null);
+    if (r.statusCode() != 200) throw new IllegalStateException("Cannot read " + path + ": " + r.statusCode() + " " + r.body());
+    return RecordedRequest.listOf(r.body());
   }
 
   /** Stops a server this client started; on a {@link #scope()}, only removes the scope's stubs and requests. */

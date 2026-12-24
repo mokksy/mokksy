@@ -43,7 +43,7 @@ mokksy.verifyNoUnexpectedRequests();
 
     @Test
     void inspect() throws Exception {
-        // [CLIENT-31]
+        // [CLIENT-31, CLIENT-34, CLIENT-35]
 // snips-start: verification_inspect
 var stub = mokksy.stub(HttpStub.Method.GET, "/accounts/42").reply("found");
 
@@ -54,9 +54,9 @@ httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/unknown")).build(),
     HttpResponse.BodyHandlers.ofString());
 
-assertThat(stub.matchCount()).isEqualTo(1);
-assertThat(stub.requests()).contains("/accounts/42");       // JSON: requests this stub served
-assertThat(mokksy.unmatchedRequests()).contains("/unknown"); // JSON: requests that matched no stub
+stub.verify(1);                                               // served exactly one request
+assertThat(stub.requests().get(0).path()).isEqualTo("/accounts/42");
+assertThat(mokksy.unmatchedRequests().get(0).path()).isEqualTo("/unknown"); // matched no stub
 // snips-end: verification_inspect
     }
 
