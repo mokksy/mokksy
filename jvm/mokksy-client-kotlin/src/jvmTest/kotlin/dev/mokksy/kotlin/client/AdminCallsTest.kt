@@ -2,6 +2,8 @@ package dev.mokksy.kotlin.client
 
 import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
@@ -45,11 +47,11 @@ internal class AdminCallsTest {
             server.register("""{"path":"/ping","respond":{"kind":"raw","body":"hi"}}""")
             HttpClient().use { http ->
                 http.post("${server.baseUrl()}/ping").bodyAsText() shouldBe "hi"
-                server.requests() shouldNotBe "[]"
+                server.requests().shouldNotBeEmpty()
 
                 server.reset()
 
-                server.requests() shouldBe "[]"
+                server.requests().shouldBeEmpty()
                 http.post("${server.baseUrl()}/ping").status.value shouldBe 404
             }
         }

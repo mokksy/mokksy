@@ -199,7 +199,7 @@ public abstract class Stub<S : Stub<S>> internal constructor(
                     fields()
                 }
             }
-        return RegisteredStub(server, server.register(stub.toString()))
+        return server.register(stub.toString())
     }
 }
 

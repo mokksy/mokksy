@@ -1,6 +1,7 @@
 package dev.mokksy.kotlin.client.a2a
 
 import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.RecordedRequest
 import dev.mokksy.kotlin.client.RegisteredStub
 
 import dev.mokksy.a2a.models.AgentCard
@@ -18,9 +19,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Duration as KDuration
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -37,12 +35,10 @@ public class A2aMock(private val server: MokksyServer, private val prefix: Strin
 
     /** Fails on unmatched requests under this mock's path; other tests sharing the server are ignored. */
     public suspend fun verifyNoUnexpectedRequests() {
-        val unmatched =
-            Json.parseToJsonElement(server.unmatchedRequests()).jsonArray.filter {
-                val path = it.jsonObject.getValue("path").jsonPrimitive.content
-                path == prefix || path.startsWith("$prefix/")
-            }
-        if (unmatched.isNotEmpty()) throw AssertionError("Unexpected requests: $unmatched")
+        val unmatched = server.unmatchedRequests().filter { it.path == prefix || it.path.startsWith("$prefix/") }
+        if (unmatched.isNotEmpty()) {
+            throw AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched))
+        }
     }
 
     public fun sendMessage(): SendMessageStep = SendMessageStep(rpc(Methods.SEND_MESSAGE))
@@ -156,7 +152,7 @@ public class AgentCardStep(private val server: MokksyServer, private val prefix:
     public suspend infix fun responds(block: CardReply.() -> Unit): RegisteredStub {
         val reply = CardReply().apply(block)
         val card = json.encodeToString(requireNotNull(reply.card) { "card is required" })
-        return RegisteredStub(server, server.agentCard(prefix, card, reply.delay))
+        return server.agentCard(prefix, card, reply.delay)
     }
 }
 

@@ -19,7 +19,8 @@ kotlin {
                 // A2A DSL serializes the 1.0.0 models; the Rust server itself is version-agnostic
                 api(project(":a2a-models"))
                 api(libs.kotlinx.coroutines.core)
-                implementation(libs.kotlinx.serialization.json)
+                // RecordedRequest.body() returns JsonElement
+                api(libs.kotlinx.serialization.json)
                 implementation(project.dependencies.platform(libs.ktor.bom))
                 implementation(libs.ktor.client.core)
             }

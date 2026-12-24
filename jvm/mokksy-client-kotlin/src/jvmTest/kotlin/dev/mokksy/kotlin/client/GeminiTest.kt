@@ -16,6 +16,7 @@ import dev.mokksy.kotlin.client.gemini.responds
 import dev.mokksy.kotlin.client.gemini.respondsStream
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.flow.flow
@@ -137,7 +138,7 @@ internal class GeminiTest : ScopedMokksyTest() {
 
         client("v1beta").generate(model).text() shouldBe "v1beta"
         shouldThrow<ClientException> { client().generate(model) }
-        mokksy.unmatchedRequests() shouldContain "/v1/models/$model:generateContent"
+        mokksy.unmatchedRequests().map { it.path } shouldContain "/v1/models/$model:generateContent"
         mokksy.reset()
     }
 

@@ -28,7 +28,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -104,12 +106,23 @@ public class MokksyServer private constructor(
         }
     }
 
-    /** Registers a stub given as JSON (see the server's stub schema); returns its id. */
-    public suspend fun register(stubJson: String): String {
+    /**
+     * Registers a stub given as JSON (see the server's stub schema).
+     *
+     * ```kotlin
+     * val ping = mokksy.register("""{"method":"GET","path":"/ping","respond":{"kind":"raw","body":"pong"}}""")
+     * ping.verify(1)
+     * ```
+     *
+     * @throws IllegalStateException with the server's answer if it rejects the stub
+     */
+    public suspend fun register(stubJson: String): RegisteredStub {
         val response = send(HttpMethod.Post, "/__mokksy/stubs", stubJson)
         val body = response.bodyAsText()
         check(response.status == HttpStatusCode.Created) { "Stub rejected: ${response.status.value} $body" }
-        return Json.parseToJsonElement(body).jsonObject.getValue("id").jsonPrimitive.content
+        val id = Json.parseToJsonElement(body).jsonObject.getValue("id").jsonPrimitive.content
+        val name = (Json.parseToJsonElement(stubJson).jsonObject["name"] as? JsonPrimitive)?.contentOrNull
+        return RegisteredStub(this, id, name)
     }
 
     /** Matches an HTTP method and exact path, for example `stub(HttpStub.Method.GET, "/health").reply("ok")`. */
@@ -140,7 +153,7 @@ public class MokksyServer private constructor(
         prefix: String,
         cardJson: String,
         delay: Duration = Duration.ZERO,
-    ): String =
+    ): RegisteredStub =
         register(
             buildJsonObject {
                 put("method", "GET")
@@ -197,15 +210,30 @@ public class MokksyServer private constructor(
         check(response.status.isSuccess()) { "Reset failed: ${response.status.value} ${response.bodyAsText()}" }
     }
 
-    /** All received requests as a JSON array. */
-    public suspend fun requests(): String = send(HttpMethod.Get, "/__mokksy/requests").bodyAsText()
+    /**
+     * All received requests, oldest first; on a [scope], only its own.
+     *
+     * @throws IllegalStateException if the server refuses
+     */
+    public suspend fun requests(): List<RecordedRequest> = journal("/__mokksy/requests")
 
-    /** Requests that matched no stub, as a JSON array. */
-    public suspend fun unmatchedRequests(): String = send(HttpMethod.Get, "/__mokksy/unmatched").bodyAsText()
+    /**
+     * Requests that matched no stub, oldest first, each naming the stub that came closest.
+     *
+     * @throws IllegalStateException if the server refuses
+     */
+    public suspend fun unmatchedRequests(): List<RecordedRequest> = journal("/__mokksy/unmatched")
 
+    /** Unmatched requests whose closest stub is [closestStubId]. */
+    internal suspend fun unmatchedRequests(closestStubId: String): List<RecordedRequest> =
+        journal("/__mokksy/unmatched?stub=${closestStubId.encodeURLParameter()}")
+
+    /** Fails with the unmatched requests and the conditions their closest stubs failed, if there are any. */
     public suspend fun verifyNoUnexpectedRequests() {
         val unmatched = unmatchedRequests()
-        if (unmatched != "[]") throw AssertionError("Unexpected requests: $unmatched")
+        if (unmatched.isNotEmpty()) {
+            throw AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched))
+        }
     }
 
     /** Fails if a registered stub has not matched any request since the journal was last cleared. */
@@ -220,7 +248,15 @@ public class MokksyServer private constructor(
     internal suspend fun countRequestsOf(stubId: String): Int =
         checkNotNull(requestsResponse(stubId).headers["x-mokksy-count"]) { "no x-mokksy-count header" }.toInt()
 
-    internal suspend fun requestsOf(stubId: String): String = requestsResponse(stubId).bodyAsText()
+    internal suspend fun requestsOf(stubId: String): List<RecordedRequest> =
+        RecordedRequest.parse(requestsResponse(stubId).bodyAsText())
+
+    private suspend fun journal(path: String): List<RecordedRequest> {
+        val response = send(HttpMethod.Get, path)
+        val body = response.bodyAsText()
+        check(response.status == HttpStatusCode.OK) { "Cannot read $path: ${response.status.value} $body" }
+        return RecordedRequest.parse(body)
+    }
 
     private suspend fun requestsResponse(stubId: String): HttpResponse {
         val response = send(HttpMethod.Get, "/__mokksy/requests?stub=${stubId.encodeURLParameter()}")

@@ -30,12 +30,21 @@ The chat builders of all providers now share one API in every client. Recompile 
   `List<RecordedRequest>` instead of a JSON `String`, and throw `IllegalStateException` when the server refuses.
 - Java: `register(json)` and `agentCard(...)` return a `RegisteredStub` instead of the stub id; call `id()` for the id.
 - Java: `verifyNoUnexpectedRequests()` lists each unexpected request with the conditions its closest stub failed.
+- Kotlin: `requests()` and `unmatchedRequests()` on `MokksyServer`, and `RegisteredStub.requests()`, return
+  `List<RecordedRequest>` instead of a JSON `String`, and throw `IllegalStateException` when the server refuses.
+- Kotlin: `register(json)` and `agentCard(...)` return a `RegisteredStub` instead of the stub id; read `id` for the id.
+- Kotlin: `verifyNoUnexpectedRequests()`, on the server and on `A2aMock`, lists each unexpected request with the
+  conditions its closest stub failed.
+- Kotlin: `kotlinx-serialization-json` is an `api` dependency, since `RecordedRequest.body()` returns a `JsonElement`.
 
 ### Added
 
 - Java: `RecordedRequest` and `ClosestStub`, with `body()`, `body(type)`, `body(pointer)` and `body(pointer, type)`
   for reading the request body as text, through a JSON pointer, or as your own type.
 - Java: `RegisteredStub.verify(times)`, which lists the unmatched requests that came closest to the stub.
+- Kotlin: `RecordedRequest` and `ClosestStub`; `body()` returns the body as a `JsonElement` and `body(pointer)` the
+  value at a JSON pointer, to decode with `Json.decodeFromJsonElement<T>()`.
+- Kotlin: `RegisteredStub.verify(times)`, which lists the unmatched requests that came closest to the stub.
 - `ChatApi`: the interface of the OpenAI chat, OpenAI Responses, Anthropic, Gemini and Ollama chat builders, for
   provider-neutral test helpers.
 - `toolCall` takes an optional call id, and its arguments may be left out.
