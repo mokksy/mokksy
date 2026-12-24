@@ -1,6 +1,7 @@
 //! axum adapter over `mokksy-core`: control API, mock handler and wire framing.
 mod admin;
 mod body;
+pub mod cli;
 mod config;
 mod log;
 mod mock;

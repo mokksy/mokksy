@@ -10,7 +10,16 @@ import { OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub } from "./ollama.ts
 import { EmbeddingsStub, ModerationStub, OpenAIChatStub, openaiChatWire, ResponsesStub } from "./openai.ts";
 import { MokksyServer } from "./server.ts";
 
-/** Registers stubs and reads the request journal of a running `mokksy`. */
+/** `MokksyClient` or a subclass with the same constructor; its factories return instances of the class they are called on. */
+export interface ClientClass<T extends MokksyClient> {
+  new (baseUrl: string, scope?: string): T;
+  defaultBinary(): string | undefined;
+}
+
+/**
+ * Registers stubs and reads the request journal of a running `mokksy`. A subclass may add builders for the kinds of
+ * its own server; it must keep this constructor.
+ */
 export class MokksyClient implements StubAdmin {
   /** Where to point the SDK under test. */
   readonly baseUrl: string;
@@ -30,13 +39,20 @@ export class MokksyClient implements StubAdmin {
    * A private view of the same server: its stubs answer only requests sent to its `baseUrl`, and its request
    * log, verifications and `reset` cover only those. Call `reset` on it when done.
    */
-  scope(): MokksyClient {
-    return new MokksyClient(this.#root, crypto.randomUUID());
+  scope(): this {
+    return new (this.constructor as new (baseUrl: string, scope: string) => this)(this.#root, crypto.randomUUID());
   }
 
+  /** The binary `open` and `shared` start when none is given; `undefined` leaves the choice to `MokksyServer.start`. */
+  static defaultBinary(): string | undefined { return undefined; }
+
   /** Like the constructor, but fails right away if nothing is listening. */
-  static async connect(baseUrl: string): Promise<MokksyClient> {
-    const client = new MokksyClient(baseUrl);
+  static connect<T extends MokksyClient>(this: ClientClass<T>, baseUrl: string): Promise<T> {
+    return MokksyClient.#connect(this, baseUrl);
+  }
+
+  static async #connect<T extends MokksyClient>(type: ClientClass<T>, baseUrl: string): Promise<T> {
+    const client = new type(baseUrl);
     const health = await fetch(`${client.baseUrl}/__mokksy/health`, { signal: AbortSignal.timeout(5000) })
       .catch((cause) => {
         throw new Error(`Cannot reach mokksy at ${baseUrl}`, { cause });
@@ -46,57 +62,63 @@ export class MokksyClient implements StubAdmin {
   }
 
   /** Connects to the configured URL, or starts a local server. Explicit settings override the environment. */
-  static async open(options: { url?: string; binary?: string } = {}): Promise<MokksyClient> {
+  static open<T extends MokksyClient>(this: ClientClass<T>, options: { url?: string; binary?: string } = {}): Promise<T> {
+    return MokksyClient.#open(this, options);
+  }
+
+  static async #open<T extends MokksyClient>(type: ClientClass<T>, options: { url?: string; binary?: string }): Promise<T> {
     // [CLIENT-12]
     const url = options.url ?? process.env.MOKKSY_URL;
-    if (url !== undefined) return MokksyClient.connect(url);
-    const server = await MokksyServer.start(options.binary);
-    const client = new MokksyClient(server.baseUrl);
+    if (url !== undefined) return MokksyClient.#connect(type, url);
+    const server = await MokksyServer.start(options.binary ?? type.defaultBinary());
+    const client = new type(server.baseUrl);
     client.#ownedServer = server;
     return client;
   }
 
-  static #shared: Promise<MokksyClient> | undefined;
-  static #sharedOwner: MokksyClient | undefined;
+  static #shared = new Map<ClientClass<MokksyClient>, Promise<MokksyClient>>();
+  static #sharedOwners = new Map<ClientClass<MokksyClient>, MokksyClient>();
   static #exitHook = false;
 
   /**
-   * The one server of this process, started by `open` on first use and shared by every caller. It stops on
+   * The one server of this process and class, started by `open` on first use and shared by every caller. It stops on
    * `stopShared()` or when the process exits. The returned client's `close()` leaves the server running.
    */
-  static async shared(options: { url?: string; binary?: string } = {}): Promise<MokksyClient> {
-    if (MokksyClient.#shared === undefined) {
-      const starting: Promise<MokksyClient> = MokksyClient.open(options).then(
+  static async shared<T extends MokksyClient>(this: ClientClass<T>, options: { url?: string; binary?: string } = {}): Promise<T> {
+    let shared = MokksyClient.#shared.get(this);
+    if (shared === undefined) {
+      const starting: Promise<MokksyClient> = MokksyClient.#open(this, options).then(
         (owner) => {
           owner.#ownedServer?.unref();
           return owner;
         },
         (error) => {
-          if (MokksyClient.#shared === starting) MokksyClient.#shared = undefined;
+          if (MokksyClient.#shared.get(this) === starting) MokksyClient.#shared.delete(this);
           throw error;
         },
       );
-      MokksyClient.#shared = starting;
+      shared = starting;
+      MokksyClient.#shared.set(this, starting);
       if (!MokksyClient.#exitHook) {
         MokksyClient.#exitHook = true;
         // sync: only a kill can run in an exit handler
-        process.once("exit", () => void MokksyClient.#sharedOwner?.close());
+        process.once("exit", () => MokksyClient.#sharedOwners.forEach((owner) => owner.close()));
       }
       starting.then(
         (owner) => {
-          if (MokksyClient.#shared === starting) MokksyClient.#sharedOwner = owner;
+          if (MokksyClient.#shared.get(this) === starting) MokksyClient.#sharedOwners.set(this, owner);
         },
         () => undefined,
       );
     }
-    return new MokksyClient((await MokksyClient.#shared).#root);
+    return new this((await shared).#root);
   }
 
-  /** Stops the server of `shared()`, if it was started; the next `shared()` starts a new one. */
+  /** Stops the server of this class's `shared()`, if it was started; the next `shared()` starts a new one. */
   static async stopShared(): Promise<void> {
-    const owner = MokksyClient.#shared;
-    MokksyClient.#shared = undefined;
-    MokksyClient.#sharedOwner = undefined;
+    const owner = MokksyClient.#shared.get(this);
+    MokksyClient.#shared.delete(this);
+    MokksyClient.#sharedOwners.delete(this);
     (await owner?.catch(() => undefined))?.close();
   }
 
