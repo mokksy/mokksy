@@ -41,7 +41,7 @@ internal class AdminCallsTest {
 
     @Test
     suspend fun `reset removes stubs and requests`() {
-        // [CLIENT-42]
+        // [CLIENT-42, CLIENT-35]
         // own server: reset covers every client of it
         MokksyServer.start().use { server ->
             server.register("""{"path":"/ping","respond":{"kind":"raw","body":"hi"}}""")

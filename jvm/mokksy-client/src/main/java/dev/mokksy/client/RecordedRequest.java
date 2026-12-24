@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.ToNumberPolicy;
 import java.util.ArrayList;
@@ -28,7 +27,8 @@ import java.util.regex.Pattern;
  * }</pre>
  *
  * <p>{@code body} reads an <a href="https://www.rfc-editor.org/rfc/rfc6901">RFC 6901</a> JSON pointer. It gives
- * {@code null} for a missing value, JSON null and a request without a body.
+ * {@code null} for a missing value, JSON null and a request without a body. Conversion to a type follows Gson's
+ * rules, with no custom adapters: for example, an unknown enum constant gives {@code null}.
  */
 public final class RecordedRequest {
   // LONG_OR_DOUBLE keeps JSON integers in a Map as Long instead of Double
@@ -132,7 +132,8 @@ public final class RecordedRequest {
   /**
    * The whole body converted to {@code type}, such as {@code body(Map.class)} or {@code body(ChatRequest.class)}.
    *
-   * @throws IllegalArgumentException if the body does not fit {@code type}, such as {@code 1.5} as {@code Integer}
+   * @throws IllegalArgumentException if the body does not fit {@code type}, such as {@code 1.5} as {@code Integer},
+   *     or if the constructor of {@code type} throws
    */
   public <T> T body(Class<T> type) {
     return convert(body, type);
@@ -152,8 +153,8 @@ public final class RecordedRequest {
    * The body value at an RFC 6901 JSON pointer converted to {@code type}, such as
    * {@code body("/messages", Message[].class)}; {@code null} if absent.
    *
-   * @throws IllegalArgumentException for a nonempty pointer without a leading {@code /}, or if the value does not
-   *     fit {@code type}
+   * @throws IllegalArgumentException for a nonempty pointer without a leading {@code /}, if the value does not fit
+   *     {@code type}, or if the constructor of {@code type} throws
    */
   public <T> T body(String pointer, Class<T> type) {
     return convert(at(pointer), type);
@@ -190,7 +191,7 @@ public final class RecordedRequest {
     try {
       // from text: converting the JsonElement would silently turn 1.5 into the Integer 1
       return GSON.fromJson(value.toString(), type);
-    } catch (JsonParseException e) {
+    } catch (RuntimeException e) { // Gson also throws a bare RuntimeException when a constructor throws
       throw new IllegalArgumentException("Cannot read " + value + " as " + type.getName() + ": " + e.getMessage(), e);
     }
   }

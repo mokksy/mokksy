@@ -43,11 +43,11 @@ test("the official SDK receives a notification on its open GET stream", async (m
   await mokksy.register({ method: "GET", path, respond: { kind: "live" } });
   const client = new Client({ name: "test", version: "1.0.0" });
   t.after(() => client.close());
-  const changed = new Promise<void>((resolve) => client.setNotificationHandler(ToolListChangedNotificationSchema, () => resolve()));
+  const changed = new Promise((resolve) => client.setNotificationHandler(ToolListChangedNotificationSchema, resolve));
   await client.connect(new StreamableHTTPClientTransport(new URL(`${mokksy.baseUrl}${path}`)), { timeout: 5_000 });
   const live = await mokksy.awaitLiveStream(path, 2_000);
   await live.chunk({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
-  await changed;
+  assert.deepEqual(await changed, { method: "notifications/tools/list_changed" });
   await live.close();
 });
 

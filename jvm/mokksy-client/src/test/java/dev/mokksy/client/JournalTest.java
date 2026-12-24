@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
@@ -21,6 +22,14 @@ class JournalTest {
        "messages":[{"role":"user","content":"hi"}]}""";
 
   record Message(String role, String content) {}
+
+  record Strict(String role, String name) {
+    Strict {
+      Objects.requireNonNull(name, "name");
+    }
+  }
+
+  enum Role { assistant }
 
   MokksyServer mokksy;
   String path;
@@ -136,6 +145,8 @@ class JournalTest {
 
     SoftAssertions.assertSoftly(s -> {
       s.assertThat(request.body("/n", Integer.class)).isEqualTo(5);
+      s.assertThat(request.body("/n", int.class)).isEqualTo(5);
+      s.assertThat(request.body("/messages/0/role", Role.class)).as("Gson gives null for an unknown enum constant").isNull();
       s.assertThat(request.body("/big", Long.class)).isEqualTo(3_000_000_000L);
       s.assertThat(request.body("/t", Double.class)).isEqualTo(1.5);
       s.assertThat(request.body(Map.class)).containsEntry("n", 5L).containsEntry("t", 1.5);
@@ -145,6 +156,7 @@ class JournalTest {
     assertThatThrownBy(() -> request.body("/t", Integer.class)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> request.body("/big", Integer.class)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> request.body("/messages", Integer.class)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> request.body("/messages/0", Strict.class)).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
@@ -160,7 +172,25 @@ class JournalTest {
     assertThat(request.matchedStub()).isNull();
     assertThat(request.closestStub()).isNotNull();
     assertThat(request.closestStub().id()).isEqualTo(stub.id());
+    assertThat(request.closestStub().name()).isNull();
     assertThat(request.closestStub().failed()).isNotEmpty();
+  }
+
+  @Test
+  void verifyNoUnexpectedRequestsListsTheMissesWithTheirFailedConditions() throws Exception {
+    // [CLIENT-40, CLIENT-35]
+    var name = "needs-header-" + UUID.randomUUID();
+    var stub = mokksy.register("{\"name\":\"" + name + "\",\"method\":\"POST\",\"path\":\"" + path
+        + "\",\"headers\":{\"x-need\":\"yes\"},\"respond\":{\"kind\":\"raw\",\"body\":\"ok\"}}");
+    assertThat(post(path + "?q=1", "{}")).isEqualTo(404);
+
+    var closest = mokksy.unmatchedRequests().get(0).closestStub();
+    assertThat(closest).isNotNull();
+    assertThat(closest.id()).isEqualTo(stub.id());
+    assertThat(closest.name()).isEqualTo(name);
+    assertThatThrownBy(mokksy::verifyNoUnexpectedRequests)
+        .isInstanceOf(AssertionError.class)
+        .hasMessage("Unexpected requests:\n  POST " + path + "?q=1\n    - " + String.join("\n    - ", closest.failed()));
   }
 
   @Test

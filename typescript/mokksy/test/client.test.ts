@@ -69,7 +69,7 @@ test("awaitLiveStream waits for a GET stream and sends live commands", async () 
     const abortResponse = await fetch(s.baseUrl + abortPath);
     const abortStream = await s.awaitLiveStream(abortPath, 2_000);
     await abortStream.abort();
-    await abortResponse.body?.cancel();
+    await assert.rejects(abortResponse.text());
   } finally {
     controller.abort();
     await s.reset();

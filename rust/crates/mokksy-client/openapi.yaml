@@ -11,8 +11,8 @@ info:
 
     Extension: this is the design direction during the 1.0.0 alphas, not a compatibility promise. The API grows by
     new endpoints, new optional fields and new `respond` kinds. Clients ignore response fields they do not know.
-    `/stubs`, `/requests`, `/unmatched` and `/streams` describe HTTP, so `method` and `path` stay required; other
-    transports get resources of their own. The Rust crates make no compatibility promise.
+    `/stubs`, `/requests`, `/unmatched` and `/streams` describe HTTP, so `path` stays required and `method` keeps its
+    HTTP meaning; other transports get resources of their own. The Rust crates make no compatibility promise.
   version: 1.0.0
   license:
     name: Elastic-2.0

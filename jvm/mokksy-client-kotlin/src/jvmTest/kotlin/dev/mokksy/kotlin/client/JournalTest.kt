@@ -150,9 +150,30 @@ internal class JournalTest {
             matchedStub.shouldBeNull()
             closestStub.shouldNotBeNull {
                 id shouldBe stub.id
+                name.shouldBeNull()
                 failed.shouldNotBeEmpty()
             }
         }
+    }
+
+    @Test
+    suspend fun `verifyNoUnexpectedRequests lists the misses with their failed conditions`() {
+        // [CLIENT-40, CLIENT-35]
+        val name = "needs-header-${Random.nextLong().toULong()}"
+        val stub =
+            server.register(
+                """{"name":"$name","method":"POST","path":"$path","headers":{"x-need":"yes"},""" +
+                    """"respond":{"kind":"raw","body":"ok"}}""",
+            )
+        post("$path?q=1") shouldBe 404
+
+        val closest = server.unmatchedRequests().single().closestStub
+        closest.shouldNotBeNull {
+            id shouldBe stub.id
+            this.name shouldBe name
+        }
+        shouldThrow<AssertionError> { server.verifyNoUnexpectedRequests() }.message shouldBe
+            "Unexpected requests:\n  POST $path?q=1\n" + closest.failed.joinToString("\n") { "    - $it" }
     }
 
     @Test

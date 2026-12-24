@@ -304,8 +304,9 @@ weather.remove();
 `scope()`, `matchedStub()`, `closestStub()` and `receivedAtMs()`. In Java, `body()` and `body("/json/pointer")` return
 a JSON string's content or the JSON text of any other value, and `body(Map.class)` or `body("/messages", Message[].class)`
 convert it; each gives `null` when there is no value. In Kotlin the fields are properties, `body()` returns a `JsonElement`
-and `body("/json/pointer")` a `JsonElement?`, `null` when there is no value; decode either with
-`Json.decodeFromJsonElement<T>()`. `register(json)` and `agentCard(...)` return a `RegisteredStub` too. A failed `verify` throws an `AssertionError` that lists the unmatched requests that came closest to the stub.
+and `body("/json/pointer")` a `JsonElement?`: `null` when the path is missing and `JsonNull` for JSON null; decode
+either with `Json.decodeFromJsonElement<T>()`. `register(json)` and `agentCard(...)` return a `RegisteredStub` too. A
+failed `verify` throws an `AssertionError` that lists the unmatched requests that came closest to the stub.
 
 Explicit stub IDs must be nonempty and unique among active stubs and retained request matches. Clear the matching request history before reusing a served stub’s ID. A scoped client can remove only its own stubs.
 
@@ -335,8 +336,8 @@ on a matcher path that is not a body pointer or a known target.
 
 How the admin API grows, as the design direction during the alphas and not a compatibility promise: new endpoints,
 new optional fields and new `respond` kinds are added, and clients ignore response fields they do not know.
-`/stubs`, `/requests`, `/unmatched` and `/streams` describe HTTP, so `method` and `path` stay required; other transports
-get resources of their own. The Rust crates make no compatibility promise.
+`/stubs`, `/requests`, `/unmatched` and `/streams` describe HTTP, so `path` stays required and `method` keeps its HTTP
+meaning; other transports get resources of their own. The Rust crates make no compatibility promise.
 
 `?scope={id}` limits admin listing, removal, clearing and reset to one scope. Use `?unscoped=true` to limit
 those operations to stubs, requests and streams without a scope. Omitting both filters covers every scope.
