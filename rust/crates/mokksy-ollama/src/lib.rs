@@ -1,8 +1,43 @@
-//! Ollama wire format: `/api/chat`, `/api/generate` (NDJSON streaming) and `/api/embed`.
-use mokksy_core::plan::Plan;
-use mokksy_core::registry::{Field, Registry};
-use mokksy_core::spec::{chunks_of, model_of, now, optional_text, str_of, tool_calls_of};
+//! Ollama wire formats (<https://github.com/ollama/ollama/blob/main/docs/api.md>): chat, generate and embed.
+//!
+//! Each API lives in its own module; [`register`] is the list of stub kinds they serve.
+mod chat;
+mod embed;
+mod generate;
+
+use mokksy_core::registry::Registry;
+use mokksy_core::spec::{model_of, now, str_of, tokens};
 use serde_json::{json, Value};
+
+/// Adds the `ollama.*` kinds to the registry.
+pub fn register(r: &mut Registry) {
+    r.add_checked("ollama.chat", chat::FIELDS, chat::buffered);
+    r.add_checked("ollama.chat.stream", chat::STREAM_FIELDS, chat::stream);
+    r.add_checked("ollama.generate", generate::FIELDS, generate::buffered);
+    r.add_checked("ollama.generate.stream", generate::STREAM_FIELDS, generate::stream);
+    r.add_checked("ollama.embed", embed::FIELDS, embed::encode);
+    for kind in ["ollama.chat", "ollama.chat.stream", "ollama.generate", "ollama.generate.stream"] {
+        r.default_value(kind, "finishReason", json!("stop"));
+    }
+}
+
+/// A stream line before the last one, with the reply in `field`.
+fn line(spec: &Value, req: &Value, field: &str, content: Value) -> Value {
+    json!({"model": model_of(spec, req), "created_at": rfc3339(now()), field: content, "done": false})
+}
+
+/// The last stream line, or the whole buffered answer: a [`line`] with the finish reason and statistics.
+/// `reply` is the complete reply text, for the token count.
+fn last_line(spec: &Value, req: &Value, field: &str, content: Value, reply: &str) -> Value {
+    let mut last = line(spec, req, field, content);
+    last["done"] = json!(true);
+    last["done_reason"] = json!(str_of(spec, "finishReason").unwrap_or("stop"));
+    last["eval_count"] = json!(tokens(reply));
+    for stat in ["total_duration", "load_duration", "prompt_eval_count", "prompt_eval_duration", "eval_duration"] {
+        last[stat] = json!(1);
+    }
+    last
+}
 
 /// RFC 3339 UTC timestamp from epoch seconds (civil-from-days, no date dependency).
 fn rfc3339(secs: u64) -> String {
@@ -17,106 +52,6 @@ fn rfc3339(secs: u64) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + (m <= 2) as i64;
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
-}
-
-fn stats(spec: &Value, done: bool) -> Value {
-    if done {
-        json!({"done": true, "done_reason": str_of(spec, "finishReason").unwrap_or("stop"), "total_duration": 1, "load_duration": 1,
-               "prompt_eval_count": 1, "prompt_eval_duration": 1, "eval_count": 1, "eval_duration": 1})
-    } else {
-        json!({"done": false})
-    }
-}
-
-fn line(spec: &Value, req: &Value, field: (&str, Value), done: bool) -> String {
-    let mut v = json!({"model": model_of(spec, req), "created_at": rfc3339(now())});
-    let (k, content) = field;
-    v[k] = content;
-    v.as_object_mut().unwrap().extend(stats(spec, done).as_object().unwrap().clone());
-    v.to_string()
-}
-
-/// `toolCalls` as Ollama `tool_calls`, preserving an optional call ID.
-fn tool_calls(spec: &Value) -> Result<Vec<Value>, String> {
-    let given = spec.get("toolCalls").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-    if given.iter().any(|call| call.get("id").is_some_and(|id| !id.is_string())) {
-        return Err("tool call `id` must be a string".into());
-    }
-    Ok(tool_calls_of(spec, "", 0)?
-        .into_iter()
-        .zip(given)
-        .map(|(c, input)| {
-            let mut call = json!({"function": {"name": c.name, "arguments": c.arguments}});
-            if let Some(id) = input.get("id") {
-                call["id"] = id.clone();
-            }
-            call
-        })
-        .collect())
-}
-
-fn chat_message(text: &str, calls: &[Value]) -> Value {
-    let mut m = json!({"role": "assistant", "content": text});
-    if !calls.is_empty() {
-        m["tool_calls"] = json!(calls);
-    }
-    m
-}
-
-const CHAT_FIELDS: &[(&str, Field)] =
-    &[("text", Field::Str), ("toolCalls", Field::Array), ("finishReason", Field::Str), ("model", Field::Str)];
-const CHAT_STREAM_FIELDS: &[(&str, Field)] =
-    &[("chunks", Field::Array), ("toolCalls", Field::Array), ("finishReason", Field::Str), ("model", Field::Str)];
-const GENERATE_FIELDS: &[(&str, Field)] = &[("text", Field::Str), ("finishReason", Field::Str), ("model", Field::Str)];
-const STREAM_FIELDS: &[(&str, Field)] =
-    &[("chunks", Field::Array), ("finishReason", Field::Str), ("model", Field::Str)];
-const EMBED_FIELDS: &[(&str, Field)] = &[("embeddings", Field::Array), ("model", Field::Str)];
-
-pub fn register(r: &mut Registry) {
-    r.add_checked("ollama.chat", CHAT_FIELDS, |spec, req, _| {
-        let calls = tool_calls(spec)?;
-        let text = optional_text(spec, &calls, "ollama.chat")?;
-        Ok(Plan::Body {
-            status: 200,
-            content_type: "application/json".into(),
-            body: line(spec, &req.body, ("message", chat_message(text.unwrap_or(""), &calls)), true),
-        })
-    });
-    r.add_checked("ollama.chat.stream", CHAT_STREAM_FIELDS, |spec, req, _| {
-        let calls = tool_calls(spec)?;
-        let msg = |t: &str| json!({"role": "assistant", "content": t});
-        let mut lines = vec![line(spec, &req.body, ("message", msg("")), false)];
-        lines.extend(chunks_of(spec)?.iter().map(|c| line(spec, &req.body, ("message", msg(c)), false)));
-        if !calls.is_empty() {
-            lines.push(line(spec, &req.body, ("message", chat_message("", &calls)), false));
-        }
-        lines.push(line(spec, &req.body, ("message", msg("")), true));
-        Ok(Plan::lines(lines))
-    });
-    r.add_checked("ollama.generate", GENERATE_FIELDS, |spec, req, _| {
-        let text = str_of(spec, "text").ok_or("ollama.generate needs `text`")?;
-        Ok(Plan::Body {
-            status: 200,
-            content_type: "application/json".into(),
-            body: line(spec, &req.body, ("response", json!(text)), true),
-        })
-    });
-    r.add_checked("ollama.generate.stream", STREAM_FIELDS, |spec, req, _| {
-        let mut lines = vec![line(spec, &req.body, ("response", json!("")), false)];
-        lines.extend(chunks_of(spec)?.iter().map(|c| line(spec, &req.body, ("response", json!(c)), false)));
-        let mut last: Value = serde_json::from_str(&line(spec, &req.body, ("response", json!("")), true)).unwrap();
-        last["context"] = json!([1, 2, 3]);
-        lines.push(last.to_string());
-        Ok(Plan::lines(lines))
-    });
-    r.add_checked("ollama.embed", EMBED_FIELDS, |spec, req, _| {
-        let rows = spec.get("embeddings").ok_or("ollama.embed needs `embeddings`")?;
-        let body = json!({"model": model_of(spec, &req.body), "created_at": rfc3339(now()), "embeddings": rows, "total_duration": 1, "load_duration": 1, "prompt_eval_count": 1});
-        Ok(Plan::json(200, &body))
-    });
-    for kind in ["ollama.chat", "ollama.chat.stream", "ollama.generate", "ollama.generate.stream"] {
-        r.default_value(kind, "finishReason", json!("stop"));
-    }
 }
 
 #[cfg(test)]

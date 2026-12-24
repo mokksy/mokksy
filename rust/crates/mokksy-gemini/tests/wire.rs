@@ -220,3 +220,13 @@ fn embed_rejects_missing_or_non_numeric_vectors() {
         assert!(encode(spec.clone()).is_err(), "{spec}");
     }
 }
+
+#[test]
+fn stream_with_only_a_function_call_needs_no_chunks() {
+    // [GEMINI-4, SRV-85]
+    let spec = json!({"kind": "gemini.generate.stream", "toolCalls": weather()});
+    let events = testing::events(&registry(), spec, hello());
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].1["candidates"][0]["content"]["parts"], json!([call_part()]));
+    assert!(encode(json!({"kind": "gemini.generate.stream"})).is_err());
+}

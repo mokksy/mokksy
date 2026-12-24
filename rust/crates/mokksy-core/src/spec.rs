@@ -21,30 +21,52 @@ pub fn check_event(event: &str) -> Result<(), String> {
 /// A tool call the mocked model asks for.
 #[derive(Debug)]
 pub struct ToolCall {
-    pub id: String,
+    /// `None` only from [`given_tool_calls`], when the stub leaves it out.
+    pub id: Option<String>,
     pub name: String,
     /// A JSON object.
     pub arguments: Value,
 }
 
-/// The optional `toolCalls` array: `[{name, arguments?, id?}]`. A missing id becomes `{prefix}_{response}_{index}`.
-pub fn tool_calls_of(spec: &Value, prefix: &str, response: u64) -> Result<Vec<ToolCall>, String> {
+/// The optional `toolCalls` array: `[{name, arguments?, id?}]`, with the ids the stub sets.
+pub fn given_tool_calls(spec: &Value) -> Result<Vec<ToolCall>, String> {
     let calls = spec.get("toolCalls").and_then(Value::as_array);
     calls
         .into_iter()
         .flatten()
-        .enumerate()
-        .map(|(i, call)| {
+        .map(|call| {
             check_keys(call, &["id", "name", "arguments"], "a tool call")?;
             let name = str_of(call, "name").ok_or("a tool call needs a `name`")?;
             let arguments = call.get("arguments").cloned().unwrap_or_else(|| serde_json::json!({}));
             if !arguments.is_object() {
                 return Err(format!("tool call `arguments` must be a JSON object, got {arguments}"));
             }
-            let id = str_of(call, "id").map_or_else(|| format!("{prefix}_{response}_{i}"), String::from);
+            let id = match call.get("id") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(id)) => Some(id.clone()),
+                Some(_) => return Err("tool call `id` must be a string".into()),
+            };
             Ok(ToolCall { id, name: name.into(), arguments })
         })
         .collect()
+}
+
+/// [`given_tool_calls`], for APIs that always send an id: a missing one becomes `{prefix}_{response}_{index}`.
+pub fn tool_calls_of(spec: &Value, prefix: &str, response: u64) -> Result<Vec<ToolCall>, String> {
+    let mut calls = given_tool_calls(spec)?;
+    for (i, call) in calls.iter_mut().enumerate() {
+        call.id.get_or_insert_with(|| format!("{prefix}_{response}_{i}"));
+    }
+    Ok(calls)
+}
+
+/// The required `embeddings` rows, each an array of numbers; `kind` names the encoder in the error.
+pub fn embeddings_of<'a>(spec: &'a Value, kind: &str) -> Result<&'a [Value], String> {
+    let rows = spec.get("embeddings").and_then(Value::as_array).ok_or_else(|| format!("{kind} needs `embeddings`"))?;
+    match rows.iter().find(|row| !row.as_array().is_some_and(|r| r.iter().all(Value::is_number))) {
+        Some(row) => Err(format!("an embedding must be an array of numbers, got {row}")),
+        None => Ok(rows),
+    }
 }
 
 /// Mock token count: whitespace-separated words.
