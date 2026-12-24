@@ -96,6 +96,24 @@ for (const [status, type, error] of [
   });
 }
 
+test("a 200 reply may carry wrong data, such as malformed tool call arguments", async (mokksy) => {
+  // [SRV-145, SRV-73]
+  const openai = openaiAt(mokksy.baseUrl);
+  const model = newModel();
+  const call = { id: "call-1", type: "function", function: { name: "get_weather", arguments: '{"city":' } };
+  await mokksy.openaiChat().model(model).replyError(200, JSON.stringify({
+    id: "c", object: "chat.completion", created: 0, model,
+    choices: [{ index: 0, finish_reason: "tool_calls", message: { role: "assistant", content: null, tool_calls: [call] } }],
+  }));
+
+  const completion = await openai.chat.completions.create({ model, messages: userHi });
+
+  const [toolCall] = completion.choices[0].message.tool_calls ?? [];
+  assert.ok(toolCall?.type === "function");
+  assert.equal(toolCall.function.arguments, call.function.arguments);
+  assert.throws(() => JSON.parse(toolCall.function.arguments), SyntaxError);
+});
+
 test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", async (mokksy) => {
   // [SRV-70]
   const model = newModel();

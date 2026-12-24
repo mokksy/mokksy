@@ -77,6 +77,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-73** MUST — For `raw`, return `status` (default 200), `body` and `contentType` (default `application/json`).
 - **SRV-74** MUST — For `sse`, send each of `frames` as a server-sent event, splitting multi-line data into several `data:` lines.
 - **SRV-75** MUST — For `stream`, play `steps` in order, each after its own `delayMs`, with `chunkDelayMs` (SRV-71) between steps: `chunk` sends a frame, `error` sends an `error` event and continues, `abort` drops the connection.
+- **SRV-145** MUST — Let a test serve wrong data: `raw`, `sse` and `stream` send their status, body and frames as given, without checking them against any provider API, on any mock path including provider routes (`/__mokksy/*` stays the admin API), so a stub can answer with malformed JSON, wrong types, missing fields, broken frames or a dropped connection. Provider kinds build replies in their provider's wire format and send each value of the right JSON type (SRV-26) as given, even one the provider never sends, such as any `finishReason`, `model` or tool name.
 - **SRV-76** MUST — Frame `stream` and `live` output as `sse` (default), `ndjson` or `raw`.
 - **SRV-131** MUST — For `sse`, `stream` and `live`, answer with `status` (default 200).
 - **SRV-135** MUST — Give encoders the whole request: method, path, headers, query and parsed body.

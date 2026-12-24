@@ -263,7 +263,10 @@ mokksy.withScope { scope ->
 ```
 
 For negative tests, response bodies are sent as supplied. A test can serve truncated JSON with an
-`application/json` content type. Use `register(json)` for the full server schema, including regex paths,
+`application/json` content type. Provider builders do the same with `replyError(200, body, "application/json")`, for example a
+chat completion whose tool call arguments are not valid JSON; the `stream` kind breaks a stream mid-frame or drops the
+connection. Provider replies such as `replyText` keep the provider's wire format, and send values such as a finish
+reason or model as given. Use `register(json)` for the full server schema, including regex paths,
 query parameters, cookies and priority.
 
 ### Isolating tests

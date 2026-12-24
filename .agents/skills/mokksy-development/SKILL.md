@@ -2,7 +2,7 @@
 name: mokksy-development
 description: Use when adding, renaming, removing or reviewing a method of a Mokksy test client (Java, Kotlin, TypeScript, Python) or a provider stub builder, or when a feature exists for one provider or one client only.
 metadata:
-  author: mokksy
+  author: Konstantin Pavlov
   version: "1.0"
 ---
 
@@ -25,7 +25,6 @@ Read [AGENTS.md](../../../AGENTS.md) first. Write the requirement with the
 | Output token limit | `maxOutputTokens` | `maxTokens`, `numPredict` |
 | Tool or function call in the reply | `toolCall`, then `replyToolCalls` | `functionCall`, `toolCalls(json)` |
 | Reply text in the Kotlin DSL | `text` | `assistantContent`, `content` |
-| Stream chunks in the Kotlin DSL | `chunks` | `responseChunks` |
 
 Only casing and idiom differ per language: Python `max_output_tokens`, keyword arguments and seconds; Java overloads where
 Kotlin has default arguments.
@@ -41,6 +40,20 @@ Kotlin has default arguments.
 Offer a matcher or reply only where the provider's API has the field. An API without it is the one reason for a gap
 between providers; state it in the spec. A gap between clients also needs a reason in the spec.
 Check the installed official SDK and the provider docs, not memory: providers drop fields (`temperature` on Anthropic).
+
+## Wrong data
+
+Mokksy is a simulator: a test must be able to send any data, wrong data included, to see how the system under test
+handles it (SRV-145).
+
+- Provider replies (`replyText`, `replyStream`, `replyToolCalls`) keep the provider's wire format. Do not add an option
+  whose only purpose is to break it. Wrong data goes through `replyError(status, body)` (Java and Kotlin also take the
+  content type), which takes any status from 200, and through `register(json)` with the `raw`, `sse` or `stream` kinds,
+  which can also drop the connection.
+- Values of the right type still reach the wire as given. Don't restrict them to the values the provider documents: any
+  finish reason, model, tool name or argument object must be accepted by the client and the server.
+- The server may reject only a stub it cannot encode or that is likely a mistake: an unknown field, a wrong JSON type,
+  a missing required field (SRV-26).
 
 ## Finish in one change
 

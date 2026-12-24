@@ -48,7 +48,7 @@ def test_rate_limit(mokksy: MokksyClient) -> None:
 # snips-end: failure_simulation_rate_limit
 
 
-# [SRV-76]
+# [SRV-76, SRV-145]
 # snips-start: failure_simulation_malformed
 def test_malformed_sse(mokksy: MokksyClient) -> None:
     mokksy.register({
