@@ -59,7 +59,7 @@ export class MokksyServer {
   }
 
   close(): void {
-    this.#process.kill();
+    abort(this.#process);
   }
 
   [Symbol.dispose](): void {

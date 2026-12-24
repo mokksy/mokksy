@@ -57,7 +57,10 @@ pub(crate) async fn handle(
     match bytes {
         Ok(bytes) => {
             req.text = String::from_utf8_lossy(&bytes).into_owned();
-            req.body = match s.registry.decode_body(&req.text) {
+            let content_type_lower = content_type.to_ascii_lowercase();
+            let form = content_type_lower.starts_with("application/x-www-form-urlencoded")
+                || content_type_lower.starts_with("multipart/");
+            req.body = match (!form).then(|| s.registry.decode_body(&req.text)).flatten() {
                 Some(decoded) => decoded,
                 None => body::parse(&content_type, bytes).await,
             };
