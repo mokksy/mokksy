@@ -230,8 +230,13 @@ async fn relay(s: Shared, id: String, mut socket: WebSocket) {
     while let Some(Ok(message)) = socket.recv().await {
         let Message::Text(text) = message else { continue };
         let command = serde_json::from_str(&text).map_err(|e| e.to_string()).and_then(|c| command_of(&c));
-        let delivered = command.is_ok_and(|c| s.streams.send(&id, c));
-        if !delivered && socket.send(Message::Text(r#"{"error":"command rejected"}"#.into())).await.is_err() {
+        let error = match command.map(|c| s.streams.send(&id, c)) {
+            Ok(true) => continue,
+            Ok(false) => "stream is not open".to_owned(),
+            Err(reason) => reason,
+        };
+        let reply = serde_json::json!({ "error": error });
+        if socket.send(Message::Text(reply.to_string().into())).await.is_err() {
             break;
         }
     }

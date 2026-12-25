@@ -48,6 +48,10 @@ async fn text_is_journaled_exactly_beside_its_parsed_form() {
     let empty = journaled("text/plain", Vec::new()).await;
     assert_eq!(empty["body"], Value::Null, "{empty}");
     assert!(empty.get("bodyText").is_none() && empty.get("bodyBase64").is_none(), "{empty}");
+
+    let form = journaled("application/x-www-form-urlencoded", Vec::new()).await;
+    assert_eq!(form["body"], json!({}));
+    assert!(form.get("bodyText").is_none() && form.get("bodyBase64").is_none());
 }
 
 #[tokio::test]

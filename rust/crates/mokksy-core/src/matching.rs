@@ -156,7 +156,7 @@ fn holds(m: &Matcher, req: &Request) -> bool {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    needle.is_empty() || haystack.windows(needle.len()).any(|w| w == needle)
+    memchr::memmem::find(haystack, needle).is_some()
 }
 
 fn json_eq(a: &Value, b: &Value) -> bool {

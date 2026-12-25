@@ -1,7 +1,7 @@
 //! Scripted streams (`kind: "stream"`) and live streams (`kind: "live"`) fed through the admin API or a WebSocket.
 mod common;
 
-use common::client;
+use common::{client, expect_bytes};
 use futures_util::{SinkExt, StreamExt};
 use mokksy_client::{types, Client, ClientInfo};
 use serde_json::{json, Value};
@@ -103,10 +103,10 @@ async fn live_stream_forwards_commands_to_the_open_connection() {
     assert_eq!(response.headers()["x-mokksy-stream-id"], id.as_str());
 
     command(&c, &id, json!({"action": "chunk", "data": "hello"})).await;
-    assert_eq!(response.chunk().await.unwrap().unwrap(), "data: hello\n\n");
+    expect_bytes(&mut response, b"data: hello\n\n").await;
 
     command(&c, &id, json!({"action": "error", "data": {"code": 7}})).await;
-    assert_eq!(response.chunk().await.unwrap().unwrap(), "event: error\ndata: {\"code\":7}\n\n");
+    expect_bytes(&mut response, b"event: error\ndata: {\"code\":7}\n\n").await;
 
     command(&c, &id, json!({"action": "close"})).await;
     assert!(response.chunk().await.unwrap().is_none(), "close ends the body cleanly");
@@ -133,10 +133,10 @@ async fn live_chunk_sends_json_null_as_null_like_a_script_step() {
     };
 
     assert_eq!(send(json!({"action": "chunk", "data": null})).await.unwrap().status(), 204);
-    assert_eq!(response.chunk().await.unwrap().unwrap(), "null\n");
+    expect_bytes(&mut response, b"null\n").await;
 
     assert_eq!(send(json!({"action": "chunk"})).await.unwrap().status(), 204);
-    assert_eq!(response.chunk().await.unwrap().unwrap(), "\n", "an absent `data` is an empty frame");
+    expect_bytes(&mut response, b"\n").await;
 }
 
 #[tokio::test]
@@ -164,7 +164,7 @@ async fn websocket_commands_reach_the_open_connection() {
     let (mut ws, _) = tokio_tungstenite::connect_async(ws_url).await.unwrap();
     ws.send(Message::text(r#"{"action":"chunk","data":{"n":1}}"#)).await.unwrap();
 
-    assert_eq!(response.chunk().await.unwrap().unwrap(), "{\"n\":1}\n");
+    expect_bytes(&mut response, b"{\"n\":1}\n").await;
 }
 
 #[tokio::test]
@@ -179,10 +179,11 @@ async fn websocket_rejects_an_event_with_a_line_break() {
     let (mut ws, _) = tokio_tungstenite::connect_async(ws_url).await.unwrap();
     ws.send(Message::text(r#"{"action":"chunk","event":"a\nevent: forged","data":"x"}"#)).await.unwrap();
     let reply = ws.next().await.unwrap().unwrap();
-    assert_eq!(reply.to_text().unwrap(), r#"{"error":"command rejected"}"#);
+    let error: Value = serde_json::from_str(reply.to_text().unwrap()).unwrap();
+    assert!(error["error"].as_str().unwrap().contains("`event` must not contain a line break"));
 
     ws.send(Message::text(r#"{"action":"chunk","data":"ok"}"#)).await.unwrap();
-    assert_eq!(response.chunk().await.unwrap().unwrap(), "data: ok\n\n", "the forged frame never reached the body");
+    expect_bytes(&mut response, b"data: ok\n\n").await;
 }
 
 #[tokio::test]
@@ -298,7 +299,7 @@ async fn reset_of_another_scope_keeps_live_streams_open() {
     c.reset(Some("B"), None).await.unwrap();
     assert_eq!(c.list_streams(None, None, None).await.unwrap().into_inner().len(), 1);
     command(&c, &id, json!({"action": "chunk", "data": "still here"})).await;
-    assert_eq!(response.chunk().await.unwrap().unwrap(), "data: still here\n\n");
+    expect_bytes(&mut response, b"data: still here\n\n").await;
 
     c.clear_stubs(Some("A"), None).await.unwrap();
     let end = tokio::time::timeout(Duration::from_secs(5), response.chunk()).await.expect("stream still open");

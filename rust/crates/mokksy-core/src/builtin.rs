@@ -58,7 +58,6 @@ pub fn register(r: &mut Registry) {
     for kind in ["raw", "sse", "stream", "live"] {
         r.default_value(kind, "status", ok());
     }
-    r.default_value("raw", "contentType", Value::from("application/json"));
     r.default_value("stream", "framing", Value::from("sse")).default_value("live", "framing", Value::from("sse"));
 }
 

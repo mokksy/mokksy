@@ -96,7 +96,7 @@ response.headers["Retry-After"] shouldBe "30"
         // [SRV-76]
         runBlocking {
 // snips-start: failure_simulation_malformed
-mokksy.register("""{"method":"GET","path":"/malformed-sse","respond":{"kind":"stream","framing":"raw","headers":{"Content-Type":"text/event-stream"},"steps":[{"action":"chunk","data":"data: {invalid json}\n\n"}]}}""")
+mokksy.register("""{"method":"GET","path":"/malformed-sse","respond":{"kind":"stream","framing":"raw","contentType":"text/event-stream","steps":[{"action":"chunk","data":"data: {invalid json}\n\n"}]}}""")
 
 client.get("${mokksy.baseUrl()}/malformed-sse").bodyAsText() shouldBe "data: {invalid json}\n\n"
 // snips-end: failure_simulation_malformed

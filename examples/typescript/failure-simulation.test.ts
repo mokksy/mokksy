@@ -69,7 +69,7 @@ await mokksy.register({
   path: "/malformed-sse",
   respond: {
     kind: "stream", framing: "raw",
-    headers: { "Content-Type": "text/event-stream" },
+    contentType: "text/event-stream",
     steps: [{ action: "chunk", data: "data: {invalid json}\n\n" }],
   },
 });

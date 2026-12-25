@@ -161,7 +161,7 @@ class JournalEntry:
     headers: dict[str, str]
     body: Any
     """
-    The body parsed: JSON as is, a form or multipart body as an object by field name, other UTF-8 text as a string; `null` for an empty body or bytes that did not parse.
+    The parsed value, including `{}` for an empty URL-encoded form. If parsing fails, the value is the original nonempty UTF-8 text or `null` for an empty or non-UTF-8 body.
     """
     query: str | None = None
     body_text: str | None = None

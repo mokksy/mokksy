@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { MokksyClient, MokksyServer, StreamScript } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
 const sharedMokksy = new MokksyClient(server.baseUrl);
@@ -50,18 +50,12 @@ await mokksy.register({ method: "GET", path: "/ping", respond: { kind: "raw", bo
 test("scripts a stream", async () => {
   // [CLIENT-60]
 // snips-start: ts_clients_stream
-await mokksy.register({
-  method: "POST",
-  path: "/events",
-  respond: {
-    kind: "stream",
-    steps: [
-      { action: "chunk", data: "hello" },
-      { action: "error", data: "upstream failed", delayMs: 200 },
-      { action: "abort", delayMs: 50 },
-    ],
-  },
-});
+await mokksy.stream("/events").replyScript(
+  new StreamScript()
+    .chunk("hello")
+    .error("upstream failed", { delay: 200 })
+    .abort({ delay: 50 }),
+);
 // snips-end: ts_clients_stream
 
   const response = await fetch(`${mokksy.baseUrl}/events`, { method: "POST" });
@@ -69,20 +63,14 @@ await mokksy.register({
 });
 
 test("feeds a live stream", async () => {
-  // [CLIENT-60]
+  // [CLIENT-61, CLIENT-63]
 // snips-start: ts_clients_live
-await mokksy.register({ method: "POST", path: "/live", respond: { kind: "live" } });
+await mokksy.stream("/live").replyLive();
 
 const response = await fetch(`${mokksy.baseUrl}/live`, { method: "POST" });
-const id = encodeURIComponent(response.headers.get("x-mokksy-stream-id") ?? "");
-const send = (command: object) =>
-  fetch(`${server.baseUrl}/__mokksy/streams/${id}/commands`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(command),
-  });
-await send({ action: "chunk", data: "hello" });
-await send({ action: "close" });
+const live = await mokksy.awaitLiveStream("/live", 5_000);
+await live.chunk("hello");
+await live.close();
 // snips-end: ts_clients_live
 
   assert.match(await response.text(), /data: hello/);

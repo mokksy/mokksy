@@ -29,8 +29,9 @@ The chat builders of all providers now share one API in every client. Recompile 
 - Server: stream steps use the live command shape, `{"action": "chunk" | "error" | "abort", "data"?, "dataBase64"?,
   "event"?, "delayMs"?}`. The step keys `chunk`, `error` and `abort` are rejected with a `400`; every client sends the
   new shape.
-- Server: `abort` and `close` commands with a payload or an `event`, and a `delayMs` on a live command, are rejected
-  with a `400`.
+- Server: live commands reject `delayMs`, and `abort` and `close` reject payloads and event names.
+  HTTP returns `400` for malformed commands. WebSocket replies explain the rejection in the `error` field.
+- Server: `/__mokksy/kinds` omits the default for `raw.contentType` because it depends on the payload.
 - Server: a request body that is not UTF-8 is no longer matched or journaled as a lossy string. `bodyContains` and the
   `text` matcher read its exact bytes, and its journal `body` is `null` unless it parses as a form or multipart body.
 - Rust: `Request.body` is a `RequestBody`, built with `RequestBody::new(raw, parsed)`: `raw()` is the exact body, a

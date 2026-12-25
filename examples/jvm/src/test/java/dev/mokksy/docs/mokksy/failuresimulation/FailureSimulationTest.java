@@ -101,7 +101,7 @@ assertThat(response.headers().firstValue("Retry-After")).hasValue("30");
         // [SRV-76]
 // snips-start: failure_simulation_malformed
 mokksy.register("""
-    {"method":"GET","path":"/malformed-sse","respond":{"kind":"stream","framing":"raw","headers":{"Content-Type":"text/event-stream"},"steps":[{"action":"chunk","data":"data: {invalid json}\\n\\n"}]}}
+    {"method":"GET","path":"/malformed-sse","respond":{"kind":"stream","framing":"raw","contentType":"text/event-stream","steps":[{"action":"chunk","data":"data: {invalid json}\\n\\n"}]}}
     """);
 
 var response = httpClient.send(
