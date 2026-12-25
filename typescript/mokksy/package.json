@@ -46,7 +46,7 @@
   "engines": {
     "node": ">=22.18"
   },
-  "license": "Elastic-2.0",
+  "license": "Apache-2.0",
   "author": "Konstantin Pavlov",
   "repository": {
     "type": "git",

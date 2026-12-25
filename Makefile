@@ -175,6 +175,8 @@ rust-verify: rust-lint rust-test
 .PHONY: rust-upgrade
 rust-upgrade:
 	@echo "🦀 Upgrading Rust dependencies..."
+	@command -v cargo-upgrade >/dev/null || { echo "cargo-upgrade not found; install it with: cargo install cargo-edit --locked"; exit 1; }
+	@cd rust && cargo upgrade --incompatible
 	@cd rust && cargo update
 
 # package.json versions are pinned, so npm-check-updates rewrites them before the lockfile is refreshed
