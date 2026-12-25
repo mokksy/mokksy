@@ -28,20 +28,20 @@ impl Engine {
 
     /// Finds the best stub for the request and journals the outcome. `once` stubs are claimed atomically and removed.
     /// A miss carries the closest stub, which is journaled too.
-    pub fn serve(&self, req: &Request) -> Result<Found, Option<ClosestStub>> {
+    pub fn serve(&self, req: &Arc<Request>) -> Result<Found, Option<ClosestStub>> {
         let mut miss = None;
         let found = self.stubs.find(req, |winner, all| {
             if winner.is_none() {
                 miss = closest(all, req);
             }
-            self.journal.record(req, winner.and_then(|s| s.id.clone()), miss.clone());
+            self.journal.record(req, winner.and_then(|s| s.id.clone()), miss.clone(), None);
         });
         found.ok_or(miss)
     }
 
-    /// Journals a request that never reached matching (e.g. its body was too large).
-    pub fn record_unmatched(&self, req: &Request) {
-        self.journal.record(req, None, None);
+    /// Journals, as unmatched, a request whose body was over the size limit and was not kept.
+    pub fn record_too_large(&self, req: &Arc<Request>) {
+        self.journal.record(req, None, None, Some("tooLarge"));
     }
 
     /// Snapshot of the stubs in the admitted scopes, in registration order.
@@ -111,7 +111,7 @@ mod tie_tests {
                 serde_json::from_value(json!({"path": "/x", "once": once, "respond": {"kind": "raw"}})).unwrap();
             engine.register(Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()).unwrap()
         };
-        let request = Request { method: "POST".into(), path: "/x".into(), ..Default::default() };
+        let request = Arc::new(Request { method: "POST".into(), path: "/x".into(), ..Default::default() });
         let tied = |engine: &Engine| engine.serve(&request).unwrap().tied_with.and_then(|s| s.id.clone());
 
         add(true);
@@ -134,7 +134,7 @@ mod tie_tests {
         };
         add(".*", true);
         let exact = add("/x", false);
-        let request = Request { method: "GET".into(), path: "/x".into(), ..Default::default() };
+        let request = Arc::new(Request { method: "GET".into(), path: "/x".into(), ..Default::default() });
         let found = engine.serve(&request).unwrap();
         assert_eq!(found.stub.id, Some(exact));
         assert!(found.tied_with.is_none());
@@ -149,7 +149,7 @@ mod tie_tests {
                 serde_json::from_value(json!({"id": "X", "path": "/x", "respond": {"kind": "raw"}})).unwrap();
             Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()
         };
-        let request = Request { method: "GET".into(), path: "/x".into(), ..Default::default() };
+        let request = Arc::new(Request { method: "GET".into(), path: "/x".into(), ..Default::default() });
 
         engine.register(stub()).unwrap();
         assert!(engine.serve(&request).is_ok());
@@ -170,7 +170,7 @@ mod tie_tests {
                     .unwrap();
             Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()
         };
-        let near_miss = Request { method: "GET".into(), path: "/x".into(), ..Default::default() };
+        let near_miss = Arc::new(Request { method: "GET".into(), path: "/x".into(), ..Default::default() });
 
         engine.register(stub()).unwrap();
         assert_eq!(engine.serve(&near_miss).err().flatten().unwrap().id, "X");

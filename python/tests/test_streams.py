@@ -119,6 +119,17 @@ def test_live_ndjson(mokksy: MokksyClient) -> None:
     assert c.finish() == '{"n":1}\n'
 
 
+def test_none_is_sent_as_json_null_by_scripts_and_live_streams(mokksy: MokksyClient) -> None:
+    # [CLIENT-60, CLIENT-61]
+    path = unique_path()
+    mokksy.stream(path).framing(Framing.NDJSON).reply_script(StreamScript().chunk(None))
+    assert consume(mokksy, path).finish() == "null\n"
+    c, live = open_live(mokksy, Framing.NDJSON)
+    live.chunk(None)
+    live.close()
+    assert c.finish() == "null\n"
+
+
 def test_live_abort_drops_connection(mokksy: MokksyClient) -> None:
     # [CLIENT-63]
     c, live = open_live(mokksy)

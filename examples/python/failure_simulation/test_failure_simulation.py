@@ -22,7 +22,7 @@ def test_delayed_chunks(mokksy: MokksyClient) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/slow-stream",
-        "respond": {"kind": "stream", "framing": "raw", "steps": [{"chunk": "first\n"}, {"chunk": "second\n", "delayMs": 500}]},
+        "respond": {"kind": "stream", "framing": "raw", "steps": [{"action": "chunk", "data": "first\n"}, {"action": "chunk", "data": "second\n", "delayMs": 500}]},
     })
 
     assert httpx.get(f"{mokksy.base_url}/slow-stream").text == "first\nsecond\n"
@@ -61,7 +61,7 @@ def test_malformed_sse(mokksy: MokksyClient) -> None:
             "kind": "stream",
             "framing": "raw",
             "headers": {"Content-Type": "text/event-stream"},
-            "steps": [{"chunk": "data: {invalid json}\n\n"}],
+            "steps": [{"action": "chunk", "data": "data: {invalid json}\n\n"}],
         },
     })
 
@@ -75,7 +75,7 @@ def test_partial_failure(mokksy: MokksyClient) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/partial-stream",
-        "respond": {"kind": "stream", "framing": "raw", "steps": [{"chunk": "first\n"}, {"abort": True, "delayMs": 50}]},
+        "respond": {"kind": "stream", "framing": "raw", "steps": [{"action": "chunk", "data": "first\n"}, {"action": "abort", "delayMs": 50}]},
     })
 
     with pytest.raises(httpx.RemoteProtocolError):

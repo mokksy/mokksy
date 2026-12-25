@@ -50,7 +50,7 @@ shouldThrow<TimeoutCancellationException> {
         // [SRV-75]
         runBlocking {
 // snips-start: failure_simulation_chunks
-mokksy.register("""{"method":"GET","path":"/slow-stream","respond":{"kind":"stream","framing":"raw","steps":[{"chunk":"first\n"},{"chunk":"second\n","delayMs":500}]}}""")
+mokksy.register("""{"method":"GET","path":"/slow-stream","respond":{"kind":"stream","framing":"raw","steps":[{"action":"chunk","data":"first\n"},{"action":"chunk","data":"second\n","delayMs":500}]}}""")
 
 client.get("${mokksy.baseUrl()}/slow-stream").bodyAsText() shouldBe "first\nsecond\n"
 // snips-end: failure_simulation_chunks
@@ -96,7 +96,7 @@ response.headers["Retry-After"] shouldBe "30"
         // [SRV-76]
         runBlocking {
 // snips-start: failure_simulation_malformed
-mokksy.register("""{"method":"GET","path":"/malformed-sse","respond":{"kind":"stream","framing":"raw","headers":{"Content-Type":"text/event-stream"},"steps":[{"chunk":"data: {invalid json}\n\n"}]}}""")
+mokksy.register("""{"method":"GET","path":"/malformed-sse","respond":{"kind":"stream","framing":"raw","headers":{"Content-Type":"text/event-stream"},"steps":[{"action":"chunk","data":"data: {invalid json}\n\n"}]}}""")
 
 client.get("${mokksy.baseUrl()}/malformed-sse").bodyAsText() shouldBe "data: {invalid json}\n\n"
 // snips-end: failure_simulation_malformed
@@ -108,7 +108,7 @@ client.get("${mokksy.baseUrl()}/malformed-sse").bodyAsText() shouldBe "data: {in
         // [SRV-75]
         runBlocking {
 // snips-start: failure_simulation_partial
-mokksy.register("""{"method":"GET","path":"/partial-stream","respond":{"kind":"stream","framing":"raw","steps":[{"chunk":"first\n"},{"abort":true,"delayMs":50}]}}""")
+mokksy.register("""{"method":"GET","path":"/partial-stream","respond":{"kind":"stream","framing":"raw","steps":[{"action":"chunk","data":"first\n"},{"action":"abort","delayMs":50}]}}""")
 
 shouldThrow<IOException> { client.get("${mokksy.baseUrl()}/partial-stream").bodyAsText() }
 // snips-end: failure_simulation_partial

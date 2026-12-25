@@ -47,7 +47,10 @@ test("the official SDK receives a notification on its open GET stream", async (m
   await client.connect(new StreamableHTTPClientTransport(new URL(`${mokksy.baseUrl}${path}`)), { timeout: 5_000 });
   const live = await mokksy.awaitLiveStream(path, 2_000);
   await live.chunk({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
-  assert.deepEqual(await changed, { method: "notifications/tools/list_changed" });
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("no notification within 2s")), 2_000); });
+  t.after(() => clearTimeout(timer));
+  assert.deepEqual(await Promise.race([changed, deadline]), { method: "notifications/tools/list_changed" });
   await live.close();
 });
 

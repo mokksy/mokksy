@@ -35,9 +35,9 @@ async fn script_plays_chunks_delays_and_errors_in_order() {
         &c,
         "/s",
         json!({"kind": "stream", "steps": [
-            {"chunk": "a"},
-            {"chunk": {"x": 1}, "event": "m", "delayMs": 80},
-            {"error": "boom"}
+            {"action": "chunk", "data": "a"},
+            {"action": "chunk", "data": {"x": 1}, "event": "m", "delayMs": 80},
+            {"action": "error", "data": "boom"}
         ]}),
     )
     .await;
@@ -56,7 +56,7 @@ async fn script_supports_ndjson_framing() {
     register(
         &c,
         "/n",
-        json!({"kind": "stream", "framing": "ndjson", "steps": [{"chunk": {"n": 1}}, {"chunk": {"n": 2}}]}),
+        json!({"kind": "stream", "framing": "ndjson", "steps": [{"action": "chunk", "data": {"n": 1}}, {"action": "chunk", "data": {"n": 2}}]}),
     )
     .await;
 
@@ -69,7 +69,7 @@ async fn script_supports_ndjson_framing() {
 async fn script_abort_breaks_the_connection_mid_body() {
     // [SRV-75]
     let c = client().await;
-    register(&c, "/x", json!({"kind": "stream", "steps": [{"chunk": "a"}, {"abort": true}, {"chunk": "never"}]})).await;
+    register(&c, "/x", json!({"kind": "stream", "steps": [{"action": "chunk", "data": "a"}, {"action": "abort"}, {"action": "chunk", "data": "never"}]})).await;
 
     let mut response = reqwest::get(format!("{}/x", c.baseurl())).await.unwrap();
     let mut seen = String::new();
@@ -119,6 +119,24 @@ async fn live_stream_forwards_commands_to_the_open_connection() {
         404
     );
     assert!(c.list_streams(None, None, None).await.unwrap().into_inner().is_empty());
+}
+
+#[tokio::test]
+async fn live_chunk_sends_json_null_as_null_like_a_script_step() {
+    // [SRV-112]
+    let c = client().await;
+    register(&c, "/live", json!({"kind": "live", "framing": "ndjson"})).await;
+    let mut response = reqwest::get(format!("{}/live", c.baseurl())).await.unwrap();
+    let id = only_stream(&c).await;
+    let send = |body: Value| {
+        reqwest::Client::new().post(format!("{}/__mokksy/streams/{id}/commands", c.baseurl())).json(&body).send()
+    };
+
+    assert_eq!(send(json!({"action": "chunk", "data": null})).await.unwrap().status(), 204);
+    assert_eq!(response.chunk().await.unwrap().unwrap(), "null\n");
+
+    assert_eq!(send(json!({"action": "chunk"})).await.unwrap().status(), 204);
+    assert_eq!(response.chunk().await.unwrap().unwrap(), "\n", "an absent `data` is an empty frame");
 }
 
 #[tokio::test]
@@ -210,7 +228,12 @@ async fn sse_frames_split_multi_line_data_into_data_lines() {
 async fn streamed_replies_answer_with_the_given_status() {
     // [SRV-110, SRV-131]
     let c = client().await;
-    register(&c, "/limited", json!({"kind": "stream", "status": 429, "steps": [{"error": "slow down"}]})).await;
+    register(
+        &c,
+        "/limited",
+        json!({"kind": "stream", "status": 429, "steps": [{"action": "error", "data": "slow down"}]}),
+    )
+    .await;
     register(&c, "/down", json!({"kind": "sse", "status": 503, "frames": [{"data": "x"}]})).await;
     register(
         &c,

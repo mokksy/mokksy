@@ -11,14 +11,14 @@ pub const FIELDS: Fields = &[("embeddings", Field::Array), ("model", Field::Str)
 pub fn encode(spec: &Value, req: &Request, _id: u64) -> Result<Plan, String> {
     let rows = spec.get("embeddings").and_then(Value::as_array).ok_or("openai.embeddings needs `embeddings`")?;
     // like the real API: `base64` (the SDKs' default) is little-endian f32 bytes, anything else float arrays
-    let base64 = req.body["encoding_format"] == "base64";
+    let base64 = req.json()["encoding_format"] == "base64";
     let data = rows
         .iter()
         .enumerate()
         .map(|(i, row)| Ok(json!({"object": "embedding", "index": i, "embedding": vector(i, row, base64)?})))
         .collect::<Result<Vec<Value>, String>>()?;
     let n = rows.len();
-    let body = json!({"object": "list", "data": data, "model": model_of(spec, &req.body),
+    let body = json!({"object": "list", "data": data, "model": model_of(spec, req.json()),
         "usage": {"prompt_tokens": n, "total_tokens": n}});
     Ok(Plan::json(200, &body))
 }

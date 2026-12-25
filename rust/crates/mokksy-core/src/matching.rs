@@ -71,7 +71,7 @@ pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
         e.check(cookie(k).is_none(), || format!("cookie: {k} absent"));
     }
     for needle in &stub.body_contains {
-        e.check(req.text.contains(needle.as_str()), || format!("body: contains '{needle}'"));
+        e.check(contains(req.body.raw().as_bytes(), needle.as_bytes()), || format!("body: contains '{needle}'"));
     }
     for m in &stub.matchers {
         e.check(holds(m, req), || {
@@ -122,19 +122,20 @@ fn values<'a>(path: &str, req: &'a Request) -> Vec<Cow<'a, Value>> {
         Some(("cookie", name)) => cookie(req, name).map(text).into_iter().collect(),
         Some(("path", _)) => vec![text(&req.path)],
         Some(("method", _)) => vec![text(&req.method)],
-        Some(("body", pointer)) => resolve(pointer, &req.body).into_iter().map(Cow::Borrowed).collect(),
+        Some(("body", pointer)) => resolve(pointer, req.value()).into_iter().map(Cow::Borrowed).collect(),
         _ => Vec::new(),
     }
 }
 
 fn holds(m: &Matcher, req: &Request) -> bool {
     if m.path == "text" {
-        let actual = req.text.as_str();
+        let actual = req.body.raw().as_bytes();
+        let is = |v: &Value| v.as_str().is_some_and(|s| s.as_bytes() == actual);
         if let Some(expected) = &m.equals_or_missing {
-            return expected.as_str() == Some(actual);
+            return is(expected);
         }
-        return m.equals.as_ref().is_none_or(|v| v.as_str() == Some(actual))
-            && m.contains.as_ref().is_none_or(|c| actual.contains(c))
+        return m.equals.as_ref().is_none_or(is)
+            && m.contains.as_ref().is_none_or(|c| contains(actual, c.as_bytes()))
             && m.regex.as_ref().is_none_or(|r| r.is_match(actual))
             && m.near.is_none();
     }
@@ -149,9 +150,13 @@ fn holds(m: &Matcher, req: &Request) -> bool {
     values.iter().any(|v| {
         m.equals.as_ref().is_none_or(|e| equals(v, e))
             && m.contains.as_ref().is_none_or(|c| leaf_contains(v, c))
-            && m.regex.as_ref().is_none_or(|r| v.as_str().is_some_and(|s| r.is_match(s)))
+            && m.regex.as_ref().is_none_or(|r| v.as_str().is_some_and(|s| r.is_match(s.as_bytes())))
             && m.near.is_none_or(|n| v.as_f64().is_some_and(|x| (x - n).abs() <= m.epsilon.unwrap_or(1e-6)))
     })
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    needle.is_empty() || haystack.windows(needle.len()).any(|w| w == needle)
 }
 
 fn json_eq(a: &Value, b: &Value) -> bool {
@@ -223,6 +228,7 @@ pub fn resolve<'a>(path: &str, root: &'a Value) -> Vec<&'a Value> {
 mod tests {
     use super::*;
     use crate::registry::Registry;
+    use crate::request::RequestBody;
     use crate::stub::StubSpec;
     use serde_json::json;
 
@@ -232,8 +238,7 @@ mod tests {
             path: "/p".into(),
             headers: [("x-tenant".to_string(), "acme".to_string())].into(),
             query: Some("page=2&tag=a&tag=b".into()),
-            body,
-            text: String::new(),
+            body: RequestBody::new("", Some(body)),
             scope: None,
         }
     }
@@ -265,8 +270,7 @@ mod tests {
             path: "/things/42".into(),
             headers: [("cookie".to_string(), "id=1; session=sess-9".to_string())].into(),
             query: Some("q=a+b".into()),
-            body: Value::Null,
-            text: "say hello".into(),
+            body: "say hello".into(),
             scope: None,
         };
         assert_eq!(score(&stub, &req), Some(6));
@@ -274,7 +278,7 @@ mod tests {
         req.path = "/things/42/x".into();
         req.headers.insert("cookie".into(), "id=2; admin=y".into());
         req.query = None;
-        req.text.clear();
+        req.body = "".into();
         let e = evaluate(&stub, &req);
         assert_eq!((e.score, e.failed.len()), (0, 6), "{:?}", e.failed);
     }
@@ -330,8 +334,7 @@ mod tests {
             path: "/m".into(),
             headers: [("x-k".to_string(), "v".to_string()), ("cookie".to_string(), "id=1".to_string())].into(),
             query: Some("q=1".into()),
-            body: json!({"n": 1}),
-            text: "needle".into(),
+            body: RequestBody::new("needle", Some(json!({"n": 1}))),
             scope: None,
         };
         assert_eq!(score(&stub, &ok()), Some(7));
@@ -341,8 +344,8 @@ mod tests {
             |r| r.headers.insert("x-k".into(), "w".into()).map(drop).unwrap(),
             |r| r.query = Some("q=2".into()),
             |r| r.headers.insert("cookie".into(), "id=2".into()).map(drop).unwrap(),
-            |r| r.text = "hay".into(),
-            |r| r.body = json!({"n": 2}),
+            |r| r.body = RequestBody::new("hay", Some(json!({"n": 1}))),
+            |r| r.body = RequestBody::new("needle", Some(json!({"n": 2}))),
         ];
         for (i, breaker) in breakers.iter().enumerate() {
             let mut req = ok();

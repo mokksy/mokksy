@@ -14,7 +14,10 @@ pub(crate) fn request(req: &Request, ok: bool, outcome: &str) {
     if QUIET.load(Ordering::Relaxed) {
         return;
     }
-    let body = show(&req.text);
+    let body = match req.body.raw().text() {
+        Some(text) => show(text),
+        None => format!("<{} bytes>", req.body.raw().as_bytes().len()),
+    };
     let newline = if body.is_empty() { "" } else { "\n" };
     let scope = req.scope.as_ref().map(|s| format!("{SCOPE_PREFIX}{s}")).unwrap_or_default();
     // ANSI codes: dim prefix, bold request, green or red outcome
@@ -33,11 +36,12 @@ pub(crate) fn request(req: &Request, ok: bool, outcome: &str) {
 }
 
 /// Prints a buffered response body; streamed bodies are not logged.
-pub(crate) fn response(body: &str) {
+pub(crate) fn response(body: &[u8]) {
     if QUIET.load(Ordering::Relaxed) {
         return;
     }
-    let _ = writeln!(std::io::stderr(), "{}\n{}", paint("2", "mokksy: <- response"), show(body));
+    let body = std::str::from_utf8(body).map_or_else(|_| format!("<{} bytes>", body.len()), show);
+    let _ = writeln!(std::io::stderr(), "{}\n{}", paint("2", "mokksy: <- response"), body);
 }
 
 /// Truncates a body for the log and, on a colour terminal, highlights it when it looks like JSON.

@@ -56,9 +56,9 @@ await mokksy.register({
   respond: {
     kind: "stream",
     steps: [
-      { chunk: "hello" },
-      { error: "upstream failed", delayMs: 200 },
-      { abort: true, delayMs: 50 },
+      { action: "chunk", data: "hello" },
+      { action: "error", data: "upstream failed", delayMs: 200 },
+      { action: "abort", delayMs: 50 },
     ],
   },
 });

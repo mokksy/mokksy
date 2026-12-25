@@ -330,6 +330,12 @@ The contract is the OpenAPI 3 document [`openapi.yaml`](rust/crates/mokksy-clien
 | `GET /__mokksy/kinds`            | Registered `respond` kinds and the fields each one reads                |
 | `GET /__mokksy/health`           | Liveness                                                                |
 
+A journal entry keeps the request body exactly. A UTF-8 body comes as `bodyText`, any other as `bodyBase64`, and
+`body` holds its parsed form: JSON as is, a form or multipart body as an object by field name, other text as a
+string, `null` for bytes that did not parse. A body over the size limit is not kept and the entry says
+`"bodyDropped": "tooLarge"`. `bodyContains` and the `text` matcher read the exact bytes, so `(?-u)` patterns such
+as `\x89PNG.*` match binary bodies.
+
 Registration fails with `400` on unknown fields (including fields of `respond` that its `kind` does not use), on a
 `respond` field of the wrong type, on a matcher without `equals`, `equalsOrMissing`, `contains`, `matches` or `near`, and
 on a matcher path that is not a body pointer or a known target.
@@ -417,18 +423,27 @@ An entry without `respond` (including the removed legacy `response` format) stop
 
 ### Scripted and live streams
 
-`respond.kind: "stream"` plays a script. Each step waits its own `delayMs`, then sends a frame or ends the connection:
-`{"chunk": "text" | {json}, "event"?}`, `{"error": "message"}` (an SSE `event: error` frame, stream continues) or
-`{"abort": true}` (drops the connection mid-body). `framing` is `sse` (default), `ndjson` or `raw`.
+`respond.kind: "stream"` plays a script. Each step is `{"action", "data"?, "dataBase64"?, "event"?, "delayMs"?}` and
+waits its own `delayMs`. `chunk` sends a frame; `error` sends one too, as an SSE `event: error` frame by default, and the
+stream continues; `abort` drops the connection mid-body. A string `data` is sent as is, any other JSON value (`null`
+too) as compact JSON, and `dataBase64` as its decoded bytes; a step without either sends an empty frame. `framing` is
+`sse` (default), `ndjson` or `raw`. Payloads are never decoded or replaced, so invalid UTF-8, malformed JSON and NUL
+bytes reach the client as given; `sse` only splits the bytes into `data:` lines at CR, LF and CRLF. `contentType`
+replaces the framing's content type, e.g. `raw` steps sent as `text/event-stream` to simulate a broken SSE stream.
 
 ```json
 {"path": "/events", "respond": {"kind": "stream", "steps": [
-  {"chunk": "hello"}, {"chunk": {"n": 2}, "delayMs": 200}, {"error": "upstream failed"}, {"abort": true, "delayMs": 50}]}}
+  {"action": "chunk", "data": "hello"}, {"action": "chunk", "data": {"n": 2}, "delayMs": 200},
+  {"action": "chunk", "dataBase64": "/w=="}, {"action": "error", "data": "upstream failed"},
+  {"action": "abort", "delayMs": 50}]}}
 ```
 
+A `raw` reply sends bytes with `bodyBase64` instead of `body`; its content type then defaults to
+`application/octet-stream`.
+
 `respond.kind: "live"` holds the connection open so a test can feed it. The id of each open stream is returned in the
-`x-mokksy-stream-id` response header and listed by `GET /__mokksy/streams`. Send commands
-(`chunk`, `error`, `close`, `abort`) with `POST /__mokksy/streams/{id}/commands`, or as JSON text messages on the
+`x-mokksy-stream-id` response header and listed by `GET /__mokksy/streams`. Send commands,
+which have the step shape without `delayMs` and with `close` (`{"action": "close"}` ends the body cleanly), with `POST /__mokksy/streams/{id}/commands`, or as JSON text messages on the
 WebSocket `GET /__mokksy/streams/{id}/ws`. In Java:
 
 ```java

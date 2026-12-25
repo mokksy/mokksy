@@ -28,7 +28,7 @@ pub fn completion(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> 
         message["tool_calls"] = calls.iter().map(|c| function_call(c, c.arguments.to_string())).collect();
     }
     let body = json!({
-        "id": completion_id(spec, id), "object": "chat.completion", "created": now(), "model": model_of(spec, &req.body),
+        "id": completion_id(spec, id), "object": "chat.completion", "created": now(), "model": model_of(spec, req.json()),
         "choices": [{"index": 0, "message": message, "logprobs": null, "finish_reason": finish_reason(spec, &calls)}],
         "usage": usage(text.map_or(0, tokens))
     });
@@ -40,7 +40,7 @@ pub fn stream(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
     let chunks = optional_chunks(spec, &calls)?;
     // one id and creation time for the whole stream, as the real API sends
     let base = json!({"id": completion_id(spec, id), "object": "chat.completion.chunk", "created": now(),
-        "model": model_of(spec, &req.body)});
+        "model": model_of(spec, req.json())});
     let frame = |choices: Value| {
         let mut chunk = base.clone();
         chunk["choices"] = choices;
@@ -59,7 +59,7 @@ pub fn stream(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
         events.push(delta(json!({"tool_calls": [arguments]}), Value::Null));
     }
     events.push(delta(json!({}), json!(finish_reason(spec, &calls))));
-    if req.body.pointer("/stream_options/include_usage") == Some(&Value::Bool(true)) {
+    if req.json().pointer("/stream_options/include_usage") == Some(&Value::Bool(true)) {
         let mut last = frame(json!([]));
         last["usage"] = usage(tokens(&chunks.concat()));
         events.push(last);

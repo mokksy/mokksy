@@ -111,6 +111,7 @@ public class MokksyServer private constructor(
      *
      * ```kotlin
      * val ping = mokksy.register("""{"method":"GET","path":"/ping","respond":{"kind":"raw","body":"pong"}}""")
+     * // ...a client sends GET /ping and gets "pong"...
      * ping.verify(1)
      * ```
      *

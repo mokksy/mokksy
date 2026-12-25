@@ -5,10 +5,10 @@ use serde_json::{json, Map, Value};
 
 /// JSON is taken as is. A URL-encoded form becomes `{name: value}`, a multipart body
 /// `{name: value}` for text fields and `{name: {filename, contentType, text, size}}` for files;
-/// a repeated name becomes an array. Any other body is a string.
-pub(crate) async fn parse(content_type: &str, bytes: Bytes) -> Value {
+/// a repeated name becomes an array. Any other body does not parse.
+pub(crate) async fn parse(content_type: &str, bytes: Bytes) -> Option<Value> {
     if let Ok(json) = serde_json::from_slice(&bytes) {
-        return json;
+        return Some(json);
     }
     let kind = content_type.to_ascii_lowercase();
     if kind.starts_with("application/x-www-form-urlencoded") {
@@ -16,17 +16,12 @@ pub(crate) async fn parse(content_type: &str, bytes: Bytes) -> Value {
         for (name, value) in form_urlencoded::parse(&bytes) {
             add(&mut form, name.into_owned(), Value::String(value.into_owned()));
         }
-        return Value::Object(form);
+        return Some(Value::Object(form));
     }
     if kind.starts_with("multipart/") {
-        if let Some(parts) = multipart(content_type, bytes.clone()).await {
-            return Value::Object(parts);
-        }
+        return multipart(content_type, bytes).await.map(Value::Object);
     }
-    match bytes.is_empty() {
-        true => Value::Null,
-        false => Value::String(String::from_utf8_lossy(&bytes).into_owned()),
-    }
+    None
 }
 
 /// `None` if the body is not well-formed multipart.

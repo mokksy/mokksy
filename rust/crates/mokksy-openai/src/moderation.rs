@@ -42,7 +42,7 @@ pub fn encode(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
         types[name] = field("inputTypes").unwrap_or_else(|| json!([default_type]));
     }
     let flagged = spec.get("flagged").and_then(Value::as_bool).unwrap_or(false);
-    let body = json!({"id": format!("modr-{id}"), "model": model_of(spec, &req.body), "results": [{
+    let body = json!({"id": format!("modr-{id}"), "model": model_of(spec, req.json()), "results": [{
         "flagged": flagged, "categories": flags, "category_scores": scores, "category_applied_input_types": types}]});
     Ok(Plan::json(200, &body))
 }

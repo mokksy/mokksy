@@ -15,7 +15,8 @@ internal class FixtureTest {
     fun `script preserves negative delays for server validation`() {
         // [CLIENT-66, SRV-144]
         val script = StreamScript().chunk("a", (-1).milliseconds).chunk("b")
-        script.steps.toString() shouldEqualJson """[{"chunk":"a","delayMs":-1},{"chunk":"b"}]"""
+        script.steps.toString() shouldEqualJson
+            """[{"action":"chunk","data":"a","delayMs":-1},{"action":"chunk","data":"b"}]"""
     }
 
     private val fixtures = Path.of("../../rust/crates/mokksy-client/fixtures")

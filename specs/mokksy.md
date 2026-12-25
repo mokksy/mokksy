@@ -56,7 +56,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-50** MUST — Apply `contains` to any string or scalar leaf under the selected value.
 - **SRV-51** MUST — Accept a number for `near` within `epsilon`, default `1e-6`.
 - **SRV-52** MUST — Match URL-encoded and multipart bodies by field name; a repeated name becomes an array, and a file part exposes `filename`, `contentType`, `text` and `size`.
-- **SRV-138** MUST — Select a matcher's target by its `path`: `header:<name>` (name without regard to case), `query:<name>` (every value of the parameter), `cookie:<name>`, `path`, `method` or `text` address that part of the request as strings (`text` is the raw request body), and an absent header, parameter or cookie has no values; an empty path or one starting with `/` addresses the body.
+- **SRV-138** MUST — Select a matcher's target by its `path`: `header:<name>` (name without regard to case), `query:<name>` (every value of the parameter), `cookie:<name>`, `path`, `method` or `text` address that part of the request as strings (`text` is the exact request body; its `matches` runs on bytes), and an absent header, parameter or cookie has no values; an empty path or one starting with `/` addresses the body.
 - **SRV-139** MUST — Hold a `matches` matcher when a selected string value matches its regular expression over the whole value; a non-string value does not.
 
 ## Stub selection
@@ -74,11 +74,15 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-70** MUST — Wait `delayMs` before returning a buffered response or emitting the first streamed body data.
 - **SRV-71** MUST — Wait `chunkDelayMs` between the chunks of a streamed response, except on `live` streams.
 - **SRV-72** MUST — Add `respond.headers` to the response; `content-type` replaces the default.
-- **SRV-73** MUST — For `raw`, return `status` (default 200), `body` and `contentType` (default `application/json`).
+- **SRV-73** MUST — For `raw`, return `status` (default 200), `body` or the bytes of `bodyBase64` (SRV-147), and `contentType` (default `application/json`, or `application/octet-stream` with `bodyBase64`).
 - **SRV-74** MUST — For `sse`, send each of `frames` as a server-sent event, splitting multi-line data into several `data:` lines.
-- **SRV-75** MUST — For `stream`, play `steps` in order, each after its own `delayMs`, with `chunkDelayMs` (SRV-71) between steps: `chunk` sends a frame, `error` sends an `error` event and continues, `abort` drops the connection.
+- **SRV-75** MUST — For `stream`, play `steps` (SRV-146) in order, each after its own `delayMs`, with `chunkDelayMs` (SRV-71) between steps: `chunk` sends a frame, `error` sends an `error` event and continues, `abort` drops the connection.
 - **SRV-145** MUST — Let a test serve wrong data: `raw`, `sse` and `stream` send their status, body and frames as given, without checking them against any provider API, on any mock path including provider routes (`/__mokksy/*` stays the admin API), so a stub can answer with malformed JSON, wrong types, missing fields, broken frames or a dropped connection. Provider kinds build replies in their provider's wire format and send each value of the right JSON type (SRV-26) as given, even one the provider never sends, such as any `finishReason`, `model` or tool name.
-- **SRV-76** MUST — Frame `stream` and `live` output as `sse` (default), `ndjson` or `raw`.
+- **SRV-76** MUST — Frame `stream` and `live` output as `sse` (default), `ndjson` (the payload followed by LF) or `raw` (the payload as is), with that framing's content type unless `contentType` overrides it (SRV-152).
+- **SRV-146** MUST — Give stream `steps` and live commands one shape, `{action, data?, dataBase64?, event?, delayMs?}`: `chunk` and `error` take an optional payload (`data` or `dataBase64`, not both) and an optional `event` (default `error` for `error`); `abort` takes neither; `close` is a live command only and takes neither; `delayMs` is a step field only. A string `data` is sent as is and any other JSON value, `null` included, as compact JSON; an absent payload is an empty frame. Answer `400`, naming the problem, to any other key or combination, including the step keys `chunk`, `error` and `abort` used before.
+- **SRV-147** MUST — Send the decoded bytes of `dataBase64` (steps and live commands) and `bodyBase64` (`raw`) as they are. Answer `400` to invalid base64 or to both the text and the bytes field.
+- **SRV-148** MUST — Accept arbitrary payload bytes under every framing, including invalid UTF-8, malformed JSON and NUL bytes. Apply framing without decoding or replacing payload bytes: `sse` splits the bytes into `data:` lines at CR, LF and CRLF. Scripted steps and live commands behave identically.
+- **SRV-152** MUST — Accept `contentType` on `stream` and `live`, overriding the framing's content type, so `raw` steps can simulate a broken `text/event-stream`. Answer `400` to a value that is not a valid header value.
 - **SRV-131** MUST — For `sse`, `stream` and `live`, answer with `status` (default 200).
 - **SRV-135** MUST — Give encoders the whole request: method, path, headers, query and parsed body.
 
@@ -93,6 +97,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-94** MUST — On `DELETE /__mokksy/requests`, clear the journal and match counts and keep the stubs.
 - **SRV-95** MUST — On `POST /__mokksy/reset`, remove stubs and journal entries.
 - **SRV-96** MUST — Journal every mock request, matched or not, including one rejected with `413`. Entries record method, normalized path, receive time (`receivedAtMs`), headers, raw query, parsed body and the matched stub ID (if any).
+- **SRV-149** MUST — Keep a journaled request body exactly, never decoded lossily: a UTF-8 body as `bodyText`, any other as `bodyBase64`, each left out for an empty body. `body` holds the parsed form (SRV-52), the text as a string, or `null` for bytes that did not parse. A body that was not kept is marked `bodyDropped` (`tooLarge` for SRV-96's `413`). `bodyContains` (SRV-46) and the `text` target (SRV-138) read the exact bytes.
 - **SRV-97** MUST — Filter `GET /__mokksy/requests` by `stub`, and return the number of entries in `x-mokksy-count`.
 - **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
 - **SRV-142** MUST — Answer `GET /__mokksy/stubs/{id}` with the stub as listed by SRV-91 (including `matchCount`), or `404` when the ID is absent from the scopes selected by SRV-103, which includes a `once` stub that was consumed and a removed stub. A client counts matches that must survive removal with `GET /__mokksy/requests?stub={id}` (SRV-97).
@@ -114,7 +119,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 - **SRV-110** MUST — Hold the connection of a `live` stub open and return its stream id in `x-mokksy-stream-id`.
 - **SRV-111** MUST — List open streams on `GET /__mokksy/streams`, filtered by `scope` and `path`.
-- **SRV-112** MUST — Accept `chunk`, `error`, `close` and `abort` on `POST /__mokksy/streams/{id}/commands`, answering `204`; answer `400` to an `event` name that holds a line break.
+- **SRV-112** MUST — Accept the commands of SRV-146 (`chunk`, `error`, `close` and `abort`) on `POST /__mokksy/streams/{id}/commands`, answering `204`; answer `400` to a malformed command or an `event` name that holds a line break, leaving the stream open.
 - **SRV-113** MUST — Answer `404` to a command for a stream that is not open.
 - **SRV-114** MUST — Accept the same commands as text messages on the WebSocket `/__mokksy/streams/{id}/ws`.
 - **SRV-115** MUST — On `POST /__mokksy/reset` and `DELETE /__mokksy/stubs`, end the open live streams in the scopes selected by SRV-103; on `DELETE /__mokksy/stubs/{id}`, end that stub's streams.

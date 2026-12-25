@@ -20,11 +20,11 @@ const RESULT_FIELDS: Fields = &[("result", Field::Any)];
 const ERROR_FIELDS: Fields = &[("code", Field::Int), ("message", Field::Str), ("data", Field::Any)];
 
 pub fn register(r: &mut Registry) {
-    r.add_checked("mcp.result", RESULT_FIELDS, |spec, req, _| result(spec, &req.body).map(|v| Plan::json(200, &v)));
-    r.add_checked("mcp.error", ERROR_FIELDS, |spec, req, _| error(spec, &req.body).map(|v| Plan::json(200, &v)));
+    r.add_checked("mcp.result", RESULT_FIELDS, |spec, req, _| result(spec, req.json()).map(|v| Plan::json(200, &v)));
+    r.add_checked("mcp.error", ERROR_FIELDS, |spec, req, _| error(spec, req.json()).map(|v| Plan::json(200, &v)));
     // Streamable HTTP may answer with a single SSE `message` event instead of a JSON body.
     r.add_checked("mcp.result.sse", RESULT_FIELDS, |spec, req, _| {
-        result(spec, &req.body).map(|v| Plan::sse(vec![(Some("message".into()), v.to_string())]))
+        result(spec, req.json()).map(|v| Plan::sse(vec![(Some("message".into()), v.to_string())]))
     });
 }
 
@@ -47,7 +47,7 @@ mod tests {
             panic!("expected body")
         };
         assert_eq!(
-            serde_json::from_str::<Value>(&body).unwrap(),
+            serde_json::from_slice::<Value>(&body).unwrap(),
             json!({"jsonrpc": "2.0", "id": 7, "result": {"tools": []}})
         );
     }
@@ -59,7 +59,7 @@ mod tests {
             panic!("expected body")
         };
         assert_eq!(
-            serde_json::from_str::<Value>(&body).unwrap(),
+            serde_json::from_slice::<Value>(&body).unwrap(),
             json!({"jsonrpc": "2.0", "id": "abc", "error": {"code": -32602, "message": "bad"}})
         );
     }

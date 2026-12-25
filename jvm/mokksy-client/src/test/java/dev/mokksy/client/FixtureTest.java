@@ -120,7 +120,7 @@ class FixtureTest {
     // [CLIENT-66, SRV-144]
     var script = new StreamScript().chunk("a", java.time.Duration.ofMillis(-1)).chunk("b");
     assertThat(JsonParser.parseString(script.stepsJson())).isEqualTo(JsonParser.parseString(
-        "[{\"chunk\":\"a\",\"delayMs\":-1},{\"chunk\":\"b\"}]"));
+        "[{\"action\":\"chunk\",\"data\":\"a\",\"delayMs\":-1},{\"action\":\"chunk\",\"data\":\"b\"}]"));
   }
 
   @Test

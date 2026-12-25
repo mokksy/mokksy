@@ -114,7 +114,7 @@ fn openai_embeddings_as_base64_when_requested() {
     let Plan::Body { body, .. } = testing::plan(&registry(), spec, json!({"encoding_format": "base64"})) else {
         panic!("expected a body")
     };
-    let v: Value = serde_json::from_str(&body).unwrap();
+    let v: Value = serde_json::from_slice(&body).unwrap();
     let bytes = STANDARD.decode(v["data"][0]["embedding"].as_str().unwrap()).unwrap();
     let floats: Vec<f32> = bytes.chunks(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
     assert_eq!(floats, [0.5, -1.25]);

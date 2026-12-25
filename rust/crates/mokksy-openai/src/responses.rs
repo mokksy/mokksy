@@ -14,7 +14,7 @@ type Event = (&'static str, Value);
 pub fn buffered(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
     let calls = tool_calls_of(spec, "call", id)?;
     let text = optional_text(spec, &calls, "openai.responses")?;
-    let response = completed(in_progress(spec, &req.body, id), &req.body, id, text, &calls);
+    let response = completed(in_progress(spec, req.json(), id), req.json(), id, text, &calls);
     Ok(Plan::json(200, &response))
 }
 
@@ -24,7 +24,7 @@ pub fn stream(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
     // tool calls alone make a response without a message
     let text = (!chunks.is_empty() || calls.is_empty()).then(|| chunks.concat());
 
-    let started = in_progress(spec, &req.body, id);
+    let started = in_progress(spec, req.json(), id);
     let mut events = vec![
         ("response.created", json!({"response": started})),
         ("response.in_progress", json!({"response": started})),
@@ -36,7 +36,7 @@ pub fn stream(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
     for (i, call) in calls.iter().enumerate() {
         events.extend(call_events(id, first_call + i, i, call));
     }
-    let done = completed(started, &req.body, id, text.as_deref(), &calls);
+    let done = completed(started, req.json(), id, text.as_deref(), &calls);
     events.push(("response.completed", json!({"response": done})));
 
     let frames = events.into_iter().enumerate().map(|(i, (name, mut data))| {

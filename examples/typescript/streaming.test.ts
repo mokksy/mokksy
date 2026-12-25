@@ -41,7 +41,7 @@ await mokksy.register({
   path: "/download",
   respond: {
     kind: "stream", framing: "raw",
-    steps: [{ chunk: "part-1\n" }, { chunk: "part-2\n", delayMs: 50 }],
+    steps: [{ action: "chunk", data: "part-1\n" }, { action: "chunk", data: "part-2\n", delayMs: 50 }],
   },
 });
 
@@ -58,7 +58,7 @@ await mokksy.register({
   path: "/sse",
   respond: {
     kind: "stream", framing: "sse",
-    steps: [{ chunk: "One", delayMs: 200 }, { chunk: "Two", delayMs: 50 }],
+    steps: [{ action: "chunk", data: "One", delayMs: 200 }, { action: "chunk", data: "Two", delayMs: 50 }],
   },
 });
 

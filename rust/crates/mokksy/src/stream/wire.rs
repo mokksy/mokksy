@@ -1,45 +1,48 @@
 //! Wire framing and paced delivery. Providers describe frames; only this module sleeps and streams.
 use axum::{body::Body, body::Bytes, response::Response};
-use mokksy_core::plan::{Frame, Framing, Step};
+use mokksy_core::plan::{ByteFrame, Framing, Step};
 use std::io;
 use std::time::Duration;
 use tokio::sync::{mpsc::UnboundedReceiver, oneshot};
 use tokio::time::sleep;
 
-pub(crate) fn sse_frame((event, data): Frame) -> String {
-    let mut out = String::new();
+pub(crate) fn sse_frame((event, data): ByteFrame) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len() + 16);
     if let Some(e) = event {
-        out.push_str(&format!("event: {e}\n"));
+        out.extend_from_slice(format!("event: {e}\n").as_bytes());
     }
-    // CR, LF and CRLF all end an SSE line; `split` keeps empty and trailing lines, which `lines` would drop
-    for line in data.replace("\r\n", "\n").split(['\n', '\r']) {
-        out.push_str(&format!("data: {line}\n"));
+    // CR, LF and CRLF all end an SSE line; empty and trailing lines are kept. The bytes are never decoded.
+    let mut rest = &data[..];
+    loop {
+        let end = rest.iter().position(|b| matches!(b, b'\n' | b'\r'));
+        out.extend_from_slice(b"data: ");
+        out.extend_from_slice(&rest[..end.unwrap_or(rest.len())]);
+        out.push(b'\n');
+        let Some(end) = end else { break };
+        rest = &rest[end + if rest[end..].starts_with(b"\r\n") { 2 } else { 1 }..];
     }
-    out.push('\n');
+    out.push(b'\n');
     out
 }
 
 /// One live-stream command, from the admin API or a WebSocket.
-pub(crate) enum Command {
-    Chunk(Frame),
-    /// Ends the body cleanly.
-    Close,
-    /// Drops the connection mid-body.
-    Abort,
-}
+pub(crate) use mokksy_core::builtin::Command;
 
-fn encode(framing: Framing, frame: Frame) -> String {
+fn encode(framing: Framing, (event, mut data): ByteFrame) -> Vec<u8> {
     match framing {
-        Framing::Sse => sse_frame(frame),
-        Framing::Lines => frame.1 + "\n",
-        Framing::Raw => frame.1,
+        Framing::Sse => sse_frame((event, data)),
+        Framing::Lines => {
+            data.push(b'\n');
+            data
+        }
+        Framing::Raw => data,
     }
 }
 
-fn response(framing: Framing, status: Option<u16>, body: Body) -> Response {
+fn response(framing: Framing, content_type: Option<String>, status: Option<u16>, body: Body) -> Response {
     Response::builder()
         .status(status.unwrap_or(200))
-        .header("content-type", framing.content_type())
+        .header("content-type", content_type.as_deref().unwrap_or(framing.content_type()))
         .header("cache-control", "no-cache")
         .body(body)
         .unwrap()
@@ -48,6 +51,7 @@ fn response(framing: Framing, status: Option<u16>, body: Body) -> Response {
 /// Plays a script: every step waits its own `delayMs`, after the initial delay and `between` the steps.
 pub(crate) fn script(
     framing: Framing,
+    content_type: Option<String>,
     status: Option<u16>,
     steps: Vec<Step>,
     initial: Duration,
@@ -70,13 +74,14 @@ pub(crate) fn script(
             }
         }
     };
-    response(framing, status, Body::from_stream(stream))
+    response(framing, content_type, status, Body::from_stream(stream))
 }
 
 /// Streams commands in order until `Close` or `Abort`. Registry removal cancels immediately and discards the queue.
 /// `on_end` runs when the body is dropped, whichever side ended it.
 pub(crate) fn live(
     framing: Framing,
+    content_type: Option<String>,
     status: Option<u16>,
     mut commands: UnboundedReceiver<Command>,
     mut closed: oneshot::Receiver<()>,
@@ -97,16 +102,16 @@ pub(crate) fn live(
                 command = commands.recv() => command,
             };
             match command {
-                Some(Command::Chunk(frame)) => yield Ok::<_, io::Error>(Bytes::from(encode(framing, frame))),
+                Some(Command::Step(Step::Chunk { frame, .. })) => yield Ok::<_, io::Error>(Bytes::from(encode(framing, frame))),
                 Some(Command::Close) | None => return,
-                Some(Command::Abort) => {
+                Some(Command::Step(Step::Abort { .. })) => {
                     yield Err(io::Error::new(io::ErrorKind::ConnectionAborted, "aborted by admin"));
                     return;
                 }
             }
         }
     };
-    response(framing, status, Body::from_stream(stream))
+    response(framing, content_type, status, Body::from_stream(stream))
 }
 
 #[cfg(test)]
@@ -121,10 +126,11 @@ mod tests {
         // [SRV-115]
         let streams = Streams::default();
         let (commands, closed) = streams.register("live".into(), "/live".into(), None, None);
-        let mut body =
-            live(Framing::Raw, None, commands, closed, Duration::from_secs(60), ()).into_body().into_data_stream();
+        let mut body = live(Framing::Raw, None, None, commands, closed, Duration::from_secs(60), ())
+            .into_body()
+            .into_data_stream();
 
-        assert!(streams.send("live", Command::Chunk((None, "queued".into()))));
+        assert!(streams.send("live", Command::Step(Step::Chunk { delay_ms: 0, frame: (None, b"queued".to_vec()) })));
         assert!(futures_util::poll!(body.next()).is_pending());
         streams.close(ScopeFilter::All);
         assert!(matches!(futures_util::poll!(body.next()), std::task::Poll::Ready(None)));
@@ -132,9 +138,11 @@ mod tests {
 
     #[test]
     fn sse_frame_keeps_empty_and_multiline_data() {
-        let data = |d: &str| sse_frame((None, d.into()));
-        assert_eq!(data(""), "data: \n\n");
-        assert_eq!(data("a\n"), "data: a\ndata: \n\n");
-        assert_eq!(data("a\r\nb\rc"), "data: a\ndata: b\ndata: c\n\n");
+        // [SRV-74, SRV-148]
+        let data = |d: &[u8]| sse_frame((None, d.to_vec()));
+        assert_eq!(data(b""), b"data: \n\n");
+        assert_eq!(data(b"a\n"), b"data: a\ndata: \n\n");
+        assert_eq!(data(b"a\r\nb\rc"), b"data: a\ndata: b\ndata: c\n\n");
+        assert_eq!(data(b"\r\r\n\xff"), b"data: \ndata: \ndata: \xff\n\n");
     }
 }

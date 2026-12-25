@@ -2,7 +2,11 @@
 
 use serde_json::Value;
 
+/// A text frame, `(SSE event name, data)`, as providers build them.
 pub type Frame = (Option<String>, String);
+
+/// A frame whose data is bytes, so stream steps and live commands can send any payload unchanged.
+pub type ByteFrame = (Option<String>, Vec<u8>);
 
 /// How chunks are put on the wire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,37 +41,28 @@ impl Framing {
 /// One scripted action of a stream, performed after its own delay.
 pub enum Step {
     /// Send a frame; an error is just a frame the script marks as one (SSE `event: error` by default).
-    Chunk { delay_ms: u64, frame: Frame },
+    Chunk { delay_ms: u64, frame: ByteFrame },
     /// Drop the connection mid-body, so the client sees a transport failure instead of a clean end.
     Abort { delay_ms: u64 },
 }
 
 /// What to send back, independent of delays.
 pub enum Plan {
-    Body {
-        status: u16,
-        content_type: String,
-        body: String,
-    },
+    /// A whole reply; providers give text as `String::into_bytes`, `raw` with `bodyBase64` gives any bytes.
+    Body { status: u16, content_type: String, body: Vec<u8> },
     /// A script of chunks, errors and aborts, each with its own delay; `status` defaults to 200.
     /// See [`Plan::sse`] and [`Plan::lines`] for the common cases.
-    Script {
-        framing: Framing,
-        steps: Vec<Step>,
-        status: Option<u16>,
-    },
+    /// `content_type` overrides the framing's, e.g. to send broken SSE as `raw` with `text/event-stream`.
+    Script { framing: Framing, content_type: Option<String>, steps: Vec<Step>, status: Option<u16> },
     /// Hold the connection open; chunks arrive later through the admin API (`/__mokksy/streams`).
-    /// `status` defaults to 200.
-    Live {
-        framing: Framing,
-        status: Option<u16>,
-    },
+    /// `status` defaults to 200; `content_type` overrides the framing's.
+    Live { framing: Framing, content_type: Option<String>, status: Option<u16> },
 }
 
 impl Plan {
     /// A JSON reply with the given `status`.
     pub fn json(status: u16, body: &Value) -> Self {
-        Plan::Body { status, content_type: "application/json".into(), body: body.to_string() }
+        Plan::Body { status, content_type: "application/json".into(), body: body.to_string().into_bytes() }
     }
 
     /// Server-sent events: `(event name, data)` frames.
@@ -81,7 +76,8 @@ impl Plan {
     }
 
     fn chunks(framing: Framing, frames: Vec<Frame>) -> Self {
-        let steps = frames.into_iter().map(|frame| Step::Chunk { delay_ms: 0, frame }).collect();
-        Plan::Script { framing, steps, status: None }
+        let steps =
+            frames.into_iter().map(|(event, data)| Step::Chunk { delay_ms: 0, frame: (event, data.into_bytes()) });
+        Plan::Script { framing, content_type: None, steps: steps.collect(), status: None }
     }
 }

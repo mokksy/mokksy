@@ -162,7 +162,7 @@ test("stream builders register scripted and live payloads", async () => {
   await new StreamStub(registry, "/live").replyLive();
   assert.deepEqual(registered, [
     { method: "POST", path: "/script", respond: { kind: "stream", framing: "ndjson", steps: [
-      { chunk: "hello" }, { chunk: { n: 1 }, delayMs: 12, event: "update" }, { error: "boom", delayMs: 3 }, { abort: true, delayMs: 4 },
+      { action: "chunk", data: "hello" }, { action: "chunk", data: { n: 1 }, delayMs: 12, event: "update" }, { action: "error", data: "boom", delayMs: 3 }, { action: "abort", delayMs: 4 },
     ] } },
     { method: "POST", path: "/live", respond: { kind: "live" } },
   ]);

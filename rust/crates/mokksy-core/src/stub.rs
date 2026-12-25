@@ -104,7 +104,7 @@ impl Stub {
         spec.matchers.iter().try_for_each(check_matcher)?;
         let mut matchers = spec.matchers;
         for m in &mut matchers {
-            m.regex = m.matches.as_deref().map(whole_regex).transpose()?;
+            m.regex = m.matches.as_deref().map(|p| whole(p, regex::bytes::Regex::new)).transpose()?;
         }
         let path_regex = spec.path_is_regex.then(|| whole_regex(&spec.path)).transpose()?;
         let cookie_regexes = spec
@@ -151,21 +151,26 @@ pub struct Matcher {
     pub near: Option<f64>,
     #[serde(default)]
     pub epsilon: Option<f64>,
-    /// Regular expression over the whole string value.
+    /// Regular expression over the whole string value; on bytes, so `text` can match a body that is not UTF-8.
     #[serde(default)]
     pub matches: Option<String>,
     #[serde(skip)]
-    pub regex: Option<Regex>,
+    pub regex: Option<regex::bytes::Regex>,
 }
 
 fn whole_regex(pattern: &str) -> Result<Regex, String> {
+    whole(pattern, Regex::new)
+}
+
+/// Compiles `pattern` anchored to the whole input.
+fn whole<R>(pattern: &str, new: impl Fn(&str) -> Result<R, regex::Error>) -> Result<R, String> {
     let error = |e| format!("invalid regex '{pattern}': {e}");
     // Validate the original pattern so it cannot close or balance the enclosing group.
-    Regex::new(pattern).map_err(error)?;
-    Regex::new(&format!(r"\A(?:{pattern})\z"))
+    new(pattern).map_err(error)?;
+    new(&format!(r"\A(?:{pattern})\z"))
         .or_else(|_| {
             // End a trailing comment in verbose mode before closing the group.
-            Regex::new(&format!("\\A(?:{pattern}\n)\\z"))
+            new(&format!("\\A(?:{pattern}\n)\\z"))
         })
         .map_err(error)
 }

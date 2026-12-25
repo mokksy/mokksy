@@ -31,16 +31,16 @@ const STREAM_FIELDS: Fields =
 pub fn register(r: &mut Registry) {
     r.add_checked("a2a.result", RESULT_FIELDS, |spec, req, _| {
         let result = spec.get("result").cloned().ok_or("a2a.result needs `result`")?;
-        Ok(Plan::json(200, &envelope(spec, &req.body, "result", result)))
+        Ok(Plan::json(200, &envelope(spec, req.json(), "result", result)))
     });
     r.add_checked("a2a.error", ERROR_FIELDS, |spec, req, _| {
-        Ok(Plan::json(200, &envelope(spec, &req.body, "error", rpc_error(spec, "a2a.error")?)))
+        Ok(Plan::json(200, &envelope(spec, req.json(), "error", rpc_error(spec, "a2a.error")?)))
     });
     r.add_checked("a2a.stream", STREAM_FIELDS, |spec, req, _| {
         let events = spec.get("events").and_then(Value::as_array).ok_or("a2a.stream needs `events`")?;
         let bare = spec.get("bare").and_then(Value::as_bool).unwrap_or(false);
         let data =
-            |e: &Value| if bare { e.to_string() } else { envelope(spec, &req.body, "result", e.clone()).to_string() };
+            |e: &Value| if bare { e.to_string() } else { envelope(spec, req.json(), "result", e.clone()).to_string() };
         let mut frames: Vec<_> = events.iter().map(|e| (None, data(e))).collect();
         if let Some(err) = spec.get("error").filter(|e| !e.is_null()) {
             if bare {
@@ -49,7 +49,7 @@ pub fn register(r: &mut Registry) {
             if err.get("code").is_some_and(|c| !c.is_i64()) {
                 return Err("a2a.stream `error.code` must be an integer".into());
             }
-            frames.push((None, envelope(spec, &req.body, "error", rpc_error(err, "a2a.stream error")?).to_string()));
+            frames.push((None, envelope(spec, req.json(), "error", rpc_error(err, "a2a.stream error")?).to_string()));
         }
         Ok(Plan::sse(frames))
     });
@@ -73,11 +73,11 @@ mod tests {
         let Plan::Body { body, .. } = run("a2a.result", json!({"result": {"id": "t"}}), json!({"id": "9"})) else {
             panic!()
         };
-        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["id"], "9");
+        assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["id"], "9");
         let Plan::Body { body, .. } = run("a2a.result", json!({"id": 1, "result": {}}), json!({"id": "9"})) else {
             panic!()
         };
-        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["id"], 1);
+        assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["id"], 1);
     }
 
     // [SRV-88]

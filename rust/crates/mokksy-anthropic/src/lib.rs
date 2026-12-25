@@ -29,7 +29,7 @@ pub fn register(r: &mut Registry) {
 fn buffered(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
     let calls = tool_calls_of(spec, "toolu", id)?;
     let text = optional_text(spec, &calls, "anthropic.messages")?;
-    let mut body = message(spec, &req.body, id);
+    let mut body = message(spec, req.json(), id);
     body["content"] =
         text.map(text_block).into_iter().chain(calls.iter().map(|c| tool_use(c, c.arguments.clone()))).collect();
     body["stop_reason"] = json!(stop_reason(spec, &calls));
@@ -43,7 +43,7 @@ fn stream(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
     // a reply that only calls tools has no text block
     let has_text = !chunks.is_empty() || calls.is_empty();
 
-    let mut events = vec![event("message_start", json!({"message": message(spec, &req.body, id)}))];
+    let mut events = vec![event("message_start", json!({"message": message(spec, req.json(), id)}))];
     if has_text {
         events.push(block_start(0, text_block("")));
     }

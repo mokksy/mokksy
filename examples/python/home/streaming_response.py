@@ -9,7 +9,7 @@ with MokksyServer.start() as mokksy:
         "respond": {
             "kind": "stream",
             "framing": "raw",
-            "steps": [{"chunk": "Hello"}, {"chunk": " World", "delayMs": 50}],
+            "steps": [{"action": "chunk", "data": "Hello"}, {"action": "chunk", "data": " World", "delayMs": 50}],
         },
     })
     with httpx.stream("GET", f"{mokksy.base_url}/stream") as response:

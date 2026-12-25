@@ -50,7 +50,11 @@ pub(crate) fn check_plan(plan: &Plan) -> Result<(), String> {
             return Err(format!("invalid status {status}, expected 200 to 599"));
         }
     }
-    if let Plan::Body { content_type, .. } = plan {
+    let content_type = match plan {
+        Plan::Body { content_type, .. } => Some(content_type),
+        Plan::Script { content_type, .. } | Plan::Live { content_type, .. } => content_type.as_ref(),
+    };
+    if let Some(content_type) = content_type {
         HeaderValue::from_str(content_type).map_err(|_| format!("invalid contentType {content_type:?}"))?;
     }
     Ok(())

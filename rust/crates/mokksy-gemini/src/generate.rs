@@ -29,7 +29,7 @@ pub const STREAM_FIELDS: Fields = &[
 ];
 
 pub fn buffered(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
-    let prompt = prompt_tokens(&req.body);
+    let prompt = prompt_tokens(req.json());
     if is_blocked(spec)? {
         return Ok(Plan::json(200, &blocked(spec, id, prompt)));
     }
@@ -44,7 +44,7 @@ pub fn buffered(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
 }
 
 pub fn stream(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {
-    let prompt = prompt_tokens(&req.body);
+    let prompt = prompt_tokens(req.json());
     if is_blocked(spec)? {
         return Ok(Plan::sse(vec![(None, blocked(spec, id, prompt).to_string())]));
     }

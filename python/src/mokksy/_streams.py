@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import Literal, Protocol, Self
 
 from mokksy._duration import to_ms
@@ -13,6 +13,15 @@ class Framing(StrEnum):
     SSE = "sse"
     NDJSON = "ndjson"
     RAW = "raw"
+
+
+class Absent(Enum):
+    """No payload, so an empty frame; `None` is a payload, sent as JSON `null`."""
+
+    DATA = 0
+
+
+NO_DATA = Absent.DATA
 
 
 class StreamScript:
@@ -30,15 +39,15 @@ class StreamScript:
 
     def chunk(self, data: JsonValue, *, delay: float = 0, event: str | None = None) -> Self:
         """Sends `data` (an SSE `data:` line, an NDJSON line or raw bytes, depending on the framing)."""
-        return self._step({"chunk": data}, delay, event)
+        return self._step({"action": "chunk", "data": data}, delay, event)
 
     def error(self, message: str, *, delay: float = 0) -> Self:
         """Sends an error frame (SSE `event: error`) and keeps streaming."""
-        return self._step({"error": message}, delay)
+        return self._step({"action": "error", "data": message}, delay)
 
     def abort(self, *, delay: float = 0) -> Self:
         """Drops the connection mid-body; later steps are never sent."""
-        return self._step({"abort": True}, delay)
+        return self._step({"action": "abort"}, delay)
 
     def steps(self) -> list[JsonValue]:
         return list(self._steps)
@@ -53,7 +62,9 @@ class StreamScript:
 
 
 class StreamAdmin(StubAdmin, Protocol):
-    def stream_command(self, id: str, action: str, data: JsonValue = None, event: str | None = None) -> None:
+    def stream_command(
+        self, id: str, action: str, data: JsonValue | Absent = NO_DATA, event: str | None = None
+    ) -> None:
         """Sends a command (`chunk`, `error`, `close`, `abort`) to the live stream `id`."""
         raise NotImplementedError
 

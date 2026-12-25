@@ -22,7 +22,7 @@ from mokksy._json import JsonValue
 from mokksy._mcp import McpStub
 from mokksy._ollama import Ollama
 from mokksy._openai import OpenAI
-from mokksy._streams import LiveStream, StreamStub
+from mokksy._streams import NO_DATA, Absent, LiveStream, StreamStub
 from mokksy._stub import HttpStub, Method, RegisteredStub
 
 
@@ -134,9 +134,11 @@ class MokksyClient:
             time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
         raise MokksyError(f"No live stream opened on {path} within {timeout}s") from last
 
-    def stream_command(self, id: str, action: str, data: JsonValue = None, event: str | None = None) -> None:
+    def stream_command(
+        self, id: str, action: str, data: JsonValue | Absent = NO_DATA, event: str | None = None
+    ) -> None:
         body: dict[str, JsonValue] = {"action": action}
-        if data is not None:
+        if not isinstance(data, Absent):
             body["data"] = data
         if event is not None:
             body["event"] = event

@@ -22,7 +22,7 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         (json!({"kind": "openai.chat"}), "needs `text` or `toolCalls`"),
         (json!({"kind": "sse", "frames": ["a"]}), "an sse frame must be an object"),
         (json!({"kind": "sse", "frames": [{"dta": "a"}]}), "unknown field `dta`"),
-        (json!({"kind": "stream", "steps": [{"chunk": "a", "delayMs": "5"}]}), "`delayMs` must be"),
+        (json!({"kind": "stream", "steps": [{"action": "chunk", "data": "a", "delayMs": "5"}]}), "`delayMs` must be"),
         // [SRV-83]
         (json!({"kind": "openai.moderation", "categories": [{"name": "violense"}]}), "unknown moderation category"),
         (call(json!({"arguments": {}})), "needs a `name`"),
@@ -33,10 +33,13 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         // [SRV-29]
         (json!({"kind": "sse", "frames": [{"event": "a\nb", "data": "x"}]}), "`event` must not contain a line break"),
         (
-            json!({"kind": "stream", "steps": [{"chunk": "x", "event": "a\rb"}]}),
+            json!({"kind": "stream", "steps": [{"action": "chunk", "data": "x", "event": "a\rb"}]}),
             "`event` must not contain a line break",
         ),
-        (json!({"kind": "stream", "steps": [{"chunk": "x", "event": 5}]}), "`event` must be a string"),
+        (
+            json!({"kind": "stream", "steps": [{"action": "chunk", "data": "x", "event": 5}]}),
+            "`event` must be a string",
+        ),
     ] {
         let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": "/x", "respond": respond})).await;
         assert_eq!(status, 400, "{respond} -> {body}");

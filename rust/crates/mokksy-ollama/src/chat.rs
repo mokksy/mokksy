@@ -15,20 +15,20 @@ pub const STREAM_FIELDS: Fields =
 pub fn buffered(spec: &Value, req: &Request, _id: u64) -> Result<Plan, String> {
     let calls = given_tool_calls(spec)?;
     let text = optional_text(spec, &calls, "ollama.chat")?.unwrap_or("");
-    Ok(Plan::json(200, &last_line(spec, &req.body, "message", message(text, &calls), text)))
+    Ok(Plan::json(200, &last_line(spec, req.json(), "message", message(text, &calls), text)))
 }
 
 pub fn stream(spec: &Value, req: &Request, _id: u64) -> Result<Plan, String> {
     let calls = given_tool_calls(spec)?;
     let chunks = optional_chunks(spec, &calls)?;
-    let line = |text: &str, calls: &[ToolCall]| line(spec, &req.body, "message", message(text, calls));
+    let line = |text: &str, calls: &[ToolCall]| line(spec, req.json(), "message", message(text, calls));
 
     let mut lines = vec![line("", &[])];
     lines.extend(chunks.iter().map(|c| line(c, &[])));
     if !calls.is_empty() {
         lines.push(line("", &calls));
     }
-    lines.push(last_line(spec, &req.body, "message", message("", &[]), &chunks.concat()));
+    lines.push(last_line(spec, req.json(), "message", message("", &[]), &chunks.concat()));
     Ok(Plan::lines(lines.iter().map(Value::to_string).collect()))
 }
 
