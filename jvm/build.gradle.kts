@@ -41,6 +41,7 @@ allprojects {
                         requested.group == "org.springframework" -> "7.0.11"
                         requested.group == "io.netty" && requested.name.startsWith("netty-") &&
                             !requested.name.startsWith("netty-tcnative") -> "4.2.22.Final"
+                        requested.group == "io.projectreactor" && requested.name == "reactor-core" -> "3.8.7"
                         requested.group == "com.fasterxml.jackson.core" &&
                             requested.name in setOf("jackson-core", "jackson-databind") -> "2.23.1"
                         requested.group == "tools.jackson.core" &&
