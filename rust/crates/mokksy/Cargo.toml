@@ -30,3 +30,7 @@ base64.workspace = true
 tokio-tungstenite = "0.30"
 futures-util = "0.3"
 tokio = { version = "1", features = ["full"] }
+
+[[test]]
+name = "extension"
+harness = false

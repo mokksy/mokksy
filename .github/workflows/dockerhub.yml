@@ -80,5 +80,5 @@ jobs:
           docker buildx build --push --platform linux/amd64,linux/arm64 "${tags[@]}" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.version=$TAG" \
-            --label "org.opencontainers.image.licenses=Elastic-2.0" \
+            --label "org.opencontainers.image.licenses=Apache-2.0" \
             -f docker/Dockerfile dl

@@ -10,7 +10,7 @@ npm init -y >/dev/null
 npm install --offline --silent --no-audit --no-fund ./*.tgz
 node --input-type=module -e "
 import('@mokksy/mokksy').then((m) => {
-  if (!m.MokksyServer || !m.MokksyClient) process.exit(1);
+  if (!m.MokksyServer || !m.MokksyClient || !m.GeminiStub || m.geminiPath('m') !== '/v1/models/m') process.exit(1);
   console.log('ok: ' + Object.keys(m).join(', '));
 })"
 platform=$(node -p '({linux:"linux",darwin:"macos",win32:"windows"})[process.platform] + "-" + ({x64:"x86_64",arm64:"aarch64"})[process.arch]')
@@ -32,5 +32,16 @@ if [ "${MOKKSY_PACKAGE_TEST:-0}" = 1 ] || [ -f "$pkg/binaries/$platform/$exe" ];
 fi
 # the shipped declarations must typecheck for a consumer
 ln -s "$pkg/../node_modules/@types" node_modules/@types
-echo 'import { MokksyServer } from "@mokksy/mokksy"; export const s: typeof MokksyServer = MokksyServer;' > a.ts
+cat > a.ts <<'TS'
+import { geminiPath, GeminiStub, MokksyClient, MokksyServer, type GeminiVertex } from "@mokksy/mokksy";
+export const s: typeof MokksyServer = MokksyServer;
+class Special extends GeminiStub { special() { return this.matchEquals("/special", "x"); } }
+class Client extends MokksyClient {
+  override gemini(model: string, apiVersion?: string, vertex?: GeminiVertex): Special {
+    return new Special(this, geminiPath(model, apiVersion, vertex), model);
+  }
+}
+// the subclass type survives the inherited fluent calls
+export const stub: Special = new Client("http://localhost", "id").gemini("m").temperature(0.5).special();
+TS
 "$pkg/../node_modules/.bin/tsc" --noEmit --module nodenext --moduleResolution nodenext --target esnext --strict --skipLibCheck false a.ts

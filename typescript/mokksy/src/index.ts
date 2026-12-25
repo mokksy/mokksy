@@ -3,7 +3,7 @@ export { MokksyClient, type ClientClass } from "./client.ts";
 export { ChatStub, type ChatApi } from "./chat.ts";
 export { AnthropicMessagesStub } from "./anthropic.ts";
 export {
-  GeminiEmbedStub, GeminiStub, type GeminiPart, type GeminiUsage, type GeminiVertex,
+  GeminiEmbedStub, geminiPath, GeminiStub, type GeminiPart, type GeminiUsage, type GeminiVertex,
 } from "./gemini.ts";
 export { McpStub } from "./mcp.ts";
 export { A2AStub } from "./a2a.ts";

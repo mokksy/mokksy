@@ -15,6 +15,30 @@ use tokio::net::TcpListener;
 /// # }
 /// ```
 pub async fn run(name: &str, version: &str, registry: Registry) {
+    run_with(name, version, registry, |router| router).await
+}
+
+/// Like [`run`], with a callback that can add routes to the configured router.
+/// Added routes take precedence over the stub fallback, including stubs loaded from YAML.
+/// Avoid overlapping admin routes because axum panics on conflicting registrations.
+///
+/// The request body limit applies to axum extractors such as `Bytes` and `Json`.
+/// Handlers that read raw bodies or WebSocket messages must enforce their own limits.
+///
+/// ```no_run
+/// # async fn start() {
+/// mokksy::cli::run_with("my-mokksy", "1", mokksy::default_registry(), |router| {
+///     router.route("/hello", axum::routing::get(|| async { "hi" }))
+/// })
+/// .await;
+/// # }
+/// ```
+pub async fn run_with(
+    name: &str,
+    version: &str,
+    registry: Registry,
+    extend: impl FnOnce(axum::Router) -> axum::Router,
+) {
     // port 0 = ephemeral
     let args: Vec<String> = std::env::args().collect();
     let args = parse(&args).unwrap_or_else(|e| {
@@ -37,6 +61,7 @@ pub async fn run(name: &str, version: &str, registry: Registry) {
         eprintln!("{name}: {e}");
         std::process::exit(1);
     });
+    let app = extend(app).layer(axum::extract::DefaultBodyLimit::max(max_body_bytes));
     let listener = TcpListener::bind(&addr).await.unwrap_or_else(|e| {
         eprintln!("{name}: cannot bind {addr}: {e}");
         std::process::exit(1);
