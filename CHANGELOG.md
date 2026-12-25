@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-alpha.2
 
 ### Breaking changes
 
@@ -26,6 +26,7 @@ The chat builders of all providers now share one API in every client. Recompile 
 
 ### Changed
 
+- License changed from Elastic-2.0 to Apache-2.0.
 - Server: stream steps use the live command shape, `{"action": "chunk" | "error" | "abort", "data"?, "dataBase64"?,
   "event"?, "delayMs"?}`. The step keys `chunk`, `error` and `abort` are rejected with a `400`; every client sends the
   new shape.
