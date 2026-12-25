@@ -36,6 +36,13 @@ public abstract class dev/mokksy/kotlin/client/ChatStub : dev/mokksy/kotlin/clie
 	public fun userMessageContains (Ljava/lang/String;)Ldev/mokksy/kotlin/client/ChatStub;
 }
 
+public final class dev/mokksy/kotlin/client/ClosestStub {
+	public final fun getFailed ()Ljava/util/List;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/mokksy/kotlin/client/DslKt {
 	public static final fun responds (Ldev/mokksy/kotlin/client/ChatStub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun respondsError (Ldev/mokksy/kotlin/client/Stub;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -128,11 +135,26 @@ public final class dev/mokksy/kotlin/client/MokksyServer$Companion {
 	public final fun connect (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/mokksy/kotlin/client/RecordedRequest {
+	public final fun body ()Lkotlinx/serialization/json/JsonElement;
+	public final fun body (Ljava/lang/String;)Lkotlinx/serialization/json/JsonElement;
+	public final fun getClosestStub ()Ldev/mokksy/kotlin/client/ClosestStub;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getMatchedStub ()Ljava/lang/String;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getQuery ()Ljava/lang/String;
+	public final fun getReceivedAtMs ()J
+	public final fun getScope ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/mokksy/kotlin/client/RegisteredStub {
 	public final fun getId ()Ljava/lang/String;
 	public final fun matchCount (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun remove (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun requests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun verify (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/mokksy/kotlin/client/Reply {

@@ -9,6 +9,8 @@ import { McpStub } from "./mcp.ts";
 import { OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub } from "./ollama.ts";
 import { EmbeddingsStub, ModerationStub, OpenAIChatStub, openaiChatWire, ResponsesStub } from "./openai.ts";
 import { MokksyServer } from "./server.ts";
+import { LiveStream, StreamStub } from "./streams.ts";
+import type { JsonValue } from "./journal.ts";
 
 /** `MokksyClient` or a subclass with the same constructor; its factories return instances of the class they are called on. */
 export interface ClientClass<T extends MokksyClient> {
@@ -186,6 +188,46 @@ export class MokksyClient implements StubAdmin {
     return new McpStub(this, path);
   }
 
+  /** A streaming stub for any POST endpoint. */
+  stream(path: string): StreamStub { return new StreamStub(this, path); }
+
+  /** Waits up to `timeout` milliseconds for a client to open a live stream on `path`. */
+  async awaitLiveStream(path: string, timeout: number): Promise<LiveStream> {
+    if (!Number.isFinite(timeout) || timeout < 0) throw new RangeError("timeout must be a non-negative finite number");
+    const deadline = performance.now() + timeout;
+    while (performance.now() < deadline) {
+      const remaining = deadline - performance.now();
+      let streams: { id: string }[];
+      try {
+        const r = await this.#send("GET", `/__mokksy/streams?path=${encodeURIComponent(path)}`, undefined,
+          AbortSignal.timeout(Math.max(1, Math.ceil(Math.min(remaining, 2_147_483_647)))));
+        if (!r.ok) throw new Error(`Cannot list streams: ${r.status} ${await r.text()}`);
+        streams = await r.json() as { id: string }[];
+        if (performance.now() >= deadline) break;
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === "TimeoutError") {
+          if (performance.now() < deadline) continue;
+          break;
+        }
+        throw cause;
+      }
+      if (streams.length > 0) {
+        return new LiveStream({
+          sendStreamCommand: (id, action, data, event) => this.#streamCommand(id, action, data, event),
+        }, streams[0].id);
+      }
+      await new Promise((resolve) => setTimeout(resolve, Math.min(20, Math.max(0, deadline - performance.now()))));
+    }
+    throw new Error(`No live stream opened on ${path} within ${timeout}ms`);
+  }
+
+  async #streamCommand(id: string, action: string, data?: JsonValue, event?: string): Promise<void> {
+    const r = await this.#send("POST", `/__mokksy/streams/${encodeURIComponent(id)}/commands`, {
+      action, ...(data !== undefined && { data }), ...(event !== undefined && { event }),
+    });
+    if (r.status !== 204) throw new Error(`Stream command rejected: ${r.status} ${await r.text()}`);
+  }
+
   /** A2A JSON-RPC stubs on `POST <path>`; give each test its own path to share one server. */
   a2a(path = "/"): A2AStub {
     return new A2AStub(this, path);
@@ -268,13 +310,14 @@ export class MokksyClient implements StubAdmin {
     return ((await r.json()) as WireJournalEntry[]).map((wire) => new RecordedRequest(wire));
   }
 
-  #send(method: string, path: string, body?: object): Promise<Response> {
+  #send(method: string, path: string, body?: object, signal?: AbortSignal): Promise<Response> {
     const url = new URL(this.#root + path);
     if (this.#scope) url.searchParams.set("scope", this.#scope);
     return fetch(url, {
       method,
       headers: { "content-type": "application/json" },
       body: body && JSON.stringify(body),
+      signal,
     });
   }
 }

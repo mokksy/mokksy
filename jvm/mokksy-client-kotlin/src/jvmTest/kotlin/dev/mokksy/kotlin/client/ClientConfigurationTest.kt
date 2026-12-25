@@ -15,6 +15,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import org.junit.jupiter.api.Test
+import java.net.URI
 import kotlin.random.Random
 
 internal class ClientConfigurationTest {
@@ -44,7 +45,8 @@ internal class ClientConfigurationTest {
             HttpClient().use { it.post("${noisy.baseUrl()}/nothing") }
 
             quiet.verifyNoUnexpectedRequests()
-            shouldThrow<AssertionError> { noisy.verifyNoUnexpectedRequests() }
+            shouldThrow<AssertionError> { noisy.verifyNoUnexpectedRequests() }.message shouldBe
+                "Unexpected requests:\n  POST ${URI(noisy.baseUrl()).path}/nothing"
         }
     }
 

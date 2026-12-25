@@ -3,7 +3,6 @@ package dev.mokksy.docs.mokksy.verification
 import dev.mokksy.kotlin.client.HttpStub
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -48,7 +47,7 @@ mokksy.verifyNoUnexpectedRequests()
 
     @Test
     fun `inspect`() {
-        // [CLIENT-31]
+        // [CLIENT-31, CLIENT-34, CLIENT-35]
         runBlocking {
 // snips-start: verification_inspect
 val stub = mokksy.stub(HttpStub.Method.GET, "/accounts/42").reply("found")
@@ -56,9 +55,9 @@ val stub = mokksy.stub(HttpStub.Method.GET, "/accounts/42").reply("found")
 client.get("${mokksy.baseUrl()}/accounts/42")
 client.get("${mokksy.baseUrl()}/unknown")
 
-stub.matchCount() shouldBe 1
-stub.requests() shouldContain "/accounts/42"            // JSON: requests this stub served
-mokksy.unmatchedRequests() shouldContain "/unknown"     // JSON: requests that matched no stub
+stub.verify(1)                                          // served exactly one request
+stub.requests().first().path shouldBe "/accounts/42"
+mokksy.unmatchedRequests().first().path shouldBe "/unknown" // matched no stub
 // snips-end: verification_inspect
         }
     }

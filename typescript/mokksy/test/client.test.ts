@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { Stub, type RegisteredStub } from "../src/stub.ts";
+import { StreamScript } from "../src/streams.ts";
 
 let server: MokksyServer;
 let mokksy: MokksyClient;
@@ -25,6 +26,101 @@ test("near matcher omits only the default epsilon", async () => {
     { path: "/a", near: 1 }, { path: "/b", near: 1 }, { path: "/c", near: 1, epsilon: 0 },
   ]);
 });
+
+test("scripted streams send chunks, errors and aborts", async () => {
+  // [CLIENT-60]
+  const s = mokksy.scope();
+  try {
+    await s.stream("/script").replyScript(new StreamScript().chunk("first").error("oops").chunk("last"));
+    const response = await fetch(s.baseUrl + "/script", { method: "POST" });
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "data: first\n\nevent: error\ndata: oops\n\ndata: last\n\n");
+    await s.stream("/script-abort").replyScript(new StreamScript().chunk("first").abort());
+    const aborted = await fetch(s.baseUrl + "/script-abort", { method: "POST" });
+    assert.equal(aborted.status, 200);
+    await assert.rejects(aborted.text());
+  } finally {
+    await s.reset();
+  }
+});
+
+test("awaitLiveStream waits for a GET stream and sends live commands", async () => {
+  // [CLIENT-61, CLIENT-63]
+  const s = mokksy.scope();
+  const path = `/live-${crypto.randomUUID()}`;
+  const controller = new AbortController();
+  try {
+    await s.register({ method: "GET", path, respond: { kind: "live" } });
+    const responsePromise = fetch(s.baseUrl + path, { signal: controller.signal });
+    const livePromise = s.awaitLiveStream(path, 2_000);
+    const live = await livePromise;
+    const response = await responsePromise;
+    const reader = response.body!.getReader();
+    const first = reader.read();
+    await live.chunk("hello");
+    assert.equal(new TextDecoder().decode((await first).value), "data: hello\n\n");
+    const errorFrame = reader.read();
+    await live.error("boom");
+    assert.equal(new TextDecoder().decode((await errorFrame).value), "event: error\ndata: boom\n\n");
+    await live.close();
+    assert.equal((await reader.read()).done, true);
+    const abortPath = `${path}-abort`;
+    await s.register({ method: "GET", path: abortPath, respond: { kind: "live" } });
+    const abortResponse = await fetch(s.baseUrl + abortPath);
+    const abortStream = await s.awaitLiveStream(abortPath, 2_000);
+    await abortStream.abort();
+    await assert.rejects(abortResponse.text());
+  } finally {
+    controller.abort();
+    await s.reset();
+  }
+});
+
+test("awaitLiveStream timeout bounds the wait", async () => {
+  // [CLIENT-62]
+  const s = mokksy.scope();
+  try {
+    await assert.rejects(s.awaitLiveStream("/never-opened", 30), /No live stream opened/);
+  } finally {
+    await s.reset();
+  }
+});
+
+test("awaitLiveStream timeout includes a stalled server response", async () => {
+  // [CLIENT-62]
+  const http = createHttpServer(() => {});
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address() as AddressInfo;
+  try {
+    await assert.rejects(new MokksyClient(`http://127.0.0.1:${address.port}`).awaitLiveStream("/events", 30), /No live stream opened/);
+  } finally {
+    http.close();
+    await once(http, "close");
+  }
+});
+
+test("live stream commands report server rejection", async () => {
+  // [CLIENT-63]
+  const http = createHttpServer((request, response) => {
+    if (request.url?.startsWith("/__mokksy/streams?")) {
+      response.writeHead(200, { "content-type": "application/json" }).end('[{"id":"stream-1"}]');
+    } else {
+      response.writeHead(500).end("refused");
+    }
+  });
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const address = http.address() as AddressInfo;
+  try {
+    const live = await new MokksyClient(`http://127.0.0.1:${address.port}`).awaitLiveStream("/events", 100);
+    await assert.rejects(live.chunk("hello"), (error) => error instanceof Error && error.message.includes("500 refused"));
+  } finally {
+    http.close();
+    await once(http, "close");
+  }
+});
+
 const BIN = process.env.MOKKSY_BIN ?? new URL("../../../rust/target/debug/mokksy", import.meta.url).pathname;
 
 before(async () => {

@@ -61,16 +61,16 @@ class ScopeTest {
 
   @Test
   void aStubShowsWhatItReceived() throws Exception {
-    // [CLIENT-30, CLIENT-31]
+    // [CLIENT-30, CLIENT-31, CLIENT-35]
     try (var scope = mokksy.scope()) {
       var weather = scope.openai().chat().userMessageContains("weather").replyText("Sunny");
       var other = scope.openai().chat().userMessageContains("time").replyText("Noon");
 
       ask(scope, "weather in Tallinn");
 
-      var received = new ObjectMapper().readTree(weather.requests());
+      var received = weather.requests();
       assertThat(received).hasSize(1);
-      assertThat(received.at("/0/body/messages/0/content").asText()).isEqualTo("weather in Tallinn");
+      assertThat(received.get(0).body("/messages/0/content")).isEqualTo("weather in Tallinn");
       assertThat(other.matchCount()).isZero();
       assertThat(weather.remove()).isTrue();
       assertThatThrownBy(() -> ask(scope, "weather again")).isInstanceOf(NotFoundException.class);
@@ -79,13 +79,13 @@ class ScopeTest {
 
   @Test
   void explicitIdRoundTripsThroughRegistrationAndScopedRemoval() throws Exception {
-    // [CLIENT-33]
+    // [CLIENT-33, CLIENT-22]
     var json = new ObjectMapper();
     var id = "team/a +?#%\"雪";
     try (var owner = mokksy.scope(); var other = mokksy.scope()) {
       var stub = json.createObjectNode().put("id", id).put("path", "/example");
       stub.putObject("respond").put("kind", "raw").put("body", "ok");
-      assertThat(owner.register(json.writeValueAsString(stub))).isEqualTo(id);
+      assertThat(owner.register(json.writeValueAsString(stub)).id()).isEqualTo(id);
       assertThat(other.removeStub(id)).isFalse();
       assertThat(owner.removeStub(id)).isTrue();
     }

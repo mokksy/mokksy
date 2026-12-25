@@ -174,6 +174,6 @@ public abstract class Stub<S extends Stub<S>> {
     stub.append(",\"respond\":{\"kind\":").append(Json.str(kind));
     if (delay.toMillis() != 0) stub.append(",\"delayMs\":").append(delay.toMillis());
     if (!fieldsJson.isEmpty()) stub.append(fieldsJson.startsWith(",") ? "" : ",").append(fieldsJson);
-    return new RegisteredStub(server, server.register(stub.append("}}").toString()));
+    return server.register(stub.append("}}").toString());
   }
 }

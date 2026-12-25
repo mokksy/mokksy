@@ -10,4 +10,5 @@ export { A2AStub } from "./a2a.ts";
 export { OpenAIChatStub, ResponsesStub, EmbeddingsStub, ModerationStub } from "./openai.ts";
 export { OllamaChatStub, OllamaGenerateStub, OllamaEmbedStub } from "./ollama.ts";
 export { RegisteredStub, Stub, type StubAdmin, type StubRegistry } from "./stub.ts";
+export { LiveStream, StreamScript, StreamStub } from "./streams.ts";
 export type { ClosestStub, JsonObject, JsonValue, RecordedRequest } from "./journal.ts";

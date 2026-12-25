@@ -3,6 +3,8 @@ package dev.mokksy.kotlin.client
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -34,7 +36,7 @@ internal class ScopeTest {
             }
 
             fixture.afterEach()
-            other.unmatchedRequests() shouldContain "/work"
+            other.unmatchedRequests().map { it.path } shouldContain "/work"
         }
     }
 
@@ -107,7 +109,7 @@ internal class ScopeTest {
     }
 
     @Test
-    suspend fun `withScope clears registered stubs and journal after cancellation`() = coroutineScope {
+    suspend fun `withScope clears registered stubs and journal after cancellation`(): Unit = coroutineScope {
         // [KT-71]
         val active = CompletableDeferred<Pair<MokksyServer, RegisteredStub>>()
         val job = launch {
@@ -121,7 +123,7 @@ internal class ScopeTest {
         }
         val (scope, stub) = active.await()
         job.cancelAndJoin()
-        scope.requests() shouldBe "[]"
+        scope.requests().shouldBeEmpty()
         stub.remove() shouldBe false
     }
 
@@ -141,7 +143,7 @@ internal class ScopeTest {
 
     @Test
     suspend fun `explicit ID is removed as one path segment`() {
-        // [CLIENT-33]
+        // [CLIENT-33, CLIENT-22]
         mokksy.withScope { scope ->
             val id = "kotlin/a +?#%\"雪"
             val stub = buildJsonObject {
@@ -152,7 +154,7 @@ internal class ScopeTest {
                     put("body", "ok")
                 }
             }
-            scope.register(stub.toString()) shouldBe id
+            scope.register(stub.toString()).id shouldBe id
             scope.removeStub(id) shouldBe true
         }
     }

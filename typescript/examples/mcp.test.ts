@@ -3,7 +3,7 @@ import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { ErrorCode, LATEST_PROTOCOL_VERSION, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { ErrorCode, LATEST_PROTOCOL_VERSION, McpError, ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { test } from "./mokksy.ts";
 
 // Stubs are immutable on a shared server, so each test uses its own path and handshake.
@@ -29,6 +29,26 @@ test("the handshake reports the stubbed server info and capabilities", async (mo
   const { client } = await connect(mokksy, t);
   assert.deepEqual(client.getServerVersion(), { name: "mokksy", version: "1.2.3" });
   assert.deepEqual(client.getServerCapabilities(), { tools: {}, resources: {}, prompts: {} });
+});
+
+test("the official SDK receives a notification on its open GET stream", async (mokksy, t) => {
+  // [CLIENT-61, CLIENT-63]
+  const path = `/mcp-live-${crypto.randomUUID()}`;
+  await mokksy.mcp(path).method("initialize").replyResult({
+    protocolVersion: LATEST_PROTOCOL_VERSION,
+    capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
+    serverInfo: { name: "mokksy", version: "1.2.3" },
+  });
+  await mokksy.mcp(path).method("notifications/initialized").replyError(202, "");
+  await mokksy.register({ method: "GET", path, respond: { kind: "live" } });
+  const client = new Client({ name: "test", version: "1.0.0" });
+  t.after(() => client.close());
+  const changed = new Promise((resolve) => client.setNotificationHandler(ToolListChangedNotificationSchema, resolve));
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${mokksy.baseUrl}${path}`)), { timeout: 5_000 });
+  const live = await mokksy.awaitLiveStream(path, 2_000);
+  await live.chunk({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
+  assert.deepEqual(await changed, { method: "notifications/tools/list_changed" });
+  await live.close();
 });
 
 test("structured tool output is validated against its outputSchema", async (mokksy, t) => {

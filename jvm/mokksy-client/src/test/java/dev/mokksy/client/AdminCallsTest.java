@@ -37,16 +37,16 @@ class AdminCallsTest {
 
   @Test
   void resetRemovesStubsAndRequests() throws Exception {
-    // [CLIENT-42]
+    // [CLIENT-42, CLIENT-35]
     // own server: reset covers every client of it
     try (var server = MokksyServer.start()) {
       server.register("{\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\",\"body\":\"hi\"}}");
       assertThat(send(server.baseUrl(), "/ping").body()).isEqualTo("hi");
-      assertThat(server.requests()).isNotEqualTo("[]");
+      assertThat(server.requests()).isNotEmpty();
 
       server.reset();
 
-      assertThat(server.requests()).isEqualTo("[]");
+      assertThat(server.requests()).isEmpty();
       assertThat(send(server.baseUrl(), "/ping").statusCode()).isEqualTo(404);
     }
   }
