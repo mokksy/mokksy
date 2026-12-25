@@ -1,7 +1,7 @@
 class Mokksy < Formula
   desc "Mock server for LLM and agent APIs, with SSE streaming"
   homepage "https://mokksy.dev"
-  license "Elastic-2.0"
+  license "Apache-2.0"
 
   # Begin stable release
   version "1.0.0-alpha.1"

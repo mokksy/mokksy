@@ -50,4 +50,4 @@ Node.js 22.18 or later. The package is ESM-only and includes the server binary f
 - [TypeScript guide](https://github.com/mokksy/mokksy/tree/main/typescript#readme)
 - [Source and issues](https://github.com/mokksy/mokksy)
 
-License: [Elastic-2.0](https://github.com/mokksy/mokksy/blob/main/LICENSE)
+License: [Apache-2.0](https://github.com/mokksy/mokksy/blob/main/LICENSE)

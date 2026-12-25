@@ -167,9 +167,7 @@ the JVM tests can then run from the IDE.
 
 ## License
 
-[Elastic License 2.0](LICENSE). You can use, modify and redistribute Mokksy, including on your own machines, in CI and
-inside your company. You may not offer it to third parties as a hosted or managed service. This summary is not the
-license; the [LICENSE](LICENSE) text applies. Versions released earlier under Apache-2.0 remain under Apache-2.0.
+Mokksy is licensed under the [Apache License 2.0](LICENSE). Mokksy Pro is commercially licensed.
 
 ## Contributing
 

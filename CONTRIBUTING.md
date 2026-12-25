@@ -49,8 +49,8 @@ the TypeScript workspace dependencies (`npm ci` in `typescript/`).
 
 ## Contribution terms
 
-Mokksy is source-available under the [Elastic License 2.0](LICENSE), and contributions need broader rights than that
-license gives. By submitting a change, patch, or pull request to the licensor (Konstantin Pavlov, IT Staff OÜ), you:
+Mokksy is licensed under the [Apache License 2.0](LICENSE). By submitting a change, patch, or pull request to the
+licensor (Konstantin Pavlov, IT Staff OÜ), you:
 
 1. confirm that the contribution is your own work, or that you otherwise have the right to submit it under these
    terms, and that your employer, if it has rights to your work, has allowed it;

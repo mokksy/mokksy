@@ -15,7 +15,7 @@ info:
     HTTP meaning; other transports get resources of their own. The Rust crates make no compatibility promise.
   version: 1.0.0
   license:
-    name: Elastic-2.0
+    name: Apache-2.0
 paths:
   /__mokksy/health:
     get:

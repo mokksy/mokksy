@@ -15,7 +15,7 @@ members = [
 [workspace.package]
 version = "1.0.0-alpha.2"
 edition = "2021"
-license = "Elastic-2.0"
+license = "Apache-2.0"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
