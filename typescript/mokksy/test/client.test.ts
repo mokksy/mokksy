@@ -4,7 +4,9 @@ import { once } from "node:events";
 import { createServer as createHttpServer, request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { AssertionError } from "node:assert";
-import { MokksyClient, MokksyServer } from "../src/index.ts";
+import {
+  geminiPath, GeminiStub, MokksyClient, MokksyServer, type GeminiVertex,
+} from "../src/index.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -690,6 +692,46 @@ test("gemini stubs by model on v1 routes, with replyError winning", async () => 
 
     await s.gemini(model).replyError(500, "{}");
     assert.equal((await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body)).status, 500);
+  } finally {
+    await s.reset();
+  }
+});
+
+class ExtendedGeminiStub extends GeminiStub {
+  tier(value: string) { return this.matchEquals("/tier", value); }
+}
+
+class ExtendedClient extends MokksyClient {
+  override gemini(model: string, apiVersion?: string, vertex?: GeminiVertex): ExtendedGeminiStub {
+    return new ExtendedGeminiStub(this, geminiPath(model, apiVersion, vertex), model);
+  }
+}
+
+test("a client subclass returns its own GeminiStub type on Developer and Vertex routes", async () => {
+  // [CLIENT-27, CLIENT-69, GEMINI-1, GEMINI-2]
+  const model = `gemini-${crypto.randomUUID()}`;
+  const s = new ExtendedClient(mokksy.baseUrl).scope();
+  const vertex = { project: "p", location: "l" };
+  try {
+    // the specialized type survives the fluent calls of the base class; a mistake is a compile error
+    const stub: ExtendedGeminiStub = s.gemini(model).temperature(0.5).finishReason("STOP").tier("alpha");
+    const developer = await stub.replyText("dev");
+    const onVertex = await s.gemini(model, undefined, vertex).tier("alpha").replyText("vtx");
+    const beta = await s.gemini(model, "v1beta").replyText("beta");
+    const body = { tier: "alpha", generationConfig: { temperature: 0.5 }, contents: [] };
+    const reply = await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body);
+    assert.equal((await reply.json()).candidates[0].content.parts[0].text, "dev");
+    const wrongTier = await post(`${s.baseUrl}/v1/models/${model}:generateContent`, { ...body, tier: "beta" });
+    assert.equal(wrongTier.status, 404);
+    const wrongTemperature = await post(`${s.baseUrl}/v1/models/${model}:generateContent`, { ...body, generationConfig: { temperature: 0.9 } });
+    assert.equal(wrongTemperature.status, 404);
+    const path = `${s.baseUrl}/v1beta1/projects/p/locations/l/publishers/google/models/${model}:generateContent`;
+    const vertexReply = await post(path, { tier: "alpha" });
+    assert.equal((await vertexReply.json()).candidates[0].content.parts[0].text, "vtx");
+    assert.equal((await post(`${s.baseUrl}/v1beta/models/${model}:generateContent`, {})).status, 200);
+    await developer.verify({ times: 1 });
+    await onVertex.verify({ times: 1 });
+    await beta.verify({ times: 1 });
   } finally {
     await s.reset();
   }

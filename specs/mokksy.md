@@ -14,6 +14,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-6** MUST — Limit request bodies, stub registrations included, to 2 MiB, or to `MOKKSY_MAX_BODY_BYTES` when set, and answer a larger one with `413`.
 - **SRV-7** MUST — Exit with code 1 when `MOKKSY_MAX_BODY_BYTES` is not a number of bytes.
 - **SRV-8** MUST — Exit with code 1 and a usage message on stderr for an unknown flag, or for `--port`, `--host` or `--config` without a value.
+- **SRV-153** MAY — Let a binary built on the `mokksy` crate mount its own routes (e.g. a WebSocket handler) on the router of the normal CLI, `--config` included, with `cli::run_with`; the admin API, the stub fallback and the body limit stay unchanged; the limit also bounds extractor-read bodies of the new routes, not WebSocket frames. No endpoint is added by default.
 - ~~**SRV-9** SHOULD — With `--quiet`, do not log requests and responses on stderr.~~ Retired: merged into SRV-120.
 
 ## Config file

@@ -73,6 +73,8 @@ The chat builders of all providers now share one API in every client. Recompile 
 - TypeScript: `MokksyClient` can be subclassed: `open`, `connect`, `shared` and `scope` return the subclass, and
   `defaultBinary()` names the binary it starts. `Stub` is exported for custom builders.
 - Rust: `mokksy::cli::run` starts the command line with a custom provider registry.
+- Rust: `mokksy::cli::run_with` also takes a function that adds routes, such as a WebSocket handler, to the server.
+- TypeScript: `geminiPath` builds the Gemini route of a model, so a subclass can return its own `GeminiStub`.
 - Server: Anthropic messages carry every field of the current API, such as `stop_details`, `container`, cache token
   counts and the `caller` of a tool call. Streamed tool arguments start with an empty `input_json_delta`.
 - Server: `ollama.chat.stream` and `gemini.generate.stream` stubs with `toolCalls` may leave out `chunks`.
