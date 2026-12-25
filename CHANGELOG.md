@@ -26,6 +26,20 @@ The chat builders of all providers now share one API in every client. Recompile 
 
 ### Changed
 
+- Server: stream steps use the live command shape, `{"action": "chunk" | "error" | "abort", "data"?, "dataBase64"?,
+  "event"?, "delayMs"?}`. The step keys `chunk`, `error` and `abort` are rejected with a `400`; every client sends the
+  new shape.
+- Server: live commands reject `delayMs`, and `abort` and `close` reject payloads and event names.
+  HTTP returns `400` for malformed commands. WebSocket replies explain the rejection in the `error` field.
+- Server: `/__mokksy/kinds` omits the default for `raw.contentType` because it depends on the payload.
+- Server: a request body that is not UTF-8 is no longer matched or journaled as a lossy string. `bodyContains` and the
+  `text` matcher read its exact bytes, and its journal `body` is `null` unless it parses as a form or multipart body.
+- Rust: `Request.body` is a `RequestBody`, built with `RequestBody::new(raw, parsed)`: `raw()` is the exact body, a
+  `RawBody` (`Text` or `Binary`), and `json()` or `value()` the parsed body (`value()` gives unparsed text as a string,
+  copied once on first use). `Request.text` is removed. `Engine::serve` takes an `Arc<Request>`, and
+  `record_unmatched` is now `record_too_large`.
+- Rust: `Plan::Body.body` is `Vec<u8>`, and `Plan::Binary` is removed.
+- Python: `LiveStream.chunk(None)` sends JSON `null`, as `StreamScript.chunk(None)` does, instead of an empty frame.
 - Java: `requests()` and `unmatchedRequests()` on `MokksyServer`, and `RegisteredStub.requests()`, return
   `List<RecordedRequest>` instead of a JSON `String`, and throw `IllegalStateException` when the server refuses.
 - Java: `register(json)` and `agentCard(...)` return a `RegisteredStub` instead of the stub id; call `id()` for the id.
@@ -39,6 +53,12 @@ The chat builders of all providers now share one API in every client. Recompile 
 
 ### Added
 
+- Server: `dataBase64` on stream steps and live commands, and `bodyBase64` on `raw` replies (default content type
+  `application/octet-stream`), send exact bytes. Payloads are never decoded under any framing, so invalid UTF-8, NUL
+  bytes and malformed JSON reach the client as given.
+- Server: `contentType` on `stream` and `live` overrides the framing's content type.
+- Server: journal entries keep the exact body as `bodyText` (UTF-8) or `bodyBase64` (anything else), and mark a `413`
+  with `"bodyDropped": "tooLarge"`.
 - TypeScript: `stream(path)`, `StreamScript` and `awaitLiveStream(path, timeout)` for scripted and live streams.
 - Java: `RecordedRequest` and `ClosestStub`, with `body()`, `body(type)`, `body(pointer)` and `body(pointer, type)`
   for reading the request body as text, through a JSON pointer, or as your own type.

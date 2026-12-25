@@ -11,11 +11,12 @@ use axum::{
 };
 use mokksy_core::engine::Found;
 use mokksy_core::plan::Plan;
-use mokksy_core::request::Request;
+use mokksy_core::request::{RawBody, Request, RequestBody};
 use mokksy_core::stub::Stub;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
 
@@ -51,29 +52,31 @@ pub(crate) async fn handle(
         scope: scope.map(String::from),
         headers: headers_of(&headers),
         query: uri.query().map(String::from),
-        body: Value::Null,
-        text: String::new(),
+        ..Default::default()
     };
     match bytes {
         Ok(bytes) => {
-            req.text = String::from_utf8_lossy(&bytes).into_owned();
             let content_type_lower = content_type.to_ascii_lowercase();
             let form = content_type_lower.starts_with("application/x-www-form-urlencoded")
                 || content_type_lower.starts_with("multipart/");
-            req.body = match (!form).then(|| s.registry.decode_body(&req.text)).flatten() {
-                Some(decoded) => decoded,
+            let raw = RawBody::from(Vec::from(bytes.clone()));
+            let parsed = match raw.text().filter(|_| !form).and_then(|text| s.registry.decode_body(text)) {
+                Some(decoded) => Some(decoded),
                 None => body::parse(&content_type, bytes).await,
             };
+            req.body = RequestBody::new(raw, parsed);
         }
         // journaled as unmatched, so `verifyNoUnexpectedRequests` sees it
         Err(e) => {
-            s.engine.record_unmatched(&req);
+            let req = Arc::new(req);
+            s.engine.record_too_large(&req);
             let hint =
                 format!("cannot read request body: {e}; the limit is {} bytes, set {MAX_BODY_ENV}", s.max_body_bytes);
             log::request(&req, false, &format!("413 {hint}"));
             return json_response(413, json!({"error": hint}));
         }
     }
+    let req = Arc::new(req);
     let lifecycle = s.lifecycle.read().await;
     let (stub, tied_with) = match s.engine.serve(&req) {
         Ok(Found { stub, tied_with }) => (stub, tied_with),
@@ -116,15 +119,16 @@ async fn respond(s: &Shared, stub: &Stub, req: &Request, lifecycle: tokio::sync:
             log::response(&body);
             Response::builder().status(status).header("content-type", content_type).body(Body::from(body)).unwrap()
         }
-        Ok(Plan::Script { framing, steps, status }) => {
-            wire::script(framing, status, steps, ms("delayMs"), ms("chunkDelayMs"))
+        Ok(Plan::Script { framing, content_type, steps, status }) => {
+            wire::script(framing, content_type, status, steps, ms("delayMs"), ms("chunkDelayMs"))
         }
-        Ok(Plan::Live { framing, status }) => {
+        Ok(Plan::Live { framing, content_type, status }) => {
             let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
             let (commands, closed) =
                 s.streams.register(id.clone(), req.path.clone(), req.scope.clone(), stub.id.clone());
             let mut response = wire::live(
                 framing,
+                content_type,
                 status,
                 commands,
                 closed,

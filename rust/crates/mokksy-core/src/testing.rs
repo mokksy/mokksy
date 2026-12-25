@@ -1,7 +1,7 @@
 //! Helpers for testing provider encoders (enabled by the `test-util` feature).
 use crate::plan::{Frame, Plan, Step};
 use crate::registry::Registry;
-use crate::request::Request;
+use crate::request::{Request, RequestBody};
 use serde_json::{json, Value};
 
 /// Request counter passed to encoders, so generated ids are predictable (`chatcmpl-7`).
@@ -16,7 +16,7 @@ pub fn plan(registry: &Registry, spec: Value, request: Value) -> Plan {
 
 /// A request with only a body, for calling encoders directly.
 pub fn request(body: Value) -> Request {
-    Request { body, ..Default::default() }
+    Request { body: RequestBody::new(body.to_string().as_str(), Some(body)), ..Default::default() }
 }
 
 /// Replaces `created` and `created_at` timestamps with `0`.
@@ -30,8 +30,9 @@ pub fn zero_time(mut v: Value) -> Value {
 }
 
 /// Parses JSON (a non-JSON string becomes a JSON string) and zeroes its timestamps.
-pub fn parse(s: &str) -> Value {
-    zero_time(serde_json::from_str(s).unwrap_or_else(|_| json!(s)))
+pub fn parse(s: impl AsRef<[u8]>) -> Value {
+    let bytes = s.as_ref();
+    zero_time(serde_json::from_slice(bytes).unwrap_or_else(|_| json!(String::from_utf8_lossy(bytes))))
 }
 
 /// Encodes `spec` for a minimal request and returns the parsed 200 body.
@@ -48,7 +49,7 @@ pub fn frames(plan: Plan) -> Vec<Frame> {
     steps
         .into_iter()
         .map(|s| match s {
-            Step::Chunk { frame, .. } => frame,
+            Step::Chunk { frame: (event, data), .. } => (event, String::from_utf8(data).expect("a UTF-8 frame")),
             Step::Abort { .. } => panic!("unexpected abort"),
         })
         .collect()

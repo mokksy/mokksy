@@ -163,7 +163,7 @@ async fn kinds_publish_kind_specific_defaults() {
         k.fields.iter().find(|f| f.name == field).unwrap().default.clone()
     };
     assert_eq!(default("raw", "status"), Some(json!(200)));
-    assert_eq!(default("raw", "contentType"), Some(json!("application/json")));
+    assert_eq!(default("raw", "contentType"), None);
     assert_eq!(default("raw", "body"), None);
     assert_eq!(default("stream", "framing"), Some(json!("sse")));
     assert_eq!(default("a2a.stream", "bare"), Some(json!(false)));

@@ -2,45 +2,62 @@
 use crate::plan::{Frame, Framing, Plan, Step};
 use crate::registry::{Field, Registry};
 use crate::spec::{check_event, check_keys, str_of};
+use base64::Engine;
 use serde_json::Value;
 
 pub fn register(r: &mut Registry) {
     let ok = || Value::from(200);
-    r.add_checked("raw", &[("status", Field::Int), ("body", Field::Any), ("contentType", Field::Str)], |spec, _, _| {
+    let raw = &[("status", Field::Int), ("body", Field::Any), ("bodyBase64", Field::Str), ("contentType", Field::Str)];
+    r.add_checked("raw", raw, |spec, _, _| {
         let status = status_of(spec)?.unwrap_or(200);
-        let (default_ct, body) = match spec.get("body") {
-            None | Some(Value::Null) => ("application/json", String::new()),
-            Some(Value::String(s)) => ("application/json", s.clone()),
-            Some(v) => ("application/json", v.to_string()),
-        };
-        let content_type = str_of(spec, "contentType").unwrap_or(default_ct).into();
-        Ok(Plan::Body { status, content_type, body })
+        let content_type = |default: &str| str_of(spec, "contentType").unwrap_or(default).to_string();
+        let present = |k| spec.get(k).filter(|v| !v.is_null());
+        match (present("body"), present("bodyBase64")) {
+            (Some(_), Some(_)) => Err("`body` and `bodyBase64` are mutually exclusive".into()),
+            (None, Some(b)) => {
+                let body = base64_of(b, "bodyBase64")?;
+                Ok(Plan::Body { status, content_type: content_type("application/octet-stream"), body })
+            }
+            (body, None) => Ok(Plan::Body {
+                status,
+                content_type: content_type("application/json"),
+                body: body.map(text_of).unwrap_or_default().into_bytes(),
+            }),
+        }
     });
     r.add_checked("sse", &[("frames", Field::Array), ("status", Field::Int)], |spec, _, _| {
         let frames = spec.get("frames").and_then(Value::as_array).ok_or("sse needs `frames`")?;
-        let steps = frames.iter().map(|f| frame_of(f).map(|frame| Step::Chunk { delay_ms: 0, frame }));
-        Ok(Plan::Script { framing: Framing::Sse, steps: steps.collect::<Result<_, _>>()?, status: status_of(spec)? })
+        let steps = frames
+            .iter()
+            .map(|f| frame_of(f).map(|(event, data)| Step::Chunk { delay_ms: 0, frame: (event, data.into_bytes()) }));
+        let steps = steps.collect::<Result<_, _>>()?;
+        Ok(Plan::Script { framing: Framing::Sse, content_type: None, steps, status: status_of(spec)? })
     });
     r.add_checked(
         "stream",
-        &[("framing", Field::Str), ("steps", Field::Array), ("status", Field::Int)],
+        &[("framing", Field::Str), ("contentType", Field::Str), ("steps", Field::Array), ("status", Field::Int)],
         |spec, _, _| {
             let framing = framing_of(spec)?;
             let steps = spec.get("steps").and_then(Value::as_array).ok_or("stream needs `steps`")?;
             Ok(Plan::Script {
                 framing,
+                content_type: str_of(spec, "contentType").map(String::from),
                 steps: steps.iter().map(step_of).collect::<Result<_, _>>()?,
                 status: status_of(spec)?,
             })
         },
     );
-    r.add_checked("live", &[("framing", Field::Str), ("status", Field::Int)], |spec, _, _| {
-        Ok(Plan::Live { framing: framing_of(spec)?, status: status_of(spec)? })
-    });
+    r.add_checked(
+        "live",
+        &[("framing", Field::Str), ("contentType", Field::Str), ("status", Field::Int)],
+        |spec, _, _| {
+            let content_type = str_of(spec, "contentType").map(String::from);
+            Ok(Plan::Live { framing: framing_of(spec)?, content_type, status: status_of(spec)? })
+        },
+    );
     for kind in ["raw", "sse", "stream", "live"] {
         r.default_value(kind, "status", ok());
     }
-    r.default_value("raw", "contentType", Value::from("application/json"));
     r.default_value("stream", "framing", Value::from("sse")).default_value("live", "framing", Value::from("sse"));
 }
 
@@ -76,21 +93,70 @@ fn text_of(v: &Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), String::from)
 }
 
-/// `{chunk, event?, delayMs?}`, `{error, event?, delayMs?}` (event defaults to `error`) or `{abort: true, delayMs?}`.
+/// A live command: a step to perform now, or the end of the body.
+pub enum Command {
+    Step(Step),
+    /// Ends the body cleanly.
+    Close,
+}
+
 fn step_of(step: &Value) -> Result<Step, String> {
-    check_keys(step, &["chunk", "error", "abort", "event", "delayMs"], "a stream step")?;
-    let delay_ms = match step.get("delayMs") {
+    match action_of(step, false)? {
+        Command::Step(step) => Ok(step),
+        Command::Close => unreachable!("`close` is rejected in steps"),
+    }
+}
+
+/// Parses a live command; it has the shape of a stream step, without `delayMs` and with `close`.
+pub fn command_of(command: &Value) -> Result<Command, String> {
+    action_of(command, true)
+}
+
+/// `{action, data?, dataBase64?, event?, delayMs?}`: `chunk` and `error` (event defaults to `error`) send a frame of
+/// `data` (a string as is, anything else as JSON) or of the decoded `dataBase64`; `abort` and `close` take no payload.
+fn action_of(item: &Value, live: bool) -> Result<Command, String> {
+    let (what, keys): (_, &[_]) = match live {
+        true => ("a stream command", &["action", "data", "dataBase64", "event"]),
+        false => ("a stream step", &["action", "data", "dataBase64", "event", "delayMs"]),
+    };
+    check_keys(item, keys, what)?;
+    let delay_ms = match item.get("delayMs") {
         None => 0,
         Some(v) => v.as_u64().ok_or_else(|| format!("step `delayMs` must be a non-negative integer, got {v}"))?,
     };
-    let event = event_of(step)?;
-    if let Some(chunk) = step.get("chunk") {
-        Ok(Step::Chunk { delay_ms, frame: (event, text_of(chunk)) })
-    } else if let Some(error) = step.get("error") {
-        Ok(Step::Chunk { delay_ms, frame: (event.or_else(|| Some("error".into())), text_of(error)) })
-    } else if step.get("abort").and_then(Value::as_bool) == Some(true) {
-        Ok(Step::Abort { delay_ms })
-    } else {
-        Err("a stream step needs `chunk`, `error` or `abort: true`".into())
+    let action = item.get("action").ok_or_else(|| format!("{what} needs `action`"))?;
+    let action = action.as_str().ok_or_else(|| format!("`action` must be a string, got {action}"))?;
+    let bare = |action: &str| match ["data", "dataBase64", "event"].into_iter().find(|k| item.get(*k).is_some()) {
+        Some(k) => Err(format!("`{action}` takes no `{k}`")),
+        None => Ok(()),
+    };
+    match action {
+        "chunk" | "error" => {
+            let event = event_of(item)?;
+            let event = if action == "error" { event.or_else(|| Some("error".into())) } else { event };
+            Ok(Command::Step(Step::Chunk { delay_ms, frame: (event, payload_of(item)?) }))
+        }
+        "abort" => bare(action).map(|()| Command::Step(Step::Abort { delay_ms })),
+        "close" if live => bare(action).map(|()| Command::Close),
+        "close" => Err("`close` is a live command; a script ends after its last step".into()),
+        other => Err(format!(
+            "unknown action `{other}`, expected chunk, error, abort{}",
+            if live { " or close" } else { "" }
+        )),
     }
+}
+
+/// The bytes of a frame; `data: null` is the JSON `null`, an absent payload is empty.
+fn payload_of(item: &Value) -> Result<Vec<u8>, String> {
+    match (item.get("data"), item.get("dataBase64")) {
+        (Some(_), Some(_)) => Err("`data` and `dataBase64` are mutually exclusive".into()),
+        (Some(data), None) => Ok(text_of(data).into_bytes()),
+        (None, Some(encoded)) => base64_of(encoded, "dataBase64"),
+        (None, None) => Ok(Vec::new()),
+    }
+}
+
+fn base64_of(v: &Value, key: &str) -> Result<Vec<u8>, String> {
+    let encoded = v.as_str().ok_or_else(|| format!("`{key}` must be a string, got {v}"))?;
+    base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|e| format!("invalid `{key}`: {e}"))
 }

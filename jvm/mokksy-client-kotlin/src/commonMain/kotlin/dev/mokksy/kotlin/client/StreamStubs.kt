@@ -46,29 +46,31 @@ public class StreamScript {
     public fun chunk(
         data: String,
         delay: Duration = Duration.ZERO,
-    ): StreamScript = step(delay) { put("chunk", data) }
+    ): StreamScript = step("chunk", delay) { put("data", data) }
 
     /** Sends a JSON literal such as `{"n":1}` without re-quoting it. */
     public fun chunkJson(
         jsonLiteral: String,
         delay: Duration = Duration.ZERO,
-    ): StreamScript = step(delay) { put("chunk", Json.parseToJsonElement(jsonLiteral)) }
+    ): StreamScript = step("chunk", delay) { put("data", Json.parseToJsonElement(jsonLiteral)) }
 
     /** Sends an error frame (SSE `event: error`) and keeps streaming. */
     public fun error(
         message: String,
         delay: Duration = Duration.ZERO,
-    ): StreamScript = step(delay) { put("error", message) }
+    ): StreamScript = step("error", delay) { put("data", message) }
 
     /** Drops the connection mid-body; later steps are never sent. */
-    public fun abort(delay: Duration = Duration.ZERO): StreamScript = step(delay) { put("abort", true) }
+    public fun abort(delay: Duration = Duration.ZERO): StreamScript = step("abort", delay) {}
 
     private fun step(
+        action: String,
         delay: Duration,
         member: JsonObjectBuilder.() -> Unit,
     ): StreamScript {
         steps +=
             buildJsonObject {
+                put("action", action)
                 member()
                 if (delay.inWholeMilliseconds != 0L) put("delayMs", delay.inWholeMilliseconds)
             }

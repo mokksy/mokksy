@@ -1,6 +1,5 @@
 //! Control API under `/__mokksy/*`: stub management and request journal.
 //! Request and response bodies are the types generated from `mokksy-client/openapi.yaml`, so the wire contract is the spec.
-use crate::stream::wire::Command;
 use crate::{registration, Shared};
 use axum::extract::rejection::JsonRejection;
 use axum::{
@@ -13,13 +12,10 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use mokksy_client::types::{
-    Error, FieldInfo, JournalEntry, KindInfo, StreamCommand, StreamCommandAction, StreamInfo, Stub, StubCreated,
-    StubInfo,
-};
+use mokksy_client::types::{Error, FieldInfo, JournalEntry, KindInfo, StreamInfo, Stub, StubCreated, StubInfo};
+use mokksy_core::builtin::command_of;
 use mokksy_core::registry::{Field, COMMON_FIELDS};
 use mokksy_core::request::ScopeFilter;
-use mokksy_core::spec::check_event;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -209,24 +205,13 @@ async fn streams(State(s): State<Shared>, filter: Filter) -> Json<Vec<StreamInfo
     Json(open.into_iter().map(|(id, path, stub_id)| StreamInfo { id, path, stub_id }).collect())
 }
 
-fn command_of(c: StreamCommand) -> Result<Command, String> {
-    c.event.as_deref().map(check_event).transpose()?;
-    let data = c.data.map(|v| v.as_str().map_or_else(|| v.to_string(), String::from)).unwrap_or_default();
-    Ok(match c.action {
-        StreamCommandAction::Chunk => Command::Chunk((c.event, data)),
-        StreamCommandAction::Error => Command::Chunk((c.event.or_else(|| Some("error".into())), data)),
-        StreamCommandAction::Close => Command::Close,
-        StreamCommandAction::Abort => Command::Abort,
-    })
-}
-
 async fn stream_command(
     State(s): State<Shared>,
     Path(id): Path<String>,
-    payload: Result<Json<StreamCommand>, JsonRejection>,
+    payload: Result<Json<serde_json::Value>, JsonRejection>,
 ) -> Response {
     let command = match payload {
-        Ok(Json(c)) => command_of(c),
+        Ok(Json(c)) => command_of(&c),
         Err(e) => Err(e.body_text()),
     };
     match command.map(|c| s.streams.send(&id, c)) {
@@ -244,9 +229,14 @@ async fn stream_ws(State(s): State<Shared>, Path(id): Path<String>, ws: WebSocke
 async fn relay(s: Shared, id: String, mut socket: WebSocket) {
     while let Some(Ok(message)) = socket.recv().await {
         let Message::Text(text) = message else { continue };
-        let command = serde_json::from_str::<StreamCommand>(&text).map_err(|e| e.to_string()).and_then(command_of);
-        let delivered = command.is_ok_and(|c| s.streams.send(&id, c));
-        if !delivered && socket.send(Message::Text(r#"{"error":"command rejected"}"#.into())).await.is_err() {
+        let command = serde_json::from_str(&text).map_err(|e| e.to_string()).and_then(|c| command_of(&c));
+        let error = match command.map(|c| s.streams.send(&id, c)) {
+            Ok(true) => continue,
+            Ok(false) => "stream is not open".to_owned(),
+            Err(reason) => reason,
+        };
+        let reply = serde_json::json!({ "error": error });
+        if socket.send(Message::Text(reply.to_string().into())).await.is_err() {
             break;
         }
     }
@@ -271,7 +261,7 @@ mod tests {
                 ENCODING.wait();
                 RESUME.wait();
             }
-            Ok(Plan::Live { framing: Framing::Sse, status: None })
+            Ok(Plan::Live { framing: Framing::Sse, content_type: None, status: None })
         });
         let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES);
         let stub =

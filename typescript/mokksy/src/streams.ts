@@ -10,15 +10,15 @@ export class StreamScript {
   #steps: Record<string, unknown>[] = [];
 
   chunk(data: JsonValue, { delay = 0, event }: ChunkOptions = {}): this {
-    return this.#step({ chunk: data }, delay, event);
+    return this.#step({ action: "chunk", data }, delay, event);
   }
 
   error(message: string, { delay = 0 }: DelayOptions = {}): this {
-    return this.#step({ error: message }, delay);
+    return this.#step({ action: "error", data: message }, delay);
   }
 
   abort({ delay = 0 }: DelayOptions = {}): this {
-    return this.#step({ abort: true }, delay);
+    return this.#step({ action: "abort" }, delay);
   }
 
   steps(): object[] { return this.#steps.map((step) => ({ ...step })); }

@@ -42,7 +42,7 @@ class StreamInfo:
 
 class Action(StrEnum):
     """
-    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body.
+    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`.
 
     """
 
@@ -54,14 +54,24 @@ class Action(StrEnum):
 
 @dataclass(frozen=True, kw_only=True)
 class StreamCommand:
+    """
+    A live command; it has the shape of a `stream` step (`{action, data?, dataBase64?, event?, delayMs?}`) without `delayMs` and with `close`. Payloads are sent as given, including invalid UTF-8 and malformed JSON.
+
+    """
+
     action: Action
     """
-    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body.
+    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`.
 
     """
     data: Any | None = None
     """
-    Frame payload; a string is sent as is, anything else as compact JSON.
+    Frame payload; a string is sent as is, anything else (including `null`) as compact JSON. An absent payload is an empty frame. Mutually exclusive with `dataBase64`.
+
+    """
+    data_base64: str | None = None
+    """
+    Frame payload as standard base64, sent as the decoded bytes. Mutually exclusive with `data`.
     """
     event: str | None = None
     """
@@ -132,6 +142,14 @@ class ClosestStub:
     name: str | None = None
 
 
+class BodyDropped(StrEnum):
+    """
+    Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
+    """
+
+    too_large = 'tooLarge'
+
+
 @dataclass(frozen=True, kw_only=True)
 class JournalEntry:
     method: str
@@ -142,7 +160,22 @@ class JournalEntry:
     """
     headers: dict[str, str]
     body: Any
+    """
+    The parsed value, including `{}` for an empty URL-encoded form. If parsing fails, the value is the original nonempty UTF-8 text or `null` for an empty or non-UTF-8 body.
+    """
     query: str | None = None
+    body_text: str | None = None
+    """
+    The exact body when it is UTF-8; left out for an empty body.
+    """
+    body_base64: str | None = None
+    """
+    The exact body, base64-encoded, when it is not UTF-8. Never both `bodyText` and `bodyBase64`.
+    """
+    body_dropped: BodyDropped | None = None
+    """
+    Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
+    """
     matched_stub: str | None = None
     scope: str | None = None
     closest_stub: ClosestStub | None = None

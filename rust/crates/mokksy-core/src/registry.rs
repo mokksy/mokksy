@@ -184,6 +184,6 @@ mod tests {
         let Plan::Body { body, .. } = r.get("echo").unwrap()(&serde_json::json!({}), &req, 0).unwrap() else {
             panic!("expected a body")
         };
-        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), serde_json::json!({"path": "/p", "x": "1"}));
+        assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), serde_json::json!({"path": "/p", "x": "1"}));
     }
 }

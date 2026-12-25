@@ -49,7 +49,7 @@ assertThatThrownBy(() -> httpClient.send(request, HttpResponse.BodyHandlers.ofSt
         // [SRV-75]
 // snips-start: failure_simulation_chunks
 mokksy.register("""
-    {"method":"GET","path":"/slow-stream","respond":{"kind":"stream","framing":"raw","steps":[{"chunk":"first\\n"},{"chunk":"second\\n","delayMs":500}]}}
+    {"method":"GET","path":"/slow-stream","respond":{"kind":"stream","framing":"raw","steps":[{"action":"chunk","data":"first\\n"},{"action":"chunk","data":"second\\n","delayMs":500}]}}
     """);
 
 var response = httpClient.send(
@@ -101,7 +101,7 @@ assertThat(response.headers().firstValue("Retry-After")).hasValue("30");
         // [SRV-76]
 // snips-start: failure_simulation_malformed
 mokksy.register("""
-    {"method":"GET","path":"/malformed-sse","respond":{"kind":"stream","framing":"raw","headers":{"Content-Type":"text/event-stream"},"steps":[{"chunk":"data: {invalid json}\\n\\n"}]}}
+    {"method":"GET","path":"/malformed-sse","respond":{"kind":"stream","framing":"raw","contentType":"text/event-stream","steps":[{"action":"chunk","data":"data: {invalid json}\\n\\n"}]}}
     """);
 
 var response = httpClient.send(
@@ -117,7 +117,7 @@ assertThat(response.body()).isEqualTo("data: {invalid json}\n\n");
         // [SRV-75]
 // snips-start: failure_simulation_partial
 mokksy.register("""
-    {"method":"GET","path":"/partial-stream","respond":{"kind":"stream","framing":"raw","steps":[{"chunk":"first\\n"},{"abort":true,"delayMs":50}]}}
+    {"method":"GET","path":"/partial-stream","respond":{"kind":"stream","framing":"raw","steps":[{"action":"chunk","data":"first\\n"},{"action":"abort","delayMs":50}]}}
     """);
 
 var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/partial-stream")).build();

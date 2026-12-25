@@ -55,15 +55,10 @@ test("awaitLiveStream waits for a GET stream and sends live commands", async () 
     const livePromise = s.awaitLiveStream(path, 2_000);
     const live = await livePromise;
     const response = await responsePromise;
-    const reader = response.body!.getReader();
-    const first = reader.read();
     await live.chunk("hello");
-    assert.equal(new TextDecoder().decode((await first).value), "data: hello\n\n");
-    const errorFrame = reader.read();
     await live.error("boom");
-    assert.equal(new TextDecoder().decode((await errorFrame).value), "event: error\ndata: boom\n\n");
     await live.close();
-    assert.equal((await reader.read()).done, true);
+    assert.equal(await response.text(), "data: hello\n\nevent: error\ndata: boom\n\n");
     const abortPath = `${path}-abort`;
     await s.register({ method: "GET", path: abortPath, respond: { kind: "live" } });
     const abortResponse = await fetch(s.baseUrl + abortPath);

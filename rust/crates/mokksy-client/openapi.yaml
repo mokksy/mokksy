@@ -254,7 +254,8 @@ paths:
       summary: Push a chunk, error, close or abort into an open live stream
       description: >
         The same command objects are accepted as WebSocket text messages on
-        `GET /__mokksy/streams/{id}/ws` (not part of this document: OpenAPI cannot describe WebSockets).
+        `GET /__mokksy/streams/{id}/ws`. A rejected command returns a JSON text message with an `error` field
+        describing the problem. An open stream remains usable.
       parameters:
         - name: id
           in: path
@@ -375,15 +376,23 @@ components:
     StreamCommand:
       type: object
       required: [action]
+      description: >
+        A live command; it has the shape of a `stream` step (`{action, data?, dataBase64?, event?, delayMs?}`)
+        without `delayMs` and with `close`. Payloads are sent as given, including invalid UTF-8 and malformed JSON.
       properties:
         action:
           type: string
           enum: [chunk, error, close, abort]
           description: >
             `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body
-            cleanly; `abort` drops the connection mid-body.
+            cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`.
         data:
-          description: Frame payload; a string is sent as is, anything else as compact JSON.
+          description: >
+            Frame payload; a string is sent as is, anything else (including `null`) as compact JSON. An absent payload
+            is an empty frame. Mutually exclusive with `dataBase64`.
+        dataBase64:
+          type: string
+          description: Frame payload as standard base64, sent as the decoded bytes. Mutually exclusive with `data`.
         event:
           type: string
           nullable: true
@@ -567,7 +576,20 @@ components:
         query:
           type: string
           nullable: true
-        body: {}
+        body:
+          description: >-
+            The parsed value, including `{}` for an empty URL-encoded form. If parsing fails, the value is
+            the original nonempty UTF-8 text or `null` for an empty or non-UTF-8 body.
+        bodyText:
+          type: string
+          description: The exact body when it is UTF-8; left out for an empty body.
+        bodyBase64:
+          type: string
+          description: The exact body, base64-encoded, when it is not UTF-8. Never both `bodyText` and `bodyBase64`.
+        bodyDropped:
+          type: string
+          enum: [tooLarge]
+          description: Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
         matchedStub:
           type: string
           nullable: true

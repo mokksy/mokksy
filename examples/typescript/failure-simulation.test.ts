@@ -23,7 +23,7 @@ await mokksy.register({
   path: "/slow-stream",
   respond: {
     kind: "stream", framing: "raw",
-    steps: [{ chunk: "first\n" }, { chunk: "second\n", delayMs: 500 }],
+    steps: [{ action: "chunk", data: "first\n" }, { action: "chunk", data: "second\n", delayMs: 500 }],
   },
 });
 // snips-end: ts_chunks
@@ -69,8 +69,8 @@ await mokksy.register({
   path: "/malformed-sse",
   respond: {
     kind: "stream", framing: "raw",
-    headers: { "Content-Type": "text/event-stream" },
-    steps: [{ chunk: "data: {invalid json}\n\n" }],
+    contentType: "text/event-stream",
+    steps: [{ action: "chunk", data: "data: {invalid json}\n\n" }],
   },
 });
 // snips-end: ts_malformed
@@ -104,7 +104,7 @@ await mokksy.register({
   path: "/partial-stream",
   respond: {
     kind: "stream", framing: "raw",
-    steps: [{ chunk: "first\n" }, { abort: true, delayMs: 50 }],
+    steps: [{ action: "chunk", data: "first\n" }, { action: "abort", delayMs: 50 }],
   },
 });
 // snips-end: ts_partial

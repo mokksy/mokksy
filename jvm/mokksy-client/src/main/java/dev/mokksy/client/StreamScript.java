@@ -17,22 +17,22 @@ public final class StreamScript {
   }
 
   public StreamScript chunk(String data, Duration delay) {
-    return step("\"chunk\":" + Json.str(data), delay);
+    return step("\"action\":\"chunk\",\"data\":" + Json.str(data), delay);
   }
 
   /** Sends a JSON literal such as {@code {"n":1}} without re-quoting it. */
   public StreamScript chunkJson(String jsonLiteral, Duration delay) {
-    return step("\"chunk\":" + jsonLiteral, delay);
+    return step("\"action\":\"chunk\",\"data\":" + jsonLiteral, delay);
   }
 
   /** Sends an error frame (SSE {@code event: error}) and keeps streaming. */
   public StreamScript error(String message, Duration delay) {
-    return step("\"error\":" + Json.str(message), delay);
+    return step("\"action\":\"error\",\"data\":" + Json.str(message), delay);
   }
 
   /** Drops the connection mid-body; later steps are never sent. */
   public StreamScript abort(Duration delay) {
-    return step("\"abort\":true", delay);
+    return step("\"action\":\"abort\"", delay);
   }
 
   private StreamScript step(String member, Duration delay) {
