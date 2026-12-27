@@ -1,0 +1,57 @@
+name: Smoke test published Mokksy binaries
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/setup-mokksy.yml
+      - examples/config/minimal.yaml
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published Mokksy version to test
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Mokksy via setup-mokksy (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        # Reserve macOS and Windows runners for manual verification.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch'
+          && '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "windows-latest"]'
+          || '["ubuntu-latest", "ubuntu-24.04-arm"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mokksy/setup-mokksy@v1
+        id: mokksy
+        with:
+          version: ${{ github.event.release.tag_name || inputs.version || 'latest' }}
+          start-server: true
+          stubs: examples/config/minimal.yaml
+      - name: Check the installed version, health and stub response
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ github.event.release.tag_name || inputs.version || 'latest' }}
+          PORT: ${{ steps.mokksy.outputs.port }}
+        run: |
+          # [SRV-5, SRV-10, SRV-90]
+          actual=$(mokksy --version | tr -d '\r')
+          [[ "$actual" == 'mokksy '[0-9]* ]]
+          [[ "$actual" == "$("$MOKKSY_BIN" --version | tr -d '\r')" ]]
+          if [[ "$EXPECTED_VERSION" != latest ]]; then
+            [[ "$actual" == "mokksy ${EXPECTED_VERSION#v}" ]]
+          fi
+          [[ -n "$PORT" && "$PORT" == "$MOKKSY_PORT" ]]
+          [[ "$(curl -fsS --max-time 10 "http://127.0.0.1:$PORT/__mokksy/health")" == ok ]]
+          curl -fsS --max-time 10 "http://127.0.0.1:$PORT/ping" | jq -e '. == {"response": "Pong"}'
