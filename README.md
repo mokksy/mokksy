@@ -52,6 +52,17 @@ brew tap mokksy/mokksy https://github.com/mokksy/mokksy && brew install mokksy
 Binaries for each platform are also on the [Releases](https://github.com/mokksy/mokksy/releases) page. See
 [Docker](https://mokksy.dev/docs/mokksy/docker/) and [Server](https://mokksy.dev/docs/mokksy/server/).
 
+In GitHub Actions, use [Setup Mokksy on GitHub Marketplace](https://github.com/marketplace/actions/setup-mokksy)
+to install the binary and start it for the job:
+
+```yaml
+- uses: mokksy/setup-mokksy@v1
+  with:
+    start-server: true
+```
+
+See the [GitHub Actions guide](https://mokksy.dev/docs/mokksy/github-actions/) for a workflow that loads stubs and checks a response.
+
 ## First test
 
 Start Mokksy, stub a reply, and point the provider SDK at the server URL:
