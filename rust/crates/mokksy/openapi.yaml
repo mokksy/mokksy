@@ -2,8 +2,12 @@ openapi: 3.0.3
 info:
   title: Mokksy admin API
   description: |-
-    Control API of `mokksy`. This file is the source of truth;
-    Types and clients are generated from it.
+    Control API of `mokksy`, the mock server for HTTP, SSE and LLM APIs. A test registers stubs here, the application
+    under test calls the mock endpoints on the same port, and the test reads back what arrived. This file is the source
+    of truth: types and clients are generated from it, and the server returns it at `GET /__mokksy/openapi.yaml`.
+
+    Every path under `/__mokksy/` belongs to this API; every other path is a mock endpoint. There is **no
+    authentication**, so keep a shared server on a trusted network.
 
     Defaults: every optional field that has a `default:` is applied by the server when the field is left out.
     Clients omit fields equal to their default and never send them. Kind-specific defaults of `respond` fields are
@@ -16,21 +20,57 @@ info:
   version: 1.0.0
   license:
     name: Apache-2.0
+externalDocs:
+  description: Mokksy server guide
+  url: https://mokksy.dev/docs/mokksy/server/
+servers:
+  - url: http://127.0.0.1:4242
+    description: Default listen address of mokksy
+tags:
+  - name: Server
+    description: Liveness, the supported reply kinds, this document and a full reset.
+  - name: Stubs
+    description: Register, inspect and remove stubs. A stub pairs a request matcher with a reply.
+  - name: Requests
+    description: The request journal, which records every mock request, matched or not.
+  - name: Streams
+    description: >-
+      Drive the connections held open by `live` stubs. `GET /__mokksy/streams/{id}/ws` accepts the same commands as
+      JSON text messages over a WebSocket; OpenAPI 3.0 cannot describe it, so it is not listed as an operation.
 paths:
+  /__mokksy/openapi.yaml:
+    get:
+      tags: [Server]
+      operationId: openapi
+      summary: This document
+      description: The OpenAPI document of the running server, so it always matches that server's version.
+      responses:
+        "200":
+          description: OpenAPI 3.0 document
+          content:
+            application/yaml:
+              example: "openapi: 3.0.3\ninfo:\n  title: Mokksy admin API\n"
+              schema:
+                type: string
   /__mokksy/health:
     get:
+      tags: [Server]
       operationId: health
       summary: Liveness probe
+      description: >-
+        Answers as soon as the server accepts requests. Use it to wait for startup.
       responses:
         "200":
           description: Server is up
           content:
             text/plain:
+              example: "ok"
               schema:
                 type: string
                 enum: [ok]
   /__mokksy/stubs:
     get:
+      tags: [Stubs]
       operationId: listStubs
       summary: Registered stubs with how often each one matched
       description: Counts come from the request journal. A consumed `once` stub is no longer listed.
@@ -42,6 +82,7 @@ paths:
           description: Stubs in registration order
           content:
             application/json:
+              example: [{"id": "chat", "name": "chat completion", "method": "POST", "path": "/v1/chat/completions", "matchCount": 1}]
               schema:
                 type: array
                 items:
@@ -49,8 +90,12 @@ paths:
         "400":
           $ref: "#/components/responses/BadScope"
     post:
+      tags: [Stubs]
       operationId: addStub
       summary: Register a stub
+      description: >-
+        Validates the stub and adds it. It applies to requests that arrive from then on. Stubs cannot be changed;
+        remove the stub and register a new one; its id stays taken while the journal still refers to it.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -80,6 +125,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
     delete:
+      tags: [Stubs]
       operationId: clearStubs
       summary: Remove all stubs
       description: Also ends open live streams in the selected scopes.
@@ -93,6 +139,7 @@ paths:
           $ref: "#/components/responses/BadScope"
   /__mokksy/stubs/{id}:
     get:
+      tags: [Stubs]
       operationId: getStub
       summary: One stub, with its match count
       description: >
@@ -101,11 +148,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/Id"
       responses:
         "200":
           description: The stub, as listed by `GET /__mokksy/stubs`
@@ -120,16 +163,15 @@ paths:
         "404":
           description: No such stub in the selected scopes
     delete:
+      tags: [Stubs]
       operationId: removeStub
       summary: Remove one stub
+      description: >-
+        Also ends the open live streams of this stub. The journal keeps its entries.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/Id"
       responses:
         "204":
           description: Stub removed
@@ -141,8 +183,12 @@ paths:
           description: No such stub
   /__mokksy/requests:
     get:
+      tags: [Requests]
       operationId: listRequests
       summary: The requests the server received that the journal still holds
+      description: >-
+        Entries in the order recorded, matched and unmatched. The oldest ones are dropped when the journal reaches its
+        limits.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -159,6 +205,7 @@ paths:
                 type: integer
           content:
             application/json:
+              example: [{"seq": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}, {"seq": 2, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221100, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6.2-sol"}, "bodyText": "{\"model\":\"gpt-6.2-sol\"}", "closestStub": {"id": "chat", "name": "chat completion", "failed": ["body '/model': equals \"gpt-6-luna\""]}}]
               schema:
                 type: array
                 items:
@@ -166,8 +213,11 @@ paths:
         "400":
           $ref: "#/components/responses/BadScope"
     delete:
+      tags: [Requests]
       operationId: clearRequests
       summary: Clear the journal and match counts, keeping the stubs
+      description: >-
+        Use it between tests that share stubs.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -178,8 +228,11 @@ paths:
           $ref: "#/components/responses/BadScope"
   /__mokksy/unmatched:
     get:
+      tags: [Requests]
       operationId: listUnmatched
       summary: Requests that no stub matched
+      description: >-
+        Assert that this list is empty to catch calls your test did not expect.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -203,6 +256,7 @@ paths:
                 type: integer
           content:
             application/json:
+              example: [{"seq": 2, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221100, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6.2-sol"}, "bodyText": "{\"model\":\"gpt-6.2-sol\"}", "closestStub": {"id": "chat", "name": "chat completion", "failed": ["body '/model': equals \"gpt-6-luna\""]}}]
               schema:
                 type: array
                 items:
@@ -211,6 +265,7 @@ paths:
           $ref: "#/components/responses/BadScope"
   /__mokksy/events/query:
     post:
+      tags: [Requests]
       operationId: queryEvents
       summary: Journal entries that meet every condition of a query, oldest first
       description: >
@@ -245,6 +300,7 @@ paths:
                 type: integer
           content:
             application/json:
+              example: [{"seq": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}]
               schema:
                 type: array
                 items:
@@ -263,6 +319,7 @@ paths:
                 $ref: "#/components/schemas/Error"
   /__mokksy/reset:
     post:
+      tags: [Server]
       operationId: reset
       summary: Remove all stubs and clear the journal
       description: Also ends open live streams in the selected scopes.
@@ -276,19 +333,24 @@ paths:
           $ref: "#/components/responses/BadScope"
   /__mokksy/kinds:
     get:
+      tags: [Server]
       operationId: listKinds
       summary: Registered `respond` kinds and the fields each one reads
+      description: >-
+        Lets a client discover what `respond` accepts, including kinds that a custom binary registers.
       responses:
         "200":
           description: Registered kinds, sorted by name
           content:
             application/json:
+              example: [{"kind": "openai.chat", "fields": [{"name": "text", "type": "string"}, {"name": "delayMs", "type": "integer", "default": 0}], "checked": true}]
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/KindInfo"
   /__mokksy/streams:
     get:
+      tags: [Streams]
       operationId: listStreams
       summary: Open live streams
       description: >
@@ -303,6 +365,7 @@ paths:
           description: Open streams
           content:
             application/json:
+              example: [{"id": "stream-2", "path": "/events", "stubId": "stub-0"}]
               schema:
                 type: array
                 items:
@@ -311,6 +374,7 @@ paths:
           $ref: "#/components/responses/BadScope"
   /__mokksy/streams/{id}/commands:
     post:
+      tags: [Streams]
       operationId: sendStreamCommand
       summary: Push a chunk, error, close or abort into an open live stream
       description: >
@@ -318,11 +382,7 @@ paths:
         `GET /__mokksy/streams/{id}/ws`. A rejected command returns a JSON text message with an `error` field
         describing the problem. An open stream remains usable.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/StreamIdPath"
       requestBody:
         required: true
         content:
@@ -362,6 +422,20 @@ components:
         `unscoped=true` cannot be combined with `scope`. False has the same effect as omitting the parameter.
       schema:
         type: boolean
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Stub id, as returned by `POST /__mokksy/stubs`.
+      schema:
+        type: string
+    StreamIdPath:
+      name: id
+      in: path
+      required: true
+      description: Stream id, from `x-mokksy-stream-id` or `GET /__mokksy/streams`. URL-encode it.
+      schema:
+        type: string
     StubId:
       name: stub
       in: query
@@ -376,28 +450,51 @@ components:
         type: string
   schemas:
     StubInfo:
+      example: {"id": "chat", "name": "chat completion", "method": "POST", "path": "/v1/chat/completions", "matchCount": 1}
+      description: >-
+        A registered stub and how often it matched.
       type: object
       required: [id, path, matchCount]
       properties:
         id:
+          description: >-
+            Stub id.
           type: string
+          example: chat
         name:
+          description: >-
+            The label given at registration.
           type: string
           nullable: true
+          example: "chat completion"
         method:
+          description: >-
+            HTTP method the stub requires; absent or null when it matches any.
           type: string
           nullable: true
+          example: "POST"
         path:
+          description: >-
+            The path or path pattern the stub matches.
           type: string
+          example: "/v1/chat/completions"
         matchCount:
+          description: >-
+            Requests this stub served since the journal was last cleared.
           type: integer
           format: int64
           minimum: 0
+          example: 1
     KindInfo:
+      example: {"kind": "openai.chat", "fields": [{"name": "text", "type": "string"}, {"name": "delayMs", "type": "integer", "default": 0}], "checked": true}
+      description: >-
+        A `respond.kind` this server accepts.
       type: object
       required: [kind, fields, checked]
       properties:
         kind:
+          description: >-
+            The value to put in `respond.kind`.
           type: string
         fields:
           type: array
@@ -410,10 +507,15 @@ components:
             False when the kind accepts any fields (registered with `Registry::add`); `fields` then lists only the
             common ones.
     FieldInfo:
+      example: {"name": "delayMs", "type": "integer", "default": 0}
+      description: >-
+        A field that a kind reads from `respond`.
       type: object
       required: [name, type]
       properties:
         name:
+          description: >-
+            Field name in `respond`.
           type: string
         type:
           type: string
@@ -423,18 +525,26 @@ components:
             Value the kind uses when the stub leaves the field out; absent when there is no fixed default, for
             example the OpenAI and Anthropic `finishReason`, which depends on whether `toolCalls` is set.
     StreamInfo:
+      example: {"id": "stream-2", "path": "/events", "stubId": "stub-0"}
+      description: >-
+        An open connection of a `live` stub.
       type: object
       required: [id, path]
       properties:
         id:
+          description: >-
+            Stream id to send commands to.
           type: string
         path:
           type: string
           description: Request path that opened the stream.
         stubId:
+          description: >-
+            The stub that opened the stream.
           type: string
           nullable: true
     StreamCommand:
+      example: {"action": "chunk", "data": {"delta": "Hel"}}
       type: object
       required: [action]
       description: >
@@ -459,6 +569,9 @@ components:
           nullable: true
           description: SSE event name; must not contain a line break.
     Stub:
+      example: {"id": "chat", "name": "chat completion", "method": "POST", "path": "/v1/chat/completions", "match": [{"path": "/model", "equals": "gpt-6-luna"}], "respond": {"kind": "openai.chat", "text": "Hello!"}}
+      description: >-
+        What to match and how to reply. A request must meet every condition given.
       type: object
       additionalProperties: false
       required: [path, respond]
@@ -471,8 +584,10 @@ components:
           description: HTTP method. Omit it to match any method.
         name:
           type: string
-          description: Human-readable label, unique among registered stubs.
+          description: Human-readable label; a non-blank name must be unique among the stubs of its scope.
         path:
+          description: >-
+            Request path without the scope prefix; exact unless `pathIsRegex` is true.
           type: string
         pathIsRegex:
           type: boolean
@@ -532,6 +647,7 @@ components:
           default: false
           description: Serve exactly one request, then remove the stub.
     Matcher:
+      example: {"path": "/model", "equals": "gpt-6-luna"}
       type: object
       additionalProperties: false
       description: >
@@ -539,29 +655,43 @@ components:
         (any array element), `[key=value]` (array elements whose `key` equals `value`), `**` (the value and all its
         descendants) and `{a,b}` (the object keys `a` and `b`). `header:<name>` (name
         case-insensitive), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` and `method`: the
-        matching part of the request, as strings; an absent header, parameter or cookie has no values.
+        matching part of the request, as strings; an absent header, parameter or cookie has no values. `text`: the exact
+        raw body, whose `matches` runs on bytes.
         Equality comparisons on `method` ignore ASCII case.
-        At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required.
+        At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required; `equalsOrMissing`
+        cannot be combined with another of them.
       required: [path]
       properties:
         path:
+          description: >-
+            The target to test; see the description of this schema.
           type: string
-        equals: {}
+        equals:
+          description: >-
+            The target must equal this JSON value.
         equalsOrMissing:
           description: Matches the given non-null value or a path that resolves to no values.
         contains:
+          description: >-
+            The target, or any value inside it when it is an object or array, must contain this text; numbers and
+            booleans are compared as text.
           type: string
         matches:
           type: string
           description: A regular expression that must match the whole string value.
         near:
+          description: >-
+            The target number must be within `epsilon` of this value.
           type: number
           format: double
         epsilon:
+          description: >-
+            Tolerance of `near`.
           type: number
           format: double
           default: 1.0e-6
     Respond:
+      example: {"kind": "openai.chat", "text": "Hello!"}
       type: object
       description: >
         `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject
@@ -570,13 +700,19 @@ components:
       required: [kind]
       properties:
         kind:
+          description: >-
+            Name of the encoder that builds the reply, for example `raw`, `sse` or `openai.chat`.
           type: string
         delayMs:
+          description: >-
+            Milliseconds to wait before a buffered response, or before the first body data of a streamed one.
           type: integer
           format: int64
           minimum: 0
           default: 0
         chunkDelayMs:
+          description: >-
+            Milliseconds to wait between the chunks of a streamed reply.
           type: integer
           format: int64
           minimum: 0
@@ -589,18 +725,29 @@ components:
             type: string
       additionalProperties: {}
     StubCreated:
+      example: {"id": "chat"}
+      description: >-
+        Reply to a successful registration.
       type: object
       required: [id]
       properties:
         id:
+          description: >-
+            The stub id, generated when the stub had none.
           type: string
     Error:
+      example: {"error": "unknown respond.kind 'nope'"}
+      description: >-
+        Why the server rejected the call.
       type: object
       required: [error]
       properties:
         error:
+          description: >-
+            Human-readable reason.
           type: string
     ClosestStub:
+      example: {"id": "chat", "name": "chat completion", "failed": ["body '/model': equals \"gpt-6-luna\""]}
       type: object
       description: >
         For an unmatched request, the stub that met the most conditions without matching. Absent if no stub met
@@ -608,8 +755,12 @@ components:
       required: [id, failed]
       properties:
         id:
+          description: >-
+            Stub id.
           type: string
         name:
+          description: >-
+            The label of that stub.
           type: string
           nullable: true
         failed:
@@ -618,11 +769,14 @@ components:
           items:
             type: string
     EventQuery:
+      example: {"path": "/v1/chat/completions", "afterSeq": 0, "limit": 10, "match": [{"path": "/model", "equals": "gpt-6-luna"}]}
       type: object
       additionalProperties: false
       description: Every given condition must hold; an empty query selects every event.
       properties:
         type:
+          description: >-
+            Only events of this type.
           type: string
           enum: [request]
         path:
@@ -643,11 +797,16 @@ components:
           minimum: 0
           description: Return only the oldest this many; 0 returns none, leaving the count.
         match:
+          description: >-
+            Body and request matchers that the request of the event must all meet.
           type: array
           default: []
           items:
             $ref: "#/components/schemas/Matcher"
     JournalEntry:
+      example: {"seq": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}
+      description: >-
+        One mock request as the server received it.
       type: object
       required: [method, path, receivedAtMs, headers, body]
       properties:
@@ -661,8 +820,12 @@ components:
           description: >
             What happened; `request` is the only value today, and `/requests` and `/unmatched` only list requests.
         method:
+          description: >-
+            HTTP method.
           type: string
         path:
+          description: >-
+            Request path without the scope prefix.
           type: string
         receivedAtMs:
           type: integer
@@ -670,10 +833,14 @@ components:
           minimum: 0
           description: When the request was received, in milliseconds since the Unix epoch.
         headers:
+          description: >-
+            Request headers.
           type: object
           additionalProperties:
             type: string
         query:
+          description: >-
+            The raw query string.
           type: string
           nullable: true
         body:
@@ -691,9 +858,13 @@ components:
           enum: [tooLarge]
           description: Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
         matchedStub:
+          description: >-
+            Id of the stub that served the request; null or absent when none did.
           type: string
           nullable: true
         scope:
+          description: >-
+            Scope of the request; null or absent outside a scope.
           type: string
           nullable: true
         closestStub:

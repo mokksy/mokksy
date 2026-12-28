@@ -83,7 +83,7 @@ def test_every_field_camel_cases_to_a_spec_property() -> None:
     _require("yaml")
     import yaml
 
-    spec = Path(__file__).parent.parent.parent / "rust/crates/mokksy-client/openapi.yaml"
+    spec = Path(__file__).parent.parent.parent / "rust/crates/mokksy/openapi.yaml"
     schemas = yaml.safe_load(spec.read_text())["components"]["schemas"]
     for name, cls in vars(_admin_models).items():
         if isinstance(cls, type) and dataclasses.is_dataclass(cls):

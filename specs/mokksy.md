@@ -1,7 +1,7 @@
 # Mokksy server
 
 Requirements for the `mokksy` binary (`rust/`). Written from the implementation as of 2026-12-10.
-The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.yaml).
+The admin API schema is [`openapi.yaml`](../rust/crates/mokksy/openapi.yaml).
 
 ## Startup
 
@@ -92,6 +92,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 ## Admin API
 
 - **SRV-90** MUST — Answer `GET /__mokksy/health` with `200` and `ok`.
+- **SRV-162** MUST — Answer `GET /__mokksy/openapi.yaml` with the admin API's OpenAPI document, byte for byte, as `application/yaml`.
 - **SRV-91** MUST — List stubs in registration order with their `matchCount` since the journal was last cleared.
 - **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent from the scopes selected by SRV-103.
 - **SRV-93** MUST — On `DELETE /__mokksy/stubs`, remove stubs and keep the journal.

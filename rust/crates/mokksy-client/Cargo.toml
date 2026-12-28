@@ -1,6 +1,6 @@
 [package]
 name = "mokksy-client"
-description = "Rust client for the Mokksy admin API, generated from openapi.yaml"
+description = "Rust client for the Mokksy admin API, generated from its OpenAPI document"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

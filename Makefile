@@ -34,7 +34,7 @@ apidocs:
 	rm -rf docs/public/apidocs && \
 	$(GRADLE) :docs:dokkaGenerate && \
 	mkdir -p docs/public/apidocs/api && \
-	cp rust/crates/mokksy-client/openapi.yaml docs/public/apidocs/api/mokksy.oas3.yaml
+	cp rust/crates/mokksy/openapi.yaml docs/public/apidocs/api/mokksy.oas3.yaml
 
 .PHONY: lint
 lint:

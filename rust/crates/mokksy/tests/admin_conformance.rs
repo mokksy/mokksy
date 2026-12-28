@@ -1,4 +1,4 @@
-//! Drives the real server through the client generated from `mokksy-client/openapi.yaml`.
+//! Drives the real server through the client generated from `mokksy/openapi.yaml`.
 //! If the server drifts from the spec, these calls fail to decode or return the wrong status.
 mod common;
 
@@ -29,6 +29,15 @@ async fn stub_lifecycle_matches_the_spec() {
 
     c.add_stub(None, None, &stub("/b")).await.unwrap();
     c.clear_stubs(None, None).await.unwrap();
+}
+
+#[tokio::test]
+async fn openapi_document_is_served_byte_for_byte() {
+    // [SRV-162]
+    let base = serve(mokksy::app()).await;
+    let reply = reqwest::get(format!("{base}/__mokksy/openapi.yaml")).await.unwrap();
+    assert_eq!((reply.status().as_u16(), reply.headers()["content-type"].to_str().unwrap()), (200, "application/yaml"));
+    assert_eq!(reply.text().await.unwrap(), include_str!("../openapi.yaml"));
 }
 
 #[tokio::test]
@@ -380,10 +389,34 @@ async fn golden_fixtures_register_and_round_trip_without_defaults() {
     assert_eq!(hello.text().await.unwrap(), "hello");
 }
 
+#[tokio::test]
+async fn openapi_examples_are_what_the_server_accepts_and_returns() {
+    // [SRV-162]
+    let spec: serde_json::Value = serde_saphyr::from_str(include_str!("../openapi.yaml")).unwrap();
+    fn parse<T: serde::de::DeserializeOwned>(spec: &serde_json::Value, schema: &str) -> T {
+        let example = spec["components"]["schemas"][schema]["example"].clone();
+        serde_json::from_value(example).unwrap_or_else(|e| panic!("{schema}: {e}"))
+    }
+    let c = client().await;
+    c.add_stub(None, None, &parse(&spec, "Stub")).await.unwrap();
+    c.query_events(None, None, &parse(&spec, "EventQuery")).await.unwrap();
+    parse::<types::Matcher>(&spec, "Matcher");
+    parse::<types::Respond>(&spec, "Respond");
+    parse::<types::StreamCommand>(&spec, "StreamCommand");
+    parse::<types::StubInfo>(&spec, "StubInfo");
+    parse::<types::StubCreated>(&spec, "StubCreated");
+    parse::<types::KindInfo>(&spec, "KindInfo");
+    parse::<types::FieldInfo>(&spec, "FieldInfo");
+    parse::<types::StreamInfo>(&spec, "StreamInfo");
+    parse::<types::Error>(&spec, "Error");
+    parse::<types::ClosestStub>(&spec, "ClosestStub");
+    parse::<types::JournalEntry>(&spec, "JournalEntry");
+}
+
 #[test]
 fn openapi_defaults_equal_what_the_server_parses_from_an_empty_stub() {
     // [SRV-144]
-    let spec: serde_json::Value = serde_saphyr::from_str(include_str!("../../mokksy-client/openapi.yaml")).unwrap();
+    let spec: serde_json::Value = serde_saphyr::from_str(include_str!("../openapi.yaml")).unwrap();
     let defaults_of = |schema: &str| -> serde_json::Map<String, serde_json::Value> {
         let props = &spec["components"]["schemas"][schema]["properties"];
         props.as_object().unwrap().iter().filter_map(|(k, v)| Some((k.clone(), v.get("default")?.clone()))).collect()

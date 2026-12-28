@@ -12,10 +12,10 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SPEC = ROOT.parent / "rust/crates/mokksy-client/openapi.yaml"
+SPEC = ROOT.parent / "rust/crates/mokksy/openapi.yaml"
 TARGET = ROOT / "src/mokksy/_admin_models.py"
 HEADER = (
-    "# Generated from rust/crates/mokksy-client/openapi.yaml by scripts/generate_models.py"
+    "# Generated from rust/crates/mokksy/openapi.yaml by scripts/generate_models.py"
     f" (datamodel-code-generator {importlib.metadata.version('datamodel-code-generator')}). DO NOT EDIT.\n"
 )
 
