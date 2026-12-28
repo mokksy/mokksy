@@ -28,6 +28,8 @@
 - Java and Kotlin clients: `webSocket(path)` with `onOpen`, `replyHeader` and `replyWebSocket`, `webSocketMessage(path)` with
   `replyMessages`, `StreamScript.chunkBytes` and `close`, `awaitWebSocket(path, timeout)` with `send`, `sendBytes`,
   `close`, `abort` and `awaitMessage`, and `RecordedRequest.bodyBytes()`.
+- TypeScript and Python clients: the same WebSocket API (`webSocket`/`web_socket`, `webSocketMessage`/`web_socket_message`,
+  `awaitWebSocket`/`await_web_socket`, `chunkBytes`/`chunk_bytes`, `close`, `bodyBytes()`/`body_bytes()`).
 - Server: `requests?stub=` of a `websocketMessage` stub lists the messages it matched, and `unmatched?stub=` the
   messages that came closest, so `requests()` and verification failures cover messages.
 - Every client: `events`, `awaitEvent`, `awaitEvents`, `verifyEvents`, `verifyNoEvents` and `verifyOrder` with

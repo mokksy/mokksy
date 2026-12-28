@@ -1,3 +1,4 @@
+from base64 import b64encode
 from collections.abc import Mapping
 from enum import Enum, StrEnum
 from typing import Literal, Protocol, Self
@@ -32,6 +33,9 @@ class StreamScript:
     ```
 
     A string chunk is sent as is, any other JSON value as compact JSON.
+
+    On a WebSocket a chunk is a text frame, `chunk_bytes` a binary one, `close` sends the close frame and `error` is
+    rejected.
     """
 
     def __init__(self) -> None:
@@ -49,6 +53,14 @@ class StreamScript:
         """Drops the connection mid-body; later steps are never sent."""
         return self._step({"action": "abort"}, delay)
 
+    def chunk_bytes(self, data: bytes, *, delay: float = 0) -> Self:
+        """Sends `data` as it is; a binary frame on a WebSocket."""
+        return self._step({"action": "chunk", "dataBase64": b64encode(data).decode("ascii")}, delay)
+
+    def close(self, code: int | None = None, reason: str | None = None, *, delay: float = 0) -> Self:
+        """Closes a WebSocket, with an optional code and reason; later steps are never sent. HTTP streams reject it."""
+        return self._step({"action": "close", **close_fields(code, reason)}, delay)
+
     def steps(self) -> list[JsonValue]:
         return list(self._steps)
 
@@ -59,6 +71,16 @@ class StreamScript:
             step["event"] = event
         self._steps.append(step)
         return self
+
+
+def close_fields(code: int | None, reason: str | None) -> dict[str, JsonValue]:
+    """The fields of a `close` step or command that were given."""
+    fields: dict[str, JsonValue] = {}
+    if code is not None:
+        fields["code"] = code
+    if reason is not None:
+        fields["reason"] = reason
+    return fields
 
 
 class StreamAdmin(StubAdmin, Protocol):

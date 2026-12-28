@@ -249,6 +249,7 @@ public final class MokksyServer implements Server {
    * Waits until a WebSocket is open on {@code path}; returns the connection, to send to it and await its messages.
    * This client returns each connection once, the oldest open one first. A client of the whole server also gets the
    * connections of every {@link #scope()}.
+   * Only connections still open are seen, not one that has already closed.
    *
    * <pre>{@code
    * var connection = mokksy.awaitWebSocket("/realtime", Duration.ofSeconds(5));

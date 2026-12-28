@@ -27,9 +27,10 @@ export class Event {
 }
 
 type Criteria = {
-  type?: "request";
+  type?: "request" | "received";
   path?: string;
   stub?: string;
+  stream?: string;
   afterSeq: number;
   match: readonly object[];
   conditions: readonly ((event: Event) => boolean)[];
@@ -55,6 +56,11 @@ export class EventQuery {
   /** Requests on exactly this path, without the scope prefix. */
   static request(path: string): EventQuery {
     return new EventQuery({ type: "request", path, afterSeq: 0, match: [], conditions: [] });
+  }
+
+  /** @internal Messages received on the WebSocket `stream`, after the event `afterSeq`. */
+  static received(stream: string, afterSeq: number): EventQuery {
+    return new EventQuery({ type: "received", stream, afterSeq, match: [], conditions: [] });
   }
 
   /** Only events served by this stub. */
@@ -85,7 +91,7 @@ export class EventQuery {
 
   /** @internal The request body of the query endpoint; `limit` 0 means no limit. */
   toWire(after: number, limit: number): object {
-    const { type, path, stub, match, conditions } = this.#criteria;
+    const { type, path, stub, stream, match, conditions } = this.#criteria;
     return {
       afterSeq: after,
       // the server cannot apply a condition, so it must not cut the result short
@@ -93,6 +99,7 @@ export class EventQuery {
       ...(type !== undefined && { type }),
       ...(path !== undefined && { path }),
       ...(stub !== undefined && { stub }),
+      ...(stream !== undefined && { stream }),
       ...(match.length > 0 && { match }),
     };
   }
@@ -103,8 +110,8 @@ export class EventQuery {
   }
 
   toString(): string {
-    const { path, stub, afterSeq, match, conditions } = this.#criteria;
-    return (path === undefined ? "any event" : `request ${path}`)
+    const { path, stub, stream, afterSeq, match, conditions } = this.#criteria;
+    return (stream !== undefined ? `message received on ${stream}` : path === undefined ? "any event" : `request ${path}`)
       + (stub === undefined ? "" : ` served by ${stub}`)
       + (afterSeq === 0 ? "" : ` after #${afterSeq}`)
       + (match.length === 0 ? "" : ` matching ${match.map((m) => JSON.stringify(m)).join(", ")}`)

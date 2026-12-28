@@ -202,10 +202,11 @@ class WebSocketTest {
     // [CLIENT-85]
     mokksy.webSocket(path).replyWebSocket();
     var older = connect();
-    older.send("older");
-    var first = mokksy.awaitWebSocket(path, WAIT);
     var newer = connect();
+    older.send("older");
     newer.send("newer");
+
+    var first = mokksy.awaitWebSocket(path, WAIT);
 
     var second = mokksy.awaitWebSocket(path, WAIT);
 

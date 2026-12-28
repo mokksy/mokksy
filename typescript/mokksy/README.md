@@ -38,6 +38,25 @@ await mokksy.close();
 bundled binary, or `mokksy` on `PATH`, in that order. Pass `{ url, binary }` to override. Closing the client stops only
 a server it started.
 
+## WebSockets
+
+`webSocket(path)` scripts what the server sends and `webSocketMessage(path)` answers messages;
+`awaitWebSocket(path, timeout)` drives an open socket from the test:
+
+```ts
+import { StreamScript } from "@mokksy/mokksy";
+
+await mokksy.webSocket("/realtime").onOpen(new StreamScript().chunk({ type: "session.created" })).replyWebSocket();
+const reply = await mokksy.webSocketMessage("/realtime")
+  .matchEquals("/type", "response.create")
+  .replyMessages(new StreamScript().chunk({ type: "response.done" }));
+// ...the code under test connects and sends a message...
+const connection = await mokksy.awaitWebSocket("/realtime", 5_000);
+(await connection.awaitMessage()).body("/type"); // "response.create"
+await reply.verify({ times: 1 });
+await connection.close(1000, "done"); // also: send, sendBytes, abort
+```
+
 ## Requirements
 
 Node.js 22.18 or later. The package is ESM-only and includes the server binary for Linux (x86_64, aarch64), macOS

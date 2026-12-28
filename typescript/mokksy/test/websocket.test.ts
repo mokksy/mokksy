@@ -1,0 +1,195 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { AssertionError } from "node:assert";
+import { MokksyClient, MokksyServer, StreamScript } from "../src/index.ts";
+
+let server: MokksyServer;
+
+before(async () => { server = await MokksyServer.start(); });
+after(() => server.close());
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+/** A client socket and what it saw: `text:…`, `binary:…`, `close:code reason`. */
+function connect(mokksy: MokksyClient, path: string, protocols?: string[]) {
+  const socket = new WebSocket(mokksy.baseUrl.replace(/^http/, "ws") + path, protocols);
+  socket.binaryType = "arraybuffer";
+  const seen: string[] = [];
+  let wake = () => {};
+  const push = (frame: string) => { seen.push(frame); wake(); };
+  socket.onmessage = ({ data }) => push(typeof data === "string" ? `text:${data}` : `binary:${new TextDecoder().decode(data)}`);
+  socket.onclose = ({ code, reason }) => push(`close:${code} ${reason}`);
+  const opened = new Promise<void>((resolve, reject) => {
+    socket.onopen = () => resolve();
+    socket.onerror = () => reject(new Error(`Cannot connect to ${path}`));
+  });
+  // an abort also raises an error; the close that follows is what the tests look at
+  opened.catch(() => {});
+  const next = async () => {
+    if (seen.length === 0) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("no frame within 5s")), 5_000);
+        wake = () => { clearTimeout(timer); resolve(); };
+      });
+    }
+    return seen.shift()!;
+  };
+  return { socket, opened, next };
+}
+
+async function scoped(block: (mokksy: MokksyClient, path: string) => Promise<void>) {
+  const mokksy = new MokksyClient(server.baseUrl).scope();
+  try {
+    await block(mokksy, `/ws-${crypto.randomUUID()}`);
+  } finally {
+    await mokksy.reset();
+  }
+}
+
+test("open script plays text, binary and close", () => scoped(async (mokksy, path) => {
+  // [CLIENT-84]
+  const stub = await mokksy.webSocket(path)
+    .onOpen(new StreamScript().chunk("hello").chunkBytes(bytes("raw")).close({ code: 4001, reason: "done" }))
+    .replyWebSocket();
+
+  const client = connect(mokksy, path);
+
+  assert.equal(await client.next(), "text:hello");
+  assert.equal(await client.next(), "binary:raw");
+  assert.equal(await client.next(), "close:4001 done");
+  await stub.verify({ times: 1 });
+}));
+
+test("replyHeader is sent with a refused handshake", () => scoped(async (mokksy, path) => {
+  // [CLIENT-84]
+  await mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401, "no", "text/plain");
+
+  const response = await fetch(mokksy.baseUrl + path);
+
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("www-authenticate"), "Bearer");
+}));
+
+test("replyHeader chooses the subprotocol", () => scoped(async (mokksy, path) => {
+  // [CLIENT-84]
+  await mokksy.webSocket(path).replyHeader("Sec-WebSocket-Protocol", "realtime").replyWebSocket();
+
+  const client = connect(mokksy, path, ["realtime"]);
+  await client.opened;
+
+  assert.equal(client.socket.protocol, "realtime");
+}));
+
+test("a message stub answers matching messages once and is verified", () => scoped(async (mokksy, path) => {
+  // [CLIENT-84, SRV-171, SRV-176]
+  await mokksy.webSocket(path).replyWebSocket();
+  const first = await mokksy.webSocketMessage(path).matchEquals("/type", "ping").once()
+    .replyMessages(new StreamScript().chunk("first"));
+  const rest = await mokksy.webSocketMessage(path).matchEquals("/type", "ping")
+    .replyMessages(new StreamScript().chunk("again").close());
+  const client = connect(mokksy, path);
+  await client.opened;
+
+  client.socket.send('{"type":"ping","n":1}');
+  assert.equal(await client.next(), "text:first");
+  client.socket.send('{"type":"ping","n":2}');
+  assert.equal(await client.next(), "text:again");
+  assert.equal(await client.next(), "close:1005 ");
+
+  await first.verify({ times: 1 });
+  await rest.awaitRequests(1);
+  assert.deepEqual((await rest.requests()).map((r) => r.body("/n")), [2]);
+}));
+
+test("a verification failure lists the messages that came close", () => scoped(async (mokksy, path) => {
+  // [CLIENT-34, SRV-143]
+  await mokksy.webSocket(path).replyWebSocket();
+  const stub = await mokksy.webSocketMessage(path).matchContains("", "ping")
+    .replyMessages(new StreamScript().chunk("pong"));
+  const client = connect(mokksy, path);
+  await client.opened;
+
+  client.socket.send('"pang"');
+  await (await mokksy.awaitWebSocket(path, 5_000)).awaitMessage();
+
+  await assert.rejects(stub.verify({ times: 1 }),
+    (e: Error) => e instanceof AssertionError && e.message.includes("Unmatched requests that came closest")
+      && e.message.includes("ping"));
+}));
+
+test("a connection sends and awaits messages in order", () => scoped(async (mokksy, path) => {
+  // [CLIENT-85]
+  await mokksy.webSocket(path).replyWebSocket();
+  const client = connect(mokksy, path);
+  await client.opened;
+  client.socket.send('{"n":1}');
+  client.socket.send(new Uint8Array([0, 255]));
+  const connection = await mokksy.awaitWebSocket(path, 5_000);
+
+  assert.equal((await connection.awaitMessage(5_000)).body("/n"), 1);
+  assert.deepEqual((await connection.awaitMessage()).bodyBytes(), new Uint8Array([0, 255]));
+  await assert.rejects(connection.awaitMessage(100),
+    (e: Error) => e instanceof AssertionError && e.message.includes(`message received on ${connection.id}`));
+
+  await (await connection.send("hi")).sendBytes(bytes("raw"));
+  await connection.close(4002, "bye");
+  assert.equal(await client.next(), "text:hi");
+  assert.equal(await client.next(), "binary:raw");
+  assert.equal(await client.next(), "close:4002 bye");
+  await assert.rejects(connection.send("late"), /Stream command rejected/);
+}));
+
+test("each open connection is handed out once, oldest first", () => scoped(async (mokksy, path) => {
+  // [CLIENT-85]
+  await mokksy.webSocket(path).replyWebSocket();
+  const older = connect(mokksy, path);
+  await older.opened;
+  const newer = connect(mokksy, path);
+  await newer.opened;
+  older.socket.send('"older"');
+  newer.socket.send('"newer"');
+
+  const first = await mokksy.awaitWebSocket(path, 5_000);
+  const second = await mokksy.awaitWebSocket(path, 5_000);
+
+  assert.equal((await first.awaitMessage()).body(), "older");
+  assert.equal((await second.awaitMessage()).body(), "newer");
+  await assert.rejects(mokksy.awaitWebSocket(path, 100), /No WebSocket opened on/);
+}));
+
+test("a connection closes without a code, or aborts without a close frame", () => scoped(async (mokksy, path) => {
+  // [CLIENT-85]
+  await mokksy.webSocket(path).replyWebSocket();
+
+  const closed = connect(mokksy, path);
+  await closed.opened;
+  await (await mokksy.awaitWebSocket(path, 5_000)).close();
+  assert.equal(await closed.next(), "close:1005 ");
+
+  const aborted = connect(mokksy, path);
+  await aborted.opened;
+  await (await mokksy.awaitWebSocket(path, 5_000)).abort();
+  // 1006: dropped without a close frame
+  assert.equal(await aborted.next(), "close:1006 ");
+}));
+
+test("awaiting a connection ignores HTTP streams and times out", () => scoped(async (mokksy, path) => {
+  // [CLIENT-85, CLIENT-62]
+  await mokksy.stream(path).replyLive();
+  const response = fetch(mokksy.baseUrl + path, { method: "POST" }).then((r) => r.text());
+  const live = await mokksy.awaitLiveStream(path, 5_000);
+
+  await assert.rejects(mokksy.awaitWebSocket(path, 200), new RegExp(`No WebSocket opened on ${path}`));
+
+  await live.close();
+  await response;
+}));
+
+test("HTTP only features fail", () => scoped(async (mokksy, path) => {
+  // [CLIENT-84]
+  const error = new StreamScript().error("boom");
+
+  await assert.rejects(mokksy.webSocket(path).onOpen(error).replyWebSocket(), /no WebSocket form/);
+  await assert.rejects(mokksy.webSocketMessage(path).replyMessages(error), /no WebSocket form/);
+  await assert.rejects(mokksy.webSocketMessage(path).replyError(500, "x", "text/plain"), /no HTTP response/);
+}));

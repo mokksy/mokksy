@@ -1,4 +1,5 @@
 import re
+from base64 import b64decode
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Self
@@ -24,6 +25,8 @@ class RecordedRequest:
     closest_stub: ClosestStub | None
     received_at_ms: int
     _body: JsonValue = field(default=None, repr=False)
+    _body_text: str | None = field(default=None, repr=False)
+    _body_base64: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_wire(cls, wire: Mapping[str, object]) -> Self:
@@ -38,7 +41,15 @@ class RecordedRequest:
             closest_stub=e.closest_stub,
             received_at_ms=e.received_at_ms,
             _body=e.body,
+            _body_text=e.body_text,
+            _body_base64=e.body_base64,
         )
+
+    def body_bytes(self) -> bytes:
+        """The body exactly as received, also a binary WebSocket message; empty without a body."""
+        if self._body_base64 is not None:
+            return b64decode(self._body_base64)
+        return (self._body_text or "").encode()
 
     def body(self, pointer: str | None = None) -> JsonValue:
         """The parsed body, or the value at an RFC 6901 JSON pointer, `None` if absent.

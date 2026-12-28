@@ -89,10 +89,11 @@ function requireTimes(times: number): void {
 export const streamIs = (value: boolean, whenMissing: boolean) =>
   whenMissing === value ? { path: "/stream", equalsOrMissing: value } : { path: "/stream", equals: value };
 
-/** A `POST` stub under construction; a `reply*` method registers it and returns the {@link RegisteredStub}. */
+/** A stub under construction, `POST` unless its builder says otherwise; a `reply*` method registers it and returns the {@link RegisteredStub}. */
 export class Stub {
   #client: StubRegistry;
   #path: string;
+  #method: string;
   #match: object[] = [];
   #headers = new Map<string, string>();
   #once = false;
@@ -100,9 +101,10 @@ export class Stub {
   #chunkDelayMs = 0;
   #toolCalls: object[] = [];
 
-  constructor(client: StubRegistry, path: string) {
+  constructor(client: StubRegistry, path: string, method = "POST") {
     this.#client = client;
     this.#path = path;
+    this.#method = method;
   }
 
   /** `path` is a JSON pointer into the request body, with `*` and `[key=value]` filters, `**` and `{a,b}`. */
@@ -135,7 +137,7 @@ export class Stub {
 
   replyError(status: number, body: string, contentType = "application/json"): Promise<RegisteredStub> {
     // Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
-    const offsetsStream = this.errorPriority > 0 ? [{ path: "method", equals: "POST" }] : [];
+    const offsetsStream = this.errorPriority > 0 ? [{ path: "method", equals: this.#method }] : [];
     return this.reply("raw", {
       ...(status !== 200 && { status }), body, ...(contentType !== "application/json" && { contentType }),
     }, "", offsetsStream, this.errorPriority);
@@ -144,7 +146,7 @@ export class Stub {
   protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = [], priority = 0): Promise<RegisteredStub> {
     const headers = Object.fromEntries(this.#headers);
     return this.#client.register({
-      method: "POST",
+      method: this.#method,
       // A suffix that is a group, such as `:(a|b)`, is a regular expression; the path before it is matched literally.
       ...(pathSuffix.startsWith(":(")
         ? { path: this.#path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + pathSuffix, pathIsRegex: true }

@@ -195,7 +195,7 @@ HTTP requests never match these stubs. A matched message counts in the stub's `m
 `received` event, and one that no stub matches gets no reply. More than 32 replies waiting closes the socket with
 `1008`.
 
-The Java and Kotlin clients register these stubs and drive an open socket (Java shown):
+The Java, Kotlin, TypeScript and Python clients register these stubs and drive an open socket (Java shown):
 
 ```java
 mokksy.webSocket("/realtime")

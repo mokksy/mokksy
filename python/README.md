@@ -125,6 +125,25 @@ live = mokksy.await_live_stream("/live", timeout=5)  # after the client under te
 live.chunk({"n": 1}).close()  # also: error(message), abort()
 ```
 
+## WebSockets
+
+`web_socket(path)` scripts what the server sends and `web_socket_message(path)` answers messages;
+`await_web_socket(path, timeout)` drives an open socket from the test:
+
+```python
+mokksy.web_socket("/realtime").on_open(StreamScript().chunk({"type": "session.created"})).reply_web_socket()
+reply = (
+    mokksy.web_socket_message("/realtime")
+    .match_equals("/type", "response.create")
+    .reply_messages(StreamScript().chunk({"type": "response.done"}))
+)
+# ...the code under test connects and sends a message...
+connection = mokksy.await_web_socket("/realtime", timeout=5)
+connection.await_message().body("/type")  # "response.create"
+reply.verify(1)
+connection.close(1000, "done")  # also: send, send_bytes, abort
+```
+
 ## Errors
 
 `reply_error(status, body, content_type="application/json")` is on every stub:

@@ -204,6 +204,7 @@ public class MokksyServer private constructor(
      * Waits until a WebSocket is open on [path]; returns the connection, to send to it and await its messages.
      * This client returns each connection once, the oldest open one first. A client of the whole server also gets
      * the connections of every [scope].
+     * Only connections still open are seen, not one that has already closed.
      *
      * ```kotlin
      * val connection = mokksy.awaitWebSocket("/realtime", 5.seconds)
