@@ -1,7 +1,6 @@
 package dev.mokksy.kotlin.client.a2a
 
 import dev.mokksy.kotlin.client.MokksyServer
-import dev.mokksy.kotlin.client.RecordedRequest
 import dev.mokksy.kotlin.client.RegisteredStub
 
 import dev.mokksy.a2a.models.AgentCard
@@ -33,13 +32,12 @@ private val json = Json { encodeDefaults = true }
 public class A2aMock(private val server: MokksyServer, private val prefix: String = "/a2a-${Uuid.random()}") {
     public fun baseUrl(): String = server.baseUrl() + prefix
 
-    /** Fails on unmatched requests under this mock's path; other tests sharing the server are ignored. */
-    public suspend fun verifyNoUnexpectedRequests() {
-        val unmatched = server.unmatchedRequests().filter { it.path == prefix || it.path.startsWith("$prefix/") }
-        if (unmatched.isNotEmpty()) {
-            throw AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched))
-        }
-    }
+    /**
+     * Fails on unmatched requests under this mock's path; other tests sharing the server are ignored. Also fails if the
+     * journal dropped any unmatched request, since its path is no longer known.
+     */
+    public suspend fun verifyNoUnexpectedRequests(): Unit =
+        server.verifyNoUnmatched { it.path == prefix || it.path.startsWith("$prefix/") }
 
     public fun sendMessage(): SendMessageStep = SendMessageStep(rpc(Methods.SEND_MESSAGE))
 

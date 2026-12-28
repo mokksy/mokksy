@@ -1,6 +1,7 @@
 package dev.mokksy.aimocks.ollama
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import java.time.Instant
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import kotlin.random.Random
@@ -16,7 +17,7 @@ internal abstract class AbstractMockOllamaTest {
     protected lateinit var modelName: String
     protected lateinit var embeddingModelName: String
     protected val logger = KotlinLogging.logger(name = this::class.simpleName!!)
-    protected lateinit var startTimestamp: java.time.Instant
+    protected lateinit var startTimestamp: Instant
 
     @BeforeEach
     fun beforeEach() {
@@ -27,7 +28,7 @@ internal abstract class AbstractMockOllamaTest {
         topKValue = Random.nextLong(1, 999)
         temperatureValue = Random.nextDouble(0.0, 1.0)
         maxTokensValue = Random.nextLong(512, 8000)
-        startTimestamp = java.time.Instant.now()
+        startTimestamp = Instant.now()
     }
 
     @AfterEach

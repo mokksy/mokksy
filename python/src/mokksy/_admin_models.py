@@ -9,16 +9,42 @@ from typing import Any
 
 @dataclass(frozen=True, kw_only=True)
 class StubInfo:
+    """
+    A registered stub and how often it matched.
+    """
+
     id: str
+    """
+    Stub id.
+    """
     path: str
+    """
+    The path or path pattern the stub matches.
+    """
     match_count: int
+    """
+    Requests this stub served since the journal was last cleared.
+    """
     name: str | None = None
+    """
+    The label given at registration.
+    """
     method: str | None = None
+    """
+    HTTP method the stub requires; absent or null when it matches any.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)
 class FieldInfo:
+    """
+    A field that a kind reads from `respond`.
+    """
+
     name: str
+    """
+    Field name in `respond`.
+    """
     type: str
     """
     JSON type of the value. Clients should treat a type they do not know as `any`.
@@ -32,12 +58,22 @@ class FieldInfo:
 
 @dataclass(frozen=True, kw_only=True)
 class StreamInfo:
+    """
+    An open connection of a `live` stub.
+    """
+
     id: str
+    """
+    Stream id to send commands to.
+    """
     path: str
     """
     Request path that opened the stream.
     """
     stub_id: str | None = None
+    """
+    The stub that opened the stream.
+    """
 
 
 class Action(StrEnum):
@@ -82,23 +118,38 @@ class StreamCommand:
 @dataclass(frozen=True, kw_only=True)
 class Matcher:
     """
-    `path` selects the target. Empty or starting with `/`: the parsed body, as a JSON pointer extended with `*` (any array element), `[key=value]` (array elements whose `key` equals `value`), `**` (the value and all its descendants) and `{a,b}` (the object keys `a` and `b`). `header:<name>` (name case-insensitive), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` and `method`: the matching part of the request, as strings; an absent header, parameter or cookie has no values. Equality comparisons on `method` ignore ASCII case. At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required.
+    `path` selects the target. Empty or starting with `/`: the parsed body, as a JSON pointer extended with `*` (any array element), `[key=value]` (array elements whose `key` equals `value`), `**` (the value and all its descendants) and `{a,b}` (the object keys `a` and `b`). `header:<name>` (name case-insensitive), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` and `method`: the matching part of the request, as strings; an absent header, parameter or cookie has no values. `text`: the exact raw body, whose `matches` runs on bytes. Equality comparisons on `method` ignore ASCII case. At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required; `equalsOrMissing` cannot be combined with another of them.
 
     """
 
     path: str
+    """
+    The target to test; see the description of this schema.
+    """
     equals: Any | None = None
+    """
+    The target must equal this JSON value.
+    """
     equals_or_missing: Any | None = None
     """
     Matches the given non-null value or a path that resolves to no values.
     """
     contains: str | None = None
+    """
+    The target, or any value inside it when it is an object or array, must contain this text; numbers and booleans are compared as text.
+    """
     matches: str | None = None
     """
     A regular expression that must match the whole string value.
     """
     near: float | None = None
+    """
+    The target number must be within `epsilon` of this value.
+    """
     epsilon: float | None = None
+    """
+    Tolerance of `near`.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -109,8 +160,17 @@ class Respond:
     """
 
     kind: str
+    """
+    Name of the encoder that builds the reply, for example `raw`, `sse` or `openai.chat`.
+    """
     delay_ms: int | None = None
+    """
+    Milliseconds to wait before a buffered response, or before the first body data of a streamed one.
+    """
     chunk_delay_ms: int | None = None
+    """
+    Milliseconds to wait between the chunks of a streamed reply.
+    """
     headers: dict[str, str] | None = None
     """
     Extra response headers; `content-type` replaces the default one.
@@ -119,12 +179,26 @@ class Respond:
 
 @dataclass(frozen=True, kw_only=True)
 class StubCreated:
+    """
+    Reply to a successful registration.
+    """
+
     id: str
+    """
+    The stub id, generated when the stub had none.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)
 class Error:
+    """
+    Why the server rejected the call.
+    """
+
     error: str
+    """
+    Human-readable reason.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -135,11 +209,57 @@ class ClosestStub:
     """
 
     id: str
+    """
+    Stub id.
+    """
     failed: list[str]
     """
     The conditions the stub did not meet.
     """
     name: str | None = None
+    """
+    The label of that stub.
+    """
+
+
+class Type(StrEnum):
+    """
+    Only events of this type.
+    """
+
+    request = 'request'
+
+
+@dataclass(frozen=True, kw_only=True)
+class EventQuery:
+    """
+    Every given condition must hold; an empty query selects every event.
+    """
+
+    type: Type | None = None
+    """
+    Only events of this type.
+    """
+    path: str | None = None
+    """
+    The exact request path, without the scope prefix.
+    """
+    stub: str | None = None
+    """
+    The id of the stub that served the request.
+    """
+    after_seq: int | None = None
+    """
+    Only events with a higher `seq`.
+    """
+    limit: int | None = None
+    """
+    Return only the oldest this many; 0 returns none, leaving the count.
+    """
+    match: list[Matcher] | None = None
+    """
+    Body and request matchers that the request of the event must all meet.
+    """
 
 
 class BodyDropped(StrEnum):
@@ -152,18 +272,43 @@ class BodyDropped(StrEnum):
 
 @dataclass(frozen=True, kw_only=True)
 class JournalEntry:
+    """
+    One mock request as the server received it.
+    """
+
     method: str
+    """
+    HTTP method.
+    """
     path: str
+    """
+    Request path without the scope prefix.
+    """
     received_at_ms: int
     """
     When the request was received, in milliseconds since the Unix epoch.
     """
     headers: dict[str, str]
+    """
+    Request headers.
+    """
     body: Any
     """
     The parsed value, including `{}` for an empty URL-encoded form. If parsing fails, the value is the original nonempty UTF-8 text or `null` for an empty or non-UTF-8 body.
     """
+    seq: int | None = None
+    """
+    Grows strictly in the order entries are recorded, for the life of the server.
+    """
+    type: str | None = None
+    """
+    What happened; `request` is the only value today, and `/requests` and `/unmatched` only list requests.
+
+    """
     query: str | None = None
+    """
+    The raw query string.
+    """
     body_text: str | None = None
     """
     The exact body when it is UTF-8; left out for an empty body.
@@ -177,13 +322,26 @@ class JournalEntry:
     Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
     """
     matched_stub: str | None = None
+    """
+    Id of the stub that served the request; null or absent when none did.
+    """
     scope: str | None = None
+    """
+    Scope of the request; null or absent outside a scope.
+    """
     closest_stub: ClosestStub | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class KindInfo:
+    """
+    A `respond.kind` this server accepts.
+    """
+
     kind: str
+    """
+    The value to put in `respond.kind`.
+    """
     fields: list[FieldInfo]
     """
     The kind's own fields followed by the common ones (`delayMs`, `chunkDelayMs`, `headers`).
@@ -197,11 +355,18 @@ class KindInfo:
 
 @dataclass(frozen=True, kw_only=True)
 class Stub:
+    """
+    What to match and how to reply. A request must meet every condition given.
+    """
+
     path: str
+    """
+    Request path without the scope prefix; exact unless `pathIsRegex` is true.
+    """
     respond: Respond
     id: str | None = None
     """
-    A nonempty ID, unique among registered stubs and retained journal matches.
+    A nonempty ID, unique among registered stubs and stubs matched since the journal was last cleared.
     """
     method: str | None = None
     """
@@ -209,7 +374,7 @@ class Stub:
     """
     name: str | None = None
     """
-    Human-readable label, unique among registered stubs.
+    Human-readable label; a non-blank name must be unique among the stubs of its scope.
     """
     path_is_regex: bool | None = None
     """

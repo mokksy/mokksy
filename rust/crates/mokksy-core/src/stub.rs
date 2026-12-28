@@ -101,11 +101,7 @@ impl Stub {
             .and_then(|()| encoder(&spec.respond, &Default::default(), 0))
             .and_then(|plan| validate(&plan, &spec.respond))
             .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
-        spec.matchers.iter().try_for_each(check_matcher)?;
-        let mut matchers = spec.matchers;
-        for m in &mut matchers {
-            m.regex = m.matches.as_deref().map(|p| whole(p, regex::bytes::Regex::new)).transpose()?;
-        }
+        let matchers = compile_matchers(spec.matchers)?;
         let path_regex = spec.path_is_regex.then(|| whole_regex(&spec.path)).transpose()?;
         let cookie_regexes = spec
             .cookie_patterns
@@ -156,6 +152,15 @@ pub struct Matcher {
     pub matches: Option<String>,
     #[serde(skip)]
     pub regex: Option<regex::bytes::Regex>,
+}
+
+/// Validates matchers and compiles their regular expressions.
+pub(crate) fn compile_matchers(mut matchers: Vec<Matcher>) -> Result<Vec<Matcher>, String> {
+    matchers.iter().try_for_each(check_matcher)?;
+    for m in &mut matchers {
+        m.regex = m.matches.as_deref().map(|p| whole(p, regex::bytes::Regex::new)).transpose()?;
+    }
+    Ok(matchers)
 }
 
 fn whole_regex(pattern: &str) -> Result<Regex, String> {

@@ -1,6 +1,7 @@
 import { RegisteredStub, type StubAdmin } from "./stub.ts";
 import { AssertionError } from "node:assert";
 import { describeMisses, RecordedRequest, type WireJournalEntry } from "./journal.ts";
+import { DEFAULT_AWAIT, Event, EventQuery, pause, requireDuration, within } from "./events.ts";
 import { A2AStub } from "./a2a.ts";
 import { AnthropicMessagesStub, anthropicMessagesWire } from "./anthropic.ts";
 import { ChatStub } from "./chat.ts";
@@ -259,14 +260,135 @@ export class MokksyClient implements StubAdmin {
     if (!r.ok) throw new Error(`Reset failed: ${r.status} ${await r.text()}`);
   }
 
-  /** All received requests, or only those the stub with `stubId` served. */
+  /** Requests the journal still holds, or only those the stub with `stubId` served. */
   async requests(stubId?: string): Promise<RecordedRequest[]> {
     return this.#journal("requests", stubId);
   }
 
+  /** The events the journal still holds that meet the query, oldest first. */
+  async events(query: EventQuery): Promise<Event[]> {
+    return (await this.#queryEvents(query, query.afterSeq, 0)).events;
+  }
+
+  /**
+   * The first event that meets the query, waiting up to `timeout` milliseconds for it.
+   *
+   * ```ts
+   * const event = await mokksy.awaitEvent(EventQuery.request("/payments"));
+   * event.request.body("/amount");
+   * ```
+   */
+  async awaitEvent(query: EventQuery, timeout = DEFAULT_AWAIT): Promise<Event> {
+    return (await this.awaitEvents(query, 1, timeout))[0];
+  }
+
+  /**
+   * The first `count` events that meet the query, oldest first, waiting up to `timeout` milliseconds for them.
+   * Throws an `AssertionError` listing the latest events when the timeout passes.
+   */
+  async awaitEvents(query: EventQuery, count: number, timeout = DEFAULT_AWAIT): Promise<Event[]> {
+    if (!Number.isInteger(count) || count < 1) throw new RangeError(`count must be a positive integer, got ${count}`);
+    requireDuration(timeout);
+    const { events, note } = await this.#poll(query, count, timeout, false);
+    if (events.length < count) {
+      const what = count === 1 ? `No event ${query}` : `Found ${events.length} of ${count} events ${query}`;
+      const message = `${what} within ${timeout}ms; ${await this.#latestEvents()}${note}`;
+      throw new AssertionError({ message, actual: events.length, expected: count, operator: "awaitEvents" });
+    }
+    return events;
+  }
+
+  /** Fails on another count of events, or if events that could meet the query were dropped from the journal. */
+  async verifyEvents(query: EventQuery, { times }: { times: number }): Promise<void> {
+    if (!Number.isInteger(times) || times < 0) throw new TypeError(`times must be a non-negative integer, got ${times}`);
+    const { events, note } = await this.#queryEvents(query, query.afterSeq, 0);
+    if (events.length !== times || note) {
+      const message = `Events ${query}: expected ${times}, found ${events.length}${eventLines(events)}${note}`;
+      throw new AssertionError({ message, actual: events.length, expected: times, operator: "verifyEvents" });
+    }
+  }
+
+  /**
+   * Fails if an event meets the query, now or within `during` milliseconds, or if events that could meet it were
+   * dropped from the journal.
+   */
+  async verifyNoEvents(query: EventQuery, during: number): Promise<void> {
+    requireDuration(during);
+    const { events, note } = await this.#poll(query, 1, during, true);
+    if (events.length > 0 || note) {
+      const message = `Expected no event ${query}${eventLines(events)}${note}`;
+      throw new AssertionError({ message, actual: events.length, expected: 0, operator: "verifyNoEvents" });
+    }
+  }
+
+  /**
+   * Fails unless each query has an event recorded after the one matched by the previous query.
+   *
+   * ```ts
+   * await mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"));
+   * ```
+   */
+  async verifyOrder(...queries: EventQuery[]): Promise<void> {
+    let seq = 0;
+    for (const query of queries) {
+      const { events, note } = await this.#queryEvents(query, Math.max(seq, query.afterSeq), 1);
+      if (events.length === 0) {
+        const message = `No event ${query}${seq === 0 ? "" : ` after #${seq}`}; ${await this.#latestEvents()}${note}`;
+        throw new AssertionError({ message, operator: "verifyOrder" });
+      }
+      seq = events[0].seq;
+    }
+  }
+
+  async #queryEvents(query: EventQuery, after: number, limit: number, signal?: AbortSignal) {
+    const r = await this.#send("POST", "/__mokksy/events/query", query.toWire(after, limit), signal);
+    if (!r.ok) throw new Error(`Cannot query events: ${r.status} ${await r.text()}`);
+    const lastSeq = Number(r.headers.get("mokksy-journal-last-seq") ?? NaN);
+    if (!Number.isInteger(lastSeq)) throw new Error("The server sent no valid mokksy-journal-last-seq header");
+    const dropped = r.headers.get("mokksy-journal-dropped-through");
+    const wires = (await r.json()) as ConstructorParameters<typeof Event>[0][];
+    return {
+      events: query.filter(wires.map((wire) => new Event(wire))),
+      lastSeq,
+      note: dropped ? `\nEvents up to #${dropped} were dropped from the journal` : "",
+    };
+  }
+
+  /**
+   * Queries until `count` events meet the query or `timeout` passed before the last query; with `stopOnDrop`, also
+   * until events are dropped.
+   */
+  async #poll(query: EventQuery, count: number, timeout: number, stopOnDrop: boolean) {
+    const deadline = performance.now() + timeout;
+    const events: Event[] = [];
+    let cursor = query.afterSeq;
+    let note = "";
+    for (;;) {
+      const sentAt = performance.now();
+      const found = await within(deadline - sentAt,
+        (signal) => this.#queryEvents(query, cursor, count - events.length, signal));
+      for (const event of found.events) {
+        if (events.length >= count) break;
+        events.push(event);
+      }
+      // a later query starts past the drop and no longer reports it
+      note ||= found.note;
+      if (events.length >= count || (stopOnDrop && note !== "") || sentAt >= deadline) return { events, note };
+      // only what arrives from now on: the earlier events are already collected or do not meet the query
+      cursor = Math.max(found.lastSeq, cursor);
+      await pause(deadline);
+    }
+  }
+
+  async #latestEvents(): Promise<string> {
+    const listed = await within(0, (signal) => this.#queryEvents(EventQuery.any(), 0, 0, signal)).catch(() => undefined);
+    if (listed === undefined) return "the events could not be listed";
+    return listed.events.length === 0 ? "no events were recorded" : `the latest events:${eventLines(listed.events.slice(-10))}`;
+  }
+
   /** How many requests the stub with `stubId` served; unlike the stub itself, this still counts after it is consumed. */
-  async matchCount(stubId: string): Promise<number> {
-    const r = await this.#send("GET", `/__mokksy/requests?stub=${encodeURIComponent(stubId)}`);
+  async matchCount(stubId: string, signal?: AbortSignal): Promise<number> {
+    const r = await this.#send("GET", `/__mokksy/requests?stub=${encodeURIComponent(stubId)}`, undefined, signal);
     try {
       if (!r.ok) throw new Error(`Cannot read requests: ${r.status} ${await r.text()}`);
       const count = r.headers.get("x-mokksy-count");
@@ -282,10 +404,16 @@ export class MokksyClient implements StubAdmin {
     return this.#journal("unmatched", closestStubId);
   }
 
+  /** {@link unmatchedRequests}, with a line on how many the journal dropped, if any. */
+  async unmatchedWithNote(closestStubId?: string, signal?: AbortSignal): Promise<{ entries: RecordedRequest[]; note: string }> {
+    return this.#journalPage("unmatched", closestStubId, signal);
+  }
+
+  /** Also fails if the journal dropped unmatched requests to keep within its limits. */
   async verifyNoUnexpectedRequests(): Promise<void> {
-    const unmatched = await this.unmatchedRequests();
-    if (unmatched.length) {
-      const message = `Unexpected requests:\n${describeMisses(unmatched)}`;
+    const { entries: unmatched, note } = await this.unmatchedWithNote();
+    if (note || unmatched.length) {
+      const message = `Unexpected requests:\n${describeMisses(unmatched)}${note}`;
       throw new AssertionError({ message, actual: unmatched.length, expected: 0, operator: "verifyNoUnexpectedRequests" });
     }
   }
@@ -304,10 +432,17 @@ export class MokksyClient implements StubAdmin {
   }
 
   async #journal(endpoint: string, stubId?: string): Promise<RecordedRequest[]> {
+    return (await this.#journalPage(endpoint, stubId)).entries;
+  }
+
+  /** The entries, and a note on the unmatched ones the journal dropped, as the server reports on `/unmatched`. */
+  async #journalPage(endpoint: string, stubId?: string, signal?: AbortSignal): Promise<{ entries: RecordedRequest[]; note: string }> {
     const filter = stubId === undefined ? "" : `?stub=${encodeURIComponent(stubId)}`;
-    const r = await this.#send("GET", `/__mokksy/${endpoint}${filter}`);
+    const r = await this.#send("GET", `/__mokksy/${endpoint}${filter}`, undefined, signal);
     if (!r.ok) throw new Error(`Cannot read ${endpoint}: ${r.status} ${await r.text()}`);
-    return ((await r.json()) as WireJournalEntry[]).map((wire) => new RecordedRequest(wire));
+    const entries = ((await r.json()) as WireJournalEntry[]).map((wire) => new RecordedRequest(wire));
+    const dropped = r.headers.get("mokksy-journal-dropped-unmatched");
+    return { entries, note: dropped ? `\n${dropped} unmatched requests were dropped from the journal` : "" };
   }
 
   #send(method: string, path: string, body?: object, signal?: AbortSignal): Promise<Response> {
@@ -320,4 +455,8 @@ export class MokksyClient implements StubAdmin {
       signal,
     });
   }
+}
+
+function eventLines(events: readonly Event[]): string {
+  return events.map((event) => `\n  ${event}`).join("");
 }

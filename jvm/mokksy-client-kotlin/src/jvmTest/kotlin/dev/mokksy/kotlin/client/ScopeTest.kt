@@ -2,6 +2,7 @@ package dev.mokksy.kotlin.client
 
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -134,7 +135,7 @@ internal class ScopeTest {
             val error = shouldThrow<IllegalStateException> {
                 scope.register("""{"path":"/work","respond":{"kind":"unknown-example"}}""")
             }
-            io.kotest.assertions.assertSoftly(error.message.orEmpty()) {
+            assertSoftly(error.message.orEmpty()) {
                 this shouldContain "400"
                 this shouldContain "unknown-example"
             }

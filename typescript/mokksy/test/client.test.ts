@@ -770,3 +770,22 @@ test("reset fails when the server refuses", async () => {
     refusing.close();
   }
 });
+
+test("dropped unmatched entries fail the unexpected-requests check", async () => {
+  // [CLIENT-73, CLIENT-34]
+  const fake = createHttpServer((req, res) => {
+    const headers = { "content-type": "application/json", "x-mokksy-count": "0", "mokksy-journal-dropped-unmatched": "3" };
+    const adding = req.method === "POST";
+    res.writeHead(adding ? 201 : 200, headers).end(adding ? '{"id":"s"}' : "[]");
+  }).listen(0, "127.0.0.1");
+  await once(fake, "listening");
+  try {
+    const client = await MokksyClient.connect(`http://127.0.0.1:${(fake.address() as AddressInfo).port}`);
+    await assert.rejects(client.verifyNoUnexpectedRequests(), /3 unmatched requests were dropped/);
+    const stub = await client.register({ path: "/p", respond: { kind: "raw" } });
+    await assert.rejects(stub.verify({ times: 1 }), /3 unmatched requests were dropped/);
+  } finally {
+    fake.closeAllConnections();
+    fake.close();
+  }
+});

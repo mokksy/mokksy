@@ -3,6 +3,9 @@ package dev.mokksy.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -87,7 +90,7 @@ class JournalTest {
     post(path, BODY, "content-type", "application/json");
     var request = stub.requests().get(0);
 
-    var json = new com.fasterxml.jackson.databind.ObjectMapper();
+    var json = new ObjectMapper();
     assertThat(json.readTree(request.body("/messages/0"))).isEqualTo(json.readTree("{\"role\":\"user\",\"content\":\"hi\"}"));
     assertThat(json.readTree(request.body())).isEqualTo(json.readTree(BODY));
     SoftAssertions.assertSoftly(s -> {
@@ -272,7 +275,7 @@ class JournalTest {
   @Test
   void journalReadsFailWhenTheServerRefuses() throws Exception {
     // [CLIENT-35]
-    var refusing = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var refusing = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     refusing.createContext("/", exchange -> {
       var ok = exchange.getRequestURI().getPath().equals("/__mokksy/health");
       exchange.sendResponseHeaders(ok ? 200 : 500, -1);

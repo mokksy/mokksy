@@ -7,13 +7,16 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         FromRequestParts, Path, Query, State,
     },
-    http::StatusCode,
+    http::{header::CONTENT_TYPE, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
-use mokksy_client::types::{Error, FieldInfo, JournalEntry, KindInfo, StreamInfo, Stub, StubCreated, StubInfo};
+use mokksy_client::types::{
+    Error, EventQuery, FieldInfo, JournalEntry, KindInfo, StreamInfo, Stub, StubCreated, StubInfo,
+};
 use mokksy_core::builtin::command_of;
+use mokksy_core::journal::{EventFilter, Events};
 use mokksy_core::registry::{Field, COMMON_FIELDS};
 use mokksy_core::request::ScopeFilter;
 use serde::Deserialize;
@@ -60,10 +63,15 @@ impl<S: Send + Sync> FromRequestParts<S> for Filter {
 pub(crate) fn routes() -> Router<Shared> {
     Router::new()
         .route("/__mokksy/health", get(|| async { "ok" }))
+        .route(
+            "/__mokksy/openapi.yaml",
+            get(|| async { ([(CONTENT_TYPE, "application/yaml")], mokksy_client::OPENAPI) }),
+        )
         .route("/__mokksy/stubs", get(stubs).post(add_stub).delete(clear_stubs))
         .route("/__mokksy/stubs/{id}", get(stub).delete(remove_stub))
         .route("/__mokksy/requests", get(requests).delete(clear_requests))
         .route("/__mokksy/unmatched", get(unmatched))
+        .route("/__mokksy/events/query", post(query_events))
         .route("/__mokksy/reset", post(reset))
         .route("/__mokksy/kinds", get(kinds))
         .route("/__mokksy/streams", get(streams))
@@ -75,19 +83,21 @@ pub(crate) fn routes() -> Router<Shared> {
 async fn add_stub(State(s): State<Shared>, filter: Filter, payload: Result<Json<Stub>, JsonRejection>) -> Response {
     let stub = match payload {
         Ok(Json(stub)) => stub,
-        // axum's own reply is 422 plain text; the spec promises an `Error` body, 400 unless the body is too big
-        Err(e) => {
-            let status = match e.status() {
-                StatusCode::PAYLOAD_TOO_LARGE => StatusCode::PAYLOAD_TOO_LARGE,
-                _ => StatusCode::BAD_REQUEST,
-            };
-            return (status, Json(Error { error: e.body_text() })).into_response();
-        }
+        Err(e) => return rejected(e),
     };
     match registration::register(&s, stub, filter.scope) {
         Ok(id) => (StatusCode::CREATED, Json(StubCreated { id })).into_response(),
         Err(e) => error(e),
     }
+}
+
+/// axum's own reply is 422 plain text; the spec promises an `Error` body, 400 unless the body is too big.
+fn rejected(e: JsonRejection) -> Response {
+    let status = match e.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => StatusCode::PAYLOAD_TOO_LARGE,
+        _ => StatusCode::BAD_REQUEST,
+    };
+    (status, Json(Error { error: e.body_text() })).into_response()
 }
 
 fn stub_info(counts: &HashMap<String, u64>, stub: Arc<mokksy_core::stub::Stub>) -> StubInfo {
@@ -156,20 +166,57 @@ async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
 
 /// The count is repeated in a header, so a client without a JSON parser can read it.
 async fn requests(State(s): State<Shared>, filter: Filter) -> Response {
-    let mut entries = s.engine.requests(filter.scope());
-    if filter.stub.is_some() {
-        entries.retain(|e| e.matched_stub == filter.stub);
-    }
-    let count = [("x-mokksy-count", entries.len().to_string())];
+    // a stub's matches are counted apart, so the number stays exact after entries are dropped
+    let (entries, count) = match &filter.stub {
+        Some(id) => s.engine.served_by(id, filter.scope()),
+        None => {
+            let entries = s.engine.requests(filter.scope());
+            let count = entries.len() as u64;
+            (entries, count)
+        }
+    };
+    let count = [("x-mokksy-count", count.to_string())];
     (count, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
 }
 
-async fn unmatched(State(s): State<Shared>, filter: Filter) -> Json<Vec<JournalEntry>> {
+async fn unmatched(State(s): State<Shared>, filter: Filter) -> Response {
     let entries = s.engine.requests(filter.scope());
     let closest_to = |e: &mokksy_core::journal::JournalEntry| {
         filter.stub.is_none() || e.closest_stub.as_ref().map(|c| &c.id) == filter.stub.as_ref()
     };
-    Json(entries.into_iter().filter(|e| e.matched_stub.is_none() && closest_to(e)).map(to_wire).collect())
+    let dropped = s.engine.dropped_unmatched(filter.scope());
+    let header = (dropped > 0).then(|| [("mokksy-journal-dropped-unmatched", dropped.to_string())]);
+    let entries = entries.into_iter().filter(|e| e.matched_stub.is_none() && closest_to(e));
+    (header, Json(entries.map(to_wire).collect::<Vec<_>>())).into_response()
+}
+
+async fn query_events(
+    State(s): State<Shared>,
+    filter: Filter,
+    payload: Result<Json<EventQuery>, JsonRejection>,
+) -> Response {
+    let query = match payload {
+        Ok(Json(query)) => query,
+        Err(e) => return rejected(e),
+    };
+    let negative = |field: &str| format!("{field} must not be negative");
+    let parsed = u64::try_from(query.after_seq).map_err(|_| negative("afterSeq")).and_then(|after| {
+        let limit = query.limit.map(usize::try_from).transpose().map_err(|_| negative("limit"))?;
+        let matchers = serde_json::to_value(&query.match_)
+            .and_then(serde_json::from_value)
+            .map_err(|e| format!("invalid match: {e}"))?;
+        Ok((EventFilter::new(query.path, query.stub, after, matchers)?, limit))
+    });
+    let (events, limit) = match parsed {
+        Ok(parsed) => parsed,
+        Err(e) => return error(e),
+    };
+    let Events { mut entries, dropped_through, last_seq } = s.engine.events(filter.scope(), &events);
+    let count = entries.len().to_string();
+    entries.truncate(limit.unwrap_or(usize::MAX));
+    let headers = [("x-mokksy-count", count), ("mokksy-journal-last-seq", last_seq.to_string())];
+    let dropped = dropped_through.map(|seq| [("mokksy-journal-dropped-through", seq.to_string())]);
+    (headers, dropped, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
 }
 
 fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {
@@ -263,7 +310,7 @@ mod tests {
             }
             Ok(Plan::Live { framing: Framing::Sse, content_type: None, status: None })
         });
-        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES);
+        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default());
         let stub =
             serde_json::from_value(serde_json::json!({"path": "/live", "respond": {"kind": "test.live"}})).unwrap();
         registration::register(&state, stub, None).unwrap();

@@ -13,6 +13,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -258,7 +259,8 @@ internal class JournalTest {
         server.verifyNoUnexpectedRequests()
         get(path)
 
-        shouldThrow<AssertionError> { server.verifyNoUnexpectedRequests() }.message shouldBe
+        // failed conditions follow when another test's server-wide stub came closest
+        shouldThrow<AssertionError> { server.verifyNoUnexpectedRequests() }.message shouldStartWith
             "Unexpected requests:\n  GET $path"
     }
 

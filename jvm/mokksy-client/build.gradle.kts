@@ -1,5 +1,6 @@
 plugins {
     `java-library`
+    jacoco
     id("dokka-convention")
     id("publish-convention")
 }
@@ -42,6 +43,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    finalizedBy(tasks.jacocoTestReport)
     // shows the mokksy request log in the console
     testLogging.showStandardStreams = true
     dependsOn("cargoBuild")
@@ -54,6 +56,9 @@ tasks.test {
         outputs.doNotCacheIf("The remote Mokksy server can change independently") { true }
     }
 }
+
+// Kover measures only Kotlin modules
+tasks.jacocoTestReport { reports { xml.required = true } }
 
 // The fluent builders are self-describing; keep doclint's other checks (broken tags, bad HTML), drop "missing @param/@return/comment".
 tasks.javadoc {

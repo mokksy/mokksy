@@ -1,10 +1,17 @@
 package dev.mokksy.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.errors.NotFoundException;
 import com.openai.models.ChatModel;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
+import com.openai.models.responses.ResponseCreateParams;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -55,7 +62,7 @@ class JavaClientTest {
     mokksy.openai().responses().model(model).toolCall("get_weather", "{\"city\":\"Tallinn\"}").replyToolCalls();
     mokksy.openai().responses().model(model).delayBetweenChunks(Duration.ofMillis(5)).replyStream(List.of("a", "b"));
     var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl() + "/v1").build();
-    var params = com.openai.models.responses.ResponseCreateParams.builder().model(model).input("hi").build();
+    var params = ResponseCreateParams.builder().model(model).input("hi").build();
 
     var response = client.responses().create(params);
     assertThat(response.outputOrThrow().get(0).asFunctionCall().nameOrThrow()).isEqualTo("get_weather");
@@ -73,13 +80,13 @@ class JavaClientTest {
     // own server: the check covers every stub registered on it
     try (var isolated = MokksyServer.start()) {
       isolated.register("{\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\"}}");
-      org.assertj.core.api.Assertions.assertThatThrownBy(isolated::verifyNoUnmatchedStubs)
+      assertThatThrownBy(isolated::verifyNoUnmatchedStubs)
           .isInstanceOf(AssertionError.class)
           .hasMessageContaining("/ping");
 
-      java.net.http.HttpClient.newHttpClient().send(
-          java.net.http.HttpRequest.newBuilder(java.net.URI.create(isolated.baseUrl() + "/ping")).build(),
-          java.net.http.HttpResponse.BodyHandlers.discarding());
+      HttpClient.newHttpClient().send(
+          HttpRequest.newBuilder(URI.create(isolated.baseUrl() + "/ping")).build(),
+          HttpResponse.BodyHandlers.discarding());
       isolated.verifyNoUnmatchedStubs();
     }
   }
@@ -91,8 +98,8 @@ class JavaClientTest {
     try (var isolated = MokksyServer.start()) {
       var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(isolated.baseUrl() + "/v1").maxRetries(0).build();
       var model = "nobody-registered-" + UUID.randomUUID();
-      org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.chat().completions().create(params(model, "x")))
-          .isInstanceOf(com.openai.errors.NotFoundException.class);
+      assertThatThrownBy(() -> client.chat().completions().create(params(model, "x")))
+          .isInstanceOf(NotFoundException.class);
 
       var journal = isolated.unmatchedRequests();
       assertThat(journal).hasSize(1);
@@ -108,12 +115,12 @@ class JavaClientTest {
     // [CLIENT-25]
     var prefix = "/card-" + UUID.randomUUID();
     mokksy.agentCard(prefix, "{}", Duration.ofMillis(200));
-    var request = java.net.http.HttpRequest.newBuilder(
-        java.net.URI.create(mokksy.baseUrl() + prefix + "/.well-known/agent-card.json")).build();
+    var request = HttpRequest.newBuilder(
+        URI.create(mokksy.baseUrl() + prefix + "/.well-known/agent-card.json")).build();
 
     var start = System.nanoTime();
-    var response = java.net.http.HttpClient.newHttpClient()
-        .send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+    var response = HttpClient.newHttpClient()
+        .send(request, HttpResponse.BodyHandlers.ofString());
 
     assertThat(response.body()).isEqualTo("{}");
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(200));
@@ -125,9 +132,9 @@ class JavaClientTest {
     var path = "/raw-" + UUID.randomUUID();
     mokksy.register("{\"method\":\"GET\",\"path\":\"" + path + "\",\"respond\":{\"kind\":\"raw\",\"body\":\"{}\"}}");
 
-    var response = java.net.http.HttpClient.newHttpClient().send(
-        java.net.http.HttpRequest.newBuilder(java.net.URI.create(mokksy.baseUrl() + path)).build(),
-        java.net.http.HttpResponse.BodyHandlers.ofString());
+    var response = HttpClient.newHttpClient().send(
+        HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path)).build(),
+        HttpResponse.BodyHandlers.ofString());
 
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(response.headers().firstValue("content-type")).hasValueSatisfying(v -> assertThat(v).startsWith("application/json"));
@@ -136,7 +143,7 @@ class JavaClientTest {
   @Test
   void rejectsUnknownResponseKind() {
     // [CLIENT-22]
-    org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+    assertThatThrownBy(() ->
             mokksy.register("{\"path\":\"/x\",\"respond\":{\"kind\":\"nope\"}}"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("unknown respond.kind");

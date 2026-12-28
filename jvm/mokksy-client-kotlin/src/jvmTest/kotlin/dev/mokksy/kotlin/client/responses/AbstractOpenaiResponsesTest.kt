@@ -1,5 +1,6 @@
 package dev.mokksy.kotlin.client.responses
 
+import com.openai.models.responses.Response
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import io.kotest.matchers.longs.shouldBeNonNegative
@@ -34,7 +35,7 @@ internal abstract class AbstractOpenaiResponsesTest : AbstractOpenaiTest() {
         maxCompletionTokensValue = Random.nextLong(100, 500)
     }
 
-    protected fun verifyResponse(response: com.openai.models.responses.Response) {
+    protected fun verifyResponse(response: Response) {
         response.idOrThrow() shouldStartWith "resp_"
 
         response

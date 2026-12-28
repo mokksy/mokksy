@@ -2,6 +2,8 @@ package dev.mokksy.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,8 +29,8 @@ class A2ATest {
     mokksy.close();
   }
 
-  private com.fasterxml.jackson.databind.JsonNode json(String text) throws Exception {
-    return new com.fasterxml.jackson.databind.ObjectMapper().readTree(text);
+  private JsonNode json(String text) throws Exception {
+    return new ObjectMapper().readTree(text);
   }
 
   private HttpResponse<String> rpc(String path, String id, String method) throws Exception {

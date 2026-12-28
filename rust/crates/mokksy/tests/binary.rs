@@ -5,6 +5,7 @@ use std::process::{Child, Command, Stdio};
 fn mokksy() -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_mokksy"));
     c.env_remove("MOKKSY_CONFIG").env_remove("MOKKSY_MAX_BODY_BYTES");
+    c.env_remove("MOKKSY_JOURNAL_MAX_ENTRIES").env_remove("MOKKSY_JOURNAL_MAX_BYTES");
     c.env_remove("NO_COLOR").env_remove("FORCE_COLOR");
     c
 }
@@ -88,6 +89,14 @@ fn a_bad_setting_stops_the_start_with_a_message() {
     let out = mokksy().env("MOKKSY_MAX_BODY_BYTES", "10MB").output().unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("MOKKSY_MAX_BODY_BYTES must be a number"));
+}
+
+#[test]
+fn a_bad_journal_limit_stops_the_start_with_a_message() {
+    // [SRV-150]
+    let out = mokksy().env("MOKKSY_JOURNAL_MAX_BYTES", "100").output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("MOKKSY_JOURNAL_MAX_BYTES must be at least"));
 }
 
 #[tokio::test]

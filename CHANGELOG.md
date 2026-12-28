@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Server: the request journal is now bounded, by default to 100000 entries and 64 MiB (or 16 times the body limit).
+  The oldest entries are dropped, so `requests()` can be shorter than a stub's match count, which stays exact.
+  `verifyNoUnexpectedRequests` fails in every client when unmatched entries were dropped. Match counters are kept
+  until the journal is cleared, so a long-lived server should still reset it.
+
+### Added
+
+- Server: `POST /__mokksy/events/query` returns journal entries in order, filtered by path, stub, `afterSeq` and body
+  matchers, with `limit`, a total count and a `Mokksy-Journal-Last-Seq` cursor. Every entry, also in `/requests` and `/unmatched`, has a `seq` and a `type`.
+- Every client: `events`, `awaitEvent`, `awaitEvents`, `verifyEvents`, `verifyNoEvents` and `verifyOrder` with
+  `EventQuery` (including `where` with your own predicate), and `RegisteredStub.awaitRequests`. Waits default to
+  5 seconds. Python uses snake_case names and seconds.
+- Server: `MOKKSY_JOURNAL_MAX_ENTRIES` and `MOKKSY_JOURNAL_MAX_BYTES` set the journal limits.
+- Server: `GET /__mokksy/unmatched` reports dropped entries in `Mokksy-Journal-Dropped-Unmatched`.
+- Server: `GET /__mokksy/openapi.yaml` returns the admin API's OpenAPI document,
+  `rust/crates/mokksy-client/openapi.yaml`, which gained tags and fuller descriptions.
+- Rust: `mokksy::app_with_journal_limits`, `mokksy::JournalLimits` and `Engine::with_journal_limits`.
+
 ## 1.0.0-alpha.2
 
 ### Breaking changes

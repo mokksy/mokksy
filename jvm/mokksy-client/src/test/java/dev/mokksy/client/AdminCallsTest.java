@@ -77,4 +77,31 @@ class AdminCallsTest {
       http.stop(0);
     }
   }
+
+  @Test
+  void unexpectedRequestsCheckFailsWhenTheServerDroppedUnmatchedEntries() throws Exception {
+    // [CLIENT-73, CLIENT-34]
+    var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    http.createContext("/", exchange -> {
+      var adding = exchange.getRequestMethod().equals("POST");
+      var body = (adding ? "{\"id\":\"s\"}" : "[]").getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().add("x-mokksy-count", "0");
+      exchange.getResponseHeaders().add("Mokksy-Journal-Dropped-Unmatched", "3");
+      exchange.sendResponseHeaders(adding ? 201 : 200, body.length);
+      exchange.getResponseBody().write(body);
+      exchange.close();
+    });
+    http.start();
+    try (var client = MokksyServer.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
+      assertThatThrownBy(client::verifyNoUnexpectedRequests)
+          .isInstanceOf(AssertionError.class)
+          .hasMessageContaining("3 unmatched requests were dropped");
+      var stub = client.register("{\"path\":\"/p\",\"respond\":{\"kind\":\"raw\"}}");
+      assertThatThrownBy(() -> stub.verify(1))
+          .isInstanceOf(AssertionError.class)
+          .hasMessageContaining("3 unmatched requests were dropped");
+    } finally {
+      http.stop(0);
+    }
+  }
 }

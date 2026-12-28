@@ -25,7 +25,7 @@ private val ARRAY_INDEX = Regex("0|[1-9][0-9]{0,8}")
  * val messages = Json.decodeFromJsonElement<List<Message>>(request.body("/messages")!!)
  * ```
  */
-public class RecordedRequest private constructor(
+public class RecordedRequest internal constructor(
     wire: JsonObject,
 ) {
     public val method: String = wire.getValue("method").jsonPrimitive.content

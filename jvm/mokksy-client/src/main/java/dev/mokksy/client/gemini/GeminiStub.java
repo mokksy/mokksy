@@ -8,6 +8,7 @@ import dev.mokksy.client.Stub;
 import java.time.Duration;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Map;
 
 /**
  * Gemini {@code generateContent} / {@code streamGenerateContent} stubs. Obtain by model with
@@ -113,13 +114,13 @@ public final class GeminiStub extends Stub<GeminiStub> implements ChatApi<Gemini
   }
 
   private RegisteredStub tokenCount(String body) {
-    return send("raw", rawFields(200, body, "application/json", java.util.Map.of()), suffix(":countTokens"), 0);
+    return send("raw", rawFields(200, body, "application/json", Map.of()), suffix(":countTokens"), 0);
   }
 
   /** Answers {@code generateContent} and its stream; priority 1 wins against an equally specific reply. */
   @Override
   public RegisteredStub replyError(int status, String body, String contentType) {
-    return send("raw", rawFields(status, body, contentType, java.util.Map.of()),
+    return send("raw", rawFields(status, body, contentType, Map.of()),
         suffix(":(generateContent|streamGenerateContent)"), 1);
   }
 

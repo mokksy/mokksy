@@ -1,6 +1,7 @@
 package dev.mokksy.kotlin.client
 
 import com.sun.net.httpserver.HttpServer
+import dev.mokksy.kotlin.client.a2a.A2aMock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
@@ -128,6 +129,35 @@ internal class AdminCallsTest {
             shouldThrow<IllegalStateException> { live.error("x") }
             shouldThrow<IllegalStateException> { live.close() }
             shouldThrow<IllegalStateException> { live.abort() }
+        }
+    }
+
+    @Test
+    suspend fun `unexpected requests checks fail when the server dropped unmatched entries`() {
+        // [CLIENT-73, CLIENT-34, KT-42]
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/") { exchange ->
+            val adding = exchange.requestMethod == "POST"
+            val body = (if (adding) """{"id":"s"}""" else "[]").toByteArray()
+            exchange.responseHeaders.add("x-mokksy-count", "0")
+            exchange.responseHeaders.add("Mokksy-Journal-Dropped-Unmatched", "3")
+            exchange.sendResponseHeaders(if (adding) 201 else 200, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.close()
+        }
+        http.start()
+        try {
+            MokksyServer.connect("http://127.0.0.1:${http.address.port}").use { client ->
+                shouldThrow<AssertionError> { client.verifyNoUnexpectedRequests() }
+                    .message shouldContain "3 unmatched requests were dropped"
+                shouldThrow<AssertionError> { A2aMock(client).verifyNoUnexpectedRequests() }
+                    .message shouldContain "3 unmatched requests were dropped"
+                val stub = client.register("""{"path":"/p","respond":{"kind":"raw"}}""")
+                shouldThrow<AssertionError> { stub.verify(1) }
+                    .message shouldContain "3 unmatched requests were dropped"
+            }
+        } finally {
+            http.stop(0)
         }
     }
 }

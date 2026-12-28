@@ -5,6 +5,7 @@ import dev.mokksy.client.RegisteredStub;
 import dev.mokksy.client.Stub;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shared matchers and replies of the Ollama {@code /api/chat} and {@code /api/generate} stubs (streams as NDJSON).
@@ -51,6 +52,6 @@ public abstract class OllamaStub<S extends OllamaStub<S>> extends Stub<S> {
   /** Answers any request; priority 1 wins against an equally specific reply. */
   @Override
   public RegisteredStub replyError(int status, String body, String contentType) {
-    return send("raw", rawFields(status, body, contentType, java.util.Map.of()), "", 1, List.of(ANY_POST));
+    return send("raw", rawFields(status, body, contentType, Map.of()), "", 1, List.of(ANY_POST));
   }
 }

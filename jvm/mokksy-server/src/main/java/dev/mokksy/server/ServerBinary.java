@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Finds the native {@code mokksy}; this jar ships it for Linux, macOS and Windows. Run it with
@@ -47,8 +49,8 @@ public final class ServerBinary {
       }
       var process = builder.start();
       // a hung binary: destroying it closes stdout, which ends the blocking readLine below
-      var ready = new java.util.concurrent.CompletableFuture<Void>();
-      ready.orTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+      var ready = new CompletableFuture<Void>();
+      ready.orTimeout(30, TimeUnit.SECONDS)
           .exceptionally(timeout -> {
             // a wrapper script keeps stdout open through its child, so kill that too
             process.descendants().forEach(ProcessHandle::destroyForcibly);

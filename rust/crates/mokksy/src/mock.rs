@@ -178,7 +178,7 @@ mod tests {
             let status = req.headers.get("x-status").map_or(Ok(200), |value| value.parse::<u16>());
             Ok(Plan::json(status.map_err(|e| e.to_string())?, &json!({})))
         });
-        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES);
+        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default());
         let stub = serde_json::from_value(json!({"path": "/status", "respond": {"kind": "test.echo-status"}})).unwrap();
         registration::register(&state, stub, None).unwrap();
         let mut headers = HeaderMap::new();

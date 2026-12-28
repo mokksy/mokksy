@@ -7,6 +7,10 @@ import dev.mokksy.aimocks.shim.java
 import dev.mokksy.client.openai.OpenaiChatStub
 import dev.mokksy.client.openai.EmbeddingsStub
 import dev.mokksy.client.openai.ModerationStub
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import java.util.function.Consumer
+import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 
@@ -17,7 +21,7 @@ open class MockOpenai(
 ) : ShimServer(port, verbose) {
     override fun baseUrl(): String = "${server.baseUrl()}/v1"
 
-    fun completion(block: java.util.function.Consumer<ChatRequestSpec>): ChatStep =
+    fun completion(block: Consumer<ChatRequestSpec>): ChatStep =
         completion(null) { block.accept(this) }
 
     @Suppress("UNUSED_PARAMETER")
@@ -89,7 +93,7 @@ class ChatReply {
 
     fun finishReason(v: String) { finishReason = v }
 
-    fun delayMillis(v: Long) { delay = kotlin.time.Duration.parse("${v}ms") }
+    fun delayMillis(v: Long) { delay = Duration.parse("${v}ms") }
 }
 
 class ChatStreamReply {
@@ -103,9 +107,9 @@ class ChatStreamReply {
 
 class ErrorReply {
     var body: String = ""
-    var contentType: io.ktor.http.ContentType = io.ktor.http.ContentType.Application.Json
+    var contentType: ContentType = ContentType.Application.Json
     var delay: Duration = Duration.ZERO
-    var httpStatus: io.ktor.http.HttpStatusCode = io.ktor.http.HttpStatusCode.InternalServerError
+    var httpStatus: HttpStatusCode = HttpStatusCode.InternalServerError
 }
 
 /** Legacy typed request, reduced to what shimmed predicates can observe. */
@@ -114,9 +118,9 @@ data class ChatCompletionRequest(val stream: Boolean = false)
 
 
 class ChatStep(private val stub: OpenaiChatStub) {
-    fun responds(block: java.util.function.Consumer<ChatReply>) = responds { block.accept(this) }
+    fun responds(block: Consumer<ChatReply>) = responds { block.accept(this) }
 
-    fun respondsError(block: java.util.function.Consumer<ErrorReply>) =
+    fun respondsError(block: Consumer<ErrorReply>) =
         respondsError(String::class) { block.accept(this) }
 
     @JvmSynthetic
@@ -136,7 +140,7 @@ class ChatStep(private val stub: OpenaiChatStub) {
     }
 
     @Suppress("UNUSED_PARAMETER")
-    fun respondsError(type: kotlin.reflect.KClass<*> = String::class, block: ErrorReply.() -> Unit) {
+    fun respondsError(type: KClass<*> = String::class, block: ErrorReply.() -> Unit) {
         val r = ErrorReply().apply(block)
         stub.delay(r.delay.java()).replyError(r.httpStatus.value, r.body, r.contentType.toString())
     }
@@ -170,7 +174,7 @@ class EmbedStep(private val stub: EmbeddingsStub) {
     }
 
     @Suppress("UNUSED_PARAMETER")
-    fun respondsError(type: kotlin.reflect.KClass<*> = String::class, block: ErrorReply.() -> Unit) {
+    fun respondsError(type: KClass<*> = String::class, block: ErrorReply.() -> Unit) {
         val r = ErrorReply().apply(block)
         stub.delay(r.delay.java()).replyError(r.httpStatus.value, r.body, r.contentType.toString())
     }
@@ -201,7 +205,7 @@ class ModerationStep(private val stub: ModerationStub) {
     }
 
     @Suppress("UNUSED_PARAMETER")
-    fun respondsError(type: kotlin.reflect.KClass<*> = String::class, block: ErrorReply.() -> Unit) {
+    fun respondsError(type: KClass<*> = String::class, block: ErrorReply.() -> Unit) {
         val r = ErrorReply().apply(block)
         stub.delay(r.delay.java()).replyError(r.httpStatus.value, r.body, r.contentType.toString())
     }

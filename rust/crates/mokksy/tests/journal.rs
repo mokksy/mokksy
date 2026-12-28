@@ -96,3 +96,35 @@ async fn body_matchers_read_the_exact_bytes() {
     assert_eq!(status("/regex").await, 200);
     assert_eq!(status("/lossy").await, 404, "a decoded copy would contain U+FFFD");
 }
+
+#[tokio::test]
+async fn counts_stay_exact_and_dropped_unmatched_requests_are_reported() {
+    // [SRV-150, SRV-97]
+    let limits = mokksy::JournalLimits { max_entries: 8, ..Default::default() };
+    let registry = mokksy::default_registry();
+    let app = mokksy::app_with_journal_limits(registry, mokksy::DEFAULT_MAX_BODY_BYTES, limits).unwrap();
+    let url = serve(app).await;
+    let http = reqwest::Client::new();
+    let stub = json!({"id": "s", "path": "/hit", "respond": {"kind": "raw"}});
+    http.post(format!("{url}/__mokksy/stubs")).json(&stub).send().await.unwrap().error_for_status().unwrap();
+
+    let unmatched = || http.get(format!("{url}/__mokksy/unmatched")).send();
+    assert!(!unmatched().await.unwrap().headers().contains_key("mokksy-journal-dropped-unmatched"));
+
+    for path in ["/miss", "/hit", "/hit"].iter().copied().chain(std::iter::repeat_n("/miss", 10)) {
+        http.get(format!("{url}{path}")).send().await.unwrap();
+    }
+
+    let matched = http.get(format!("{url}/__mokksy/requests?stub=s")).send().await.unwrap();
+    assert_eq!(matched.headers()["x-mokksy-count"], "2");
+    assert_eq!(matched.json::<Value>().await.unwrap(), json!([]), "both entries were dropped");
+    assert_eq!(unmatched().await.unwrap().headers()["mokksy-journal-dropped-unmatched"], "3");
+}
+
+#[test]
+fn a_journal_byte_limit_too_small_for_the_body_limit_is_refused() {
+    // [SRV-150]
+    let limits = mokksy::JournalLimits { max_bytes: 100, ..Default::default() };
+    let error = mokksy::app_with_journal_limits(mokksy::default_registry(), 10, limits).unwrap_err();
+    assert!(error.contains("MOKKSY_JOURNAL_MAX_BYTES"), "{error}");
+}

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,7 +29,7 @@ class StreamingTest {
     mokksy.close();
   }
 
-  private HttpResponse<java.io.InputStream> open(String path) throws Exception {
+  private HttpResponse<InputStream> open(String path) throws Exception {
     return http.send(HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path))
         .POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.ofInputStream());
   }

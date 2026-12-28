@@ -6,6 +6,7 @@ import dev.mokksy.client.RegisteredStub;
 import dev.mokksy.client.Stub;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 /**
  * OpenAI Responses API stubs ({@code POST /v1/responses}); input items are matched by substring.
@@ -45,8 +46,8 @@ public final class ResponsesStub extends Stub<ResponsesStub> implements ChatApi<
   /** Priority 1 wins against an equally specific reply. */
   @Override
   public RegisteredStub replyError(int status, String body, String contentType) {
-    return send("raw", rawFields(status, body, contentType, java.util.Map.of()), "", 1,
-        java.util.List.of(ANY_POST));
+    return send("raw", rawFields(status, body, contentType, Map.of()), "", 1,
+        List.of(ANY_POST));
   }
 
   public ResponsesStub delayBetweenChunks(Duration v) { this.chunkDelay = v; return this; }

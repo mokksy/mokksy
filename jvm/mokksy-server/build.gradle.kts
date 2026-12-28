@@ -1,5 +1,6 @@
 plugins {
     `java-library`
+    jacoco
     id("dokka-convention")
     id("publish-convention")
 }
@@ -15,7 +16,13 @@ dependencies {
     testImplementation(libs.assertj.core)
 }
 
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+// Kover measures only Kotlin modules
+tasks.jacocoTestReport { reports { xml.required = true } }
 
 // The release workflow puts one binary per platform here: binaries/<platform>/mokksy[.exe].
 // Local builds may leave it empty; the client then uses the cargo build.

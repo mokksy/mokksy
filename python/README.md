@@ -152,6 +152,17 @@ for request in mokksy.requests():       # RecordedRequest: method, path, headers
     print(request.method, request.path, request.body("/model"))
 ```
 
+To wait for what the code under test does later, or check order, query events. Waits default to 5 seconds.
+
+```python
+payments = EventQuery.request("/payments").match_equals("/currency", "EUR")
+mokksy.await_events(payments, 2)                 # also await_event, stub.await_requests(times)
+mokksy.verify_no_events(EventQuery.request("/refunds"), during=1)
+mokksy.verify_order(EventQuery.request("/authorize"), EventQuery.request("/capture"))
+```
+
+`EventQuery` also has `stub`, `after`, `match_contains`, `match_near` and `where(predicate)`.
+
 `mokksy.unmatched_requests()`, `mokksy.stubs()`, `mokksy.kinds()` and `mokksy.reset()` are also available.
 
 ## Development

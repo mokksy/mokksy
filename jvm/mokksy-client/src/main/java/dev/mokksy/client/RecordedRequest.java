@@ -46,7 +46,7 @@ public final class RecordedRequest {
   private final long receivedAtMs;
   private final JsonElement body;
 
-  private RecordedRequest(JsonObject wire) {
+  RecordedRequest(JsonObject wire) {
     this.method = wire.get("method").getAsString();
     this.path = wire.get("path").getAsString();
     var headers = new LinkedHashMap<String, String>();

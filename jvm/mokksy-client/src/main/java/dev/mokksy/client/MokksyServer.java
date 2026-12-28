@@ -12,14 +12,19 @@ import dev.mokksy.server.ServerBinary;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Control client for the Rust {@code mokksy}. All matching, streaming and journaling happen in
@@ -36,6 +41,9 @@ import java.util.List;
  * <p>Tests that share one server stay out of each other's way with a {@link #scope()} each.
  */
 public final class MokksyServer implements Server {
+  /** How long a waiting check without an explicit timeout waits. */
+  static final Duration DEFAULT_AWAIT = Duration.ofSeconds(5);
+
   private final Server server;
   private final HttpClient http;
   /** {@code null} for the whole server. */
@@ -66,7 +74,7 @@ public final class MokksyServer implements Server {
    * }</pre>
    */
   public MokksyServer scope() {
-    return new MokksyServer(server, http, java.util.UUID.randomUUID().toString());
+    return new MokksyServer(server, http, UUID.randomUUID().toString());
   }
 
   /** Starts a local server from the binary that {@link ServerBinary#path()} finds. */
@@ -138,7 +146,7 @@ public final class MokksyServer implements Server {
     while (end > 0 && baseUrl.charAt(end - 1) == '/') end--; // linear, unlike "/+$" (CodeQL java/polynomial-redos)
     var client = new MokksyServer(new Remote(baseUrl.substring(0, end)));
     var health = HttpRequest.newBuilder(URI.create(client.baseUrl() + "/__mokksy/health"))
-        .timeout(java.time.Duration.ofSeconds(5))
+        .timeout(Duration.ofSeconds(5))
         .build();
     var failure = "Cannot reach mokksy at " + baseUrl;
     try {
@@ -220,13 +228,13 @@ public final class MokksyServer implements Server {
   }
 
   /** Waits until a client has connected to the live stub at {@code path}; returns the handle that feeds it. */
-  public LiveStream awaitLiveStream(String path, java.time.Duration timeout) {
+  public LiveStream awaitLiveStream(String path, Duration timeout) {
     var deadline = System.nanoTime() + timeout.toNanos();
-    var id = java.util.regex.Pattern.compile("\"id\":\"([^\"]+)\"");
+    var id = Pattern.compile("\"id\":\"([^\"]+)\"");
     var query = "/__mokksy/streams?path=" + URLEncoder.encode(path, StandardCharsets.UTF_8);
     long remaining;
     while ((remaining = deadline - System.nanoTime()) > 0) {
-      var pending = http.sendAsync(request("GET", query, null), HttpResponse.BodyHandlers.ofString());
+      var pending = http.sendAsync(request("GET", query, null, null), HttpResponse.BodyHandlers.ofString());
       try {
         var open = id.matcher(pending.get(remaining, TimeUnit.NANOSECONDS).body());
         if (open.find()) return new LiveStream(this, open.group(1));
@@ -243,6 +251,206 @@ public final class MokksyServer implements Server {
       }
     }
     throw new IllegalStateException("No live stream opened on " + path + " within " + timeout);
+  }
+
+  /** The events the journal still holds that meet the query, oldest first. */
+  public List<Event> events(EventQuery query) {
+    return queryEvents(query, query.afterSeq(), 0, null).events();
+  }
+
+  /**
+   * The first event that meets the query, waiting up to 5 seconds for it to happen.
+   *
+   * @throws AssertionError listing the latest events when the timeout passes
+   */
+  public Event awaitEvent(EventQuery query) {
+    return awaitEvent(query, DEFAULT_AWAIT);
+  }
+
+  /**
+   * The first event that meets the query, waiting for it to happen.
+   *
+   * <pre>{@code
+   * var event = mokksy.awaitEvent(EventQuery.request("/payments"), Duration.ofSeconds(10));
+   * event.request().body("/amount");
+   * }</pre>
+   *
+   * @throws AssertionError listing the latest events when the timeout passes
+   */
+  public Event awaitEvent(EventQuery query, Duration timeout) {
+    return awaitEvents(query, 1, timeout).get(0);
+  }
+
+  /**
+   * The first {@code count} events that meet the query, waiting up to 5 seconds for them.
+   *
+   * @throws IllegalArgumentException if {@code count} is not positive
+   * @throws AssertionError listing the latest events when the timeout passes
+   */
+  public List<Event> awaitEvents(EventQuery query, int count) {
+    return awaitEvents(query, count, DEFAULT_AWAIT);
+  }
+
+  /**
+   * The first {@code count} events that meet the query, oldest first, waiting for them to happen.
+   *
+   * <pre>{@code
+   * var attempts = mokksy.awaitEvents(EventQuery.request("/payments"), 3, Duration.ofSeconds(10));
+   * }</pre>
+   *
+   * @throws IllegalArgumentException if {@code count} is not positive
+   * @throws AssertionError listing the latest events when the timeout passes
+   */
+  public List<Event> awaitEvents(EventQuery query, int count, Duration timeout) {
+    if (count < 1) throw new IllegalArgumentException("count must be positive, got " + count);
+    requireNotNegative(timeout);
+    var found = poll(query, count, timeout, false);
+    var size = found.events().size();
+    if (size < count) {
+      var what = count == 1 ? "No event " + query : "Found " + size + " of " + count + " events " + query;
+      throw new AssertionError(what + " within " + timeout + "; " + latestEvents() + found.note());
+    }
+    return List.copyOf(found.events().subList(0, count));
+  }
+
+  /**
+   * Checks how many events meet the query.
+   *
+   * @throws AssertionError on another count, or if events that could meet the query were dropped from the journal
+   */
+  public void verifyEvents(EventQuery query, int times) {
+    if (times < 0) throw new IllegalArgumentException("times must be non-negative, got " + times);
+    var found = queryEvents(query, query.afterSeq(), 0, null);
+    var actual = found.events().size();
+    if (actual != times || !found.note().isEmpty()) {
+      throw new AssertionError("Events " + query + ": expected " + times + ", found " + actual + lines(found.events())
+          + found.note());
+    }
+  }
+
+  /**
+   * Checks that no event meets the query, now or within {@code during}.
+   *
+   * @throws AssertionError if one does, or if events that could meet the query were dropped from the journal
+   */
+  public void verifyNoEvents(EventQuery query, Duration during) {
+    requireNotNegative(during);
+    var found = poll(query, 1, during, true);
+    if (!found.events().isEmpty() || !found.note().isEmpty()) {
+      throw new AssertionError("Expected no event " + query + lines(found.events()) + found.note());
+    }
+  }
+
+  /**
+   * Checks that each query has an event recorded after the one matched by the previous query.
+   *
+   * <pre>{@code
+   * mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"));
+   * }</pre>
+   *
+   * @throws AssertionError naming the first query without such an event
+   */
+  public void verifyOrder(EventQuery... queries) {
+    long seq = 0;
+    for (var query : queries) {
+      var found = queryEvents(query, Math.max(seq, query.afterSeq()), 1, null);
+      if (found.events().isEmpty()) {
+        var after = seq == 0 ? "" : " after #" + seq;
+        throw new AssertionError("No event " + query + after + "; " + latestEvents() + found.note());
+      }
+      seq = found.events().get(0).seq();
+    }
+  }
+
+  /** Events, the journal's newest {@code seq}, and a line on dropped events, empty if none. */
+  private record Found(List<Event> events, long lastSeq, String note) {}
+
+  private Found queryEvents(EventQuery query, long after, int limit, Duration timeout) {
+    var r = sendWithin(request("POST", "/__mokksy/events/query", query.toJson(after, limit), timeout));
+    if (r.statusCode() != 200) throw new IllegalStateException("Cannot query events: " + r.statusCode() + " " + r.body());
+    var note = r.headers().firstValue("mokksy-journal-dropped-through")
+        .map(seq -> "\nEvents up to #" + seq + " were dropped from the journal")
+        .orElse("");
+    var lastSeq = Long.parseLong(r.headers().firstValue("mokksy-journal-last-seq").orElseThrow());
+    return new Found(query.filter(Event.listOf(r.body())), lastSeq, note);
+  }
+
+  /** Sends a request of a waiting check: a server that does not answer within its timeout fails the check. */
+  private HttpResponse<String> sendWithin(HttpRequest request) {
+    var timeout = request.timeout();
+    if (timeout.isEmpty()) return send(request);
+    // the request's own timeout stops counting at the response headers, so a stalled body would hang
+    var pending = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+    var late = "The server did not answer " + request.uri().getPath() + " in time";
+    try {
+      return pending.get(timeout.get().toNanos(), TimeUnit.NANOSECONDS);
+    } catch (TimeoutException e) {
+      pending.cancel(true);
+      throw new AssertionError(late, e);
+    } catch (ExecutionException e) {
+      if (e.getCause() instanceof HttpTimeoutException) throw new AssertionError(late, e.getCause());
+      throw new IllegalStateException(e.getCause());
+    } catch (InterruptedException e) {
+      pending.cancel(true);
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /** How long one request of a wait may take: what is left of the wait, plus a second to get the last answer. */
+  static Duration within(long remainingNanos) {
+    return Duration.ofNanos(Math.max(remainingNanos + TimeUnit.SECONDS.toNanos(1), 1));
+  }
+
+  /** Pauses between two requests of a wait, never past its deadline. */
+  static void pause(long deadline) {
+    try {
+      TimeUnit.NANOSECONDS.sleep(Math.max(0, Math.min(TimeUnit.MILLISECONDS.toNanos(20), deadline - System.nanoTime())));
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /**
+   * Queries until {@code count} events meet the query or the timeout passed before the last query; with
+   * {@code stopOnDrop}, also until events are dropped.
+   */
+  private Found poll(EventQuery query, int count, Duration timeout, boolean stopOnDrop) {
+    var deadline = System.nanoTime() + timeout.toNanos();
+    var cursor = query.afterSeq();
+    var note = "";
+    var events = new ArrayList<Event>();
+    while (true) {
+      var sentAt = System.nanoTime();
+      var found = queryEvents(query, cursor, count - events.size(), within(deadline - sentAt));
+      events.addAll(found.events());
+      // a later query starts past the drop and no longer reports it
+      if (note.isEmpty()) note = found.note();
+      if (events.size() >= count || stopOnDrop && !note.isEmpty() || sentAt - deadline >= 0) {
+        return new Found(events, found.lastSeq(), note);
+      }
+      // only what arrives from now on: the earlier events are already collected or do not meet the query
+      cursor = Math.max(found.lastSeq(), cursor);
+      pause(deadline);
+    }
+  }
+
+  private String latestEvents() {
+    List<Event> events;
+    try {
+      events = queryEvents(EventQuery.any(), 0, 0, within(0)).events();
+    } catch (AssertionError | RuntimeException e) { // must not replace the failure this explains
+      return "the events could not be listed";
+    }
+    if (events.isEmpty()) return "no events were recorded";
+    return "the latest events:" + lines(events.subList(Math.max(0, events.size() - 10), events.size()));
+  }
+
+  private static String lines(List<Event> events) {
+    var lines = new StringBuilder();
+    events.forEach(event -> lines.append("\n  ").append(event));
+    return lines.toString();
   }
 
   void streamCommand(String id, String commandJson) {
@@ -270,11 +478,11 @@ public final class MokksyServer implements Server {
 
   /** Serves the agent card at {@code <prefix>/.well-known/agent-card.json}. */
   public RegisteredStub agentCard(String prefix, String cardJson) {
-    return agentCard(prefix, cardJson, java.time.Duration.ZERO);
+    return agentCard(prefix, cardJson, Duration.ZERO);
   }
 
   /** Like {@link #agentCard(String, String)}, answering after {@code delay}. */
-  public RegisteredStub agentCard(String prefix, String cardJson, java.time.Duration delay) {
+  public RegisteredStub agentCard(String prefix, String cardJson, Duration delay) {
     return register("{\"method\":\"GET\",\"path\":" + Json.str(prefix + "/.well-known/agent-card.json")
         + ",\"respond\":{\"kind\":\"raw\"" + (delay.toMillis() != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
         + ",\"body\":" + Json.str(cardJson) + "}}");
@@ -301,7 +509,7 @@ public final class MokksyServer implements Server {
   }
 
   /**
-   * All received requests, oldest first; on a {@link #scope()}, only its own.
+   * Received requests the journal still holds, oldest first; on a {@link #scope()}, only its own.
    *
    * @throws IllegalStateException if the server refuses
    */
@@ -310,7 +518,7 @@ public final class MokksyServer implements Server {
   }
 
   /**
-   * Requests that matched no stub, oldest first, each with the stub that came closest.
+   * Requests that matched no stub and are still in the journal, oldest first, each with the stub that came closest.
    *
    * @throws IllegalStateException if the server refuses
    */
@@ -318,16 +526,16 @@ public final class MokksyServer implements Server {
     return journal("/__mokksy/unmatched");
   }
 
-  /** Unmatched requests whose closest stub is {@code closestStubId}. */
-  List<RecordedRequest> unmatchedRequests(String closestStubId) {
-    return journal("/__mokksy/unmatched?stub=" + URLEncoder.encode(closestStubId, StandardCharsets.UTF_8));
-  }
-
-  /** Fails if a request arrived that matched no stub, listing each with the conditions its closest stub failed. */
+  /**
+   * Fails if a request arrived that matched no stub, listing each with the conditions its closest stub failed; also
+   * fails if the journal dropped unmatched requests to keep within its limits.
+   */
   public void verifyNoUnexpectedRequests() {
-    var unmatched = unmatchedRequests();
-    if (!unmatched.isEmpty()) {
-      throw new AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched));
+    var r = journalResponse("/__mokksy/unmatched");
+    var note = droppedNote(r);
+    var unmatched = RecordedRequest.listOf(r.body());
+    if (!note.isEmpty() || !unmatched.isEmpty()) {
+      throw new AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched) + note);
     }
   }
 
@@ -341,16 +549,44 @@ public final class MokksyServer implements Server {
 
   /** The requests one stub served: how many, and their journal entries as a JSON array. */
   HttpResponse<String> requestsOf(String stubId) {
-    var encoded = java.net.URLEncoder.encode(stubId, java.nio.charset.StandardCharsets.UTF_8);
-    var r = send("GET", "/__mokksy/requests?stub=" + encoded, null);
+    return requestsOf(stubId, null);
+  }
+
+  /** As {@link #requestsOf(String)}; with a {@code timeout}, a server that does not answer fails the check. */
+  HttpResponse<String> requestsOf(String stubId, Duration timeout) {
+    var encoded = URLEncoder.encode(stubId, StandardCharsets.UTF_8);
+    var r = sendWithin(request("GET", "/__mokksy/requests?stub=" + encoded, null, timeout));
     if (r.statusCode() != 200) throw new IllegalStateException("Cannot read requests: " + r.statusCode() + " " + r.body());
     return r;
   }
 
+  /** The {@code /unmatched} reply for one closest stub. */
+  HttpResponse<String> nearMisses(String closestStubId, Duration timeout) {
+    var path = "/__mokksy/unmatched?stub=" + URLEncoder.encode(closestStubId, StandardCharsets.UTF_8);
+    var r = sendWithin(request("GET", path, null, timeout));
+    if (r.statusCode() != 200) throw new IllegalStateException("Cannot read " + path + ": " + r.statusCode() + " " + r.body());
+    return r;
+  }
+
+  static void requireNotNegative(Duration timeout) {
+    if (timeout.isNegative()) throw new IllegalArgumentException("timeout must not be negative, got " + timeout);
+  }
+
+  /** A line saying how many unmatched requests the journal dropped, or nothing. */
+  static String droppedNote(HttpResponse<String> unmatched) {
+    return unmatched.headers().firstValue("mokksy-journal-dropped-unmatched")
+        .map(n -> "\n" + n + " unmatched requests were dropped from the journal")
+        .orElse("");
+  }
+
   private List<RecordedRequest> journal(String path) {
+    return RecordedRequest.listOf(journalResponse(path).body());
+  }
+
+  private HttpResponse<String> journalResponse(String path) {
     var r = send("GET", path, null);
     if (r.statusCode() != 200) throw new IllegalStateException("Cannot read " + path + ": " + r.statusCode() + " " + r.body());
-    return RecordedRequest.listOf(r.body());
+    return r;
   }
 
   /** Stops a server this client started; on a {@link #scope()}, only removes the scope's stubs and requests. */
@@ -364,8 +600,12 @@ public final class MokksyServer implements Server {
   }
 
   private HttpResponse<String> send(String method, String path, String body) {
+    return send(request(method, path, body, null));
+  }
+
+  private HttpResponse<String> send(HttpRequest request) {
     try {
-      return http.send(request(method, path, body), HttpResponse.BodyHandlers.ofString());
+      return http.send(request, HttpResponse.BodyHandlers.ofString());
     } catch (IOException e) {
       throw new IllegalStateException(e);
     } catch (InterruptedException e) {
@@ -374,9 +614,11 @@ public final class MokksyServer implements Server {
     }
   }
 
-  private HttpRequest request(String method, String path, String body) {
+  private HttpRequest request(String method, String path, String body, Duration timeout) {
     var filter = scope == null ? "" : (path.contains("?") ? "&" : "?") + "scope=" + scope;
-    return HttpRequest.newBuilder(URI.create(server.baseUrl() + path + filter))
+    var builder = HttpRequest.newBuilder(URI.create(server.baseUrl() + path + filter));
+    if (timeout != null) builder.timeout(timeout);
+    return builder
         .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
         .header("content-type", "application/json")
         .build();

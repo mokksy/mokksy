@@ -8,9 +8,12 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /** The stub payloads must equal the minimal ones of {@code rust/crates/mokksy-client/fixtures}. */
@@ -107,10 +110,10 @@ class FixtureTest {
   @Test
   void everyFixtureHasATest() throws Exception {
     // [CLIENT-66]
-    var covered = java.util.Set.of("openai-chat-text", "openai-chat-stream", "openai-chat-error-429", "anthropic-text",
+    var covered = Set.of("openai-chat-text", "openai-chat-stream", "openai-chat-error-429", "anthropic-text",
         "mcp-tool-text", "a2a-result", "ollama-chat-stream", "gemini-generate-text", "http-get-raw");
     try (var files = Files.list(FIXTURES)) {
-      var names = files.map(f -> f.getFileName().toString().replace(".json", "")).collect(java.util.stream.Collectors.toSet());
+      var names = files.map(f -> f.getFileName().toString().replace(".json", "")).collect(Collectors.toSet());
       assertThat(names).isEqualTo(covered);
     }
   }
@@ -118,7 +121,7 @@ class FixtureTest {
   @Test
   void scriptPreservesNegativeDelaysForServerValidation() {
     // [CLIENT-66, SRV-144]
-    var script = new StreamScript().chunk("a", java.time.Duration.ofMillis(-1)).chunk("b");
+    var script = new StreamScript().chunk("a", Duration.ofMillis(-1)).chunk("b");
     assertThat(JsonParser.parseString(script.stepsJson())).isEqualTo(JsonParser.parseString(
         "[{\"action\":\"chunk\",\"data\":\"a\",\"delayMs\":-1},{\"action\":\"chunk\",\"data\":\"b\"}]"));
   }

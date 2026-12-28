@@ -34,6 +34,54 @@ pub fn parse_max_body_bytes(value: Option<&str>) -> Result<usize, String> {
     }
 }
 
+pub use mokksy_core::journal::JournalLimits;
+
+/// Environment variable of the `mokksy` binary that limits the journal's entry count.
+pub const JOURNAL_ENTRIES_ENV: &str = "MOKKSY_JOURNAL_MAX_ENTRIES";
+/// Environment variable of the `mokksy` binary that limits the journal's bytes.
+pub const JOURNAL_BYTES_ENV: &str = "MOKKSY_JOURNAL_MAX_BYTES";
+
+/// Parses [`JOURNAL_ENTRIES_ENV`] and [`JOURNAL_BYTES_ENV`]. An unset byte limit grows with the body limit, so
+/// raising only [`MAX_BODY_ENV`] still starts.
+pub fn parse_journal_limits(
+    entries: Option<&str>,
+    bytes: Option<&str>,
+    max_body_bytes: usize,
+) -> Result<JournalLimits, String> {
+    let number = |name: &str, v: &str| {
+        let n: Option<usize> = v.trim().parse().ok().filter(|n| *n > 0);
+        n.ok_or_else(|| format!("{name} must be a positive number, got '{v}'"))
+    };
+    let default = default_journal_limits(max_body_bytes);
+    check_journal_limits(
+        JournalLimits {
+            max_entries: entries.map(|v| number(JOURNAL_ENTRIES_ENV, v)).transpose()?.unwrap_or(default.max_entries),
+            max_bytes: bytes.map(|v| number(JOURNAL_BYTES_ENV, v)).transpose()?.unwrap_or(default.max_bytes),
+        },
+        max_body_bytes,
+    )
+}
+
+fn check_journal_limits(journal: JournalLimits, max_body_bytes: usize) -> Result<JournalLimits, String> {
+    let min = min_journal_bytes(max_body_bytes);
+    if journal.max_bytes < min {
+        return Err(format!(
+            "{JOURNAL_BYTES_ENV} must be at least {min}, 16 times the {max_body_bytes} bytes of {MAX_BODY_ENV}"
+        ));
+    }
+    Ok(journal)
+}
+
+/// The smallest byte limit that holds several requests of the largest size, copies included.
+fn min_journal_bytes(max_body_bytes: usize) -> usize {
+    max_body_bytes.saturating_mul(2 * mokksy_core::journal::BUCKETS)
+}
+
+fn default_journal_limits(max_body_bytes: usize) -> JournalLimits {
+    let default = JournalLimits::default();
+    JournalLimits { max_bytes: default.max_bytes.max(min_journal_bytes(max_body_bytes)), ..default }
+}
+
 /// Shared server state; each field has one responsibility.
 pub(crate) struct State {
     pub registry: Registry,
@@ -72,20 +120,40 @@ pub fn app_with(registry: Registry) -> Router {
 
 /// Like [`app_with`], accepting request bodies up to `max_body_bytes`.
 pub fn app_with_limit(registry: Registry, max_body_bytes: usize) -> Router {
-    router(new_state(registry, max_body_bytes))
+    router(new_state(registry, max_body_bytes, default_journal_limits(max_body_bytes)))
+}
+
+/// Like [`app_with_limit`], with a journal kept within `journal`. Fails if its byte limit is under 16 bodies.
+pub fn app_with_journal_limits(
+    registry: Registry,
+    max_body_bytes: usize,
+    journal: JournalLimits,
+) -> Result<Router, String> {
+    build(registry, max_body_bytes, journal, None)
 }
 
 /// Like [`app_with_limit`], with the stubs of a YAML config file already registered.
 pub fn app_with_config(registry: Registry, max_body_bytes: usize, yaml: &str) -> Result<Router, String> {
-    let state = new_state(registry, max_body_bytes);
-    config::load(&state, yaml)?;
+    build(registry, max_body_bytes, default_journal_limits(max_body_bytes), Some(yaml))
+}
+
+fn build(
+    registry: Registry,
+    max_body_bytes: usize,
+    journal: JournalLimits,
+    yaml: Option<&str>,
+) -> Result<Router, String> {
+    let state = new_state(registry, max_body_bytes, check_journal_limits(journal, max_body_bytes)?);
+    if let Some(yaml) = yaml {
+        config::load(&state, yaml)?;
+    }
     Ok(router(state))
 }
 
-fn new_state(registry: Registry, max_body_bytes: usize) -> Shared {
+fn new_state(registry: Registry, max_body_bytes: usize, journal: JournalLimits) -> Shared {
     Arc::new(State {
         registry,
-        engine: Engine::default(),
+        engine: Engine::with_journal_limits(journal),
         streams: live::Streams::default(),
         lifecycle: tokio::sync::RwLock::default(),
         response_ids: AtomicU64::new(0),
@@ -106,6 +174,20 @@ mod tests {
         assert_eq!(parse_max_body_bytes(None), Ok(DEFAULT_MAX_BODY_BYTES));
         assert_eq!(parse_max_body_bytes(Some("10485760")), Ok(10_485_760));
         assert!(parse_max_body_bytes(Some("10MB")).is_err());
+    }
+
+    #[test]
+    fn journal_limits_are_parsed_or_rejected() {
+        // [SRV-150]
+        let limits =
+            |entries, bytes, body| parse_journal_limits(entries, bytes, body).map(|l| (l.max_entries, l.max_bytes));
+        let mib = 1024 * 1024;
+        assert_eq!(limits(None, None, 2 * mib), Ok((100_000, 64 * mib)));
+        assert_eq!(limits(None, None, 10 * mib), Ok((100_000, 160 * mib)), "grows with the body limit");
+        assert_eq!(limits(Some("5"), Some("160"), 10), Ok((5, 160)));
+        for (entries, bytes) in [(Some("0"), None), (Some("x"), None), (None, Some("0")), (None, Some("159"))] {
+            assert!(limits(entries, bytes, 10).is_err(), "{entries:?} {bytes:?}");
+        }
     }
 
     #[test]

@@ -61,6 +61,29 @@ public final class dev/mokksy/kotlin/client/ErrorReply {
 	public final fun setStatus (I)V
 }
 
+public final class dev/mokksy/kotlin/client/Event {
+	public final fun getRequest ()Ldev/mokksy/kotlin/client/RecordedRequest;
+	public final fun getSeq ()J
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/mokksy/kotlin/client/EventQuery {
+	public static final field Companion Ldev/mokksy/kotlin/client/EventQuery$Companion;
+	public final fun after (Ldev/mokksy/kotlin/client/Event;)Ldev/mokksy/kotlin/client/EventQuery;
+	public final fun matchContains (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/EventQuery;
+	public final fun matchEquals (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/EventQuery;
+	public final fun matchNear (Ljava/lang/String;D)Ldev/mokksy/kotlin/client/EventQuery;
+	public final fun stub (Ldev/mokksy/kotlin/client/RegisteredStub;)Ldev/mokksy/kotlin/client/EventQuery;
+	public fun toString ()Ljava/lang/String;
+	public final fun where (Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/EventQuery;
+}
+
+public final class dev/mokksy/kotlin/client/EventQuery$Companion {
+	public final fun any ()Ldev/mokksy/kotlin/client/EventQuery;
+	public final fun request (Ljava/lang/String;)Ldev/mokksy/kotlin/client/EventQuery;
+}
+
 public final class dev/mokksy/kotlin/client/HttpStub : dev/mokksy/kotlin/client/Stub {
 	public final fun reply (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reply-zjygWpw (Ljava/lang/String;ILjava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -110,9 +133,14 @@ public final class dev/mokksy/kotlin/client/MokksyServer : java/lang/AutoCloseab
 	public final fun agentCard-exY8QGI (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun agentCard-exY8QGI$default (Ldev/mokksy/kotlin/client/MokksyServer;Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun anthropic ()Ldev/mokksy/kotlin/client/anthropic/Anthropic;
+	public final fun awaitEvent-8Mi8wO0 (Ldev/mokksy/kotlin/client/EventQuery;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitEvent-8Mi8wO0$default (Ldev/mokksy/kotlin/client/MokksyServer;Ldev/mokksy/kotlin/client/EventQuery;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun awaitEvents-exY8QGI (Ldev/mokksy/kotlin/client/EventQuery;IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitEvents-exY8QGI$default (Ldev/mokksy/kotlin/client/MokksyServer;Ldev/mokksy/kotlin/client/EventQuery;IJLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun awaitLiveStream-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun baseUrl ()Ljava/lang/String;
 	public fun close ()V
+	public final fun events (Ldev/mokksy/kotlin/client/EventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun gemini ()Ldev/mokksy/kotlin/client/gemini/Gemini;
 	public final fun mcp (Ljava/lang/String;)Ldev/mokksy/kotlin/client/mcp/McpStub;
 	public static synthetic fun mcp$default (Ldev/mokksy/kotlin/client/MokksyServer;Ljava/lang/String;ILjava/lang/Object;)Ldev/mokksy/kotlin/client/mcp/McpStub;
@@ -126,8 +154,11 @@ public final class dev/mokksy/kotlin/client/MokksyServer : java/lang/AutoCloseab
 	public final fun stream (Ljava/lang/String;)Ldev/mokksy/kotlin/client/StreamStub;
 	public final fun stub (Ldev/mokksy/kotlin/client/HttpStub$Method;Ljava/lang/String;)Ldev/mokksy/kotlin/client/HttpStub;
 	public final fun unmatchedRequests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun verifyEvents (Ldev/mokksy/kotlin/client/EventQuery;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun verifyNoEvents-8Mi8wO0 (Ldev/mokksy/kotlin/client/EventQuery;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyNoUnexpectedRequests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyNoUnmatchedStubs (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun verifyOrder ([Ldev/mokksy/kotlin/client/EventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun withScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -150,6 +181,8 @@ public final class dev/mokksy/kotlin/client/RecordedRequest {
 }
 
 public final class dev/mokksy/kotlin/client/RegisteredStub {
+	public final fun awaitRequests-8Mi8wO0 (IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitRequests-8Mi8wO0$default (Ldev/mokksy/kotlin/client/RegisteredStub;IJLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getId ()Ljava/lang/String;
 	public final fun matchCount (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun remove (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

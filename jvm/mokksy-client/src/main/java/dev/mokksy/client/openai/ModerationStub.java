@@ -20,7 +20,7 @@ public final class ModerationStub extends Stub<ModerationStub> {
 
   /** Marks a category as triggered with the given score and applied input types (e.g. "text", "image"). */
   public ModerationStub category(String name, double score, String... inputTypes) {
-    var types = json(java.util.List.of(inputTypes));
+    var types = json(List.of(inputTypes));
     categories.add("{\"name\":" + json(name) + ",\"score\":" + score + ",\"inputTypes\":" + types + "}");
     return this;
   }
