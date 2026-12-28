@@ -51,8 +51,8 @@ impl Engine {
     }
 
     /// Journals one step of a webhook delivery: `req` is what stub `stub` sends.
-    pub fn record_webhook(&self, req: &Arc<Request>, stub: Option<String>, kind: EventKind) {
-        self.journal.record(kind, req, stub, None, None);
+    pub fn record_webhook(&self, req: &Arc<Request>, stub: &Stub, kind: EventKind) {
+        self.journal.record(kind, req, stub.id.clone(), None, None);
     }
 
     /// Snapshot of the stubs in the admitted scopes, in registration order.

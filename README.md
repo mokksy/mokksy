@@ -154,8 +154,9 @@ A stub can call your application back after it matches, as a payment provider wo
 The webhook is sent `respond.delayMs` plus `delayMs` after the request, even if the client has gone. `method`
 defaults to `POST`; the body is `data` or `dataBase64`, as in a stream step. Each delivery records a `webhook` and a
 `webhookReply` event (with `status` or `error`), which `EventQuery.any()` includes. Removing the stub or resetting
-its scope cancels what is still pending. A consumed `once` stub is already gone: removing it returns `404` and cancels
-nothing, but `DELETE /__mokksy/stubs` or a reset does cancel its webhooks.
+its scope cancels what is still pending; a webhook that was already being sent gets a reply event with the error
+`cancelled`. A consumed `once` stub is already gone: removing it returns `404` and cancels nothing, but
+`DELETE /__mokksy/stubs` or a reset does cancel its webhooks.
 
 Only `http` URLs on loopback hosts are accepted. List other host names, without ports and comma-separated, in
 `MOKKSY_WEBHOOK_HOSTS` (`*` allows all). Redirects and proxies are not used, and a delivery is given up after 10

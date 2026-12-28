@@ -142,7 +142,7 @@ async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, filter: Fi
     let _lifecycle = s.lifecycle.write().await;
     if let Some(removed) = s.engine.take_stub(&id, filter.scope()) {
         s.streams.close_stub(&id);
-        s.webhooks.cancel(|_, stub| std::ptr::eq(stub, removed.as_ref()));
+        s.webhooks.cancel(&s.engine, |_, stub| std::ptr::eq(stub, removed.as_ref()));
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
@@ -154,17 +154,18 @@ async fn clear_stubs(State(s): State<Shared>, filter: Filter) -> StatusCode {
     let scope = filter.scope();
     s.engine.clear_stubs(scope);
     s.streams.close(scope);
-    s.webhooks.cancel(|_, stub| scope.admits(stub.scope.as_deref()));
+    s.webhooks.cancel(&s.engine, |_, stub| scope.admits(stub.scope.as_deref()));
     StatusCode::NO_CONTENT
 }
 
 async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
     let _lifecycle = s.lifecycle.write().await;
     let scope = filter.scope();
+    // a shared stub's webhook belongs to the scope of the request that triggered it; cancelled before the journal is
+    // cleared, so no reply is left in a cleared scope
+    s.webhooks.cancel(&s.engine, |request, stub| scope.admits(request) || scope.admits(stub.scope.as_deref()));
     s.engine.reset(scope);
     s.streams.close(scope);
-    // a shared stub's webhook belongs to the scope of the request that triggered it
-    s.webhooks.cancel(|request, stub| scope.admits(request) || scope.admits(stub.scope.as_deref()));
     StatusCode::NO_CONTENT
 }
 

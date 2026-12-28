@@ -2,7 +2,7 @@
 mod common;
 
 use common::serve;
-use reqwest::Client;
+use reqwest::{Client, Method};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -15,9 +15,9 @@ async fn register(url: &str, stub: Value) -> (u16, Value) {
     (response.status().as_u16(), response.json().await.unwrap())
 }
 
-/// Registers a stub on `/pay` that sends one webhook.
-async fn pay_stub(url: &str, webhook: Value) {
-    let (status, reply) = register(url, json!({"path": "/pay", "respond": {"kind": "raw"}, "then": [webhook]})).await;
+/// Registers a stub on `/pay` that sends the webhooks of `then`.
+async fn pay_stub(url: &str, then: &[Value]) {
+    let (status, reply) = register(url, json!({"path": "/pay", "respond": {"kind": "raw"}, "then": then})).await;
     assert_eq!(status, 201, "{reply}");
 }
 
@@ -75,6 +75,7 @@ async fn a_webhook_reaches_a_stub_and_records_both_events() {
         assert_eq!(event["headers"]["content-type"], "application/json");
         assert_eq!(event["headers"]["host"], url.strip_prefix("http://").unwrap());
         assert_eq!(event["bodyText"], r#"{"status":"paid"}"#);
+        assert_eq!(event["body"], json!({"status": "paid"}));
     }
     assert_eq!(all[3]["status"], 202);
     assert_eq!(all[1]["headers"], all[2]["headers"]);
@@ -83,12 +84,38 @@ async fn a_webhook_reaches_a_stub_and_records_both_events() {
 }
 
 #[tokio::test]
+async fn webhook_events_match_by_body_field_like_requests() {
+    // [SRV-161, SRV-52, SRV-169]
+    let url = server().await;
+    let multipart = "--b\r\ncontent-disposition: form-data; name=\"status\"\r\n\r\npaid\r\n--b--\r\n";
+    let then: Vec<_> = [
+        ("application/json", json!({"status": "paid"})),
+        ("application/x-www-form-urlencoded", json!("status=paid&n=1")),
+        ("multipart/form-data; boundary=b", json!(multipart)),
+    ]
+    .into_iter()
+    .map(|(kind, data)| {
+        json!({"action": "webhook", "url": format!("{url}/hook"), "headers": {"content-type": kind}, "data": data})
+    })
+    .collect();
+    pay_stub(&url, &then).await;
+
+    pay(&url).await;
+    await_events(&url, json!({"type": "webhookReply"}), 3).await;
+
+    for kind in ["request", "webhook", "webhookReply"] {
+        let paid = json!({"type": kind, "path": "/hook", "match": [{"path": "/status", "equals": "paid"}]});
+        assert_eq!(events(&url, paid).await.len(), 3, "{kind}");
+    }
+}
+
+#[tokio::test]
 async fn the_payload_is_sent_as_given_and_post_is_the_default() {
     // [SRV-164]
     let url = server().await;
     let step = json!({"action": "webhook", "url": format!("{url}/hook"), "dataBase64": "/wD+",
         "headers": {"content-type": "application/x-raw"}, "data": null});
-    pay_stub(&url, step).await;
+    pay_stub(&url, &[step]).await;
 
     pay(&url).await;
 
@@ -164,7 +191,7 @@ async fn invalid_webhooks_are_refused_over_http_and_in_yaml() {
         assert!(loaded.unwrap_err().contains(expected), "{step}");
     }
     for allowed in ["http://localhost:9/", "http://[::1]:9/", "http://127.8.9.1/"] {
-        pay_stub(&url, webhook(allowed.into())).await;
+        pay_stub(&url, &[webhook(allowed.into())]).await;
     }
 }
 
@@ -176,7 +203,7 @@ async fn a_redirect_is_recorded_not_followed_and_a_refused_connection_is_an_erro
     register(&sink, json!({"path": "/moved", "respond": moved})).await;
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
     let then = [webhook(format!("{sink}/moved")), webhook(format!("http://{closed}/none"))];
-    register(&url, json!({"path": "/pay", "respond": {"kind": "raw"}, "then": then})).await;
+    pay_stub(&url, &then).await;
 
     pay(&url).await;
 
@@ -223,8 +250,8 @@ async fn clearing_stubs_and_resetting_the_stubs_scope_cancel_pending_webhooks() 
     // [SRV-167, SRV-103]
     let (cleared, reset, sink) = (server().await, server().await, server().await);
     let step = |path: &str| json!({"action": "webhook", "url": format!("{sink}{path}"), "delayMs": 1000});
-    pay_stub(&cleared, step("/cleared")).await;
-    pay_stub(&reset, step("/reset")).await;
+    pay_stub(&cleared, &[step("/cleared")]).await;
+    pay_stub(&reset, &[step("/reset")]).await;
     pay(&cleared).await;
     let http = Client::new();
     // the stub is shared, so only its own scope is unscoped, not the request's
@@ -235,6 +262,38 @@ async fn clearing_stubs_and_resetting_the_stubs_scope_cancel_pending_webhooks() 
 
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(events(&sink, json!({})).await, Vec::<Value>::new());
+}
+
+#[tokio::test]
+async fn cancelling_a_started_webhook_records_its_reply_where_the_journal_is_kept() {
+    // [SRV-167, SRV-169, SRV-95]
+    // accepts connections, but never answers
+    let hung = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let to_hung = |delay: u64| json!({"action": "webhook", "url": format!("http://{}/hook", hung.local_addr().unwrap()), "delayMs": delay});
+    let http = Client::new();
+    for (delay, trigger, cancel, expected) in [
+        (0, "/pay", (Method::DELETE, "stubs/pay"), vec!["request", "webhook", "webhookReply"]),
+        (0, "/pay", (Method::DELETE, "stubs"), vec!["request", "webhook", "webhookReply"]),
+        (0, "/__scope/a/pay", (Method::POST, "reset?unscoped=true"), vec!["request", "webhook", "webhookReply"]),
+        (0, "/__scope/a/pay", (Method::POST, "reset?scope=a"), vec![]),
+        (600_000, "/pay", (Method::DELETE, "stubs/pay"), vec!["request"]),
+    ] {
+        let url = server().await;
+        let stub = json!({"id": "pay", "path": "/pay", "respond": {"kind": "raw"}, "then": [to_hung(delay)]});
+        register(&url, stub).await;
+        http.post(format!("{url}{trigger}")).send().await.unwrap();
+        await_events(&url, json!({}), if delay == 0 { 2 } else { 1 }).await;
+
+        http.request(cancel.0, format!("{url}/__mokksy/{}", cancel.1)).send().await.unwrap();
+
+        let left = events(&url, json!({})).await;
+        let kinds: Vec<_> = left.iter().map(|e| e["type"].as_str().unwrap()).collect();
+        assert_eq!(kinds, expected, "{trigger} {} {delay}", cancel.1);
+        if let Some(reply) = left.iter().find(|e| e["type"] == "webhookReply") {
+            assert_eq!((&reply["error"], &reply["matchedStub"]), (&json!("cancelled"), &json!("pay")));
+            assert_eq!((&reply["path"], &reply["scope"]), (&left[1]["path"], &left[1]["scope"]));
+        }
+    }
 }
 
 #[tokio::test]
@@ -262,14 +321,15 @@ async fn a_late_reply_keeps_its_stub_id_taken() {
 async fn a_webhook_over_the_pending_limit_is_recorded_as_an_error() {
     // [SRV-168]
     let url = server().await;
-    let step = json!({"action": "webhook", "url": format!("{url}/hook"), "delayMs": 600_000});
+    let step = json!({"action": "webhook", "url": format!("{url}/hook"), "delayMs": 600_000, "data": {"n": 1}});
     let then = vec![step; 1001];
-    register(&url, json!({"path": "/pay", "respond": {"kind": "raw"}, "then": then})).await;
+    pay_stub(&url, &then).await;
 
     pay(&url).await;
 
     let replies = events(&url, json!({"type": "webhookReply"})).await;
     assert_eq!(replies.len(), 1);
     assert!(replies[0]["error"].as_str().unwrap().contains("1000"), "{replies:?}");
+    assert_eq!(replies[0]["body"], json!({"n": 1}));
     Client::new().post(format!("{url}/__mokksy/reset")).send().await.unwrap();
 }

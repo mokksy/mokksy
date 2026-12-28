@@ -11,7 +11,7 @@ use axum::{
 };
 use mokksy_core::engine::Found;
 use mokksy_core::plan::Plan;
-use mokksy_core::request::{RawBody, Request, RequestBody};
+use mokksy_core::request::Request;
 use mokksy_core::stub::Stub;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -55,17 +55,7 @@ pub(crate) async fn handle(
         ..Default::default()
     };
     match bytes {
-        Ok(bytes) => {
-            let content_type_lower = content_type.to_ascii_lowercase();
-            let form = content_type_lower.starts_with("application/x-www-form-urlencoded")
-                || content_type_lower.starts_with("multipart/");
-            let raw = RawBody::from(Vec::from(bytes.clone()));
-            let parsed = match raw.text().filter(|_| !form).and_then(|text| s.registry.decode_body(text)) {
-                Some(decoded) => Some(decoded),
-                None => body::parse(&content_type, bytes).await,
-            };
-            req.body = RequestBody::new(raw, parsed);
-        }
+        Ok(bytes) => req.body = body::read(&s.registry, &content_type, bytes).await,
         // journaled as unmatched, so `verifyNoUnexpectedRequests` sees it
         Err(e) => {
             let req = Arc::new(req);

@@ -1,9 +1,12 @@
 //! Delivery of the `then` webhooks of stubs, to allowed hosts only.
 use crate::mock::headers_of;
 use crate::scope::split_scope;
-use crate::Shared;
+use crate::{body, Shared};
+use bytes::Bytes;
+use futures_util::FutureExt;
+use mokksy_core::engine::Engine;
 use mokksy_core::journal::EventKind;
-use mokksy_core::request::{RawBody, Request, RequestBody};
+use mokksy_core::request::Request;
 use mokksy_core::stub::{Stub, Webhook};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, TRANSFER_ENCODING};
 use reqwest::{redirect, Client, Method, Url};
@@ -25,6 +28,8 @@ pub(crate) struct Pending {
     scope: Option<String>,
     stub: Arc<Stub>,
     task: AbortHandle,
+    /// The request of the recorded `webhook` event, once there is one.
+    started: Option<Arc<Request>>,
 }
 
 /// The client that sends webhooks, where it may send them, and what it has yet to finish.
@@ -81,12 +86,16 @@ impl Webhooks {
         Ok(url)
     }
 
-    /// Cancels the webhooks chosen by the triggering request's scope and the sending stub.
-    pub fn cancel(&self, chosen: impl Fn(Option<&str>, &Stub) -> bool) {
+    /// Cancels the webhooks chosen by the triggering request's scope and the sending stub, and records a reply for
+    /// those that have a `webhook` event. The caller holds the lifecycle write lock.
+    pub fn cancel(&self, engine: &Engine, chosen: impl Fn(Option<&str>, &Stub) -> bool) {
         self.pending().retain(|_, p| {
             let cancel = chosen(p.scope.as_deref(), &p.stub);
             if cancel {
                 p.task.abort();
+                if let Some(event) = &p.started {
+                    engine.record_webhook(event, &p.stub, EventKind::WebhookReply(Err("cancelled".into())));
+                }
             }
             !cancel
         });
@@ -105,14 +114,14 @@ pub(crate) fn schedule(s: &Shared, stub: &Arc<Stub>, req: &Request, after: Durat
         if pending.len() >= MAX_PENDING {
             let reply = Err(format!("not sent: {MAX_PENDING} webhooks are already pending"));
             let (_, event) = outgoing(s, webhook, req.scope.clone());
-            s.engine.record_webhook(&event, stub.id.clone(), EventKind::WebhookReply(reply));
+            s.engine.record_webhook(&event, stub, EventKind::WebhookReply(reply));
             continue;
         }
         let id = s.webhooks.next_id.fetch_add(1, Ordering::Relaxed);
         let delay = after.saturating_add(Duration::from_millis(webhook.delay_ms));
         // the task looks itself up under the mutex held here, so it cannot miss its own entry
         let task = tokio::spawn(deliver(s.clone(), id, delay, stub.clone(), step, req.scope.clone()));
-        let entry = Pending { scope: req.scope.clone(), stub: stub.clone(), task: task.abort_handle() };
+        let entry = Pending { scope: req.scope.clone(), stub: stub.clone(), task: task.abort_handle(), started: None };
         pending.insert(id, entry);
     }
 }
@@ -124,15 +133,16 @@ async fn deliver(s: Shared, id: u64, delay: Duration, stub: Arc<Stub>, step: usi
     {
         // an abort cannot stop code between awaits, so look again once no removal or reset is running
         let _lifecycle = s.lifecycle.read().await;
-        if !s.webhooks.pending().contains_key(&id) {
-            return;
+        match s.webhooks.pending().get_mut(&id) {
+            Some(pending) => pending.started = Some(event.clone()),
+            None => return,
         }
-        s.engine.record_webhook(&event, stub.id.clone(), EventKind::Webhook);
+        s.engine.record_webhook(&event, &stub, EventKind::Webhook);
     }
     let reply = s.webhooks.client.execute(request).await.map(|r| r.status().as_u16()).map_err(describe);
     let _lifecycle = s.lifecycle.read().await;
     if s.webhooks.pending().remove(&id).is_some() {
-        s.engine.record_webhook(&event, stub.id.clone(), EventKind::WebhookReply(reply));
+        s.engine.record_webhook(&event, &stub, EventKind::WebhookReply(reply));
     }
 }
 
@@ -180,26 +190,27 @@ fn outgoing(s: &Shared, webhook: &Webhook, scope: Option<String>) -> (reqwest::R
         Ok(request) => request,
         Err(e) => unreachable!("checked at registration: {e}"),
     };
-    *request.body_mut() = Some(webhook.body.clone().into());
-    let event = Arc::new(event_of(s, &request, &webhook.body, scope));
+    let body = Bytes::copy_from_slice(&webhook.body);
+    *request.body_mut() = Some(body.clone().into());
+    let event = Arc::new(event_of(s, &request, body, scope));
     (request, event)
 }
 
 /// The outgoing request as the journal shows it, its path without a scope prefix.
-fn event_of(s: &Shared, request: &reqwest::Request, body: &[u8], scope: Option<String>) -> Request {
+fn event_of(s: &Shared, request: &reqwest::Request, body: Bytes, scope: Option<String>) -> Request {
     let url = request.url();
     let mut headers = headers_of(request.headers());
     let host = url.host_str().unwrap_or_default();
     headers.entry("host".into()).or_insert_with(|| url.port().map_or_else(|| host.into(), |p| format!("{host}:{p}")));
-    let raw = RawBody::from(body.to_vec());
-    // shortcut: a form or multipart body is not parsed by field; parse it if someone matches on its fields
-    let parsed = raw.text().and_then(|text| s.registry.decode_body(text));
+    let content_type = headers.get("content-type").map_or("", String::as_str);
+    // only reading a body from the network waits, and this one is in memory
+    let body = body::read(&s.registry, content_type, body).now_or_never().expect("a body in memory is ready");
     Request {
         method: request.method().to_string(),
         path: split_scope(url.path()).1.into(),
         headers,
         query: url.query().map(String::from),
-        body: RequestBody::new(raw, parsed),
+        body,
         scope,
     }
 }
