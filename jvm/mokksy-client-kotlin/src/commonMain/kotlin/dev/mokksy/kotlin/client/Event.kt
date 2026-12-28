@@ -14,6 +14,9 @@ public class Event private constructor(
     public val type: String,
     public val request: RecordedRequest,
 ) {
+    /** As [RecordedRequest.binary]. */
+    public val binary: Boolean? get() = request.binary
+
     override fun toString(): String = "#$seq $type $request"
 
     internal companion object {

@@ -411,6 +411,10 @@ class JournalEntry:
     """
     Close reason of a `close` event, if there was one.
     """
+    binary: bool | None = None
+    """
+    Whether the frame of a `received` or `sent` event was binary rather than text; absent on other entries.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)

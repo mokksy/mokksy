@@ -122,7 +122,7 @@ async fn respond(
         }
         Ok(Plan::Live { framing, content_type, status }) => {
             let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
-            let (commands, closed) =
+            let (_, commands, closed) =
                 s.streams.register(id.clone(), req.path.clone(), req.scope.clone(), stub.id.clone(), None);
             let response = wire::live(
                 framing,

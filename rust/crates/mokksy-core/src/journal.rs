@@ -35,9 +35,13 @@ pub enum EventKind {
 pub enum SocketEvent {
     Open,
     /// A message from the client, matched or not.
-    Received,
+    Received {
+        binary: bool,
+    },
     /// A message about to be written.
-    Sent,
+    Sent {
+        binary: bool,
+    },
     /// The end of the connection, with the code and reason of the close frame, if there was one.
     Close(Option<(u16, String)>),
 }
@@ -50,8 +54,8 @@ impl EventKind {
             Self::Webhook => "webhook",
             Self::WebhookReply(_) => "webhookReply",
             Self::Socket { event: SocketEvent::Open, .. } => "open",
-            Self::Socket { event: SocketEvent::Received, .. } => "received",
-            Self::Socket { event: SocketEvent::Sent, .. } => "sent",
+            Self::Socket { event: SocketEvent::Received { .. }, .. } => "received",
+            Self::Socket { event: SocketEvent::Sent { .. }, .. } => "sent",
             Self::Socket { event: SocketEvent::Close(_), .. } => "close",
         }
     }
@@ -118,12 +122,20 @@ impl Serialize for JournalEntry {
             code: Option<u16>,
             #[serde(skip_serializing_if = "Option::is_none")]
             reason: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            binary: Option<bool>,
         }
         let (code, reason) = match &self.kind {
             EventKind::Socket { event: SocketEvent::Close(Some((code, reason))), .. } => {
                 (Some(*code), Some(reason.as_str()))
             }
             _ => (None, None),
+        };
+        let binary = match &self.kind {
+            EventKind::Socket { event: SocketEvent::Received { binary } | SocketEvent::Sent { binary }, .. } => {
+                Some(*binary)
+            }
+            _ => None,
         };
         let (status, error) = match &self.kind {
             EventKind::WebhookReply(Ok(status)) => (Some(*status), None),
@@ -156,6 +168,7 @@ impl Serialize for JournalEntry {
             stream: self.kind.stream(),
             code,
             reason,
+            binary,
         }
         .serialize(serializer)
     }
@@ -164,7 +177,7 @@ impl Serialize for JournalEntry {
 impl JournalEntry {
     /// Whether this counts towards the matches of its stub.
     fn is_match(&self) -> bool {
-        matches!(self.kind, EventKind::Request | EventKind::Socket { event: SocketEvent::Received, .. })
+        matches!(self.kind, EventKind::Request | EventKind::Socket { event: SocketEvent::Received { .. }, .. })
     }
 
     /// Whether this is a WebSocket message that no stub served.

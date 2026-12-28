@@ -198,15 +198,21 @@ class WebSocketTest {
 
   @Test
   void connectionSendsAndAwaitsMessagesInOrder() throws Exception {
-    // [CLIENT-85]
+    // [CLIENT-85, CLIENT-86]
     mokksy.webSocket(path).replyWebSocket();
     var client = connect();
     client.send("{\"n\":1}");
     client.socket.sendBinary(ByteBuffer.wrap(new byte[] {0, -1}), true).join();
     var connection = mokksy.awaitWebSocket(path, WAIT);
 
-    assertThat(connection.awaitMessage(WAIT).body("/n")).isEqualTo("1");
-    assertThat(connection.awaitMessage().bodyBytes()).containsExactly(0, -1);
+    var text = connection.awaitMessage(WAIT);
+    assertThat(text.body("/n")).isEqualTo("1");
+    assertThat(text.binary()).isFalse();
+    var binary = connection.awaitMessage();
+    assertThat(binary.bodyBytes()).containsExactly(0, -1);
+    assertThat(binary.binary()).isTrue();
+    // the handshake request and `open` have no frame
+    assertThat(mokksy.events(EventQuery.any())).extracting(Event::binary).containsExactly(null, null, false, true);
     assertThatThrownBy(() -> connection.awaitMessage(Duration.ofMillis(100))).isInstanceOf(AssertionError.class);
 
     connection.send("hi").sendBytes("raw".getBytes(StandardCharsets.UTF_8)).close(4002, "bye");

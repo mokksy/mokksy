@@ -49,6 +49,7 @@ public final class RecordedRequest {
   private final JsonElement body;
   private final String bodyText;
   private final String bodyBase64;
+  private final Boolean binary;
 
   RecordedRequest(JsonObject wire) {
     this.method = wire.get("method").getAsString();
@@ -78,6 +79,8 @@ public final class RecordedRequest {
     this.body = wire.get("body");
     this.bodyText = string(wire, "bodyText");
     this.bodyBase64 = string(wire, "bodyBase64");
+    var binary = wire.get("binary");
+    this.binary = binary == null || binary.isJsonNull() ? null : binary.getAsBoolean();
   }
 
   /** Parses a journal answer of the server, a JSON array of entries. */
@@ -133,6 +136,11 @@ public final class RecordedRequest {
   /** The whole body: the content of a JSON string, or the JSON text of any other value. */
   public String body() {
     return text(body);
+  }
+
+  /** Whether a WebSocket message was a binary frame rather than a text one; {@code null} for anything else. */
+  public Boolean binary() {
+    return binary;
   }
 
   /** The body exactly as received, also a binary WebSocket message; empty without a body. */

@@ -12,7 +12,8 @@ struct Open {
     scope: Option<String>,
     stub_id: Option<String>,
     _close_on_drop: oneshot::Sender<()>,
-    sender: mpsc::UnboundedSender<Step>,
+    /// Queues a live command; `false` once the connection is gone.
+    command: Box<dyn Fn(Step) -> bool + Send>,
     /// Set for a WebSocket, to journal what happens on it.
     socket: Option<Arc<Connection>>,
 }
@@ -31,19 +32,22 @@ pub(crate) struct Streams {
 }
 
 impl Streams {
-    pub fn register(
+    /// Returns the queue the connection plays from, which live commands join, and what resolves when it is closed here.
+    pub fn register<T: From<Step> + Send + 'static>(
         &self,
         id: String,
         path: String,
         scope: Option<String>,
         stub_id: Option<String>,
         socket: Option<Arc<Connection>>,
-    ) -> (mpsc::UnboundedReceiver<Step>, oneshot::Receiver<()>) {
-        let (sender, commands) = mpsc::unbounded_channel();
+    ) -> (mpsc::UnboundedSender<T>, mpsc::UnboundedReceiver<T>, oneshot::Receiver<()>) {
+        let (sender, queued) = mpsc::unbounded_channel();
         let (close_on_drop, closed) = oneshot::channel();
-        let open = Open { path, scope, stub_id, _close_on_drop: close_on_drop, sender, socket };
+        let commands = sender.clone();
+        let command = Box::new(move |step: Step| commands.send(step.into()).is_ok());
+        let open = Open { path, scope, stub_id, _close_on_drop: close_on_drop, command, socket };
         self.open.lock().unwrap().insert(id, open);
-        (commands, closed)
+        (sender, queued, closed)
     }
 
     /// Removes a stream that ended by itself. `ended` runs under the registry lock, only if the stream was still a
@@ -118,7 +122,7 @@ impl Streams {
         let open = self.open.lock().unwrap();
         let Some(o) = open.get(id) else { return Ok(false) };
         check_step(o.socket.is_some(), &step)?;
-        Ok(o.sender.send(step).is_ok())
+        Ok((o.command)(step))
     }
 }
 
