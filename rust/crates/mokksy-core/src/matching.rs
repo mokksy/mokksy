@@ -245,6 +245,7 @@ mod tests {
             query: Some("page=2&tag=a&tag=b".into()),
             body: RequestBody::new("", Some(body)),
             scope: None,
+            stream: None,
         }
     }
 
@@ -277,6 +278,7 @@ mod tests {
             query: Some("q=a+b".into()),
             body: "say hello".into(),
             scope: None,
+            stream: None,
         };
         assert_eq!(score(&stub, &req), Some(6));
 
@@ -341,6 +343,7 @@ mod tests {
             query: Some("q=1".into()),
             body: RequestBody::new("needle", Some(json!({"n": 1}))),
             scope: None,
+            stream: None,
         };
         assert_eq!(score(&stub, &ok()), Some(7));
         let breakers: [fn(&mut Request); 7] = [

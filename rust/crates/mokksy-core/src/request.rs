@@ -37,6 +37,8 @@ pub struct Request {
     pub body: RequestBody,
     /// From a `/__scope/{id}` path prefix, which `path` no longer has.
     pub scope: Option<String>,
+    /// Id of the WebSocket a message arrived on or is sent to; `None` for HTTP.
+    pub stream: Option<String>,
 }
 
 impl Request {

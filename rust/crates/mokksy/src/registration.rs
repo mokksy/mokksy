@@ -45,7 +45,9 @@ pub(crate) fn apply_response_headers(respond: &Value, headers: &mut HeaderMap) -
 /// Checks that the status and content type can be carried over HTTP.
 pub(crate) fn check_plan(plan: &Plan) -> Result<(), String> {
     let (status, content_type) = match plan {
-        Plan::Socket { open } => return open.iter().try_for_each(|step| check_step(true, step)),
+        Plan::Socket { open: steps } | Plan::Reply { steps } => {
+            return steps.iter().try_for_each(|step| check_step(true, step))
+        }
         Plan::Body { status, content_type, .. } => (Some(*status), Some(content_type)),
         Plan::Script { status, content_type, steps, .. } => {
             steps.iter().try_for_each(|step| check_step(false, step))?;

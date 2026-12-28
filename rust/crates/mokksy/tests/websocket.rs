@@ -1,8 +1,11 @@
-//! WebSocket stubs (`kind: "websocket"`): handshake, `open` steps, live commands, limits and events.
+//! WebSocket stubs (`kind: "websocket"`): handshake, `open` steps, message stubs, live commands, limits and events.
 mod common;
 
 use common::serve;
 use futures_util::{SinkExt, StreamExt};
+use mokksy_core::plan::{Plan, Step};
+use mokksy_core::registry::Registry;
+use mokksy_core::request::Request;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
@@ -342,7 +345,7 @@ async fn an_open_socket_keeps_its_stub_id() {
 }
 
 #[tokio::test]
-async fn events_record_open_sent_and_close_of_a_connection() {
+async fn events_record_open_sent_received_and_close_of_a_connection() {
     // [SRV-160, SRV-161]
     let s = server().await;
     s.stub("e", "/e", json!({"kind": "websocket", "open": [{"action": "chunk", "data": {"n": 1}}]})).await;
@@ -354,15 +357,14 @@ async fn events_record_open_sent_and_close_of_a_connection() {
 
     let events = s.events(json!({"stream": id})).await;
 
-    assert_eq!(types(&events), ["open", "sent", "close"]);
+    assert_eq!(types(&events), ["open", "sent", "received", "close"]);
     for event in &events {
-        assert_eq!(
-            (&event["path"], &event["query"], &event["matchedStub"]),
-            (&json!("/e"), &json!("room=7"), &json!("e"))
-        );
+        let stub = if event["type"] == "received" { Value::Null } else { json!("e") };
+        assert_eq!((&event["path"], &event["query"], &event["matchedStub"]), (&json!("/e"), &json!("room=7"), &stub));
     }
     assert_eq!(events[1]["body"], json!({"n": 1}));
-    assert_eq!((&events[2]["code"], &events[2]["reason"]), (&json!(1000), &json!("done")));
+    assert_eq!(events[2]["body"], json!("from the client"));
+    assert_eq!((&events[3]["code"], &events[3]["reason"]), (&json!(1000), &json!("done")));
     assert_eq!(s.events(json!({"type": "sent", "match": [{"path": "/n", "equals": 1}]})).await.len(), 1);
     // only the handshake is a request
     assert_eq!(s.get("/__mokksy/requests").await.as_array().unwrap().len(), 1);
@@ -388,4 +390,243 @@ async fn a_dropped_client_records_a_close_without_a_code() {
         sleep(Duration::from_millis(20)).await;
     }
     panic!("no close event");
+}
+
+/// A stub of `path` that replies `reply` to the messages meeting `extra`.
+fn reply_stub(id: &str, path: &str, reply: &str, extra: Value) -> Value {
+    let steps = json!([{"action": "chunk", "data": reply}]);
+    let mut stub = json!({"id": id, "path": path, "respond": {"kind": "websocketMessage", "steps": steps}});
+    stub.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    stub
+}
+
+async fn exchange(socket: &mut Socket, text: &str) -> String {
+    socket.send(Message::text(text)).await.unwrap();
+    message(socket).await.into_text().unwrap().to_string()
+}
+
+impl Server {
+    async fn register(&self, query: &str, stub: Value) {
+        let response = self.post(&format!("/__mokksy/stubs{query}"), stub).await;
+        assert_eq!(response.status(), 201, "{}", response.text().await.unwrap());
+    }
+
+    /// Events of the query, once `count` of them exist.
+    async fn awaited_events(&self, query: Value, count: usize) -> Vec<Value> {
+        for _ in 0..100 {
+            let events = self.events(query.clone()).await;
+            if events.len() >= count {
+                return events;
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+        panic!("no {count} events for {query}");
+    }
+}
+
+#[tokio::test]
+async fn messages_are_ranked_like_requests_and_replied_to_in_order() {
+    // [SRV-171]
+    let s = server().await;
+    s.stub("m", "/m", json!({"kind": "websocket", "open": [{"action": "chunk", "data": "ready", "delayMs": 50}]}))
+        .await;
+    let slow = json!({"kind": "websocketMessage", "delayMs": 80, "steps": [{"action": "chunk", "data": "slow"}]});
+    s.register("", json!({"id": "slow", "path": "/m", "respond": slow, "bodyContains": ["slow"]})).await;
+    s.register("", reply_stub("any", "/m", "any", json!({}))).await;
+    let typed = json!({"match": [{"path": "/type", "equals": "hi"}]});
+    s.register("", reply_stub("typed", "/m", "typed", typed)).await;
+    s.register("", reply_stub("first", "/m", "low", json!({"bodyContains": ["urgent"]}))).await;
+    s.register("", reply_stub("high", "/m", "high", json!({"bodyContains": ["urgent"], "priority": 5}))).await;
+    let (mut socket, _) = s.connect("/m").await;
+
+    for text in ["slow", r#"{"type":"hi"}"#, "urgent"] {
+        socket.send(Message::text(text)).await.unwrap();
+    }
+    socket.send(Message::binary(b"other".to_vec())).await.unwrap();
+
+    for expected in ["ready", "slow", "typed", "high", "any"] {
+        assert_eq!(message(&mut socket).await, Message::text(expected));
+    }
+}
+
+#[tokio::test]
+async fn a_once_message_stub_serves_one_message_across_sockets_and_stubs_can_come_late() {
+    // [SRV-171]
+    let s = server().await;
+    s.stub("o", "/o", json!({"kind": "websocket"})).await;
+    let (mut one, _) = s.connect("/o").await;
+    let (mut two, _) = s.connect("/o").await;
+
+    s.register("", reply_stub("rest", "/o", "rest", json!({"priority": -1}))).await;
+    s.register("", reply_stub("once", "/o", "once", json!({"once": true}))).await;
+
+    assert_eq!(exchange(&mut one, "a").await, "once");
+    assert_eq!(exchange(&mut two, "b").await, "rest");
+}
+
+#[tokio::test]
+async fn message_stubs_of_a_scope_serve_only_its_sockets() {
+    // [SRV-171]
+    let s = server().await;
+    s.stub("sh", "/sh", json!({"kind": "websocket"})).await;
+    s.register("", reply_stub("shared", "/sh", "shared", json!({}))).await;
+    s.register("?scope=red", reply_stub("red", "/sh", "red", json!({}))).await;
+
+    let (mut red, _) = s.connect("/__scope/red/sh").await;
+    let (mut blue, _) = s.connect("/__scope/blue/sh").await;
+
+    assert_eq!(exchange(&mut red, "x").await, "red");
+    assert_eq!(exchange(&mut blue, "x").await, "shared");
+}
+
+#[tokio::test]
+async fn http_requests_and_messages_never_match_each_others_stubs() {
+    // [SRV-171, SRV-176]
+    let s = server().await;
+    s.register("", reply_stub("msg", "/iso-msg", "reply", json!({"method": "GET"}))).await;
+    let raw = json!({"kind": "raw"});
+    // "http" meets the message below in full, "near" meets more of it than "msg" does but not all
+    for (id, needle) in [("http", "{}"), ("near", "absent")] {
+        s.register("", json!({"id": id, "path": "/iso-hs", "method": "GET", "bodyContains": [needle], "respond": raw}))
+            .await;
+    }
+    s.stub("hs", "/iso-hs", json!({"kind": "websocket"})).await;
+
+    // no request is served by the message stub, or names it as closest
+    for request in [s.http.get(format!("{}/iso-msg", s.url)), s.http.post(format!("{}/iso-msg", s.url))] {
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), 404);
+        assert_ne!(response.json::<Value>().await.unwrap()["closestStub"]["id"], "msg");
+    }
+    assert!(connect_async(s.ws_url("/iso-msg")).await.is_err());
+
+    let (mut socket, id) = s.connect("/iso-hs").await;
+    socket.send(Message::text("{}")).await.unwrap();
+    let received = s.awaited_events(json!({"stream": id, "type": "received"}), 1).await;
+    assert_eq!(received[0]["matchedStub"], Value::Null);
+    assert_eq!(received[0]["closestStub"]["id"], "msg");
+    assert_eq!(s.get("/__mokksy/stubs/http").await["matchCount"], 0);
+    // nothing was sent for the unmatched message
+    assert_eq!(s.command(&id, json!({"action": "close"})).await, 204);
+    assert!(matches!(message(&mut socket).await, Message::Close(_)));
+}
+
+#[tokio::test]
+async fn matched_messages_are_counted_and_journaled_for_their_stub() {
+    // [SRV-160, SRV-161, SRV-176, SRV-22]
+    let s = server().await;
+    s.stub("c", "/c", json!({"kind": "websocket"})).await;
+    let stub = reply_stub("counted", "/c", "pong", json!({"bodyContains": ["ping"]}));
+    s.register("", stub.clone()).await;
+    let (mut socket, id) = s.connect("/c").await;
+
+    exchange(&mut socket, "ping 1").await;
+    exchange(&mut socket, "ping 2").await;
+    socket.send(Message::text("unknown")).await.unwrap();
+    s.awaited_events(json!({"stream": id, "type": "received"}), 3).await;
+
+    let events = s.events(json!({"stub": "counted"})).await;
+    assert_eq!(types(&events), ["received", "sent", "received", "sent"]);
+    assert_eq!((&events[0]["body"], &events[1]["body"]), (&json!("ping 1"), &json!("pong")));
+    let served = s.http.get(format!("{}/__mokksy/requests?stub=counted", s.url)).send().await.unwrap();
+    assert_eq!(served.headers()["x-mokksy-count"], "2");
+    assert_eq!(served.json::<Value>().await.unwrap(), json!([]));
+    assert_eq!(s.get("/__mokksy/stubs/counted").await["matchCount"], 2);
+    assert_eq!(s.get("/__mokksy/requests").await.as_array().unwrap().len(), 1);
+    assert_eq!(s.get("/__mokksy/unmatched").await, json!([]));
+
+    let removed = s.http.delete(format!("{}/__mokksy/stubs/counted", s.url)).send().await.unwrap();
+    assert_eq!(removed.status(), 204);
+    assert_eq!(s.post("/__mokksy/stubs", stub).await.status(), 400, "the journal still names the id");
+}
+
+#[tokio::test]
+async fn a_message_sends_the_webhooks_of_its_stub() {
+    // [SRV-171]
+    let s = server().await;
+    s.stub("wh", "/wh", json!({"kind": "websocket"})).await;
+    let then = json!([{"action": "webhook", "url": format!("{}/hook", s.url)}]);
+    s.register("", reply_stub("hooked", "/wh", "ok", json!({"then": then}))).await;
+    let (mut socket, _) = s.connect("/wh").await;
+
+    exchange(&mut socket, "go").await;
+
+    s.awaited_events(json!({"stub": "hooked", "type": "webhook"}), 1).await;
+}
+
+#[tokio::test]
+async fn replies_without_delay_keep_up_with_messages_sent_back_to_back() {
+    // [SRV-171, SRV-174]
+    let s = server().await;
+    s.stub("bb", "/bb", json!({"kind": "websocket"})).await;
+    s.register("", reply_stub("fast", "/bb", "ok", json!({}))).await;
+    let (mut socket, _) = s.connect("/bb").await;
+
+    for _ in 0..200 {
+        socket.send(Message::text("x")).await.unwrap();
+    }
+
+    for i in 0..200 {
+        assert_eq!(message(&mut socket).await, Message::text("ok"), "reply {i}");
+    }
+}
+
+#[tokio::test]
+async fn too_many_pending_replies_close_1008() {
+    // [SRV-174]
+    let s = server().await;
+    s.stub("p", "/p", json!({"kind": "websocket"})).await;
+    let later = json!({"kind": "websocketMessage", "delayMs": 60_000, "steps": [{"action": "chunk", "data": "x"}]});
+    s.register("", json!({"path": "/p", "respond": later})).await;
+    let (mut socket, id) = s.connect("/p").await;
+
+    for _ in 0..40 {
+        socket.send(Message::text("x")).await.unwrap();
+    }
+
+    assert_eq!(closed_with(&mut socket).await, (1008, "too many pending replies".into()));
+    assert_eq!(s.events(json!({"stream": id, "type": "close"})).await[0]["code"], 1008);
+}
+
+/// An extension's kind: it only returns [`Plan::Reply`], built from the message.
+fn echo_type(spec: &Value, request: &Request, _: u64) -> Result<Plan, String> {
+    let reply = |data: String| Step::Chunk { delay_ms: 0, frame: (None, data.into_bytes()), binary: false };
+    match request.value()["type"].as_str() {
+        Some("fail") => Err("cannot answer".into()),
+        Some("body") => Ok(Plan::json(200, &json!({}))),
+        kind => {
+            let text =
+                format!("{}:{}:{}", spec["prefix"], kind.unwrap_or("none"), request.stream.as_deref().unwrap_or(""));
+            Ok(Plan::Reply { steps: vec![reply(text)] })
+        }
+    }
+}
+
+fn custom_registry() -> Registry {
+    let mut registry = mokksy::default_registry();
+    registry.add("test.echo", echo_type);
+    registry.add("test.fickle", |_, request, _| match request.path.as_str() {
+        "" => Ok(Plan::json(200, &json!({}))),
+        _ => Ok(Plan::Reply { steps: Vec::new() }),
+    });
+    registry
+}
+
+#[tokio::test]
+async fn a_custom_kind_replies_from_the_message_and_fails_safely() {
+    // [SRV-171]
+    let s = server_of(mokksy::app_with(custom_registry())).await;
+    s.stub("x", "/x", json!({"kind": "websocket"})).await;
+    s.stub("echo", "/x", json!({"kind": "test.echo", "prefix": 1})).await;
+    let (mut socket, id) = s.connect("/x").await;
+    assert_eq!(exchange(&mut socket, r#"{"type":"a"}"#).await, format!("1:a:{id}"));
+
+    for failing in ["fail", "body"] {
+        let (mut socket, _) = s.connect("/x").await;
+        socket.send(Message::text(format!(r#"{{"type":"{failing}"}}"#))).await.unwrap();
+        assert_eq!(closed_with(&mut socket).await, (1011, "the message stub failed".into()), "{failing}");
+    }
+
+    s.stub("fickle", "/f", json!({"kind": "test.fickle"})).await;
+    assert_eq!(s.http.get(format!("{}/f", s.url)).send().await.unwrap().status(), 500);
 }

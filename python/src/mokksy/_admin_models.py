@@ -206,7 +206,7 @@ class Matcher:
 @dataclass(frozen=True, kw_only=True)
 class Respond:
     """
-    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200). `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `GET /__mokksy/kinds` lists every kind and its fields.
+    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200). `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its `steps` in reply. `GET /__mokksy/kinds` lists every kind and its fields.
 
     """
 
@@ -282,6 +282,7 @@ class Type(StrEnum):
     webhook = 'webhook'
     webhook_reply = 'webhookReply'
     open = 'open'
+    received = 'received'
     sent = 'sent'
     close = 'close'
 
@@ -302,7 +303,7 @@ class EventQuery:
     """
     stub: str | None = None
     """
-    The id of the stub that served the request or sent the webhook.
+    The id of the stub that served the request or message, or sent the webhook or reply.
     """
     stream: str | None = None
     """
@@ -333,7 +334,7 @@ class BodyDropped(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class JournalEntry:
     """
-    One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`, `sent` or `close`, with the handshake request and the connection id in `stream`; the body of `sent` is the message.
+    One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`, `received`, `sent` or `close`, with the handshake request and the connection id in `stream`; the body of `received` and `sent` is the message.
     """
 
     method: str
@@ -362,7 +363,7 @@ class JournalEntry:
     """
     type: str | None = None
     """
-    What happened: `request`, `webhook`, `webhookReply`, `open`, `sent` or `close`. `/requests` and `/unmatched` only list requests.
+    What happened: `request`, `webhook`, `webhookReply`, `open`, `received`, `sent` or `close`. `/requests` and `/unmatched` only list requests.
 
     """
     query: str | None = None
@@ -383,7 +384,7 @@ class JournalEntry:
     """
     matched_stub: str | None = None
     """
-    Id of the stub that served the request or sent the webhook; null or absent when none did.
+    Id of the stub that served the request or message, or sent the webhook or reply; null or absent when none did.
     """
     scope: str | None = None
     """
@@ -400,7 +401,7 @@ class JournalEntry:
     """
     stream: str | None = None
     """
-    Id of the WebSocket of an `open`, `sent` or `close` event.
+    Id of the WebSocket of an `open`, `received`, `sent` or `close` event.
     """
     code: int | None = None
     """

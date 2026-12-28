@@ -34,6 +34,8 @@ pub enum EventKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SocketEvent {
     Open,
+    /// A message from the client, matched or not.
+    Received,
     /// A message about to be written.
     Sent,
     /// The end of the connection, with the code and reason of the close frame, if there was one.
@@ -48,6 +50,7 @@ impl EventKind {
             Self::Webhook => "webhook",
             Self::WebhookReply(_) => "webhookReply",
             Self::Socket { event: SocketEvent::Open, .. } => "open",
+            Self::Socket { event: SocketEvent::Received, .. } => "received",
             Self::Socket { event: SocketEvent::Sent, .. } => "sent",
             Self::Socket { event: SocketEvent::Close(_), .. } => "close",
         }
@@ -72,9 +75,9 @@ pub struct JournalEntry {
     pub request: Arc<Request>,
     /// When the request was received, in milliseconds since the Unix epoch.
     pub received_at_ms: u64,
-    /// Id of the stub that served the request or sent the webhook; `None` if unmatched.
+    /// Id of the stub that served the request or message, or sent the webhook or reply; `None` if unmatched.
     pub matched_stub: Option<String>,
-    /// For an unmatched request, the stub that came closest; `None` if none met a condition or the request
+    /// For an unmatched request or message, the stub that came closest; `None` if none met a condition or the request
     /// was rejected before matching.
     pub closest_stub: Option<ClosestStub>,
     /// Why the body was not kept: `tooLarge` for a body over the size limit.
@@ -159,6 +162,11 @@ impl Serialize for JournalEntry {
 }
 
 impl JournalEntry {
+    /// Whether this counts towards the matches of its stub.
+    fn is_match(&self) -> bool {
+        matches!(self.kind, EventKind::Request | EventKind::Socket { event: SocketEvent::Received, .. })
+    }
+
     /// Whether this is a request that no stub served.
     fn is_miss(&self) -> bool {
         self.kind == EventKind::Request && self.matched_stub.is_none()
@@ -230,7 +238,7 @@ struct Log {
     buckets: VecDeque<Bucket>,
     len: usize,
     bytes: usize,
-    /// Requests served, by stub id and request scope; exact even after their entries are dropped.
+    /// Requests and messages served, by stub id and request scope; exact even after their entries are dropped.
     matches: HashMap<(String, Option<String>), u64>,
     /// What was dropped, by request scope.
     dropped: HashMap<Option<String>, Dropped>,
@@ -338,7 +346,7 @@ impl Journal {
         // numbered under the lock, so `seq` follows the order entries are kept in
         log.last_seq += 1;
         entry.seq = log.last_seq;
-        if let (EventKind::Request, Some(id)) = (&entry.kind, &entry.matched_stub) {
+        if let Some(id) = entry.matched_stub.as_ref().filter(|_| entry.is_match()) {
             *log.matches.entry((id.clone(), entry.request.scope.clone())).or_default() += 1;
         }
         let full = |b: &Bucket| b.entries.len() >= (max_entries / BUCKETS).max(1) || b.bytes >= max_bytes / BUCKETS;
@@ -385,7 +393,7 @@ impl Journal {
         log.dropped.retain(|s, _| !scope.admits(s.as_deref()));
     }
 
-    /// Whether this stub id served a request since the last clear, or a retained entry names it.
+    /// Whether this stub id served a request or message since the last clear, or a retained entry names it.
     pub fn references(&self, id: &str) -> bool {
         let log = self.log.read().unwrap();
         log.matches.keys().any(|(stub, _)| stub == id)
@@ -396,7 +404,7 @@ impl Journal {
                 .any(|e| e.matched_stub.as_deref() == Some(id) || e.closest_stub.as_ref().is_some_and(|c| c.id == id))
     }
 
-    /// How many requests each stub id has served since the journal was last cleared.
+    /// How many requests or messages each stub id has served since the journal was last cleared.
     pub fn match_counts(&self) -> HashMap<String, u64> {
         let mut counts = HashMap::new();
         for ((id, _), n) in &self.log.read().unwrap().matches {
@@ -405,8 +413,8 @@ impl Journal {
         counts
     }
 
-    /// The retained requests a stub served in the admitted scopes, and how many requests it has served since they
-    /// were last cleared, read together.
+    /// The retained requests a stub served in the admitted scopes, and how many requests or messages it has served
+    /// since they were last cleared, read together.
     pub fn served_by(&self, id: &str, scope: ScopeFilter) -> (Vec<JournalEntry>, u64) {
         let log = self.log.read().unwrap();
         let entries = log.buckets.iter().flat_map(|b| &b.entries);

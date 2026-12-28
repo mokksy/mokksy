@@ -180,7 +180,20 @@ end the connection; without them it stays open for `chunk`, `close` and `abort` 
 `/__mokksy/streams/{id}`, with the id from `x-mokksy-stream-id`. `respond.headers` go on the `101`, for example
 `sec-websocket-protocol`. The `open`, `sent` and `close` events of a connection are queried with
 `{"stream": "<id>"}`. A message over `MOKKSY_MAX_BODY_BYTES` closes the socket with `1009`; a reset or stub removal
-with `1001`. Client messages are not matched or recorded yet.
+with `1001`.
+
+A `websocketMessage` stub answers messages. Each message is matched like a request: the handshake's method, path,
+headers, query and scope, with the message as body, so matchers, `priority` and `once` work as usual. The winner's
+`steps` are played on that socket, one reply after another:
+
+```json
+{"path": "/realtime", "match": [{"path": "/type", "equals": "response.create"}],
+ "respond": {"kind": "websocketMessage", "steps": [{"action": "chunk", "data": {"type": "response.done"}}]}}
+```
+
+HTTP requests never match these stubs. A matched message counts in the stub's `matchCount`; every message is a
+`received` event, and one that no stub matches gets no reply. More than 32 replies waiting closes the socket with
+`1008`.
 
 ## How it works
 

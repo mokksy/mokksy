@@ -212,5 +212,6 @@ fn event_of(s: &Shared, request: &reqwest::Request, body: Bytes, scope: Option<S
         query: url.query().map(String::from),
         body,
         scope,
+        stream: None,
     }
 }
