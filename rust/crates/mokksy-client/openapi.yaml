@@ -188,7 +188,8 @@ paths:
       summary: The requests the server received that the journal still holds
       description: >-
         Entries in the order recorded, matched and unmatched. The oldest ones are dropped when the journal reaches its
-        limits.
+        limits. WebSocket messages are not listed; with `stub` set to a `websocketMessage` stub, `x-mokksy-count` counts
+        the messages it matched.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -754,7 +755,9 @@ components:
       description: >
         `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject
         unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200).
-        `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps.
+        `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the
+        messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its
+        `steps` in reply.
         `GET /__mokksy/kinds` lists every kind and its fields.
       required: [kind]
       properties:
@@ -837,13 +840,13 @@ components:
           description: >-
             Only events of this type.
           type: string
-          enum: [request, webhook, webhookReply, open, sent, close]
+          enum: [request, webhook, webhookReply, open, received, sent, close]
         path:
           type: string
           description: The exact request path, without the scope prefix.
         stub:
           type: string
-          description: The id of the stub that served the request or sent the webhook.
+          description: The id of the stub that served the request or message, or sent the webhook or reply.
         stream:
           type: string
           description: Only events of the WebSocket with this id.
@@ -870,8 +873,8 @@ components:
       description: >-
         One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to
         be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`,
-        `sent` or `close`, with the handshake request and the connection id in `stream`; the body of `sent` is the
-        message.
+        `received`, `sent` or `close`, with the handshake request and the connection id in `stream`; the body of
+        `received` and `sent` is the message.
       type: object
       required: [method, path, receivedAtMs, headers, body]
       properties:
@@ -883,7 +886,7 @@ components:
         type:
           type: string
           description: >
-            What happened: `request`, `webhook`, `webhookReply`, `open`, `sent` or `close`. `/requests` and `/unmatched` only list requests.
+            What happened: `request`, `webhook`, `webhookReply`, `open`, `received`, `sent` or `close`. `/requests` and `/unmatched` only list requests.
         method:
           description: >-
             HTTP method.
@@ -924,7 +927,7 @@ components:
           description: Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
         matchedStub:
           description: >-
-            Id of the stub that served the request or sent the webhook; null or absent when none did.
+            Id of the stub that served the request or message, or sent the webhook or reply; null or absent when none did.
           type: string
           nullable: true
         scope:
@@ -942,7 +945,7 @@ components:
           description: Why a `webhookReply` got no status.
         stream:
           type: string
-          description: Id of the WebSocket of an `open`, `sent` or `close` event.
+          description: Id of the WebSocket of an `open`, `received`, `sent` or `close` event.
         code:
           type: integer
           description: Close code of a `close` event, if there was one.

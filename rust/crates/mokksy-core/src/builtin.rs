@@ -60,14 +60,23 @@ pub fn register(r: &mut Registry) {
         },
     );
     r.add_checked("websocket", &[("open", Field::Array)], |spec, _, _| {
-        let open = spec.get("open").and_then(Value::as_array).into_iter().flatten();
-        Ok(Plan::Socket { open: open.map(|s| action_of(s, Shape::SocketStep)).collect::<Result<_, _>>()? })
+        Ok(Plan::Socket { open: socket_steps(spec, "open")? })
+    });
+    r.add_checked("websocketMessage", &[("steps", Field::Array)], |spec, _, _| {
+        Ok(Plan::Reply { steps: socket_steps(spec, "steps")? })
     });
     r.default_value("websocket", "open", Value::Array(Vec::new()));
+    r.default_value("websocketMessage", "steps", Value::Array(Vec::new()));
     for kind in ["raw", "sse", "stream", "live"] {
         r.default_value(kind, "status", ok());
     }
     r.default_value("stream", "framing", Value::from("sse")).default_value("live", "framing", Value::from("sse"));
+}
+
+/// The optional list of WebSocket steps in `key`.
+fn socket_steps(spec: &Value, key: &str) -> Result<Vec<Step>, String> {
+    let steps = spec.get(key).and_then(Value::as_array).into_iter().flatten();
+    steps.map(|s| action_of(s, Shape::SocketStep)).collect()
 }
 
 /// The optional `status`; whether it is a valid HTTP status is checked at registration.
@@ -107,7 +116,7 @@ fn text_of(v: &Value) -> String {
 enum Shape {
     /// A step of a `stream`.
     Step,
-    /// A step of a `websocket`, which may also close.
+    /// A step of a `websocket` or `websocketMessage`, which may also close.
     SocketStep,
     /// A live command: a step to perform now.
     Command,

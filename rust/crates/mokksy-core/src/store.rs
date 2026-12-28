@@ -69,14 +69,20 @@ impl StubStore {
         self.stubs.write().unwrap().retain(|s| !scope.admits(s.scope.as_deref()));
     }
 
-    /// Best matching stub. `once` stubs are claimed atomically and removed; a lost race falls
-    /// through to the next best match. `record` is called with the winner (or `None`) and all stubs while the store read lock
-    /// is still held, so an id cannot be reused between matching and recording.
-    pub fn find(&self, req: &Request, record: impl FnOnce(Option<&Stub>, &[Arc<Stub>])) -> Option<Found> {
+    /// Best matching stub among those for messages, or for HTTP requests. `once` stubs are claimed atomically and
+    /// removed; a lost race falls through to the next best match. `record` is called with the winner (or `None`) and all
+    /// stubs while the store read lock is still held, so an id cannot be reused between matching and recording.
+    pub fn find(
+        &self,
+        req: &Request,
+        message: bool,
+        record: impl FnOnce(Option<&Stub>, &[Arc<Stub>]),
+    ) -> Option<Found> {
         let stubs = self.stubs.read().unwrap();
         let mut candidates: Vec<_> = stubs
             .iter()
             .enumerate()
+            .filter(|(_, st)| st.replies_to_messages == message)
             .filter_map(|(i, st)| {
                 let rank = (st.scope.is_some(), matching::score(st, req)?, st.priority, st.path_regex.is_none());
                 Some(((rank, Reverse(i)), st.clone()))

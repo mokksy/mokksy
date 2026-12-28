@@ -2,7 +2,7 @@
 //! a stub id stays reserved while journal history references it, and a match is journaled
 //! before the stubs lock is released, so ids cannot be reused between matching and recording.
 //! Lock order is always stubs, then journal.
-use crate::journal::{ClosestStub, EventFilter, EventKind, Events, Journal, JournalEntry, JournalLimits};
+use crate::journal::{ClosestStub, EventFilter, EventKind, Events, Journal, JournalEntry, JournalLimits, SocketEvent};
 use crate::matching;
 use crate::request::{Request, ScopeFilter};
 use crate::store::StubStore;
@@ -31,16 +31,26 @@ impl Engine {
         self.stubs.add(stub, |id| self.journal.references(id))
     }
 
-    /// Finds the best stub for the request and journals the outcome. `once` stubs are claimed atomically and removed.
-    /// A miss carries the closest stub, which is journaled too.
+    /// Finds the best stub for the HTTP request and journals the outcome. `once` stubs are claimed atomically and
+    /// removed. A miss carries the closest stub, which is journaled too.
     pub fn serve(&self, req: &Arc<Request>) -> Result<Found, Option<ClosestStub>> {
+        self.find(req, false, EventKind::Request)
+    }
+
+    /// Like [`Engine::serve`], for a message of the WebSocket `stream`: `req` is the handshake with the message as its
+    /// body, matched against the stubs that reply to messages and journaled as `received`.
+    pub fn serve_message(&self, req: &Arc<Request>, stream: String) -> Result<Found, Option<ClosestStub>> {
+        self.find(req, true, EventKind::Socket { stream, event: SocketEvent::Received })
+    }
+
+    fn find(&self, req: &Arc<Request>, message: bool, kind: EventKind) -> Result<Found, Option<ClosestStub>> {
         let mut miss = None;
-        let found = self.stubs.find(req, |winner, all| {
+        let found = self.stubs.find(req, message, |winner, all| {
             if winner.is_none() {
-                miss = closest(all, req);
+                miss = closest(all, req, message);
             }
             let id = winner.and_then(|s| s.id.clone());
-            self.journal.record(EventKind::Request, req, id, miss.clone(), None);
+            self.journal.record(kind, req, id, miss.clone(), None);
         });
         found.ok_or(miss)
     }
@@ -99,7 +109,7 @@ impl Engine {
         self.journal.query(scope, filter)
     }
 
-    /// How many requests each stub id has served since the journal was last cleared.
+    /// How many requests or messages each stub id has served since the journal was last cleared.
     pub fn match_counts(&self) -> HashMap<String, u64> {
         self.journal.match_counts()
     }
@@ -117,11 +127,11 @@ impl Engine {
 }
 
 /// The stub that met the most conditions (at least one) without matching, to explain a miss.
-/// Stubs of other scopes are never offered.
-fn closest(stubs: &[Arc<Stub>], req: &Request) -> Option<ClosestStub> {
+/// Stubs of other scopes, or for the other kind of traffic, are never offered.
+fn closest(stubs: &[Arc<Stub>], req: &Request, message: bool) -> Option<ClosestStub> {
     let (stub, e) = stubs
         .iter()
-        .filter(|stub| stub.scope.is_none() || stub.scope == req.scope)
+        .filter(|stub| stub.replies_to_messages == message && (stub.scope.is_none() || stub.scope == req.scope))
         .map(|stub| (stub, matching::evaluate(stub, req)))
         .filter(|(_, e)| e.score > 0 && !e.failed.is_empty())
         .max_by_key(|(_, e)| e.score)?;

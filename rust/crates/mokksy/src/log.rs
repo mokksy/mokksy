@@ -1,12 +1,27 @@
 //! Request and response log on stderr, with ANSI colours and JSON highlighting on a terminal.
 use crate::scope::SCOPE_PREFIX;
+use mokksy_core::journal::ClosestStub;
 use mokksy_core::request::Request;
+use mokksy_core::stub::Stub;
 use std::io::{IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 /// Set by `--quiet`: the request log stays silent.
 pub(crate) static QUIET: AtomicBool = AtomicBool::new(false);
+
+/// The end of a miss's line, naming the stub that came closest, if any did.
+pub(crate) fn closest_hint(closest: Option<&ClosestStub>) -> String {
+    closest.map_or_else(String::new, |c| format!(", closest stub: {}", serde_json::json!(c)))
+}
+
+/// The end of a match's line, warning if another stub matches as well as stub `id`.
+pub(crate) fn tie_warning(id: &str, tied_with: Option<&Stub>) -> String {
+    tied_with.map_or_else(String::new, |other| {
+        let other = other.id.as_deref().unwrap_or_default();
+        format!(" (warning: {other} matches equally well; {id} was registered first)")
+    })
+}
 
 /// Prints the request to stderr; stdout carries only the line that clients read the port from.
 /// Headers are left out, so API keys stay out of test logs.

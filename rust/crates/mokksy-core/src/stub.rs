@@ -129,6 +129,8 @@ pub struct Stub {
     pub(crate) used: AtomicBool,
     /// The encoder `respond.kind` names.
     pub encoder: Encoder,
+    /// Whether the dry run returned a [`Plan::Reply`]: the stub matches WebSocket messages instead of HTTP requests.
+    pub replies_to_messages: bool,
 }
 
 impl Stub {
@@ -147,10 +149,10 @@ impl Stub {
     ) -> Result<Self, String> {
         let kind = spec.respond.get("kind").and_then(Value::as_str).unwrap_or("").to_owned();
         let encoder = registry.get(&kind).ok_or_else(|| format!("unknown respond.kind '{kind}'"))?;
-        registry
+        let replies_to_messages = registry
             .check_fields(&kind, &spec.respond)
             .and_then(|()| encoder(&spec.respond, &Default::default(), 0))
-            .and_then(|plan| validate(&plan, &spec.respond))
+            .and_then(|plan| validate(&plan, &spec.respond).map(|()| matches!(plan, Plan::Reply { .. })))
             .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
         let matchers = compile_matchers(spec.matchers)?;
         let then = spec.then.into_iter().map(Webhook::try_from).collect::<Result<_, _>>()?;
@@ -180,6 +182,7 @@ impl Stub {
             cookie_regexes,
             used: AtomicBool::new(false),
             encoder,
+            replies_to_messages,
         })
     }
 }

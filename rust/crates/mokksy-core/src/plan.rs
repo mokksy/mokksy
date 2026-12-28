@@ -62,6 +62,14 @@ pub enum Plan {
     Live { framing: Framing, content_type: Option<String>, status: Option<u16> },
     /// Upgrade to a WebSocket, play `open`, then hold it for live commands.
     Socket { open: Vec<Step> },
+    /// Answer a message received on a WebSocket by playing `steps` there. A stub whose kind returns this from the
+    /// registration dry run (on an empty request) matches messages, never HTTP requests; the request such a stub's
+    /// encoder later gets is the handshake with the message as its body.
+    ///
+    /// Each message is matched alone. An encoder that needs state across the messages of a connection keys it by
+    /// [`Request::stream`](crate::request::Request::stream). Those ids are unique only within one server, and nothing
+    /// tells the encoder that a connection closed, so bound that state. Body decoders see only UTF-8 messages.
+    Reply { steps: Vec<Step> },
 }
 
 impl Plan {

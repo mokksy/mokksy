@@ -1,15 +1,15 @@
-//! WebSockets held by `websocket` stubs: one task per socket, which plays the `open` steps, takes live commands and
-//! journals what happens.
+//! WebSockets held by `websocket` stubs: one task per socket, which plays the `open` steps, answers messages with the
+//! stubs for them, takes live commands and journals what happens.
 use crate::stream::live::Registration;
-use crate::{body, Shared};
+use crate::{body, log, mock, webhook, Shared};
 use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, Stream, StreamExt};
-use mokksy_core::engine::Engine;
+use mokksy_core::engine::{Engine, Found};
 use mokksy_core::journal::{EventKind, SocketEvent};
-use mokksy_core::plan::Step;
+use mokksy_core::plan::{Plan, Step};
 use mokksy_core::request::Request;
 use mokksy_core::stub::Stub;
 use std::error::Error as _;
@@ -17,13 +17,18 @@ use std::future::pending;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::yield_now;
 use tokio::time::{sleep, timeout};
 use tungstenite::Error;
 
 /// The code of a socket the server ends on reset or stub removal.
 const GOING_AWAY: u16 = 1001;
 const TOO_BIG: u16 = 1009;
+const TOO_MANY_PENDING: u16 = 1008;
+const STUB_FAILED: u16 = 1011;
+/// How many replies may wait behind the one being played.
+const MAX_PENDING_REPLIES: usize = 32;
 /// How long a close frame may take to go out and be answered.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -36,12 +41,12 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    fn record(&self, engine: &Engine, request: &Arc<Request>, event: SocketEvent) {
-        engine.record_event(request, &self.stub, EventKind::Socket { stream: self.id.clone(), event });
+    fn record(&self, engine: &Engine, request: &Arc<Request>, stub: &Stub, event: SocketEvent) {
+        engine.record_event(request, stub, EventKind::Socket { stream: self.id.clone(), event });
     }
 
     pub fn closed(&self, engine: &Engine, status: Option<(u16, String)>) {
-        self.record(engine, &self.request, SocketEvent::Close(status));
+        self.record(engine, &self.request, &self.stub, SocketEvent::Close(status));
     }
 
     /// Records the close of a socket that stub removal ends.
@@ -50,10 +55,40 @@ impl Connection {
     }
 }
 
-/// The waits of the `open` steps.
-pub(crate) struct Pacing {
-    pub initial: Duration,
-    pub between: Duration,
+/// Steps to play in turn, with their waits and the stub that sends them.
+struct Script {
+    steps: Vec<Step>,
+    /// The waits before the first step and between steps, besides each step's own.
+    initial: Duration,
+    between: Duration,
+    stub: Arc<Stub>,
+}
+
+impl Script {
+    /// The steps of `stub`, paced by its `respond.delayMs` and `chunkDelayMs`.
+    fn of(stub: &Arc<Stub>, steps: Vec<Step>) -> Self {
+        let ms = |key| mock::millis(&stub.respond, key);
+        Self { steps, initial: ms("delayMs"), between: ms("chunkDelayMs"), stub: stub.clone() }
+    }
+
+    fn play(self) -> impl Stream<Item = (Step, Arc<Stub>)> {
+        async_stream::stream! {
+            for (i, step) in self.steps.into_iter().enumerate() {
+                pause(if i == 0 { self.initial } else { self.between }).await;
+                let (Step::Chunk { delay_ms, .. } | Step::Abort { delay_ms } | Step::Close { delay_ms, .. }) = &step;
+                pause(Duration::from_millis(*delay_ms)).await;
+                yield (step, self.stub.clone());
+            }
+        }
+    }
+}
+
+/// Waits for `delay`; a zero one does not wait at all, as even `sleep(0)` parks the writer until the next timer tick
+/// and replies pile up behind it.
+async fn pause(delay: Duration) {
+    if !delay.is_zero() {
+        sleep(delay).await;
+    }
 }
 
 /// How a socket ends.
@@ -76,7 +111,6 @@ pub(crate) fn accept(
     stub: &Arc<Stub>,
     request: &Arc<Request>,
     open: Vec<Step>,
-    pacing: Pacing,
 ) -> Response {
     let connection = Arc::new(Connection { id: id.clone(), request: request.clone(), stub: stub.clone() });
     let (mut commands, closed) = s.streams.register(
@@ -86,30 +120,40 @@ pub(crate) fn accept(
         stub.id.clone(),
         Some(connection.clone()),
     );
-    connection.record(&s.engine, request, SocketEvent::Open);
+    connection.record(&s.engine, request, stub, SocketEvent::Open);
     // dropped with the callback if the upgrade never completes, which removes the socket
     let registration = Registration { state: s.clone(), id };
+    let (replies, mut queued) = mpsc::channel::<Script>(MAX_PENDING_REPLIES);
+    let open = Script::of(stub, open);
+    let stub = stub.clone();
+    // the `open` steps, then replies and live commands as they come, one script at a time
     let steps = async_stream::stream! {
-        sleep(pacing.initial).await;
-        for (i, step) in open.into_iter().enumerate() {
-            if i > 0 { sleep(pacing.between).await; }
-            let (Step::Chunk { delay_ms, .. } | Step::Abort { delay_ms } | Step::Close { delay_ms, .. }) = &step;
-            sleep(Duration::from_millis(*delay_ms)).await;
-            yield step;
-        }
-        while let Some(step) = commands.recv().await {
-            yield step;
+        let mut next = Some(open);
+        while let Some(script) = next {
+            for await step in script.play() {
+                yield step;
+            }
+            next = tokio::select! {
+                command = commands.recv() => command.map(|step| Script {
+                    steps: vec![step],
+                    initial: Duration::ZERO,
+                    between: Duration::ZERO,
+                    stub: stub.clone(),
+                }),
+                Some(reply) = queued.recv() => Some(reply),
+            };
         }
     };
     let limit = s.max_body_bytes;
     upgrade.max_message_size(limit).max_frame_size(limit).on_upgrade(move |socket| async move {
-        serve(socket, steps, closed, &connection, &registration).await;
+        serve(socket, steps, replies, closed, &connection, &registration).await;
     })
 }
 
 async fn serve(
     socket: WebSocket,
-    steps: impl Stream<Item = Step>,
+    steps: impl Stream<Item = (Step, Arc<Stub>)>,
+    replies: mpsc::Sender<Script>,
     closed: oneshot::Receiver<()>,
     connection: &Connection,
     registration: &Registration,
@@ -120,14 +164,14 @@ async fn serve(
     // shortcut: a live `abort` waits behind a write the client never reads; reset and removal do not
     let exchange = async {
         tokio::select! {
-            end = read(&mut messages) => end,
+            end = read(&mut messages, state, connection, replies) => end,
             end = write(&mut sink, steps, state, connection) => end,
         }
     };
     // the race also interrupts a delay or a write
     let end = tokio::select! {
         biased;
-        _ = closed => End::Close(Some((GOING_AWAY, String::new()))),
+        _ = closed => going_away(),
         end = exchange => end,
     };
     // recorded before the close frame goes out, so a client that has seen it finds the event
@@ -158,11 +202,24 @@ async fn serve(
     .await;
 }
 
-/// Reads the client's messages until it ends the connection or breaks a limit.
-async fn read(messages: &mut SplitStream<WebSocket>) -> End {
+/// Answers the client's messages until it ends the connection or breaks a limit.
+async fn read(
+    messages: &mut SplitStream<WebSocket>,
+    state: &Shared,
+    connection: &Connection,
+    replies: mpsc::Sender<Script>,
+) -> End {
     loop {
         match messages.next().await {
-            // shortcut: client messages are only size-limited; match and record them with message stubs
+            Some(Ok(message @ (Message::Text(_) | Message::Binary(_)))) => {
+                let Some(reply) = receive(state, connection, message.into_data()).await else { continue };
+                match reply.map(|reply| replies.try_send(reply)) {
+                    // lets the writer take it before the next message is read
+                    Ok(Ok(())) => yield_now().await,
+                    Ok(Err(_)) => return End::Close(Some((TOO_MANY_PENDING, "too many pending replies".into()))),
+                    Err(end) => return end,
+                }
+            }
             Some(Ok(Message::Close(frame))) => {
                 return End::Peer(frame.map(|f| (f.code, f.reason.as_str().to_owned())));
             }
@@ -173,21 +230,53 @@ async fn read(messages: &mut SplitStream<WebSocket>) -> End {
     }
 }
 
+/// Matches and journals a message. `Some` is the reply to play, or how the failure to make one ends the socket.
+async fn receive(state: &Shared, connection: &Connection, data: Bytes) -> Option<Result<Script, End>> {
+    let request = message_request(state, connection, data).await;
+    // orders matching against reset and stub removal, as for a request
+    let _lifecycle = state.lifecycle.read().await;
+    if !state.streams.while_open(&connection.id, || ()) {
+        return Some(Err(going_away()));
+    }
+    let Found { stub, tied_with } = match state.engine.serve_message(&request, connection.id.clone()) {
+        Ok(found) => found,
+        Err(closest) => {
+            let hint = log::closest_hint(closest.as_ref());
+            log::request(&request, false, &format!("message: no matching stub{hint}"));
+            return None;
+        }
+    };
+    let id = stub.id.as_deref().unwrap_or_default();
+    match mock::encode(state, &stub, &request) {
+        Ok(Plan::Reply { steps }) => {
+            let tie = log::tie_warning(id, tied_with.as_deref());
+            log::request(&request, true, &format!("message: matched {id}{tie}"));
+            webhook::schedule(state, &stub, &request, mock::millis(&stub.respond, "delayMs"));
+            (!steps.is_empty()).then(|| Ok(Script::of(&stub, steps)))
+        }
+        other => {
+            let problem = other.err().unwrap_or_else(|| "its kind returned no reply".into());
+            log::request(&request, false, &format!("message: {id} failed: {problem}"));
+            Some(Err(End::Close(Some((STUB_FAILED, "the message stub failed".into())))))
+        }
+    }
+}
+
 /// Sends the steps until one ends the connection.
 async fn write(
     sink: &mut SplitSink<WebSocket, Message>,
-    steps: impl Stream<Item = Step>,
+    steps: impl Stream<Item = (Step, Arc<Stub>)>,
     state: &Shared,
     connection: &Connection,
 ) -> End {
     let mut steps = pin!(steps);
-    while let Some(step) = steps.next().await {
+    while let Some((step, stub)) = steps.next().await {
         match step {
             Step::Chunk { frame: (_, data), binary, .. } => {
-                let sent = sent_request(state, &connection.request, data.clone()).await;
-                let record = || connection.record(&state.engine, &sent, SocketEvent::Sent);
+                let sent = message_request(state, connection, Bytes::from(data.clone())).await;
+                let record = || connection.record(&state.engine, &sent, &stub, SocketEvent::Sent);
                 if !state.streams.while_open(&connection.id, record) {
-                    return End::Close(Some((GOING_AWAY, String::new())));
+                    return going_away();
                 }
                 if sink.send(message_of(data, binary)).await.is_err() {
                     return End::Abort;
@@ -200,6 +289,10 @@ async fn write(
     End::Abort
 }
 
+fn going_away() -> End {
+    End::Close(Some((GOING_AWAY, String::new())))
+}
+
 fn too_big() -> (u16, String) {
     (TOO_BIG, "message too big".into())
 }
@@ -208,10 +301,10 @@ fn close_of(status: Option<(u16, String)>) -> Message {
     Message::Close(status.map(|(code, reason)| CloseFrame { code, reason: reason.into() }))
 }
 
-/// The handshake with `data` as its body, parsed like a request's.
-async fn sent_request(state: &Shared, handshake: &Request, data: Vec<u8>) -> Arc<Request> {
-    let body = body::read(&state.registry, "", Bytes::from(data)).await;
-    Arc::new(Request { body, ..handshake.clone() })
+/// The handshake with a message as its body, parsed like a request's.
+async fn message_request(state: &Shared, connection: &Connection, data: Bytes) -> Arc<Request> {
+    let body = body::read(&state.registry, "", data).await;
+    Arc::new(Request { body, stream: Some(connection.id.clone()), ..(*connection.request).clone() })
 }
 
 fn message_of(data: Vec<u8>, binary: bool) -> Message {

@@ -75,10 +75,9 @@ pub(crate) async fn handle(State(s): State<Shared>, request: axum::extract::Requ
         Ok(Found { stub, tied_with }) => (stub, tied_with),
         Err(closest) => {
             let mut reply = json!({"error": "no matching stub", "path": req.path});
-            let mut hint = String::new();
-            if let Some(closest) = closest.map(|c| json!(c)) {
-                hint = format!(", closest stub: {closest}");
-                reply["closestStub"] = closest;
+            let hint = log::closest_hint(closest.as_ref());
+            if let Some(closest) = closest {
+                reply["closestStub"] = json!(closest);
             }
             log::request(&req, false, &format!("404 no matching stub{hint}"));
             return json_response(404, reply);
@@ -86,10 +85,7 @@ pub(crate) async fn handle(State(s): State<Shared>, request: axum::extract::Requ
     };
     let name = stub.name.as_deref().map(|n| format!(" '{n}'")).unwrap_or_default();
     let id = stub.id.as_deref().unwrap_or_default();
-    let tie = tied_with.map_or_else(String::new, |other| {
-        let other = other.id.as_deref().unwrap_or_default();
-        format!(" (warning: {other} matches equally well; {id} was registered first)")
-    });
+    let tie = log::tie_warning(id, tied_with.as_deref());
     log::request(&req, true, &format!("matched {id}{name}{tie}"));
     let mut response = respond(&s, &stub, &req, upgrade, lifecycle).await;
     if let Err(e) = registration::apply_response_headers(&stub.respond, response.headers_mut()) {
@@ -105,11 +101,10 @@ async fn respond(
     upgrade: Upgrade,
     lifecycle: tokio::sync::RwLockReadGuard<'_, ()>,
 ) -> Response {
-    let spec = &stub.respond;
-    let ms = |k: &str| Duration::from_millis(spec.get(k).and_then(Value::as_u64).unwrap_or(0));
-    let plan = (stub.encoder)(spec, req, s.response_ids.fetch_add(1, Ordering::Relaxed)).and_then(|plan| {
-        registration::check_plan(&plan)?;
-        Ok(plan)
+    let ms = |k| millis(&stub.respond, k);
+    let plan = encode(s, stub, req).and_then(|plan| match plan {
+        Plan::Reply { .. } => Err("this stub's kind returned a WebSocket reply to an HTTP request".into()),
+        plan => Ok(plan),
     });
     // before the first await: axum drops this future when the client leaves
     if plan.is_ok() {
@@ -147,11 +142,23 @@ async fn respond(
                 return response;
             };
             let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
-            let pacing = socket::Pacing { initial: ms("delayMs"), between: ms("chunkDelayMs") };
-            with_stream_id(socket::accept(s, upgrade, id.clone(), stub, req, open, pacing), &id)
+            with_stream_id(socket::accept(s, upgrade, id.clone(), stub, req, open), &id)
         }
+        Ok(Plan::Reply { .. }) => unreachable!("turned into an error above"),
         Err(e) => json_response(500, json!({"error": e})),
     }
+}
+
+/// Runs the stub's encoder for `req` and checks that its plan can be carried out.
+pub(crate) fn encode(s: &Shared, stub: &Stub, req: &Request) -> Result<Plan, String> {
+    let plan = (stub.encoder)(&stub.respond, req, s.response_ids.fetch_add(1, Ordering::Relaxed))?;
+    registration::check_plan(&plan)?;
+    Ok(plan)
+}
+
+/// The optional duration in field `key` of a `respond` object.
+pub(crate) fn millis(respond: &Value, key: &str) -> Duration {
+    Duration::from_millis(respond.get(key).and_then(Value::as_u64).unwrap_or(0))
 }
 
 fn with_stream_id(mut response: Response, id: &str) -> Response {
