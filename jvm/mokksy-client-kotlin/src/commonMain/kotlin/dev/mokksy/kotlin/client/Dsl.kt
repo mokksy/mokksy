@@ -1,5 +1,6 @@
 package dev.mokksy.kotlin.client
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
 import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.Duration as KDuration
@@ -26,7 +27,7 @@ public class StreamReply {
     public var finishReason: String? = null
     public var messageId: String? = null
     /** Collected in full when the stub is registered, so it must be finite; use [delayBetweenChunks] for timing. */
-    public var responseFlow: kotlinx.coroutines.flow.Flow<String>? = null
+    public var responseFlow: Flow<String>? = null
     public var delay: KDuration = ZERO
     public var delayBetweenChunks: KDuration = ZERO
 }

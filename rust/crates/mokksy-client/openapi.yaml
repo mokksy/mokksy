@@ -232,7 +232,8 @@ paths:
       operationId: listUnmatched
       summary: Requests that no stub matched
       description: >-
-        Assert that this list is empty to catch calls your test did not expect.
+        To catch calls your test did not expect, assert that this list is empty and that
+        `Mokksy-Journal-Dropped-Unmatched` is absent or 0; otherwise the journal may have dropped such a call.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"

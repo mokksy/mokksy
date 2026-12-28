@@ -12,7 +12,10 @@ import dev.mokksy.server.ServerBinary;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +24,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Control client for the Rust {@code mokksy}. All matching, streaming and journaling happen in
@@ -38,7 +42,7 @@ import java.util.List;
  */
 public final class MokksyServer implements Server {
   /** How long a waiting check without an explicit timeout waits. */
-  static final java.time.Duration DEFAULT_AWAIT = java.time.Duration.ofSeconds(5);
+  static final Duration DEFAULT_AWAIT = Duration.ofSeconds(5);
 
   private final Server server;
   private final HttpClient http;
@@ -70,7 +74,7 @@ public final class MokksyServer implements Server {
    * }</pre>
    */
   public MokksyServer scope() {
-    return new MokksyServer(server, http, java.util.UUID.randomUUID().toString());
+    return new MokksyServer(server, http, UUID.randomUUID().toString());
   }
 
   /** Starts a local server from the binary that {@link ServerBinary#path()} finds. */
@@ -142,7 +146,7 @@ public final class MokksyServer implements Server {
     while (end > 0 && baseUrl.charAt(end - 1) == '/') end--; // linear, unlike "/+$" (CodeQL java/polynomial-redos)
     var client = new MokksyServer(new Remote(baseUrl.substring(0, end)));
     var health = HttpRequest.newBuilder(URI.create(client.baseUrl() + "/__mokksy/health"))
-        .timeout(java.time.Duration.ofSeconds(5))
+        .timeout(Duration.ofSeconds(5))
         .build();
     var failure = "Cannot reach mokksy at " + baseUrl;
     try {
@@ -224,9 +228,9 @@ public final class MokksyServer implements Server {
   }
 
   /** Waits until a client has connected to the live stub at {@code path}; returns the handle that feeds it. */
-  public LiveStream awaitLiveStream(String path, java.time.Duration timeout) {
+  public LiveStream awaitLiveStream(String path, Duration timeout) {
     var deadline = System.nanoTime() + timeout.toNanos();
-    var id = java.util.regex.Pattern.compile("\"id\":\"([^\"]+)\"");
+    var id = Pattern.compile("\"id\":\"([^\"]+)\"");
     var query = "/__mokksy/streams?path=" + URLEncoder.encode(path, StandardCharsets.UTF_8);
     long remaining;
     while ((remaining = deadline - System.nanoTime()) > 0) {
@@ -273,7 +277,7 @@ public final class MokksyServer implements Server {
    *
    * @throws AssertionError listing the latest events when the timeout passes
    */
-  public Event awaitEvent(EventQuery query, java.time.Duration timeout) {
+  public Event awaitEvent(EventQuery query, Duration timeout) {
     return awaitEvents(query, 1, timeout).get(0);
   }
 
@@ -297,7 +301,7 @@ public final class MokksyServer implements Server {
    * @throws IllegalArgumentException if {@code count} is not positive
    * @throws AssertionError listing the latest events when the timeout passes
    */
-  public List<Event> awaitEvents(EventQuery query, int count, java.time.Duration timeout) {
+  public List<Event> awaitEvents(EventQuery query, int count, Duration timeout) {
     if (count < 1) throw new IllegalArgumentException("count must be positive, got " + count);
     requireNotNegative(timeout);
     var found = poll(query, count, timeout, false);
@@ -329,7 +333,7 @@ public final class MokksyServer implements Server {
    *
    * @throws AssertionError if one does, or if events that could meet the query were dropped from the journal
    */
-  public void verifyNoEvents(EventQuery query, java.time.Duration during) {
+  public void verifyNoEvents(EventQuery query, Duration during) {
     requireNotNegative(during);
     var found = poll(query, 1, during, true);
     if (!found.events().isEmpty() || !found.note().isEmpty()) {
@@ -361,7 +365,7 @@ public final class MokksyServer implements Server {
   /** Events, the journal's newest {@code seq}, and a line on dropped events, empty if none. */
   private record Found(List<Event> events, long lastSeq, String note) {}
 
-  private Found queryEvents(EventQuery query, long after, int limit, java.time.Duration timeout) {
+  private Found queryEvents(EventQuery query, long after, int limit, Duration timeout) {
     var r = sendWithin(request("POST", "/__mokksy/events/query", query.toJson(after, limit), timeout));
     if (r.statusCode() != 200) throw new IllegalStateException("Cannot query events: " + r.statusCode() + " " + r.body());
     var note = r.headers().firstValue("mokksy-journal-dropped-through")
@@ -383,8 +387,8 @@ public final class MokksyServer implements Server {
     } catch (TimeoutException e) {
       pending.cancel(true);
       throw new AssertionError(late, e);
-    } catch (java.util.concurrent.ExecutionException e) {
-      if (e.getCause() instanceof java.net.http.HttpTimeoutException) throw new AssertionError(late, e.getCause());
+    } catch (ExecutionException e) {
+      if (e.getCause() instanceof HttpTimeoutException) throw new AssertionError(late, e.getCause());
       throw new IllegalStateException(e.getCause());
     } catch (InterruptedException e) {
       pending.cancel(true);
@@ -393,9 +397,9 @@ public final class MokksyServer implements Server {
     }
   }
 
-  /** How long one request of a wait may take: what is left of it, and at least a second to get the last answer. */
-  static java.time.Duration within(long remainingNanos) {
-    return java.time.Duration.ofNanos(Math.max(remainingNanos, TimeUnit.SECONDS.toNanos(1)));
+  /** How long one request of a wait may take: what is left of the wait, plus a second to get the last answer. */
+  static Duration within(long remainingNanos) {
+    return Duration.ofNanos(Math.max(remainingNanos + TimeUnit.SECONDS.toNanos(1), 1));
   }
 
   /** Pauses between two requests of a wait, never past its deadline. */
@@ -412,7 +416,7 @@ public final class MokksyServer implements Server {
    * Queries until {@code count} events meet the query or the timeout passed before the last query; with
    * {@code stopOnDrop}, also until events are dropped.
    */
-  private Found poll(EventQuery query, int count, java.time.Duration timeout, boolean stopOnDrop) {
+  private Found poll(EventQuery query, int count, Duration timeout, boolean stopOnDrop) {
     var deadline = System.nanoTime() + timeout.toNanos();
     var cursor = query.afterSeq();
     var note = "";
@@ -436,7 +440,7 @@ public final class MokksyServer implements Server {
     List<Event> events;
     try {
       events = queryEvents(EventQuery.any(), 0, 0, within(0)).events();
-    } catch (AssertionError e) {
+    } catch (AssertionError | RuntimeException e) { // must not replace the failure this explains
       return "the events could not be listed";
     }
     if (events.isEmpty()) return "no events were recorded";
@@ -474,11 +478,11 @@ public final class MokksyServer implements Server {
 
   /** Serves the agent card at {@code <prefix>/.well-known/agent-card.json}. */
   public RegisteredStub agentCard(String prefix, String cardJson) {
-    return agentCard(prefix, cardJson, java.time.Duration.ZERO);
+    return agentCard(prefix, cardJson, Duration.ZERO);
   }
 
   /** Like {@link #agentCard(String, String)}, answering after {@code delay}. */
-  public RegisteredStub agentCard(String prefix, String cardJson, java.time.Duration delay) {
+  public RegisteredStub agentCard(String prefix, String cardJson, Duration delay) {
     return register("{\"method\":\"GET\",\"path\":" + Json.str(prefix + "/.well-known/agent-card.json")
         + ",\"respond\":{\"kind\":\"raw\"" + (delay.toMillis() != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
         + ",\"body\":" + Json.str(cardJson) + "}}");
@@ -549,22 +553,22 @@ public final class MokksyServer implements Server {
   }
 
   /** As {@link #requestsOf(String)}; with a {@code timeout}, a server that does not answer fails the check. */
-  HttpResponse<String> requestsOf(String stubId, java.time.Duration timeout) {
-    var encoded = java.net.URLEncoder.encode(stubId, java.nio.charset.StandardCharsets.UTF_8);
+  HttpResponse<String> requestsOf(String stubId, Duration timeout) {
+    var encoded = URLEncoder.encode(stubId, StandardCharsets.UTF_8);
     var r = sendWithin(request("GET", "/__mokksy/requests?stub=" + encoded, null, timeout));
     if (r.statusCode() != 200) throw new IllegalStateException("Cannot read requests: " + r.statusCode() + " " + r.body());
     return r;
   }
 
   /** The {@code /unmatched} reply for one closest stub. */
-  HttpResponse<String> nearMisses(String closestStubId, java.time.Duration timeout) {
+  HttpResponse<String> nearMisses(String closestStubId, Duration timeout) {
     var path = "/__mokksy/unmatched?stub=" + URLEncoder.encode(closestStubId, StandardCharsets.UTF_8);
     var r = sendWithin(request("GET", path, null, timeout));
     if (r.statusCode() != 200) throw new IllegalStateException("Cannot read " + path + ": " + r.statusCode() + " " + r.body());
     return r;
   }
 
-  static void requireNotNegative(java.time.Duration timeout) {
+  static void requireNotNegative(Duration timeout) {
     if (timeout.isNegative()) throw new IllegalArgumentException("timeout must not be negative, got " + timeout);
   }
 
@@ -610,7 +614,7 @@ public final class MokksyServer implements Server {
     }
   }
 
-  private HttpRequest request(String method, String path, String body, java.time.Duration timeout) {
+  private HttpRequest request(String method, String path, String body, Duration timeout) {
     var filter = scope == null ? "" : (path.contains("?") ? "&" : "?") + "scope=" + scope;
     var builder = HttpRequest.newBuilder(URI.create(server.baseUrl() + path + filter));
     if (timeout != null) builder.timeout(timeout);

@@ -3,6 +3,7 @@ package dev.mokksy.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.mokksy.server.ServerBinary;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -14,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,11 +65,11 @@ class LocalServerTest {
   }
 
   @Test
-  @org.junit.jupiter.api.Timeout(60)
+  @Timeout(60)
   void aServerLeftRunningDiesWithItsJvm() throws Exception {
     // [JAVA-14]
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    var child = new ProcessBuilder(java, "-Dmokksy.bin=" + dev.mokksy.server.ServerBinary.path(), "-cp",
+    var child = new ProcessBuilder(java, "-Dmokksy.bin=" + ServerBinary.path(), "-cp",
         System.getProperty("java.class.path"), Forgetful.class.getName())
         .redirectError(ProcessBuilder.Redirect.INHERIT)
         .start();

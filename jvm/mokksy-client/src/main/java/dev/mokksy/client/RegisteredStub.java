@@ -1,5 +1,6 @@
 package dev.mokksy.client;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -80,7 +81,7 @@ public final class RegisteredStub {
    * @throws IllegalArgumentException if {@code times} is negative
    * @throws AssertionError like {@link #verify(int)} when the timeout passes
    */
-  public void awaitRequests(int times, java.time.Duration timeout) {
+  public void awaitRequests(int times, Duration timeout) {
     if (times < 0) throw new IllegalArgumentException("times must be non-negative, got " + times);
     MokksyServer.requireNotNegative(timeout);
     var deadline = System.nanoTime() + timeout.toNanos();
@@ -94,7 +95,7 @@ public final class RegisteredStub {
     }
   }
 
-  private AssertionError mismatch(int actual, int times, java.time.Duration timeout) {
+  private AssertionError mismatch(int actual, int times, Duration timeout) {
     String near;
     try {
       var r = server.nearMisses(id, timeout);
@@ -102,7 +103,9 @@ public final class RegisteredStub {
       near = (misses.isEmpty()
           ? "no unmatched request came close to this stub"
           : "Unmatched requests that came closest:\n" + misses) + MokksyServer.droppedNote(r);
-    } catch (AssertionError stalled) {
+    } catch (AssertionError | RuntimeException e) {
+      if (timeout == null) throw e;
+      // after a wait, a failed lookup must not hide the failed count
       near = "the unmatched requests could not be listed";
     }
     var who = name == null ? id : id + " (" + name + ")";

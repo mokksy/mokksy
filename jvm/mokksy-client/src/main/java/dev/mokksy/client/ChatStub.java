@@ -2,6 +2,7 @@ package dev.mokksy.client;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shared builder of the OpenAI chat-completions and Anthropic messages stubs; see
@@ -66,7 +67,7 @@ public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> implements
   /** Answers any request; priority 1 wins against an equally specific reply. */
   @Override
   public RegisteredStub replyError(int status, String body, String contentType) {
-    return send("raw", rawFields(status, body, contentType, java.util.Map.of()), "", 1, List.of(ANY_POST));
+    return send("raw", rawFields(status, body, contentType, Map.of()), "", 1, List.of(ANY_POST));
   }
 
   @Override

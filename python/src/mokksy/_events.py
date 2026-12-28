@@ -1,3 +1,4 @@
+import copy
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -84,7 +85,7 @@ class EventQuery:
         """Requires the body value at `path`, a JSON pointer as on a stub, to equal `value`; rejects `None`."""
         if value is None:
             raise ValueError("match_equals cannot match JSON null: the server reads `equals: null` as absent")
-        return self._matching({"path": path, "equals": value})
+        return self._matching({"path": path, "equals": copy.deepcopy(value)})  # the caller may change it later
 
     def match_contains(self, path: str, text: str) -> Self:
         """Requires the (stringified) body value at `path` to contain `text`."""
@@ -123,7 +124,7 @@ class EventQuery:
         if self._stub is not None:
             body["stub"] = self._stub
         if self._match:
-            body["match"] = [*self._match]
+            body["match"] = [*copy.deepcopy(self._match)]
         return body
 
     def filter(self, events: Sequence[Event]) -> list[Event]:
@@ -151,14 +152,13 @@ def event_lines(events: Sequence[Event]) -> str:
 
 
 def within[T](remaining: float, request: Callable[[float], T]) -> T:
-    """Runs one request of a wait, giving it what is left of the wait and at least a second to get the last answer.
+    """Runs one request of a wait, giving it what is left of the wait plus a second to get the last answer.
 
     A server that does not answer in time fails the check.
     """
     try:
-        # shortcut: httpx timeouts are per phase/read, so a trickling server can exceed this; upgrade to a watchdog
-        # thread if that matters. Clamped: huge values overflow.
-        return request(min(max(remaining, 1.0), 3600))
+        # clamped: huge values overflow
+        return request(min(max(remaining + 1.0, 0.001), 3600))
     except MokksyError as e:
         if isinstance(e.__cause__, httpx.TimeoutException):
             raise AssertionError("The server did not answer in time") from e  # noqa: TRY004 - a failed check

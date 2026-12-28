@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from typing import Literal, Protocol, Self
 
 from mokksy._duration import to_ms
+from mokksy._errors import MokksyError
 from mokksy._events import DEFAULT_AWAIT, pause, within
 from mokksy._journal import RecordedRequest, describe_misses
 from mokksy._json import JsonValue
@@ -86,10 +87,10 @@ class RegisteredStub:
             if actual >= times:
                 return
             if sent_at >= deadline:
-                # a server that stalls here must not hide the failed count
+                # a lookup that fails here must not hide the failed count
                 try:
                     near_misses = within(0, lambda t: self._admin.unmatched_with_note(self._id, t))
-                except AssertionError:
+                except (AssertionError, MokksyError):
                     near_misses = None
                 raise self._mismatch(actual, times, near_misses)
             pause(deadline)

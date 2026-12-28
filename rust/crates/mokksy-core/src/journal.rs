@@ -106,10 +106,11 @@ impl JournalEntry {
         let closest = self.closest_stub.as_ref().map_or(0, |c| {
             c.id.len() + c.name.as_ref().map_or(0, String::len) + c.failed.iter().map(String::len).sum::<usize>()
         });
+        let stub = self.matched_stub.as_ref().map_or(0, String::len);
         let scope = req.scope.as_ref().map_or(0, String::len);
         let headers: usize = req.headers.iter().map(|(k, v)| k.len() + v.len()).sum();
         let query = req.query.as_ref().map_or(0, String::len);
-        req.method.len() + req.path.len() + query + scope + headers + body + parsed + closest
+        req.method.len() + req.path.len() + query + scope + headers + body + parsed + stub + closest
     }
 }
 
@@ -122,8 +123,8 @@ impl JournalEntry {
 #[derive(Debug, Clone, Copy)]
 pub struct JournalLimits {
     pub max_entries: usize,
-    /// Estimated bytes kept: the body and its parsed or text copy, the request line, headers, scope and, for a miss,
-    /// the closest stub's failed conditions.
+    /// Estimated bytes kept: the body and its parsed or text copy, the request line, headers, scope, the matched stub's ID and,
+    /// for a miss, the closest stub's failed conditions.
     pub max_bytes: usize,
 }
 
@@ -377,6 +378,16 @@ mod limit_tests {
         let closest = ClosestStub { id: "s".into(), name: None, failed: vec!["x".repeat(600)] };
         for path in ["/a", "/b"] {
             journal.record(&request(path, None), None, Some(closest.clone()), None);
+        }
+        assert_eq!(paths(&journal), ["/b"]);
+    }
+
+    #[test]
+    fn the_matched_stub_id_counts_against_the_byte_limit() {
+        // [SRV-150]
+        let journal = journal(usize::MAX, 1000);
+        for path in ["/a", "/b"] {
+            journal.record(&request(path, None), Some("s".repeat(600)), None, None);
         }
         assert_eq!(paths(&journal), ["/b"]);
     }

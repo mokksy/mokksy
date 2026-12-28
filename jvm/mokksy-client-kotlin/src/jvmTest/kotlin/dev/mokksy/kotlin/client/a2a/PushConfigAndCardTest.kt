@@ -1,5 +1,6 @@
 package dev.mokksy.kotlin.client.a2a
 
+import dev.mokksy.a2a.models.TaskPushNotificationConfig
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -17,7 +18,7 @@ internal class PushConfigAndCardTest : AbstractTest() {
 
         val reply =
             client.createTaskPushNotificationConfig(
-                dev.mokksy.a2a.models.TaskPushNotificationConfig("tid_1", "https://example.com/hook"),
+                TaskPushNotificationConfig("tid_1", "https://example.com/hook"),
             )
 
         reply.result?.id shouldBe "cfg_1"

@@ -129,3 +129,52 @@ test("a stalled near miss lookup still reports the count", () => fakeServer(true
   await assert.rejects(stub.awaitRequests(1, 100),
     (e: Error) => e instanceof AssertionError && /expected 1; the unmatched requests could not be listed/.test(e.message));
 }));
+
+test("a slow server cannot stretch a wait past a second after its timeout", async () => {
+  // [CLIENT-80, CLIENT-81]
+  const slow = createServer((request, response) => {
+    request.resume();
+    setTimeout(() => response.writeHead(200, { "mokksy-journal-last-seq": "0" }).end("[]"), 600);
+  });
+  slow.listen(0, "127.0.0.1");
+  await once(slow, "listening");
+  const mokksy = new MokksyClient(`http://127.0.0.1:${(slow.address() as AddressInfo).port}`);
+  try {
+    for (const wait of [() => mokksy.awaitEvent(EventQuery.any(), 50), () => mokksy.verifyNoEvents(EventQuery.any(), 50)]) {
+      const started = performance.now();
+      await assert.rejects(wait(), AssertionError);
+      assert.ok(performance.now() - started < 1_500, `took ${performance.now() - started}ms`);
+    }
+  } finally {
+    slow.closeAllConnections();
+    slow.close();
+  }
+});
+
+test("a large result does not break a wait", async () => {
+  // [CLIENT-80]
+  const entry = { type: "request", method: "POST", path: "/p", headers: {}, receivedAtMs: 1, body: null };
+  const body = JSON.stringify(Array.from({ length: 150_000 }, (_, i) => ({ ...entry, seq: i + 1 })));
+  const large = createServer((request, response) => {
+    request.resume();
+    response.writeHead(200, { "mokksy-journal-last-seq": "150000" }).end(body);
+  });
+  large.listen(0, "127.0.0.1");
+  await once(large, "listening");
+  try {
+    const mokksy = new MokksyClient(`http://127.0.0.1:${(large.address() as AddressInfo).port}`);
+    const events = await mokksy.awaitEvents(EventQuery.any().where(() => true), 2);
+    assert.deepEqual(events.map((e) => e.seq), [1, 2]);
+  } finally {
+    large.closeAllConnections();
+    large.close();
+  }
+});
+
+test("a query does not share its matcher values", () => {
+  // [CLIENT-80]
+  const codes = ["EUR"];
+  const query = EventQuery.any().matchEquals("/codes", codes);
+  codes.push("USD");
+  assert.deepEqual(query.toWire(0, 0), { afterSeq: 0, match: [{ path: "/codes", equals: ["EUR"] }] });
+});

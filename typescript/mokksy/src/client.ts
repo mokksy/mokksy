@@ -295,7 +295,7 @@ export class MokksyClient implements StubAdmin {
       const message = `${what} within ${timeout}ms; ${await this.#latestEvents()}${note}`;
       throw new AssertionError({ message, actual: events.length, expected: count, operator: "awaitEvents" });
     }
-    return events.slice(0, count);
+    return events;
   }
 
   /** Fails on another count of events, or if events that could meet the query were dropped from the journal. */
@@ -367,7 +367,10 @@ export class MokksyClient implements StubAdmin {
       const sentAt = performance.now();
       const found = await within(deadline - sentAt,
         (signal) => this.#queryEvents(query, cursor, count - events.length, signal));
-      events.push(...found.events);
+      for (const event of found.events) {
+        if (events.length >= count) break;
+        events.push(event);
+      }
       // a later query starts past the drop and no longer reports it
       note ||= found.note;
       if (events.length >= count || (stopOnDrop && note !== "") || sentAt >= deadline) return { events, note };

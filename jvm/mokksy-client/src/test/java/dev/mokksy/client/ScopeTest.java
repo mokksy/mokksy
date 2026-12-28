@@ -7,12 +7,24 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.errors.NotFoundException;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ScopeTest {
   static MokksyServer mokksy;
@@ -92,11 +104,11 @@ class ScopeTest {
   }
 
   @Test
-  @org.junit.jupiter.api.Timeout(10)
+  @Timeout(10)
   void pollingDeadlineIncludesAStalledResponseBody() throws Exception {
     // [CLIENT-62]
-    var http = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-    var release = new java.util.concurrent.CountDownLatch(1);
+    var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    var release = new CountDownLatch(1);
     http.createContext("/__mokksy/health", exchange -> {
       exchange.sendResponseHeaders(200, -1);
       exchange.close();
@@ -121,25 +133,25 @@ class ScopeTest {
     }
   }
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.EnumSource(HttpStub.Method.class)
+  @ParameterizedTest
+  @EnumSource(HttpStub.Method.class)
   void genericStubMatchesTheRegisteredMethod(HttpStub.Method method) throws Exception {
     // [CLIENT-26, SRV-72]
     try (var scope = mokksy.scope()) {
       var stub = scope.stub(method, "/items")
-          .reply(new HttpStub.BodyStatus(201), "created", "text/plain", java.util.Map.of("Location", "/items/42"));
-      var uri = java.net.URI.create(scope.baseUrl() + "/items");
-      var http = java.net.http.HttpClient.newHttpClient();
-      var request = java.net.http.HttpRequest.newBuilder(uri)
-          .method(method.name(), java.net.http.HttpRequest.BodyPublishers.noBody()).build();
-      var reply = http.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+          .reply(new HttpStub.BodyStatus(201), "created", "text/plain", Map.of("Location", "/items/42"));
+      var uri = URI.create(scope.baseUrl() + "/items");
+      var http = HttpClient.newHttpClient();
+      var request = HttpRequest.newBuilder(uri)
+          .method(method.name(), HttpRequest.BodyPublishers.noBody()).build();
+      var reply = http.send(request, HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(201);
       assertThat(reply.headers().firstValue("location")).contains("/items/42");
       assertThat(reply.headers().firstValue("content-type")).contains("text/plain");
       assertThat(reply.body()).isEqualTo(method == HttpStub.Method.HEAD ? "" : "created");
-      var wrongMethod = java.net.http.HttpRequest.newBuilder(uri)
-          .method(method == HttpStub.Method.POST ? "GET" : "POST", java.net.http.HttpRequest.BodyPublishers.noBody()).build();
-      assertThat(http.send(wrongMethod, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(404);
+      var wrongMethod = HttpRequest.newBuilder(uri)
+          .method(method == HttpStub.Method.POST ? "GET" : "POST", HttpRequest.BodyPublishers.noBody()).build();
+      assertThat(http.send(wrongMethod, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(404);
       assertThat(stub.matchCount()).isEqualTo(1);
       assertThat(stub.remove()).isTrue();
     }
@@ -150,8 +162,8 @@ class ScopeTest {
     // [JAVA-15]
     try (var scope = mokksy.scope()) {
       scope.stub(HttpStub.Method.GET, "/items").replyHeader("Location", "/items/42").replyJson(201, "{\"id\":\"42\"}");
-      var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(scope.baseUrl() + "/items")).build();
-      var reply = java.net.http.HttpClient.newHttpClient().send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+      var request = HttpRequest.newBuilder(URI.create(scope.baseUrl() + "/items")).build();
+      var reply = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(201);
       assertThat(reply.headers().firstValue("content-type")).contains("application/json");
       assertThat(reply.headers().firstValue("location")).contains("/items/42");
@@ -193,10 +205,10 @@ class ScopeTest {
     // [CLIENT-61]
     try (var scope = mokksy.scope()) {
       scope.stream("/events").replyLive();
-      var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(scope.baseUrl() + "/events"))
-          .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
-      var response = java.net.http.HttpClient.newHttpClient()
-          .sendAsync(request, java.net.http.HttpResponse.BodyHandlers.ofLines());
+      var request = HttpRequest.newBuilder(URI.create(scope.baseUrl() + "/events"))
+          .POST(HttpRequest.BodyPublishers.noBody()).build();
+      var response = HttpClient.newHttpClient()
+          .sendAsync(request, HttpResponse.BodyHandlers.ofLines());
 
       var live = scope.awaitLiveStream("/events", Duration.ofSeconds(5));
       live.chunk("hello");
@@ -212,9 +224,9 @@ class ScopeTest {
     try (var scope = mokksy.scope()) {
       scope.stream("/broken").replyError(418, "short and stout", "text/plain");
 
-      var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(scope.baseUrl() + "/broken"))
-          .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
-      var reply = java.net.http.HttpClient.newHttpClient().send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+      var request = HttpRequest.newBuilder(URI.create(scope.baseUrl() + "/broken"))
+          .POST(HttpRequest.BodyPublishers.noBody()).build();
+      var reply = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
 
       assertThat(reply.statusCode()).isEqualTo(418);
       assertThat(reply.body()).isEqualTo("short and stout");
@@ -226,7 +238,7 @@ class ScopeTest {
   void removingAGoneStubReturnsFalse() {
     // [CLIENT-32]
     try (var scope = mokksy.scope()) {
-      var stub = scope.openai().chat().model("gpt-" + java.util.UUID.randomUUID()).replyText("x");
+      var stub = scope.openai().chat().model("gpt-" + UUID.randomUUID()).replyText("x");
 
       assertThat(stub.remove()).isTrue();
       assertThat(stub.remove()).isFalse();
@@ -236,15 +248,15 @@ class ScopeTest {
   @Test
   void closingAScopeRemovesItsStubsAndLeavesTheServerRunning() throws Exception {
     // [CLIENT-51]
-    var model = "gpt-" + java.util.UUID.randomUUID();
+    var model = "gpt-" + UUID.randomUUID();
     var scope = mokksy.scope();
     var stub = scope.openai().chat().model(model).replyText("x");
 
     scope.close();
 
     assertThat(stub.remove()).isFalse();
-    var health = java.net.http.HttpRequest.newBuilder(java.net.URI.create(mokksy.baseUrl() + "/__mokksy/health")).build();
-    var response = java.net.http.HttpClient.newHttpClient().send(health, java.net.http.HttpResponse.BodyHandlers.discarding());
+    var health = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/__mokksy/health")).build();
+    var response = HttpClient.newHttpClient().send(health, HttpResponse.BodyHandlers.discarding());
     assertThat(response.statusCode()).isEqualTo(200);
   }
 }

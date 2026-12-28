@@ -127,7 +127,7 @@ jobs:
         uses: codacy/codacy-coverage-reporter-action@v1.3.0
         with:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
-          coverage-reports: jvm/build/reports/kover/report.xml
+          coverage-reports: jvm/build/reports/kover/report.xml,jvm/mokksy-client/build/reports/jacoco/test/jacocoTestReport.xml,jvm/mokksy-server/build/reports/jacoco/test/jacocoTestReport.xml
 
       - name: Upload coverage reports to Codecov
         if: ${{ !cancelled() }}
@@ -135,8 +135,8 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           slug: mokksy/mokksy
-          directory: ./jvm/build/reports/kover
-          files: report.xml
+          files: jvm/build/reports/kover/report.xml,jvm/mokksy-client/build/reports/jacoco/test/jacocoTestReport.xml,jvm/mokksy-server/build/reports/jacoco/test/jacocoTestReport.xml
+          disable_search: true
 
       - name: Upload test results to Codecov
         if: ${{ !cancelled() }}

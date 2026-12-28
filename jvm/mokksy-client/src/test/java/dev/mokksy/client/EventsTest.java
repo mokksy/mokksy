@@ -3,13 +3,19 @@ package dev.mokksy.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,7 +72,7 @@ class EventsTest {
   void awaitEventReturnsALaterArrivalAndListsWhatCameOnTimeout() throws Exception {
     // [CLIENT-80]
     var sent = CompletableFuture.runAsync(() -> http.sendAsync(request(pay, "{}"), HttpResponse.BodyHandlers.ofString()).join(),
-        CompletableFuture.delayedExecutor(100, java.util.concurrent.TimeUnit.MILLISECONDS));
+        CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS));
     assertThat(mokksy.awaitEvent(EventQuery.request(pay), LONG).request().path()).isEqualTo(pay);
     sent.join();
 
@@ -92,9 +98,9 @@ class EventsTest {
   }
 
   /** A server whose event queries report a drop and no event, or stall. */
-  private static com.sun.net.httpserver.HttpServer eventsServer(java.util.concurrent.atomic.AtomicInteger queries,
-      java.util.concurrent.CountDownLatch stall) throws Exception {
-    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+  private static HttpServer eventsServer(AtomicInteger queries,
+      CountDownLatch stall) throws Exception {
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext("/", exchange -> {
       var path = exchange.getRequestURI().getPath();
       var body = "[]";
@@ -114,7 +120,7 @@ class EventsTest {
         exchange.getResponseHeaders().add("Mokksy-Journal-Last-Seq", "8");
         exchange.getResponseHeaders().add("Mokksy-Journal-Dropped-Through", "4");
       }
-      var bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      var bytes = body.getBytes(StandardCharsets.UTF_8);
       exchange.sendResponseHeaders(status, bytes.length);
       if (stalled) {
         // headers arrive, the body does not
@@ -135,7 +141,7 @@ class EventsTest {
   @Test
   void droppedEventsFailCountsButNotWaiting() throws Exception {
     // [CLIENT-80, CLIENT-81]
-    var server = eventsServer(new java.util.concurrent.atomic.AtomicInteger(), null);
+    var server = eventsServer(new AtomicInteger(), null);
     try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       assertThat(client.awaitEvent(EventQuery.any(), LONG).seq()).isEqualTo(9);
       assertThatThrownBy(() -> client.verifyNoEvents(EventQuery.any(), SHORT))
@@ -152,8 +158,8 @@ class EventsTest {
   @Test
   void aStalledServerFailsAWaitInsteadOfHangingIt() throws Exception {
     // [CLIENT-80, CLIENT-81, CLIENT-82]
-    var release = new java.util.concurrent.CountDownLatch(1);
-    var server = eventsServer(new java.util.concurrent.atomic.AtomicInteger(), release);
+    var release = new CountDownLatch(1);
+    var server = eventsServer(new AtomicInteger(), release);
     try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       var started = System.nanoTime();
       assertThatThrownBy(() -> client.awaitEvent(EventQuery.any(), SHORT)).isInstanceOf(AssertionError.class);
@@ -166,10 +172,76 @@ class EventsTest {
   }
 
   @Test
+  void aSlowServerCannotStretchAWaitPastASecondAfterItsTimeout() throws Exception {
+    // [CLIENT-80, CLIENT-81]
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/", exchange -> {
+      if (exchange.getRequestURI().getPath().equals("/__mokksy/events/query")) {
+        try {
+          Thread.sleep(600);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+        exchange.getResponseHeaders().add("Mokksy-Journal-Last-Seq", "0");
+      }
+      var bytes = "[]".getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(200, bytes.length);
+      exchange.getResponseBody().write(bytes);
+      exchange.close();
+    });
+    server.start();
+    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+      var bound = Duration.ofMillis(1500);
+      var started = System.nanoTime();
+      assertThatThrownBy(() -> client.awaitEvent(EventQuery.any(), SHORT)).isInstanceOf(AssertionError.class);
+      assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(bound);
+      started = System.nanoTime();
+      assertThatThrownBy(() -> client.verifyNoEvents(EventQuery.any(), SHORT)).isInstanceOf(AssertionError.class);
+      assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(bound);
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void aFailedLookupForTheMessageDoesNotReplaceTheAssertion() throws Exception {
+    // [CLIENT-80, CLIENT-82]
+    var queries = new AtomicInteger();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/", exchange -> {
+      var status = switch (exchange.getRequestURI().getPath()) {
+        case "/__mokksy/stubs" -> 201;
+        case "/__mokksy/unmatched" -> 500;
+        case "/__mokksy/events/query" -> queries.incrementAndGet() == 1 ? 200 : 500;
+        default -> 200;
+      };
+      var bytes = (status == 201 ? "{\"id\":\"s\"}" : "[]").getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().add("x-mokksy-count", "0");
+      exchange.getResponseHeaders().add("Mokksy-Journal-Last-Seq", "0");
+      exchange.sendResponseHeaders(status, bytes.length);
+      exchange.getResponseBody().write(bytes);
+      exchange.close();
+    });
+    server.start();
+    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+      assertThatThrownBy(() -> client.awaitEvent(EventQuery.any(), Duration.ZERO))
+          .isInstanceOf(AssertionError.class)
+          .hasMessageContaining("No event any event")
+          .hasMessageContaining("could not be listed");
+      var stub = client.register("{}");
+      assertThatThrownBy(() -> stub.awaitRequests(1, Duration.ZERO))
+          .isInstanceOf(AssertionError.class)
+          .hasMessageContaining("expected 1; the unmatched requests could not be listed");
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
   void aStalledNearMissLookupStillReportsTheCount() throws Exception {
     // [CLIENT-82]
-    var release = new java.util.concurrent.CountDownLatch(1);
-    var server = eventsServer(new java.util.concurrent.atomic.AtomicInteger(), release);
+    var release = new CountDownLatch(1);
+    var server = eventsServer(new AtomicInteger(), release);
     try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       var stub = client.register("{}");
       assertThatThrownBy(() -> stub.awaitRequests(1, SHORT))
@@ -230,7 +302,7 @@ class EventsTest {
     // [CLIENT-80]
     post(pay, "{\"n\":1}");
     var later = CompletableFuture.runAsync(() -> http.sendAsync(request(pay, "{\"n\":2}"), HttpResponse.BodyHandlers.ofString()).join(),
-        CompletableFuture.delayedExecutor(100, java.util.concurrent.TimeUnit.MILLISECONDS));
+        CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS));
 
     assertThat(mokksy.awaitEvents(EventQuery.request(pay), 2)).extracting(e -> e.request().body("/n")).containsExactly("1", "2");
     later.join();
@@ -254,5 +326,39 @@ class EventsTest {
     mokksy.verifyOrder(EventQuery.request(pay), second);
     assertThatThrownBy(() -> mokksy.verifyOrder(second, EventQuery.request(pay)))
         .isInstanceOf(AssertionError.class);
+  }
+
+  @Test
+  void negativeCountsAreRejected() {
+    // [CLIENT-81, CLIENT-82]
+    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"respond\":{\"kind\":\"raw\"}}");
+    assertThatThrownBy(() -> mokksy.verifyEvents(EventQuery.any(), -1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> stub.awaitRequests(-1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> stub.awaitRequests(1, Duration.ofMillis(-1))).isInstanceOf(IllegalArgumentException.class);
+    stub.awaitRequests(0);
+  }
+
+  @Test
+  void aQueryDescribesItsConditions() throws Exception {
+    // [CLIENT-80]
+    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"respond\":{\"kind\":\"raw\"}}");
+    post(pay, "{}");
+    var first = mokksy.awaitEvent(EventQuery.any());
+    var query = EventQuery.request(pay).stub(stub).after(first).matchContains("/note", "x").where(e -> true);
+
+    assertThat(query).hasToString("request " + pay + " served by " + stub.id() + " after #" + first.seq()
+        + " matching {\"path\":\"/note\",\"contains\":\"x\"} with a custom condition");
+  }
+
+  @Test
+  void anInterruptedWaitStopsAndKeepsTheInterrupt() {
+    // [CLIENT-80]
+    Thread.currentThread().interrupt();
+    try {
+      assertThatThrownBy(() -> mokksy.awaitEvent(EventQuery.any(), LONG)).isInstanceOf(IllegalStateException.class);
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      Thread.interrupted();
+    }
   }
 }

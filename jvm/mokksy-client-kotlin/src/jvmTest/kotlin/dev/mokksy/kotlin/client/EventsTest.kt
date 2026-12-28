@@ -165,6 +165,70 @@ internal class EventsTest {
     }
 
     @Test
+    suspend fun `a slow server cannot stretch a wait past a second after its timeout`() {
+        // [CLIENT-80, CLIENT-81]
+        val slow = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        slow.createContext("/") { exchange ->
+            if (exchange.requestURI.path == "/__mokksy/events/query") {
+                Thread.sleep(600)
+                exchange.responseHeaders.add("Mokksy-Journal-Last-Seq", "0")
+            }
+            val bytes = "[]".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.write(bytes)
+            exchange.close()
+        }
+        slow.start()
+        try {
+            MokksyServer.connect("http://127.0.0.1:${slow.address.port}").use { mokksy ->
+                var started = TimeSource.Monotonic.markNow()
+                shouldThrow<AssertionError> { mokksy.awaitEvent(EventQuery.any(), 100.milliseconds) }
+                started.elapsedNow() shouldBeLessThan 1500.milliseconds
+                started = TimeSource.Monotonic.markNow()
+                shouldThrow<AssertionError> { mokksy.verifyNoEvents(EventQuery.any(), 100.milliseconds) }
+                started.elapsedNow() shouldBeLessThan 1500.milliseconds
+            }
+        } finally {
+            slow.stop(0)
+        }
+    }
+
+    @Test
+    suspend fun `a failed lookup for the message does not replace the assertion`() {
+        // [CLIENT-80, CLIENT-82]
+        val queries = AtomicInteger()
+        val failing = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        failing.createContext("/") { exchange ->
+            val status =
+                when (exchange.requestURI.path) {
+                    "/__mokksy/stubs" -> 201
+                    "/__mokksy/unmatched" -> 500
+                    "/__mokksy/events/query" -> if (queries.incrementAndGet() == 1) 200 else 500
+                    else -> 200
+                }
+            val bytes = (if (status == 201) """{"id":"s"}""" else "[]").toByteArray()
+            exchange.responseHeaders.add("x-mokksy-count", "0")
+            exchange.responseHeaders.add("Mokksy-Journal-Last-Seq", "0")
+            exchange.sendResponseHeaders(status, bytes.size.toLong())
+            exchange.responseBody.write(bytes)
+            exchange.close()
+        }
+        failing.start()
+        try {
+            MokksyServer.connect("http://127.0.0.1:${failing.address.port}").use { mokksy ->
+                val noEvent = shouldThrow<AssertionError> { mokksy.awaitEvent(EventQuery.any(), 0.seconds) }
+                noEvent.message shouldContain "No event any event"
+                noEvent.message shouldContain "could not be listed"
+                val stub = mokksy.register("{}")
+                shouldThrow<AssertionError> { stub.awaitRequests(1, 0.seconds) }
+                    .message shouldContain "expected 1; the unmatched requests could not be listed"
+            }
+        } finally {
+            failing.stop(0)
+        }
+    }
+
+    @Test
     suspend fun `a stalled near miss lookup still reports the count`() {
         // [CLIENT-82]
         withEventsServer(stalls = true) { mokksy ->

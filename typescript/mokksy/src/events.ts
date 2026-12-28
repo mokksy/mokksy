@@ -111,7 +111,10 @@ export class EventQuery {
       + (conditions.length === 0 ? "" : " with a custom condition");
   }
 
-  #match(matcher: object): EventQuery { return this.#with({ match: [...this.#criteria.match, matcher] }); }
+  #match(matcher: object): EventQuery {
+    // a copy, as it will be sent: the caller may change its value later
+    return this.#with({ match: [...this.#criteria.match, JSON.parse(JSON.stringify(matcher)) as object] });
+  }
   #with(change: Partial<Criteria>): EventQuery { return new EventQuery({ ...this.#criteria, ...change }); }
 }
 
@@ -120,11 +123,11 @@ export function requireDuration(ms: number): void {
 }
 
 /**
- * Runs one request of a wait, giving it what is left of the wait and at least a second to get the last answer; a
+ * Runs one request of a wait, giving it what is left of the wait plus a second to get the last answer; a
  * server that does not answer in time fails the check.
  */
 export async function within<T>(remaining: number, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const signal = AbortSignal.timeout(Math.ceil(Math.min(Math.max(remaining, 1_000), 2_147_483_647)));
+  const signal = AbortSignal.timeout(Math.ceil(Math.min(Math.max(remaining + 1_000, 1), 2_147_483_647)));
   try {
     return await request(signal);
   } catch (cause) {

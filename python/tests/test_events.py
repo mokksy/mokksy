@@ -1,3 +1,4 @@
+import contextlib
 import json
 import threading
 import time
@@ -9,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 
-from mokksy import EventQuery, MokksyClient
+from mokksy import EventQuery, JsonValue, MokksyClient
 
 
 @pytest.fixture
@@ -187,3 +188,127 @@ def test_a_stalled_near_miss_lookup_still_reports_the_count() -> None:
         stub = mokksy.register({})
         with pytest.raises(AssertionError, match="expected 1; the unmatched requests could not be listed"):
             stub.await_requests(1, 0.1)
+
+
+def test_a_slow_server_cannot_stretch_a_wait_past_a_second_after_its_timeout() -> None:
+    # [CLIENT-80, CLIENT-81]
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.reply(b"{}")
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["content-length"]))
+            time.sleep(0.6)
+            self.reply(b"[]")
+
+        def reply(self, body: bytes) -> None:
+            self.send_response(200)
+            self.send_header("mokksy-journal-last-seq", "0")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        mokksy = MokksyClient.connect(f"http://127.0.0.1:{server.server_port}")
+        for wait in (mokksy.await_event, mokksy.verify_no_events):
+            started = time.monotonic()
+            with pytest.raises(AssertionError):
+                wait(EventQuery.any(), 0.05)
+            assert time.monotonic() - started < 1.5
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@contextmanager
+def handled_by(handler: type[BaseHTTPRequestHandler]) -> Generator[MokksyClient]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield MokksyClient.connect(f"http://127.0.0.1:{server.server_port}")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_trickling_body_cannot_stretch_a_wait_past_a_second_after_its_timeout() -> None:
+    # [CLIENT-80]
+    class Trickling(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["content-length"]))
+            self.send_response(200)
+            self.send_header("mokksy-journal-last-seq", "0")
+            self.end_headers()  # no length: the body ends when the connection does
+            with contextlib.suppress(OSError):
+                for part in ("[", *" " * 8, "]"):
+                    self.wfile.write(part.encode())
+                    time.sleep(0.3)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with handled_by(Trickling) as mokksy:
+        started = time.monotonic()
+        with pytest.raises(AssertionError, match="did not answer in time"):
+            mokksy.await_event(EventQuery.any(), 0.05)
+        assert time.monotonic() - started < 1.5
+
+
+def test_a_failed_lookup_for_the_message_does_not_replace_the_assertion() -> None:
+    # [CLIENT-80, CLIENT-82]
+    class Failing(BaseHTTPRequestHandler):
+        queries = 0
+
+        def do_GET(self) -> None:
+            self.reply(500 if self.path.startswith("/__mokksy/unmatched") else 200, b"[]")
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["content-length"]))
+            if self.path == "/__mokksy/stubs":
+                self.reply(201, b'{"id": "s"}')
+                return
+            Failing.queries += 1
+            self.reply(200 if Failing.queries == 1 else 500, b"[]")
+
+        def reply(self, status: int, body: bytes) -> None:
+            self.send_response(status)
+            self.send_header("x-mokksy-count", "0")
+            self.send_header("mokksy-journal-last-seq", "0")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with handled_by(Failing) as mokksy:
+        with pytest.raises(AssertionError, match="No event any event.*could not be listed"):
+            mokksy.await_event(EventQuery.any(), 0)
+        with pytest.raises(AssertionError, match="expected 1; the unmatched requests could not be listed"):
+            mokksy.register({}).await_requests(1, 0)
+
+
+def test_a_query_does_not_share_its_matcher_values() -> None:
+    # [CLIENT-80]
+    codes: list[JsonValue] = ["EUR"]
+    query = EventQuery.any().match_equals("/codes", codes)
+    saved = json.dumps(query.to_wire(0, 0))
+    codes.append("USD")
+    wire = query.to_wire(0, 0)
+    assert json.dumps(wire) == saved
+    match wire["match"]:
+        case [{"equals": list(returned)}]:
+            returned.append("GBP")
+        case other:
+            pytest.fail(f"unexpected matchers {other}")
+    assert json.dumps(query.to_wire(0, 0)) == saved

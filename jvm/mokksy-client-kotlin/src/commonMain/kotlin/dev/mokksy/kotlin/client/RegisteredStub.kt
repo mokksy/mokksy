@@ -72,20 +72,14 @@ public class RegisteredStub internal constructor(
                 val sentAt = start.elapsedNow()
                 val actual = server.within(timeout - sentAt) { matchCount() }
                 if (actual < times) {
-                    if (sentAt >= timeout) throw mismatch(actual, times, stalledOrNearMisses())
+                    if (sentAt >= timeout) {
+                        throw mismatch(actual, times, server.explain { server.unmatchedWithNote(closestStubId = id) })
+                    }
                     server.pause(timeout - start.elapsedNow())
                 }
             } while (actual < times)
         }
     }
-
-    /** The near misses, or `null` if the server does not answer for them. */
-    private suspend fun stalledOrNearMisses(): Pair<List<RecordedRequest>, String>? =
-        try {
-            server.within(Duration.ZERO) { server.unmatchedWithNote(closestStubId = id) }
-        } catch (_: AssertionError) {
-            null
-        }
 
     private fun mismatch(
         actual: Int,

@@ -1,8 +1,14 @@
 package dev.mokksy.client;
 
+import com.google.gson.JsonObject;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Base fluent builder for an HTTP stub. Subclasses add provider-specific matchers and a terminal
@@ -20,7 +26,7 @@ public abstract class Stub<S extends Stub<S>> {
   private boolean once;
   private Duration delay = Duration.ZERO;
   private final List<String> toolCalls = new ArrayList<>();
-  final java.util.Map<String, String> replyHeaders = new java.util.LinkedHashMap<>();
+  final Map<String, String> replyHeaders = new LinkedHashMap<>();
 
   protected Stub(MokksyServer server, String path) {
     this(server, "POST", path);
@@ -43,16 +49,16 @@ public abstract class Stub<S extends Stub<S>> {
   }
 
   /** JSON array of string literals. */
-  protected static String json(java.util.List<String> values) {
-    return values.stream().map(Json::str).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+  protected static String json(List<String> values) {
+    return values.stream().map(Json::str).collect(Collectors.joining(",", "[", "]"));
   }
 
   /** JSON array of number rows, e.g. embedding vectors. */
   protected static String json(float[][] rows) {
-    return java.util.Arrays.stream(rows)
-        .map(v -> java.util.stream.IntStream.range(0, v.length).mapToObj(i -> String.valueOf(v[i]))
-            .collect(java.util.stream.Collectors.joining(",", "[", "]")))
-        .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    return Arrays.stream(rows)
+        .map(v -> IntStream.range(0, v.length).mapToObj(i -> String.valueOf(v[i]))
+            .collect(Collectors.joining(",", "[", "]")))
+        .collect(Collectors.joining(",", "[", "]"));
   }
 
   /** Requires the value at {@code jsonPath} to equal the given JSON literal (e.g. {@code "\"gpt-6-luna\""}, {@code "0.5"}). */
@@ -104,18 +110,18 @@ public abstract class Stub<S extends Stub<S>> {
 
   /** Replies with a raw HTTP response (error simulation). */
   public RegisteredStub replyError(int status, String body, String contentType) {
-    return raw(status, body, contentType, java.util.Map.of());
+    return raw(status, body, contentType, Map.of());
   }
 
-  final RegisteredStub raw(int status, String body, String contentType, java.util.Map<String, String> headers) {
-    var merged = new java.util.LinkedHashMap<>(replyHeaders);
+  final RegisteredStub raw(int status, String body, String contentType, Map<String, String> headers) {
+    var merged = new LinkedHashMap<>(replyHeaders);
     merged.putAll(headers);
     return send("raw", rawFields(status, body, contentType, merged));
   }
 
   /** The {@code raw} reply members; {@code status} and {@code contentType} are left out at their defaults (200, JSON). */
-  protected static String rawFields(int status, String body, String contentType, java.util.Map<String, String> headers) {
-    var responseHeaders = new com.google.gson.JsonObject();
+  protected static String rawFields(int status, String body, String contentType, Map<String, String> headers) {
+    var responseHeaders = new JsonObject();
     headers.forEach(responseHeaders::addProperty);
     return (status == 200 ? "" : "\"status\":" + status + ",") + "\"body\":" + Json.str(body)
         + ("application/json".equals(contentType) ? "" : ",\"contentType\":" + Json.str(contentType))

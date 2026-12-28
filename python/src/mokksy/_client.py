@@ -1,9 +1,12 @@
 import json
 import os
 import re
+import socket
+import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from functools import partial
 from types import TracebackType
 from typing import Self
@@ -121,8 +124,7 @@ class MokksyClient:
         last: httpx.TimeoutException | None = None
         while (remaining := deadline - time.monotonic()) > 0:
             try:
-                # shortcut: httpx timeouts are per phase/read, so the worst case is ~2x timeout (unbounded for a
-                # trickling server); upgrade to a watchdog thread if that matters. Clamped: huge values overflow.
+                # clamped: huge values overflow
                 r = self._send("GET", "/__mokksy/streams", params={"path": path}, timeout=min(remaining, 3600))
             except MokksyError as e:
                 if isinstance(e.__cause__, httpx.TimeoutException):
@@ -410,6 +412,38 @@ class MokksyClient:
         dropped = r.headers.get("mokksy-journal-dropped-unmatched")
         return entries, f"\n{dropped} unmatched requests were dropped from the journal" if dropped else ""
 
+    def _send_within(self, request: httpx.Request, timeout: float) -> httpx.Response:
+        """Sends `request`, allowing `timeout` seconds in total: httpx applies its own timeout to each read.
+
+        shortcut: connecting and reading the headers still have a timeout each; bound them too if a server ever
+        trickles its headers.
+        """
+        deadline = time.monotonic() + timeout
+        expired = threading.Event()
+        response = self._http.send(request, stream=True)
+        connection = response.extensions["network_stream"].get_extra_info("socket")
+
+        def stop() -> None:
+            expired.set()
+            with suppress(OSError):  # already closed
+                connection.shutdown(socket.SHUT_RDWR)  # unlike close(), this wakes a blocked read
+
+        timer = threading.Timer(max(0.0, deadline - time.monotonic()), stop)
+        timer.daemon = True
+        timer.start()
+        try:
+            response.read()
+        except httpx.HTTPError:
+            if not expired.is_set():
+                raise
+        finally:
+            timer.cancel()
+            response.close()
+        # also when the read ended normally: a body without a length just looks shorter
+        if expired.is_set():
+            raise httpx.ReadTimeout("the response took too long", request=request)
+        return response
+
     def _send(
         self,
         method: str,
@@ -421,15 +455,16 @@ class MokksyClient:
         timeout: float | None = None,
     ) -> httpx.Response:
         query = ({"scope": self._scope} if self._scope else {}) | (params or {})
+        request = self._http.build_request(
+            method,
+            self._root + path,
+            params=query or None,
+            content=content,
+            headers=headers,
+            timeout=httpx.USE_CLIENT_DEFAULT if timeout is None else timeout,
+        )
         try:
-            return self._http.request(
-                method,
-                self._root + path,
-                params=query or None,
-                content=content,
-                headers=headers,
-                timeout=httpx.USE_CLIENT_DEFAULT if timeout is None else httpx.Timeout(timeout),
-            )
+            return self._http.send(request) if timeout is None else self._send_within(request, timeout)
         except httpx.HTTPError as e:
             # await_live_stream relies on this `__cause__` chain to tell timeouts from other failures
             raise MokksyError(f"{method} {path} failed: {e!r}") from e

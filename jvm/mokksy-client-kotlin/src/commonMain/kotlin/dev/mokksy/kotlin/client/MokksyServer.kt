@@ -361,22 +361,35 @@ public class MokksyServer private constructor(
         }
 
     /**
-     * Runs one request of a wait, giving it what is left of the wait and at least a second to get the last answer;
+     * Runs one request of a wait, giving it what is left of the wait plus a second to get the last answer;
      * a server that does not answer in time fails the check.
      */
     internal suspend fun <T : Any> within(
         remaining: Duration,
         request: suspend () -> T,
     ): T =
-        withTimeoutOrNull(maxOf(remaining, 1.seconds)) { withContext(Waiting) { request() } }
+        withTimeoutOrNull(maxOf(remaining + 1.seconds, 1.milliseconds)) { withContext(Waiting) { request() } }
             ?: throw AssertionError("The server did not answer in time")
+
+    /** Runs a lookup that only explains a failure; `null` if it fails or stalls, so that it cannot replace that failure. */
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    internal suspend fun <T : Any> explain(lookup: suspend () -> T): T? =
+        withTimeoutOrNull(1.seconds) {
+            try {
+                lookup()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
 
     /** Pauses between two requests of a wait, never past its end. */
     internal suspend fun pause(remaining: Duration): Unit = delay(remaining.coerceIn(Duration.ZERO, 20.milliseconds))
 
     private suspend fun latestEvents(): String {
         val events =
-            withTimeoutOrNull(1.seconds) { events(EventQuery.any()) } ?: return "the events could not be listed"
+            explain { events(EventQuery.any()) } ?: return "the events could not be listed"
         val latest = events.takeLast(LATEST_EVENTS_SHOWN)
         return if (latest.isEmpty()) "no events were recorded" else "the latest events:${lines(latest)}"
     }

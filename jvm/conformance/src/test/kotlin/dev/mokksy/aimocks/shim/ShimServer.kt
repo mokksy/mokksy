@@ -1,6 +1,7 @@
 package dev.mokksy.aimocks.shim
 
 import dev.mokksy.client.MokksyServer
+import java.net.URI
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -17,7 +18,7 @@ abstract class ShimServer(port: Int = 0, verbose: Boolean = true) {
 
     open fun baseUrl(): String = server.baseUrl()
 
-    fun port(): Int = java.net.URI.create(server.baseUrl()).port
+    fun port(): Int = URI.create(server.baseUrl()).port
 
     fun verifyNoUnexpectedRequests() = server.verifyNoUnexpectedRequests()
 
