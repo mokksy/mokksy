@@ -115,6 +115,45 @@ class StreamCommand:
     """
 
 
+class Action1(StrEnum):
+    webhook = 'webhook'
+
+
+@dataclass(frozen=True, kw_only=True)
+class Webhook:
+    """
+    One outgoing HTTP request, given up after 10 s. Only loopback hosts and those in `MOKKSY_WEBHOOK_HOSTS` (`*` allows all) are accepted, only over `http`; redirects and proxies are not used. At most 1000 webhooks are pending at a time.
+
+    """
+
+    action: Action1
+    url: str
+    """
+    Where to send, an `http` URL.
+    """
+    method: str | None = None
+    """
+    HTTP method; `POST` when left out.
+    """
+    headers: dict[str, str] | None = None
+    """
+    Request headers; `content-type` is `application/json` unless given. `content-length` and `transfer-encoding` are refused.
+    """
+    data: Any | None = None
+    """
+    Body; a string is sent as is, anything else as compact JSON, and `null` counts as absent. Mutually exclusive with `dataBase64`.
+
+    """
+    data_base64: str | None = None
+    """
+    Body as standard base64, sent as the decoded bytes. Mutually exclusive with `data`.
+    """
+    delay_ms: int | None = None
+    """
+    Milliseconds to wait after the reply's `delayMs`.
+    """
+
+
 @dataclass(frozen=True, kw_only=True)
 class Matcher:
     """
@@ -228,6 +267,8 @@ class Type(StrEnum):
     """
 
     request = 'request'
+    webhook = 'webhook'
+    webhook_reply = 'webhookReply'
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -246,7 +287,7 @@ class EventQuery:
     """
     stub: str | None = None
     """
-    The id of the stub that served the request.
+    The id of the stub that served the request or sent the webhook.
     """
     after_seq: int | None = None
     """
@@ -273,7 +314,7 @@ class BodyDropped(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class JournalEntry:
     """
-    One mock request as the server received it.
+    One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to be sent, and `webhookReply`, the same request with `status` or `error`.
     """
 
     method: str
@@ -302,7 +343,7 @@ class JournalEntry:
     """
     type: str | None = None
     """
-    What happened; `request` is the only value today, and `/requests` and `/unmatched` only list requests.
+    What happened: `request`, `webhook` or `webhookReply`. `/requests` and `/unmatched` only list requests.
 
     """
     query: str | None = None
@@ -323,13 +364,21 @@ class JournalEntry:
     """
     matched_stub: str | None = None
     """
-    Id of the stub that served the request; null or absent when none did.
+    Id of the stub that served the request or sent the webhook; null or absent when none did.
     """
     scope: str | None = None
     """
     Scope of the request; null or absent outside a scope.
     """
     closest_stub: ClosestStub | None = None
+    status: int | None = None
+    """
+    The status a `webhookReply` got back.
+    """
+    error: str | None = None
+    """
+    Why a `webhookReply` got no status.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -415,4 +464,8 @@ class Stub:
     once: bool | None = None
     """
     Serve exactly one request, then remove the stub.
+    """
+    then: list[Webhook] | None = None
+    """
+    Webhooks the server sends for each request the stub serves, whether or not the client waits for the reply.
     """

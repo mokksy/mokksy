@@ -1,6 +1,6 @@
 //! Command line of the `mokksy` binary, for every binary that serves its own set of providers.
 use crate::{build, parse_journal_limits, parse_max_body_bytes, set_quiet, JournalLimits};
-use crate::{JOURNAL_BYTES_ENV, JOURNAL_ENTRIES_ENV, MAX_BODY_ENV};
+use crate::{JOURNAL_BYTES_ENV, JOURNAL_ENTRIES_ENV, MAX_BODY_ENV, WEBHOOK_HOSTS_ENV};
 use mokksy_core::registry::Registry;
 use tokio::net::TcpListener;
 
@@ -151,15 +151,17 @@ fn build_app(
 ) -> Result<axum::Router, String> {
     let env = std::env::var("MOKKSY_CONFIG").unwrap_or_default();
     let path = if flag.is_empty() { env.trim() } else { flag };
+    let hosts = std::env::var(WEBHOOK_HOSTS_ENV).unwrap_or_default();
     if path.is_empty() {
-        return build(registry, max_body_bytes, journal, None);
+        return build(registry, max_body_bytes, journal, None, &hosts);
     }
     if flag.is_empty() && !std::path::Path::new(path).exists() {
         eprintln!("{name}: MOKKSY_CONFIG file '{path}' not found, starting without stubs");
-        return build(registry, max_body_bytes, journal, None);
+        return build(registry, max_body_bytes, journal, None, &hosts);
     }
     let yaml = std::fs::read_to_string(path).map_err(|e| format!("cannot read config file '{path}': {e}"))?;
-    build(registry, max_body_bytes, journal, Some(&yaml)).map_err(|e| format!("invalid config file '{path}': {e}"))
+    build(registry, max_body_bytes, journal, Some(&yaml), &hosts)
+        .map_err(|e| format!("invalid config file '{path}': {e}"))
 }
 
 #[cfg(test)]

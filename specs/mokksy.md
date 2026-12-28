@@ -31,7 +31,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 
 - **SRV-20** MUST — Answer `POST /__mokksy/stubs` with `201` and the stub `id`.
 - **SRV-21** MUST — Generate an `id` that is not in use when the stub has none.
-- **SRV-22** MUST — Reject an empty `id`, or one used by a registered stub or by a match since the request journal was cleared, even if its entry was dropped (SRV-150).
+- **SRV-22** MUST — Reject an empty `id`, or one used by a registered stub, by a match since the request journal was cleared, even if its entry was dropped (SRV-150), or named by a retained event.
 - **SRV-23** MUST — Reject a non-blank `name` already used by a stub in the same scope.
 - **SRV-24** MUST — Answer `400` with an `error` message for a malformed stub or an unknown top-level field.
 - **SRV-25** MUST — Reject an unknown `respond.kind`.
@@ -96,14 +96,14 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-91** MUST — List stubs in registration order with their `matchCount` since the journal was last cleared.
 - **SRV-92** MUST — Remove one stub with `204`, or answer `404` when the ID is absent from the scopes selected by SRV-103.
 - **SRV-93** MUST — On `DELETE /__mokksy/stubs`, remove stubs and keep the journal.
-- **SRV-94** MUST — On `DELETE /__mokksy/requests`, clear the journal and match counts and keep the stubs.
-- **SRV-95** MUST — On `POST /__mokksy/reset`, remove stubs and journal entries.
+- **SRV-94** MUST — On `DELETE /__mokksy/requests`, clear the journal, webhook events included, and match counts and keep the stubs.
+- **SRV-95** MUST — On `POST /__mokksy/reset`, remove stubs and journal entries, webhook events included.
 - **SRV-96** MUST — Journal every mock request, matched or not, including one rejected with `413`. Entries record method, normalized path, receive time (`receivedAtMs`), headers, raw query, parsed body and the matched stub ID (if any).
 - **SRV-149** MUST — Keep a journaled request body exactly, never decoded lossily: a UTF-8 body as `bodyText`, any other as `bodyBase64`, each left out for an empty body. `body` holds the parsed value, including `{}` for an empty URL-encoded form (SRV-52). When parsing fails, use the original nonempty UTF-8 text or `null` for an empty or non-UTF-8 body. A body that was not kept is marked `bodyDropped` (`tooLarge` for SRV-96's `413`). `bodyContains` (SRV-46) and the `text` target (SRV-138) read the exact bytes.
 - **SRV-97** MUST — Filter `GET /__mokksy/requests` by `stub`, and return the number of entries in `x-mokksy-count`; with `stub`, the number of requests it served since the journal was cleared, dropped entries included.
 - **SRV-150** MUST — Keep the journal within `MOKKSY_JOURNAL_MAX_ENTRIES` (default 100000) and `MOKKSY_JOURNAL_MAX_BYTES` (default 64 MiB or 16 times the SRV-6 limit, whichever is larger) by dropping the oldest entries in buckets of an eighth of a limit, never the newest bucket. Bytes are estimated per entry from the request, its parsed or text copy and, for a miss, its closest stub. Match counts stay exact; they and the dropped count last until the journal of their scope is cleared. `GET /__mokksy/unmatched` reports how many unmatched entries of its scopes were dropped in `Mokksy-Journal-Dropped-Unmatched`. Startup fails for a limit that is not a positive number, or a byte limit under 16 times the SRV-6 limit.
-- **SRV-160** MUST — Give each journal entry a `seq` that grows strictly in the order recorded and is never reused, clears included, and a `type` (`request`).
-- **SRV-161** MUST — Answer `POST /__mokksy/events/query` with the entries of the SRV-103 scopes that meet every given condition (`type`, exact `path`, served `stub`, `afterSeq`, `match` as in SRV-138), in `seq` order, at most `limit` of them; `x-mokksy-count` gives how many met them and `Mokksy-Journal-Last-Seq` the newest `seq` recorded. `400` for an unknown field, value or invalid matcher, `413` over the SRV-6 limit. `Mokksy-Journal-Dropped-Through` gives the highest `seq` dropped (SRV-150) from those scopes when it is after `afterSeq`.
+- **SRV-160** MUST — Give each journal entry a `seq` that grows strictly in the order recorded and is never reused, clears included, and a `type` (`request`, `webhook` or `webhookReply`); only `request` entries are requests: listed by `/requests` and `/unmatched` and counted.
+- **SRV-161** MUST — Answer `POST /__mokksy/events/query` with the entries of the SRV-103 scopes that meet every given condition (`type`, exact `path`, served or sending `stub`, `afterSeq`, `match` as in SRV-138), in `seq` order, at most `limit` of them; `x-mokksy-count` gives how many met them and `Mokksy-Journal-Last-Seq` the newest `seq` recorded. `400` for an unknown field, value or invalid matcher, `413` over the SRV-6 limit. `Mokksy-Journal-Dropped-Through` gives the highest `seq` dropped (SRV-150) from those scopes when it is after `afterSeq`.
 - **SRV-98** MUST — List only requests that matched no stub on `GET /__mokksy/unmatched`.
 - **SRV-142** MUST — Answer `GET /__mokksy/stubs/{id}` with the stub as listed by SRV-91 (including `matchCount`), or `404` when the ID is absent from the scopes selected by SRV-103, which includes a `once` stub that was consumed and a removed stub. A client counts matches that must survive removal with `GET /__mokksy/requests?stub={id}` (SRV-97).
 - **SRV-143** MUST — Record on an unmatched journal entry `closestStub` (`id`, `name`, `failed`): the same stub the `404` reply names as closest; omit it when no stub met a condition or the request was rejected before matching (`413`). `GET /__mokksy/unmatched?stub={id}` returns only the unmatched entries whose `closestStub.id` is that ID, across the scopes the filter admits, and an unknown ID gives an empty list, not `404`. It lists only requests that matched no stub and whose closest stub was this one: a request that matched another stub, or came closer to another stub, is not listed. Journal history that names a stub as closest reserves its ID like SRV-96's matches.
@@ -128,6 +128,17 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-113** MUST — Answer `404` to a command for a stream that is not open.
 - **SRV-114** MUST — Accept the same commands as text messages on the WebSocket `/__mokksy/streams/{id}/ws`. On rejection, send a JSON text message with an `error` string describing the validation failure or stating that the stream is not open. A malformed command leaves an open stream usable.
 - **SRV-115** MUST — On `POST /__mokksy/reset` and `DELETE /__mokksy/stubs`, end the open live streams in the scopes selected by SRV-103; on `DELETE /__mokksy/stubs/{id}`, end that stub's streams.
+
+## Webhooks
+
+A stub's `then` list holds steps `{action: "webhook", url, method?, headers?, data?, dataBase64?, delayMs?}`.
+
+- **SRV-163** MUST — Send each `then` webhook once `respond.delayMs` plus its `delayMs` has passed, even if the client disconnected.
+- **SRV-164** MUST — Send method (default `POST`), headers and exact body to `url`, giving up after 10 s; the body is the payload of SRV-146, with `data: null` counted as absent, and `content-type` defaults to `application/json`. Answer `400` to a `content-length` or `transfer-encoding` header.
+- **SRV-166** MUST — Send only to loopback and `MOKKSY_WEBHOOK_HOSTS` (`*` = all), with no redirects or proxy; reject other hosts with `400`. `https` gets `400`.
+- **SRV-167** MUST — Cancel pending webhooks on stub removal and scope reset; consuming a `once` stub cancels nothing. A cancelled webhook that already has its `webhook` event gets a `webhookReply` with the `error` `cancelled`, unless the journal of its scope is cleared too; one that has none is dropped silently.
+- **SRV-168** MUST — Keep at most 1000 webhooks pending; record one over the limit as a `webhookReply` with an `error`.
+- **SRV-169** MUST — Record a `webhook` event before each delivery is written, then a `webhookReply` with the reply's `status` or an `error`; both carry the outgoing request, its path without a `/__scope/{id}` prefix, the sending stub as `matchedStub` and the triggering request's scope.
 
 ## Request log
 

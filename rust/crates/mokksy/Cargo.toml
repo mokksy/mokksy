@@ -19,16 +19,17 @@ axum = { version = "0.8", features = ["ws", "multipart", "http2"] }
 tokio = { version = "1", features = ["full"] }
 async-stream = "0.3"
 bytes = "1"
+futures-util = "0.3"
 form_urlencoded = "1"
 serde.workspace = true
 serde-saphyr = "3"
+reqwest = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 reqwest = { version = "0.13", default-features = false, features = ["json", "http2"] }
 tempfile = "3"
 base64.workspace = true
 tokio-tungstenite = "0.30"
-futures-util = "0.3"
 tokio = { version = "1", features = ["full"] }
 
 [[test]]

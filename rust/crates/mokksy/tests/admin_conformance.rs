@@ -401,6 +401,7 @@ async fn openapi_examples_are_what_the_server_accepts_and_returns() {
     c.add_stub(None, None, &parse(&spec, "Stub")).await.unwrap();
     c.query_events(None, None, &parse(&spec, "EventQuery")).await.unwrap();
     parse::<types::Matcher>(&spec, "Matcher");
+    parse::<types::Webhook>(&spec, "Webhook");
     parse::<types::Respond>(&spec, "Respond");
     parse::<types::StreamCommand>(&spec, "StreamCommand");
     parse::<types::StubInfo>(&spec, "StubInfo");
@@ -430,11 +431,19 @@ fn openapi_defaults_equal_what_the_server_parses_from_an_empty_stub() {
     });
     let mut expected = server.as_object().unwrap().clone();
     expected.insert("match".into(), json!([]));
+    expected.insert("then".into(), json!([]));
     assert!(parsed.matchers.is_empty());
+    assert!(parsed.then.is_empty());
     assert_eq!(defaults_of("Stub"), expected);
     assert_eq!(defaults_of("Matcher"), json!({"epsilon": 1e-6}).as_object().unwrap().clone());
     assert_eq!(
         defaults_of("Respond"),
         json!({"delayMs": 0, "chunkDelayMs": 0, "headers": {}}).as_object().unwrap().clone()
+    );
+    let step = json!({"action": "webhook", "url": "http://localhost/"});
+    let webhook: mokksy_core::stub::WebhookSpec = serde_json::from_value(step).unwrap();
+    assert_eq!(
+        defaults_of("Webhook"),
+        json!({"delayMs": webhook.delay_ms, "headers": webhook.headers}).as_object().unwrap().clone()
     );
 }

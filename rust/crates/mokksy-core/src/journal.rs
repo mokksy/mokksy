@@ -17,16 +17,39 @@ pub struct ClosestStub {
     pub failed: Vec<String>,
 }
 
-/// One received request and the stub that served it, if any.
+/// What a journal entry records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EventKind {
+    /// A request the server received.
+    Request,
+    /// A webhook about to be sent.
+    Webhook,
+    /// The status a webhook got back, or why it got none.
+    WebhookReply(Result<u16, String>),
+}
+
+impl EventKind {
+    /// The `type` of the entry on the wire.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Request => "request",
+            Self::Webhook => "webhook",
+            Self::WebhookReply(_) => "webhookReply",
+        }
+    }
+}
+
+/// One request and the stub that served it, if any; or one delivery step of a stub's webhook.
 #[derive(Debug, Clone)]
 pub struct JournalEntry {
     /// Position in the journal: grows strictly, in the order entries are recorded, and is never reused.
     pub seq: u64,
-    /// The request as received, shared with the handler that served it.
+    pub kind: EventKind,
+    /// The request as received or sent, shared with the handler that served it.
     pub request: Arc<Request>,
     /// When the request was received, in milliseconds since the Unix epoch.
     pub received_at_ms: u64,
-    /// Id of the stub that served the request; `None` if unmatched.
+    /// Id of the stub that served the request or sent the webhook; `None` if unmatched.
     pub matched_stub: Option<String>,
     /// For an unmatched request, the stub that came closest; `None` if none met a condition or the request
     /// was rejected before matching.
@@ -59,7 +82,16 @@ impl Serialize for JournalEntry {
             scope: &'a Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             closest_stub: &'a Option<ClosestStub>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            status: Option<u16>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            error: Option<&'a str>,
         }
+        let (status, error) = match &self.kind {
+            EventKind::WebhookReply(Ok(status)) => (Some(*status), None),
+            EventKind::WebhookReply(Err(error)) => (None, Some(error.as_str())),
+            _ => (None, None),
+        };
         let req = &self.request;
         let (body_text, body_base64) = match req.body.raw() {
             raw if raw.is_empty() => (None, None),
@@ -68,7 +100,7 @@ impl Serialize for JournalEntry {
         };
         Wire {
             seq: self.seq,
-            r#type: "request",
+            r#type: self.kind.name(),
             method: &req.method,
             path: &req.path,
             received_at_ms: self.received_at_ms,
@@ -81,12 +113,19 @@ impl Serialize for JournalEntry {
             matched_stub: &self.matched_stub,
             scope: &req.scope,
             closest_stub: &self.closest_stub,
+            status,
+            error,
         }
         .serialize(serializer)
     }
 }
 
 impl JournalEntry {
+    /// Whether this is a request that no stub served.
+    fn is_miss(&self) -> bool {
+        self.kind == EventKind::Request && self.matched_stub.is_none()
+    }
+
     /// Scope the request belonged to, if any.
     pub fn scope(&self) -> Option<&str> {
         self.request.scope.as_deref()
@@ -108,9 +147,13 @@ impl JournalEntry {
         });
         let stub = self.matched_stub.as_ref().map_or(0, String::len);
         let scope = req.scope.as_ref().map_or(0, String::len);
+        let error = match &self.kind {
+            EventKind::WebhookReply(Err(error)) => error.len(),
+            _ => 0,
+        };
         let headers: usize = req.headers.iter().map(|(k, v)| k.len() + v.len()).sum();
         let query = req.query.as_ref().map_or(0, String::len);
-        req.method.len() + req.path.len() + query + scope + headers + body + parsed + stub + closest
+        req.method.len() + req.path.len() + query + scope + headers + body + parsed + stub + closest + error
     }
 }
 
@@ -174,6 +217,7 @@ pub struct Events {
 
 /// Which entries to return: every condition must hold.
 pub struct EventFilter {
+    kind: Option<String>,
     path: Option<String>,
     stub: Option<String>,
     after_seq: u64,
@@ -193,12 +237,19 @@ impl EventFilter {
         after_seq: u64,
         matchers: Vec<Matcher>,
     ) -> Result<Self, String> {
-        Ok(Self { path, stub, after_seq, matchers: compile_matchers(matchers)? })
+        Ok(Self { kind: None, path, stub, after_seq, matchers: compile_matchers(matchers)? })
+    }
+
+    /// Only entries whose [`EventKind::name`] is `kind`.
+    pub fn of_kind(mut self, kind: impl Into<String>) -> Self {
+        self.kind = Some(kind.into());
+        self
     }
 
     /// The conditions that are cheap to check, without the matchers.
     fn selects(&self, e: &JournalEntry) -> bool {
         e.seq > self.after_seq
+            && self.kind.as_ref().is_none_or(|k| k == e.kind.name())
             && self.path.as_ref().is_none_or(|p| *p == e.request.path)
             && self.stub.as_ref().is_none_or(|s| e.matched_stub.as_ref() == Some(s))
     }
@@ -218,6 +269,7 @@ impl Journal {
 
     pub fn record(
         &self,
+        kind: EventKind,
         req: &Arc<Request>,
         matched_stub: Option<String>,
         closest_stub: Option<ClosestStub>,
@@ -225,6 +277,7 @@ impl Journal {
     ) {
         let mut entry = JournalEntry {
             seq: 0,
+            kind,
             request: req.clone(),
             received_at_ms: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
             matched_stub,
@@ -238,7 +291,7 @@ impl Journal {
         // numbered under the lock, so `seq` follows the order entries are kept in
         log.last_seq += 1;
         entry.seq = log.last_seq;
-        if let Some(id) = &entry.matched_stub {
+        if let (EventKind::Request, Some(id)) = (&entry.kind, &entry.matched_stub) {
             *log.matches.entry((id.clone(), entry.request.scope.clone())).or_default() += 1;
         }
         let full = |b: &Bucket| b.entries.len() >= (max_entries / BUCKETS).max(1) || b.bytes >= max_bytes / BUCKETS;
@@ -257,17 +310,17 @@ impl Journal {
             log.bytes -= oldest.bytes;
             for e in oldest.entries {
                 let dropped = log.dropped.entry(e.request.scope.clone()).or_default();
-                dropped.unmatched += u64::from(e.matched_stub.is_none());
+                dropped.unmatched += u64::from(e.is_miss());
                 dropped.through = e.seq;
             }
         }
     }
 
-    /// Retained entries in the scopes the filter admits.
-    pub fn all(&self, scope: ScopeFilter) -> Vec<JournalEntry> {
+    /// Retained requests in the scopes the filter admits.
+    pub fn requests(&self, scope: ScopeFilter) -> Vec<JournalEntry> {
         let log = self.log.read().unwrap();
         let entries = log.buckets.iter().flat_map(|b| &b.entries);
-        entries.filter(|e| scope.admits(e.scope())).cloned().collect()
+        entries.filter(|e| e.kind == EventKind::Request && scope.admits(e.scope())).cloned().collect()
     }
 
     /// Clears the scopes the filter admits.
@@ -285,11 +338,15 @@ impl Journal {
         log.dropped.retain(|s, _| !scope.admits(s.as_deref()));
     }
 
-    /// Whether this stub id served a request since the last clear, or a retained entry names it as closest stub.
+    /// Whether this stub id served a request since the last clear, or a retained entry names it.
     pub fn references(&self, id: &str) -> bool {
         let log = self.log.read().unwrap();
         log.matches.keys().any(|(stub, _)| stub == id)
-            || log.buckets.iter().flat_map(|b| &b.entries).any(|e| e.closest_stub.as_ref().is_some_and(|c| c.id == id))
+            || log
+                .buckets
+                .iter()
+                .flat_map(|b| &b.entries)
+                .any(|e| e.matched_stub.as_deref() == Some(id) || e.closest_stub.as_ref().is_some_and(|c| c.id == id))
     }
 
     /// How many requests each stub id has served since the journal was last cleared.
@@ -301,12 +358,14 @@ impl Journal {
         counts
     }
 
-    /// The retained entries a stub served in the admitted scopes, and how many requests it has served since they
+    /// The retained requests a stub served in the admitted scopes, and how many requests it has served since they
     /// were last cleared, read together.
     pub fn served_by(&self, id: &str, scope: ScopeFilter) -> (Vec<JournalEntry>, u64) {
         let log = self.log.read().unwrap();
         let entries = log.buckets.iter().flat_map(|b| &b.entries);
-        let entries = entries.filter(|e| scope.admits(e.scope()) && e.matched_stub.as_deref() == Some(id));
+        let entries = entries.filter(|e| {
+            e.kind == EventKind::Request && scope.admits(e.scope()) && e.matched_stub.as_deref() == Some(id)
+        });
         let count = log.matches.iter().filter(|((stub, s), _)| stub == id && scope.admits(s.as_deref()));
         (entries.cloned().collect(), count.map(|(_, n)| n).sum())
     }
@@ -345,7 +404,7 @@ mod limit_tests {
     }
 
     fn paths(journal: &Journal) -> Vec<String> {
-        journal.all(ScopeFilter::All).iter().map(|e| e.request.path.clone()).collect()
+        journal.requests(ScopeFilter::All).iter().map(|e| e.request.path.clone()).collect()
     }
 
     #[test]
@@ -353,7 +412,7 @@ mod limit_tests {
         // [SRV-150]
         let journal = journal(16, usize::MAX);
         for i in 0..17 {
-            journal.record(&request(&i.to_string(), None), None, None, None);
+            journal.record(EventKind::Request, &request(&i.to_string(), None), None, None, None);
         }
         assert_eq!(paths(&journal), (2..17).map(|i| i.to_string()).collect::<Vec<_>>());
         assert_eq!(journal.dropped_unmatched(ScopeFilter::All), 2);
@@ -364,10 +423,10 @@ mod limit_tests {
         // [SRV-150]
         let journal = journal(usize::MAX, 80);
         for path in ["/aaaaaaaaa", "/bbbbbbbbb"] {
-            journal.record(&request(&path.repeat(3), None), None, None, None);
+            journal.record(EventKind::Request, &request(&path.repeat(3), None), None, None, None);
         }
         assert_eq!(paths(&journal).len(), 2);
-        journal.record(&request(&"c".repeat(200), None), None, None, None);
+        journal.record(EventKind::Request, &request(&"c".repeat(200), None), None, None, None);
         assert_eq!(paths(&journal), ["c".repeat(200)]);
     }
 
@@ -377,7 +436,7 @@ mod limit_tests {
         let journal = journal(usize::MAX, 1000);
         let closest = ClosestStub { id: "s".into(), name: None, failed: vec!["x".repeat(600)] };
         for path in ["/a", "/b"] {
-            journal.record(&request(path, None), None, Some(closest.clone()), None);
+            journal.record(EventKind::Request, &request(path, None), None, Some(closest.clone()), None);
         }
         assert_eq!(paths(&journal), ["/b"]);
     }
@@ -387,7 +446,7 @@ mod limit_tests {
         // [SRV-150]
         let journal = journal(usize::MAX, 1000);
         for path in ["/a", "/b"] {
-            journal.record(&request(path, None), Some("s".repeat(600)), None, None);
+            journal.record(EventKind::Request, &request(path, None), Some("s".repeat(600)), None, None);
         }
         assert_eq!(paths(&journal), ["/b"]);
     }
@@ -397,10 +456,10 @@ mod limit_tests {
         // [SRV-150, SRV-22]
         let journal = journal(8, usize::MAX);
         for _ in 0..3 {
-            journal.record(&request("/x", Some("a")), Some("s".into()), None, None);
+            journal.record(EventKind::Request, &request("/x", Some("a")), Some("s".into()), None, None);
         }
         for _ in 0..20 {
-            journal.record(&request("/y", Some("b")), None, None, None);
+            journal.record(EventKind::Request, &request("/y", Some("b")), None, None, None);
         }
         assert_eq!(journal.served_by("s", ScopeFilter::All).1, 3);
         assert_eq!(journal.served_by("s", ScopeFilter::Only("b")).1, 0);

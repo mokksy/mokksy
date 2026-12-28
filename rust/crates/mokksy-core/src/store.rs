@@ -58,11 +58,10 @@ impl StubStore {
     }
 
     /// Removes the stub if its scope is admitted.
-    pub fn remove_in_scope(&self, id: &str, scope: ScopeFilter) -> bool {
+    pub fn remove_in_scope(&self, id: &str, scope: ScopeFilter) -> Option<Arc<Stub>> {
         let mut stubs = self.stubs.write().unwrap();
-        let before = stubs.len();
-        stubs.retain(|s| s.id.as_deref() != Some(id) || !scope.admits(s.scope.as_deref()));
-        stubs.len() < before
+        let index = stubs.iter().position(|s| s.id.as_deref() == Some(id) && scope.admits(s.scope.as_deref()))?;
+        Some(stubs.remove(index))
     }
 
     /// Removes the stubs in the scopes the filter admits.

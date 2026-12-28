@@ -2,7 +2,7 @@
 use crate::scope::split_scope;
 use crate::stream::live::Registration;
 use crate::stream::wire;
-use crate::{body, log, registration, Shared, MAX_BODY_ENV};
+use crate::{body, log, registration, webhook, Shared, MAX_BODY_ENV};
 use axum::{
     body::{to_bytes, Body},
     extract::State,
@@ -11,7 +11,7 @@ use axum::{
 };
 use mokksy_core::engine::Found;
 use mokksy_core::plan::Plan;
-use mokksy_core::request::{RawBody, Request, RequestBody};
+use mokksy_core::request::Request;
 use mokksy_core::stub::Stub;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -21,7 +21,7 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 /// Repeated headers are combined in arrival order: `, ` (RFC 9110 5.3), `; ` for `cookie` (RFC 9113 8.2.3).
-fn headers_of(headers: &HeaderMap) -> HashMap<String, String> {
+pub(crate) fn headers_of(headers: &HeaderMap) -> HashMap<String, String> {
     let combined = |name: &HeaderName| {
         let values: Vec<_> = headers.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes())).collect();
         values.join(if name == "cookie" { "; " } else { ", " })
@@ -55,17 +55,7 @@ pub(crate) async fn handle(
         ..Default::default()
     };
     match bytes {
-        Ok(bytes) => {
-            let content_type_lower = content_type.to_ascii_lowercase();
-            let form = content_type_lower.starts_with("application/x-www-form-urlencoded")
-                || content_type_lower.starts_with("multipart/");
-            let raw = RawBody::from(Vec::from(bytes.clone()));
-            let parsed = match raw.text().filter(|_| !form).and_then(|text| s.registry.decode_body(text)) {
-                Some(decoded) => Some(decoded),
-                None => body::parse(&content_type, bytes).await,
-            };
-            req.body = RequestBody::new(raw, parsed);
-        }
+        Ok(bytes) => req.body = body::read(&s.registry, &content_type, bytes).await,
         // journaled as unmatched, so `verifyNoUnexpectedRequests` sees it
         Err(e) => {
             let req = Arc::new(req);
@@ -105,13 +95,22 @@ pub(crate) async fn handle(
     response
 }
 
-async fn respond(s: &Shared, stub: &Stub, req: &Request, lifecycle: tokio::sync::RwLockReadGuard<'_, ()>) -> Response {
+async fn respond(
+    s: &Shared,
+    stub: &Arc<Stub>,
+    req: &Request,
+    lifecycle: tokio::sync::RwLockReadGuard<'_, ()>,
+) -> Response {
     let spec = &stub.respond;
     let ms = |k: &str| Duration::from_millis(spec.get(k).and_then(Value::as_u64).unwrap_or(0));
     let plan = (stub.encoder)(spec, req, s.response_ids.fetch_add(1, Ordering::Relaxed)).and_then(|plan| {
         registration::check_plan(&plan)?;
         Ok(plan)
     });
+    // before the first await: axum drops this future when the client leaves
+    if plan.is_ok() {
+        webhook::schedule(s, stub, req, ms("delayMs"));
+    }
     match plan {
         Ok(Plan::Body { status, content_type, body }) => {
             drop(lifecycle);
@@ -178,7 +177,7 @@ mod tests {
             let status = req.headers.get("x-status").map_or(Ok(200), |value| value.parse::<u16>());
             Ok(Plan::json(status.map_err(|e| e.to_string())?, &json!({})))
         });
-        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default());
+        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default(), "");
         let stub = serde_json::from_value(json!({"path": "/status", "respond": {"kind": "test.echo-status"}})).unwrap();
         registration::register(&state, stub, None).unwrap();
         let mut headers = HeaderMap::new();

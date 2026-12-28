@@ -11,22 +11,24 @@ fn main() {
     // The generator serializes scalar fields that equal their `default:`; clients must omit them.
     let skip = "skip_serializing_if = \"crate::is_default\"";
     let mut code = prettyplease::unparse(&file);
-    for (pattern, replacement) in [
+    for (pattern, expected, replacement) in [
         (
             "#[serde(rename = \"chunkDelayMs\", default)]",
+            1,
             format!("#[serde(rename = \"chunkDelayMs\", default, {skip})]"),
         ),
-        ("#[serde(rename = \"delayMs\", default)]", format!("#[serde(rename = \"delayMs\", default, {skip})]")),
-        ("#[serde(rename = \"pathIsRegex\", default)]", format!("#[serde(rename = \"pathIsRegex\", default, {skip})]")),
-        ("#[serde(default)]\n        pub once:", format!("#[serde(default, {skip})]\n        pub once:")),
-        ("#[serde(default)]\n        pub priority:", format!("#[serde(default, {skip})]\n        pub priority:")),
+        ("#[serde(rename = \"delayMs\", default)]", 2, format!("#[serde(rename = \"delayMs\", default, {skip})]")),
+        ("#[serde(rename = \"pathIsRegex\", default)]", 1, format!("#[serde(rename = \"pathIsRegex\", default, {skip})]")),
+        ("#[serde(default)]\n        pub once:", 1, format!("#[serde(default, {skip})]\n        pub once:")),
+        ("#[serde(default)]\n        pub priority:", 1, format!("#[serde(default, {skip})]\n        pub priority:")),
         (
             "#[serde(default = \"defaults::matcher_epsilon\")]\n        pub epsilon:",
+            1,
             "#[serde(default = \"defaults::matcher_epsilon\", skip_serializing_if = \"crate::is_default_epsilon\")]\n        pub epsilon:".to_string(),
         ),
     ] {
         let n = code.matches(pattern).count();
-        assert_eq!(n, 1, "build.rs post-processing: expected exactly one {pattern:?} in the generated code, found {n}");
+        assert_eq!(n, expected, "build.rs post-processing: expected {expected} of {pattern:?} in the generated code, found {n}");
         code = code.replace(pattern, &replacement);
     }
     std::fs::write(out, code).unwrap();

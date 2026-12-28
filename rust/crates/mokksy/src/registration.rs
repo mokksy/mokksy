@@ -20,6 +20,7 @@ pub(crate) fn register(
         check_plan(plan)?;
         apply_response_headers(respond, &mut HeaderMap::new())
     })?;
+    state.webhooks.check(&stub.then)?;
     state.engine.register(stub)
 }
 
