@@ -6,7 +6,7 @@ fn mokksy() -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_mokksy"));
     c.env_remove("MOKKSY_CONFIG").env_remove("MOKKSY_MAX_BODY_BYTES");
     c.env_remove("MOKKSY_JOURNAL_MAX_ENTRIES").env_remove("MOKKSY_JOURNAL_MAX_BYTES");
-    c.env_remove("NO_COLOR").env_remove("FORCE_COLOR");
+    c.env_remove("NO_COLOR").env_remove("FORCE_COLOR").env_remove("MOKKSY_WEBHOOK_HOSTS");
     c
 }
 
@@ -331,4 +331,50 @@ async fn color_follows_force_color_and_no_color_but_not_a_pipe() {
     assert!(!log_with(&[]).await.contains('\x1b'), "a pipe is not a terminal");
     assert!(log_with(&[("FORCE_COLOR", "1")]).await.contains('\x1b'));
     assert!(!log_with(&[("FORCE_COLOR", "1"), ("NO_COLOR", "1")]).await.contains('\x1b'));
+}
+
+#[tokio::test]
+async fn webhook_hosts_beyond_loopback_come_from_the_environment() {
+    // [SRV-166]
+    let stub = |host: &str| {
+        let step = serde_json::json!({"action": "webhook", "url": format!("http://{host}/hook")});
+        serde_json::json!({"path": "/p", "respond": {"kind": "raw"}, "then": [step]}).to_string()
+    };
+    let register = |url: &str, host: &str| status(reqwest::Method::POST, format!("{url}/__mokksy/stubs"), stub(host));
+
+    let listed = Server::start(mokksy().env("MOKKSY_WEBHOOK_HOSTS", "hooks.internal, 2001:db8::1"));
+    assert_eq!(register(&listed.url, "HOOKS.internal:8080").await, 201);
+    assert_eq!(register(&listed.url, "[2001:db8::1]").await, 201);
+    assert_eq!(register(&listed.url, "other.internal").await, 400);
+    let any = Server::start(mokksy().env("MOKKSY_WEBHOOK_HOSTS", "*"));
+    assert_eq!(register(&any.url, "other.internal").await, 201);
+}
+
+#[tokio::test]
+async fn webhooks_ignore_proxy_settings() {
+    // [SRV-166]
+    let mut command = mokksy();
+    command.env("HTTP_PROXY", "http://127.0.0.1:1").env("http_proxy", "http://127.0.0.1:1");
+    command.env_remove("NO_PROXY").env_remove("no_proxy").env_remove("REQUEST_METHOD");
+    let server = Server::start(&mut command);
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    let step = serde_json::json!({"action": "webhook", "url": format!("{}/hook", server.url)});
+    let stub = serde_json::json!({"path": "/p", "respond": {"kind": "raw"}, "then": [step]});
+    http.post(format!("{}/__mokksy/stubs", server.url)).json(&stub).send().await.unwrap();
+    http.get(format!("{}/p", server.url)).send().await.unwrap();
+
+    let replies = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        loop {
+            let query = serde_json::json!({"type": "webhookReply"});
+            let response = http.post(format!("{}/__mokksy/events/query", server.url)).json(&query).send().await;
+            let replies: serde_json::Value = response.unwrap().json().await.unwrap();
+            if replies != serde_json::json!([]) {
+                return replies;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("timed out waiting for the reply");
+    assert_eq!(replies[0]["status"], 404, "{replies}");
 }

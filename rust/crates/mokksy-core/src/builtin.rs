@@ -89,7 +89,7 @@ fn framing_of(spec: &Value) -> Result<Framing, String> {
     Framing::parse(name).ok_or_else(|| format!("unknown framing '{name}' (sse, ndjson, raw)"))
 }
 
-fn text_of(v: &Value) -> String {
+pub(crate) fn text_of(v: &Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), String::from)
 }
 
@@ -156,7 +156,7 @@ fn payload_of(item: &Value) -> Result<Vec<u8>, String> {
     }
 }
 
-fn base64_of(v: &Value, key: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn base64_of(v: &Value, key: &str) -> Result<Vec<u8>, String> {
     let encoded = v.as_str().ok_or_else(|| format!("`{key}` must be a string, got {v}"))?;
     base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|e| format!("invalid `{key}`: {e}"))
 }

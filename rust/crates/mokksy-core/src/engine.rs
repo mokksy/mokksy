@@ -2,7 +2,7 @@
 //! a stub id stays reserved while journal history references it, and a match is journaled
 //! before the stubs lock is released, so ids cannot be reused between matching and recording.
 //! Lock order is always stubs, then journal.
-use crate::journal::{ClosestStub, EventFilter, Events, Journal, JournalEntry, JournalLimits};
+use crate::journal::{ClosestStub, EventFilter, EventKind, Events, Journal, JournalEntry, JournalLimits};
 use crate::matching;
 use crate::request::{Request, ScopeFilter};
 use crate::store::StubStore;
@@ -39,14 +39,20 @@ impl Engine {
             if winner.is_none() {
                 miss = closest(all, req);
             }
-            self.journal.record(req, winner.and_then(|s| s.id.clone()), miss.clone(), None);
+            let id = winner.and_then(|s| s.id.clone());
+            self.journal.record(EventKind::Request, req, id, miss.clone(), None);
         });
         found.ok_or(miss)
     }
 
     /// Journals, as unmatched, a request whose body was over the size limit and was not kept.
     pub fn record_too_large(&self, req: &Arc<Request>) {
-        self.journal.record(req, None, None, Some("tooLarge"));
+        self.journal.record(EventKind::Request, req, None, None, Some("tooLarge"));
+    }
+
+    /// Journals one step of a webhook delivery: `req` is what stub `stub` sends.
+    pub fn record_webhook(&self, req: &Arc<Request>, stub: Option<String>, kind: EventKind) {
+        self.journal.record(kind, req, stub, None, None);
     }
 
     /// Snapshot of the stubs in the admitted scopes, in registration order.
@@ -58,6 +64,11 @@ impl Engine {
 
     /// Removes a stub in the admitted scopes; false if there was none.
     pub fn remove(&self, id: &str, scope: ScopeFilter) -> bool {
+        self.take_stub(id, scope).is_some()
+    }
+
+    /// Removes and returns the registered instance in the admitted scopes.
+    pub fn take_stub(&self, id: &str, scope: ScopeFilter) -> Option<Arc<Stub>> {
         self.stubs.remove_in_scope(id, scope)
     }
 
@@ -79,7 +90,7 @@ impl Engine {
 
     /// Journal entries of the admitted scopes.
     pub fn requests(&self, scope: ScopeFilter) -> Vec<JournalEntry> {
-        self.journal.all(scope)
+        self.journal.requests(scope)
     }
 
     /// Journal entries of the admitted scopes that meet the filter.

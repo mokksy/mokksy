@@ -1,4 +1,5 @@
 //! Stubs: the wire description ([`StubSpec`]) and the validated, ready-to-match runtime object ([`Stub`]).
+use crate::builtin::{base64_of, text_of};
 use crate::plan::Plan;
 use crate::registry::{Encoder, Registry};
 use regex::Regex;
@@ -50,6 +51,60 @@ pub struct StubSpec {
     /// Remove-after-match: serves exactly one request (claimed atomically).
     #[serde(default)]
     pub once: bool,
+    /// Webhooks the transport sends after matching a request.
+    #[serde(default)]
+    pub then: Vec<WebhookSpec>,
+}
+
+/// A step of `then`: `{action: "webhook", url, method?, headers?, data?, dataBase64?, delayMs?}`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebhookSpec {
+    pub action: Action,
+    pub url: String,
+    #[serde(default)]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
+    /// A string is sent as is, anything else as JSON; `null` counts as absent.
+    #[serde(default)]
+    pub data: Option<Value>,
+    #[serde(default)]
+    pub data_base64: Option<Value>,
+    #[serde(default)]
+    pub delay_ms: u64,
+}
+
+/// What a `then` step does.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Action {
+    Webhook,
+}
+
+/// A webhook ready to send; the transport checks `url`, `method` and `headers`.
+#[derive(Debug)]
+pub struct Webhook {
+    pub url: String,
+    pub method: String,
+    pub headers: HashMap<String, String>,
+    pub body: Vec<u8>,
+    pub delay_ms: u64,
+}
+
+impl TryFrom<WebhookSpec> for Webhook {
+    type Error = String;
+
+    fn try_from(spec: WebhookSpec) -> Result<Self, String> {
+        let body = match (spec.data, spec.data_base64) {
+            (Some(_), Some(_)) => return Err("`data` and `dataBase64` are mutually exclusive".into()),
+            (Some(data), None) => text_of(&data).into_bytes(),
+            (None, Some(encoded)) => base64_of(&encoded, "dataBase64")?,
+            (None, None) => Vec::new(),
+        };
+        let method = spec.method.unwrap_or_else(|| "POST".into());
+        Ok(Self { url: spec.url, method, headers: spec.headers, body, delay_ms: spec.delay_ms })
+    }
 }
 
 /// A validated stub: regular expressions compiled, `respond.kind` resolved to its encoder.
@@ -68,6 +123,7 @@ pub struct Stub {
     pub matchers: Vec<Matcher>,
     pub respond: Value,
     pub once: bool,
+    pub then: Vec<Webhook>,
     /// Only requests of this scope match; `None` matches requests of every scope.
     pub scope: Option<String>,
     /// Compiled `pathIsRegex` path.
@@ -102,6 +158,7 @@ impl Stub {
             .and_then(|plan| validate(&plan, &spec.respond))
             .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
         let matchers = compile_matchers(spec.matchers)?;
+        let then = spec.then.into_iter().map(Webhook::try_from).collect::<Result<_, _>>()?;
         let path_regex = spec.path_is_regex.then(|| whole_regex(&spec.path)).transpose()?;
         let cookie_regexes = spec
             .cookie_patterns
@@ -122,6 +179,7 @@ impl Stub {
             matchers,
             respond: spec.respond,
             once: spec.once,
+            then,
             scope,
             path_regex,
             cookie_regexes,

@@ -647,6 +647,52 @@ components:
           type: boolean
           default: false
           description: Serve exactly one request, then remove the stub.
+        then:
+          type: array
+          default: []
+          description: >-
+            Webhooks the server sends for each request the stub serves, whether or not the client waits for the reply.
+          items:
+            $ref: "#/components/schemas/Webhook"
+    Webhook:
+      example: {"action": "webhook", "url": "http://127.0.0.1:9000/hook", "headers": {"x-sig": "abc"}, "data": {"status": "paid"}, "delayMs": 200}
+      description: >
+        One outgoing HTTP request, given up after 10 s. Only loopback hosts and those in `MOKKSY_WEBHOOK_HOSTS` (`*` allows all) are
+        accepted, only over `http`; redirects and proxies are not used. At most 1000 webhooks are pending at a time.
+      type: object
+      additionalProperties: false
+      required: [action, url]
+      properties:
+        action:
+          type: string
+          enum: [webhook]
+        url:
+          type: string
+          description: Where to send, an `http` URL.
+        method:
+          type: string
+          description: HTTP method; `POST` when left out.
+        headers:
+          type: object
+          default: {}
+          description: >-
+            Request headers; `content-type` is `application/json` unless given. `content-length` and `transfer-encoding`
+            are refused.
+          additionalProperties:
+            type: string
+        data:
+          description: >
+            Body; a string is sent as is, anything else as compact JSON, and `null` counts as absent. Mutually
+            exclusive with `dataBase64`.
+        dataBase64:
+          type: string
+          description: Body as standard base64, sent as the decoded bytes. Mutually exclusive with `data`.
+        delayMs:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+          description: Milliseconds to wait after the reply's `delayMs`.
     Matcher:
       example: {"path": "/model", "equals": "gpt-6-luna"}
       type: object
@@ -779,13 +825,13 @@ components:
           description: >-
             Only events of this type.
           type: string
-          enum: [request]
+          enum: [request, webhook, webhookReply]
         path:
           type: string
           description: The exact request path, without the scope prefix.
         stub:
           type: string
-          description: The id of the stub that served the request.
+          description: The id of the stub that served the request or sent the webhook.
         afterSeq:
           type: integer
           format: int64
@@ -807,7 +853,8 @@ components:
     JournalEntry:
       example: {"seq": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}
       description: >-
-        One mock request as the server received it.
+        One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to
+        be sent, and `webhookReply`, the same request with `status` or `error`.
       type: object
       required: [method, path, receivedAtMs, headers, body]
       properties:
@@ -819,7 +866,7 @@ components:
         type:
           type: string
           description: >
-            What happened; `request` is the only value today, and `/requests` and `/unmatched` only list requests.
+            What happened: `request`, `webhook` or `webhookReply`. `/requests` and `/unmatched` only list requests.
         method:
           description: >-
             HTTP method.
@@ -860,7 +907,7 @@ components:
           description: Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
         matchedStub:
           description: >-
-            Id of the stub that served the request; null or absent when none did.
+            Id of the stub that served the request or sent the webhook; null or absent when none did.
           type: string
           nullable: true
         scope:
@@ -870,3 +917,9 @@ components:
           nullable: true
         closestStub:
           $ref: "#/components/schemas/ClosestStub"
+        status:
+          type: integer
+          description: The status a `webhookReply` got back.
+        error:
+          type: string
+          description: Why a `webhookReply` got no status.

@@ -8,6 +8,7 @@ mod mock;
 mod registration;
 mod scope;
 mod stream;
+mod webhook;
 
 /// Silences the request log on stderr (`--quiet`).
 pub fn set_quiet(quiet: bool) {
@@ -40,6 +41,10 @@ pub use mokksy_core::journal::JournalLimits;
 pub const JOURNAL_ENTRIES_ENV: &str = "MOKKSY_JOURNAL_MAX_ENTRIES";
 /// Environment variable of the `mokksy` binary that limits the journal's bytes.
 pub const JOURNAL_BYTES_ENV: &str = "MOKKSY_JOURNAL_MAX_BYTES";
+
+/// Environment variable of the `mokksy` binary that lists, comma-separated, the hosts webhooks may reach besides
+/// loopback; `*` allows all.
+pub const WEBHOOK_HOSTS_ENV: &str = "MOKKSY_WEBHOOK_HOSTS";
 
 /// Parses [`JOURNAL_ENTRIES_ENV`] and [`JOURNAL_BYTES_ENV`]. An unset byte limit grows with the body limit, so
 /// raising only [`MAX_BODY_ENV`] still starts.
@@ -93,6 +98,7 @@ pub(crate) struct State {
     pub response_ids: AtomicU64,
     /// Largest accepted request body, for stubs and mocked requests alike.
     pub max_body_bytes: usize,
+    pub webhooks: webhook::Webhooks,
 }
 pub(crate) type Shared = Arc<State>;
 
@@ -129,12 +135,12 @@ pub fn app_with_journal_limits(
     max_body_bytes: usize,
     journal: JournalLimits,
 ) -> Result<Router, String> {
-    build(registry, max_body_bytes, journal, None)
+    build(registry, max_body_bytes, journal, None, None)
 }
 
 /// Like [`app_with_limit`], with the stubs of a YAML config file already registered.
 pub fn app_with_config(registry: Registry, max_body_bytes: usize, yaml: &str) -> Result<Router, String> {
-    build(registry, max_body_bytes, default_journal_limits(max_body_bytes), Some(yaml))
+    build(registry, max_body_bytes, default_journal_limits(max_body_bytes), Some(yaml), None)
 }
 
 fn build(
@@ -142,8 +148,12 @@ fn build(
     max_body_bytes: usize,
     journal: JournalLimits,
     yaml: Option<&str>,
+    webhook_hosts: Option<&str>,
 ) -> Result<Router, String> {
-    let state = new_state(registry, max_body_bytes, check_journal_limits(journal, max_body_bytes)?);
+    let mut state = new_state(registry, max_body_bytes, check_journal_limits(journal, max_body_bytes)?);
+    if let Some(hosts) = webhook_hosts {
+        Arc::get_mut(&mut state).expect("not shared yet").webhooks.allow(hosts);
+    }
     if let Some(yaml) = yaml {
         config::load(&state, yaml)?;
     }
@@ -158,6 +168,7 @@ fn new_state(registry: Registry, max_body_bytes: usize, journal: JournalLimits) 
         lifecycle: tokio::sync::RwLock::default(),
         response_ids: AtomicU64::new(0),
         max_body_bytes,
+        webhooks: Default::default(),
     })
 }
 

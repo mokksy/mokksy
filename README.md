@@ -141,6 +141,27 @@ Any other HTTP API works too: [plain stubs](https://mokksy.dev/docs/mokksy/stubb
 [request verification](https://mokksy.dev/docs/mokksy/verification/) and
 [YAML stub files](https://mokksy.dev/docs/mokksy/file-config/).
 
+## Webhooks
+
+A stub can call your application back after it matches, as a payment provider would:
+
+```json
+{"path": "/payments", "respond": {"kind": "raw", "status": 202},
+ "then": [{"action": "webhook", "url": "http://127.0.0.1:9000/hook", "headers": {"x-sig": "abc"},
+           "data": {"status": "paid"}, "delayMs": 200}]}
+```
+
+The webhook is sent `respond.delayMs` plus `delayMs` after the request, even if the client has gone. `method`
+defaults to `POST`; the body is `data` or `dataBase64`, as in a stream step. Each delivery records a `webhook` and a
+`webhookReply` event (with `status` or `error`), which `EventQuery.any()` includes. Removing the stub or resetting
+its scope cancels what is still pending. A consumed `once` stub is already gone: removing it returns `404` and cancels
+nothing, but `DELETE /__mokksy/stubs` or a reset does cancel its webhooks.
+
+Only `http` URLs on loopback hosts are accepted. List other host names, without ports and comma-separated, in
+`MOKKSY_WEBHOOK_HOSTS` (`*` allows all). Redirects and proxies are not used, and a delivery is given up after 10
+seconds. The `content-length` and `transfer-encoding` headers are refused. A webhook aimed at its own stub loops
+forever.
+
 ## How it works
 
 The mock engine is one standalone Rust binary, `mokksy`. Your SDK sends requests to its mock endpoints. Your test

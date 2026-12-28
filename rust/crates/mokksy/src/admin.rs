@@ -140,8 +140,9 @@ fn error(msg: String) -> Response {
 
 async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, filter: Filter) -> StatusCode {
     let _lifecycle = s.lifecycle.write().await;
-    if s.engine.remove(&id, filter.scope()) {
+    if let Some(removed) = s.engine.take_stub(&id, filter.scope()) {
         s.streams.close_stub(&id);
+        s.webhooks.cancel(|_, stub| std::ptr::eq(stub, removed.as_ref()));
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
@@ -153,6 +154,7 @@ async fn clear_stubs(State(s): State<Shared>, filter: Filter) -> StatusCode {
     let scope = filter.scope();
     s.engine.clear_stubs(scope);
     s.streams.close(scope);
+    s.webhooks.cancel(|_, stub| scope.admits(stub.scope.as_deref()));
     StatusCode::NO_CONTENT
 }
 
@@ -161,6 +163,8 @@ async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
     let scope = filter.scope();
     s.engine.reset(scope);
     s.streams.close(scope);
+    // a shared stub's webhook belongs to the scope of the request that triggered it
+    s.webhooks.cancel(|request, stub| scope.admits(request) || scope.admits(stub.scope.as_deref()));
     StatusCode::NO_CONTENT
 }
 
@@ -205,7 +209,11 @@ async fn query_events(
         let matchers = serde_json::to_value(&query.match_)
             .and_then(serde_json::from_value)
             .map_err(|e| format!("invalid match: {e}"))?;
-        Ok((EventFilter::new(query.path, query.stub, after, matchers)?, limit))
+        let mut filter = EventFilter::new(query.path, query.stub, after, matchers)?;
+        if let Some(kind) = query.type_ {
+            filter = filter.of_kind(kind.to_string());
+        }
+        Ok((filter, limit))
     });
     let (events, limit) = match parsed {
         Ok(parsed) => parsed,

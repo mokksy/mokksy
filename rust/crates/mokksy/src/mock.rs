@@ -2,7 +2,7 @@
 use crate::scope::split_scope;
 use crate::stream::live::Registration;
 use crate::stream::wire;
-use crate::{body, log, registration, Shared, MAX_BODY_ENV};
+use crate::{body, log, registration, webhook, Shared, MAX_BODY_ENV};
 use axum::{
     body::{to_bytes, Body},
     extract::State,
@@ -21,7 +21,7 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 /// Repeated headers are combined in arrival order: `, ` (RFC 9110 5.3), `; ` for `cookie` (RFC 9113 8.2.3).
-fn headers_of(headers: &HeaderMap) -> HashMap<String, String> {
+pub(crate) fn headers_of(headers: &HeaderMap) -> HashMap<String, String> {
     let combined = |name: &HeaderName| {
         let values: Vec<_> = headers.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes())).collect();
         values.join(if name == "cookie" { "; " } else { ", " })
@@ -105,13 +105,22 @@ pub(crate) async fn handle(
     response
 }
 
-async fn respond(s: &Shared, stub: &Stub, req: &Request, lifecycle: tokio::sync::RwLockReadGuard<'_, ()>) -> Response {
+async fn respond(
+    s: &Shared,
+    stub: &Arc<Stub>,
+    req: &Request,
+    lifecycle: tokio::sync::RwLockReadGuard<'_, ()>,
+) -> Response {
     let spec = &stub.respond;
     let ms = |k: &str| Duration::from_millis(spec.get(k).and_then(Value::as_u64).unwrap_or(0));
     let plan = (stub.encoder)(spec, req, s.response_ids.fetch_add(1, Ordering::Relaxed)).and_then(|plan| {
         registration::check_plan(&plan)?;
         Ok(plan)
     });
+    // before the first await: axum drops this future when the client leaves
+    if plan.is_ok() {
+        webhook::schedule(s, stub, req, ms("delayMs"));
+    }
     match plan {
         Ok(Plan::Body { status, content_type, body }) => {
             drop(lifecycle);
