@@ -11,6 +11,11 @@
 
 ### Added
 
+- Server: `kind: "websocket"` stubs accept a WebSocket upgrade (`426` otherwise), play their `open` steps (text and
+  binary frames, delays, `close` with code and reason, `abort`) and take live commands through `/__mokksy/streams`.
+  The connection is journaled as `open`, `sent` and `close` events, which `events/query` filters by `stream`.
+- Rust: `Plan::Socket`, `Step::Close` and a `binary` flag on `Step::Chunk`; `command_of` returns a `Step`, replacing
+  `Command`; `Engine::record_webhook` is now `record_event`.
 - Server: a stub's `then` list sends HTTP webhooks after it matches, recorded as `webhook` and `webhookReply` events,
   which `EventQuery.any()` includes. Only loopback hosts and those in `MOKKSY_WEBHOOK_HOSTS` are accepted.
 - Server: `POST /__mokksy/events/query` returns journal entries in order, filtered by path, stub, `afterSeq` and body

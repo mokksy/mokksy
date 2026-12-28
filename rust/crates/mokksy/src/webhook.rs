@@ -94,7 +94,7 @@ impl Webhooks {
             if cancel {
                 p.task.abort();
                 if let Some(event) = &p.started {
-                    engine.record_webhook(event, &p.stub, EventKind::WebhookReply(Err("cancelled".into())));
+                    engine.record_event(event, &p.stub, EventKind::WebhookReply(Err("cancelled".into())));
                 }
             }
             !cancel
@@ -114,7 +114,7 @@ pub(crate) fn schedule(s: &Shared, stub: &Arc<Stub>, req: &Request, after: Durat
         if pending.len() >= MAX_PENDING {
             let reply = Err(format!("not sent: {MAX_PENDING} webhooks are already pending"));
             let (_, event) = outgoing(s, webhook, req.scope.clone());
-            s.engine.record_webhook(&event, stub, EventKind::WebhookReply(reply));
+            s.engine.record_event(&event, stub, EventKind::WebhookReply(reply));
             continue;
         }
         let id = s.webhooks.next_id.fetch_add(1, Ordering::Relaxed);
@@ -137,12 +137,12 @@ async fn deliver(s: Shared, id: u64, delay: Duration, stub: Arc<Stub>, step: usi
             Some(pending) => pending.started = Some(event.clone()),
             None => return,
         }
-        s.engine.record_webhook(&event, &stub, EventKind::Webhook);
+        s.engine.record_event(&event, &stub, EventKind::Webhook);
     }
     let reply = s.webhooks.client.execute(request).await.map(|r| r.status().as_u16()).map_err(describe);
     let _lifecycle = s.lifecycle.read().await;
     if s.webhooks.pending().remove(&id).is_some() {
-        s.engine.record_webhook(&event, &stub, EventKind::WebhookReply(reply));
+        s.engine.record_event(&event, &stub, EventKind::WebhookReply(reply));
     }
 }
 

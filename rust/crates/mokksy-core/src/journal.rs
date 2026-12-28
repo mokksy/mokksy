@@ -26,6 +26,18 @@ pub enum EventKind {
     Webhook,
     /// The status a webhook got back, or why it got none.
     WebhookReply(Result<u16, String>),
+    /// Something that happened on the connection with id `stream`, after its handshake.
+    Socket { stream: String, event: SocketEvent },
+}
+
+/// What happened on a WebSocket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SocketEvent {
+    Open,
+    /// A message about to be written.
+    Sent,
+    /// The end of the connection, with the code and reason of the close frame, if there was one.
+    Close(Option<(u16, String)>),
 }
 
 impl EventKind {
@@ -35,11 +47,22 @@ impl EventKind {
             Self::Request => "request",
             Self::Webhook => "webhook",
             Self::WebhookReply(_) => "webhookReply",
+            Self::Socket { event: SocketEvent::Open, .. } => "open",
+            Self::Socket { event: SocketEvent::Sent, .. } => "sent",
+            Self::Socket { event: SocketEvent::Close(_), .. } => "close",
+        }
+    }
+
+    /// Id of the connection the event happened on.
+    fn stream(&self) -> Option<&str> {
+        match self {
+            Self::Socket { stream, .. } => Some(stream),
+            _ => None,
         }
     }
 }
 
-/// One request and the stub that served it, if any; or one delivery step of a stub's webhook.
+/// One request and the stub that served it, if any; or one later event, such as a webhook delivery step.
 #[derive(Debug, Clone)]
 pub struct JournalEntry {
     /// Position in the journal: grows strictly, in the order entries are recorded, and is never reused.
@@ -86,7 +109,19 @@ impl Serialize for JournalEntry {
             status: Option<u16>,
             #[serde(skip_serializing_if = "Option::is_none")]
             error: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            stream: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            code: Option<u16>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            reason: Option<&'a str>,
         }
+        let (code, reason) = match &self.kind {
+            EventKind::Socket { event: SocketEvent::Close(Some((code, reason))), .. } => {
+                (Some(*code), Some(reason.as_str()))
+            }
+            _ => (None, None),
+        };
         let (status, error) = match &self.kind {
             EventKind::WebhookReply(Ok(status)) => (Some(*status), None),
             EventKind::WebhookReply(Err(error)) => (None, Some(error.as_str())),
@@ -115,6 +150,9 @@ impl Serialize for JournalEntry {
             closest_stub: &self.closest_stub,
             status,
             error,
+            stream: self.kind.stream(),
+            code,
+            reason,
         }
         .serialize(serializer)
     }
@@ -147,13 +185,14 @@ impl JournalEntry {
         });
         let stub = self.matched_stub.as_ref().map_or(0, String::len);
         let scope = req.scope.as_ref().map_or(0, String::len);
-        let error = match &self.kind {
+        let kind = match &self.kind {
             EventKind::WebhookReply(Err(error)) => error.len(),
-            _ => 0,
+            EventKind::Socket { stream, event: SocketEvent::Close(Some((_, reason))) } => stream.len() + reason.len(),
+            other => other.stream().map_or(0, str::len),
         };
         let headers: usize = req.headers.iter().map(|(k, v)| k.len() + v.len()).sum();
         let query = req.query.as_ref().map_or(0, String::len);
-        req.method.len() + req.path.len() + query + scope + headers + body + parsed + stub + closest + error
+        req.method.len() + req.path.len() + query + scope + headers + body + parsed + stub + closest + kind
     }
 }
 
@@ -220,6 +259,7 @@ pub struct EventFilter {
     kind: Option<String>,
     path: Option<String>,
     stub: Option<String>,
+    stream: Option<String>,
     after_seq: u64,
     matchers: Vec<Matcher>,
 }
@@ -237,7 +277,7 @@ impl EventFilter {
         after_seq: u64,
         matchers: Vec<Matcher>,
     ) -> Result<Self, String> {
-        Ok(Self { kind: None, path, stub, after_seq, matchers: compile_matchers(matchers)? })
+        Ok(Self { kind: None, stream: None, path, stub, after_seq, matchers: compile_matchers(matchers)? })
     }
 
     /// Only entries whose [`EventKind::name`] is `kind`.
@@ -246,10 +286,17 @@ impl EventFilter {
         self
     }
 
+    /// Only events of the connection with id `stream`.
+    pub fn on_stream(mut self, stream: impl Into<String>) -> Self {
+        self.stream = Some(stream.into());
+        self
+    }
+
     /// The conditions that are cheap to check, without the matchers.
     fn selects(&self, e: &JournalEntry) -> bool {
         e.seq > self.after_seq
             && self.kind.as_ref().is_none_or(|k| k == e.kind.name())
+            && self.stream.as_ref().is_none_or(|s| e.kind.stream() == Some(s))
             && self.path.as_ref().is_none_or(|p| *p == e.request.path)
             && self.stub.as_ref().is_none_or(|s| e.matched_stub.as_ref() == Some(s))
     }

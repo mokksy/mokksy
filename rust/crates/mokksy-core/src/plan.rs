@@ -41,9 +41,12 @@ impl Framing {
 /// One scripted action of a stream, performed after its own delay.
 pub enum Step {
     /// Send a frame; an error is just a frame the script marks as one (SSE `event: error` by default).
-    Chunk { delay_ms: u64, frame: ByteFrame },
+    /// `binary` says it was given as bytes (`dataBase64`): a WebSocket sends a binary frame, HTTP ignores it.
+    Chunk { delay_ms: u64, frame: ByteFrame, binary: bool },
     /// Drop the connection mid-body, so the client sees a transport failure instead of a clean end.
     Abort { delay_ms: u64 },
+    /// End cleanly; `status` is the code and reason of a WebSocket close frame, which HTTP has no form for.
+    Close { delay_ms: u64, status: Option<(u16, String)> },
 }
 
 /// What to send back, independent of delays.
@@ -57,6 +60,8 @@ pub enum Plan {
     /// Hold the connection open; chunks arrive later through the admin API (`/__mokksy/streams`).
     /// `status` defaults to 200; `content_type` overrides the framing's.
     Live { framing: Framing, content_type: Option<String>, status: Option<u16> },
+    /// Upgrade to a WebSocket, play `open`, then hold it for live commands.
+    Socket { open: Vec<Step> },
 }
 
 impl Plan {
@@ -76,8 +81,11 @@ impl Plan {
     }
 
     fn chunks(framing: Framing, frames: Vec<Frame>) -> Self {
-        let steps =
-            frames.into_iter().map(|(event, data)| Step::Chunk { delay_ms: 0, frame: (event, data.into_bytes()) });
+        let steps = frames.into_iter().map(|(event, data)| Step::Chunk {
+            delay_ms: 0,
+            frame: (event, data.into_bytes()),
+            binary: false,
+        });
         Plan::Script { framing, content_type: None, steps: steps.collect(), status: None }
     }
 }

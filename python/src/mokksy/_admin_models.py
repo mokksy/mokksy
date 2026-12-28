@@ -59,7 +59,7 @@ class FieldInfo:
 @dataclass(frozen=True, kw_only=True)
 class StreamInfo:
     """
-    An open connection of a `live` stub.
+    An open connection of a `live` or `websocket` stub.
     """
 
     id: str
@@ -74,11 +74,15 @@ class StreamInfo:
     """
     The stub that opened the stream.
     """
+    kind: str | None = None
+    """
+    `websocket` for a WebSocket; absent for an HTTP stream.
+    """
 
 
 class Action(StrEnum):
     """
-    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`.
+    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`. A WebSocket takes only `chunk` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
 
     """
 
@@ -97,7 +101,7 @@ class StreamCommand:
 
     action: Action
     """
-    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`.
+    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`. A WebSocket takes only `chunk` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
 
     """
     data: Any | None = None
@@ -112,6 +116,14 @@ class StreamCommand:
     event: str | None = None
     """
     SSE event name; must not contain a line break.
+    """
+    code: int | None = None
+    """
+    Close code of a WebSocket `close`: 1000-1003, 1007-1014 or 3000-4999.
+    """
+    reason: str | None = None
+    """
+    Close reason of a WebSocket `close`, at most 123 bytes; the code defaults to 1000.
     """
 
 
@@ -194,7 +206,7 @@ class Matcher:
 @dataclass(frozen=True, kw_only=True)
 class Respond:
     """
-    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200). `GET /__mokksy/kinds` lists every kind and its fields.
+    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200). `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `GET /__mokksy/kinds` lists every kind and its fields.
 
     """
 
@@ -269,6 +281,9 @@ class Type(StrEnum):
     request = 'request'
     webhook = 'webhook'
     webhook_reply = 'webhookReply'
+    open = 'open'
+    sent = 'sent'
+    close = 'close'
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -288,6 +303,10 @@ class EventQuery:
     stub: str | None = None
     """
     The id of the stub that served the request or sent the webhook.
+    """
+    stream: str | None = None
+    """
+    Only events of the WebSocket with this id.
     """
     after_seq: int | None = None
     """
@@ -314,7 +333,7 @@ class BodyDropped(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class JournalEntry:
     """
-    One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to be sent, and `webhookReply`, the same request with `status` or `error`.
+    One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`, `sent` or `close`, with the handshake request and the connection id in `stream`; the body of `sent` is the message.
     """
 
     method: str
@@ -343,7 +362,7 @@ class JournalEntry:
     """
     type: str | None = None
     """
-    What happened: `request`, `webhook` or `webhookReply`. `/requests` and `/unmatched` only list requests.
+    What happened: `request`, `webhook`, `webhookReply`, `open`, `sent` or `close`. `/requests` and `/unmatched` only list requests.
 
     """
     query: str | None = None
@@ -378,6 +397,18 @@ class JournalEntry:
     error: str | None = None
     """
     Why a `webhookReply` got no status.
+    """
+    stream: str | None = None
+    """
+    Id of the WebSocket of an `open`, `sent` or `close` event.
+    """
+    code: int | None = None
+    """
+    Close code of a `close` event, if there was one.
+    """
+    reason: str | None = None
+    """
+    Close reason of a `close` event, if there was one.
     """
 
 

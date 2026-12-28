@@ -25,9 +25,6 @@ pub(crate) fn sse_frame((event, data): ByteFrame) -> Vec<u8> {
     out
 }
 
-/// One live-stream command, from the admin API or a WebSocket.
-pub(crate) use mokksy_core::builtin::Command;
-
 fn encode(framing: Framing, (event, mut data): ByteFrame) -> Vec<u8> {
     match framing {
         Framing::Sse => sse_frame((event, data)),
@@ -62,13 +59,17 @@ pub(crate) fn script(
         for (i, step) in steps.into_iter().enumerate() {
             if i > 0 { sleep(between).await; }
             match step {
-                Step::Chunk { delay_ms, frame } => {
+                Step::Chunk { delay_ms, frame, .. } => {
                     sleep(Duration::from_millis(delay_ms)).await;
                     yield Ok::<_, io::Error>(Bytes::from(encode(framing, frame)));
                 }
                 Step::Abort { delay_ms } => {
                     sleep(Duration::from_millis(delay_ms)).await;
                     yield Err(io::Error::new(io::ErrorKind::ConnectionAborted, "aborted by stub"));
+                    return;
+                }
+                Step::Close { delay_ms, .. } => {
+                    sleep(Duration::from_millis(delay_ms)).await;
                     return;
                 }
             }
@@ -83,7 +84,7 @@ pub(crate) fn live(
     framing: Framing,
     content_type: Option<String>,
     status: Option<u16>,
-    mut commands: UnboundedReceiver<Command>,
+    mut commands: UnboundedReceiver<Step>,
     mut closed: oneshot::Receiver<()>,
     initial: Duration,
     on_end: impl Send + 'static,
@@ -102,9 +103,9 @@ pub(crate) fn live(
                 command = commands.recv() => command,
             };
             match command {
-                Some(Command::Step(Step::Chunk { frame, .. })) => yield Ok::<_, io::Error>(Bytes::from(encode(framing, frame))),
-                Some(Command::Close) | None => return,
-                Some(Command::Step(Step::Abort { .. })) => {
+                Some(Step::Chunk { frame, .. }) => yield Ok::<_, io::Error>(Bytes::from(encode(framing, frame))),
+                Some(Step::Close { .. }) | None => return,
+                Some(Step::Abort { .. }) => {
                     yield Err(io::Error::new(io::ErrorKind::ConnectionAborted, "aborted by admin"));
                     return;
                 }
@@ -125,12 +126,13 @@ mod tests {
     async fn dropping_live_stream_registration_discards_queued_chunks_during_initial_delay() {
         // [SRV-115]
         let streams = Streams::default();
-        let (commands, closed) = streams.register("live".into(), "/live".into(), None, None);
+        let (commands, closed) = streams.register("live".into(), "/live".into(), None, None, None);
         let mut body = live(Framing::Raw, None, None, commands, closed, Duration::from_secs(60), ())
             .into_body()
             .into_data_stream();
 
-        assert!(streams.send("live", Command::Step(Step::Chunk { delay_ms: 0, frame: (None, b"queued".to_vec()) })));
+        let queued = Step::Chunk { delay_ms: 0, frame: (None, b"queued".to_vec()), binary: false };
+        assert_eq!(streams.send("live", queued), Ok(true));
         assert!(futures_util::poll!(body.next()).is_pending());
         streams.close(ScopeFilter::All);
         assert!(matches!(futures_util::poll!(body.next()), std::task::Poll::Ready(None)));

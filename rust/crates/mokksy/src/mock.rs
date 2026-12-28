@@ -1,12 +1,15 @@
 //! Fallback handler: any non-admin request is matched against stubs and answered via the stub's encoder.
 use crate::scope::split_scope;
 use crate::stream::live::Registration;
-use crate::stream::wire;
+use crate::stream::{socket, wire};
 use crate::{body, log, registration, webhook, Shared, MAX_BODY_ENV};
 use axum::{
     body::{to_bytes, Body},
-    extract::State,
-    http::{HeaderMap, HeaderName, Method, Uri},
+    extract::{
+        ws::{rejection::WebSocketUpgradeRejection, WebSocketUpgrade},
+        FromRequestParts, State,
+    },
+    http::{header::UPGRADE, request::Parts, HeaderMap, HeaderName, HeaderValue},
     response::Response,
 };
 use mokksy_core::engine::Found;
@@ -29,13 +32,13 @@ pub(crate) fn headers_of(headers: &HeaderMap) -> HashMap<String, String> {
     headers.keys().map(|name| (name.as_str().to_owned(), combined(name))).collect()
 }
 
-pub(crate) async fn handle(
-    State(s): State<Shared>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Body,
-) -> Response {
+/// The connection's offer to become a WebSocket, or why it made none.
+type Upgrade = Result<WebSocketUpgrade, WebSocketUpgradeRejection>;
+
+pub(crate) async fn handle(State(s): State<Shared>, request: axum::extract::Request) -> Response {
+    let (mut parts, body) = request.into_parts();
+    let upgrade = WebSocketUpgrade::from_request_parts(&mut parts, &s).await;
+    let Parts { method, uri, headers, .. } = parts;
     // a mistyped control URL is not a request to the mock, so it stays out of the journal
     if uri.path().starts_with("/__mokksy/") {
         return json_response(404, json!({"error": format!("unknown admin endpoint {method} {}", uri.path())}));
@@ -88,7 +91,7 @@ pub(crate) async fn handle(
         format!(" (warning: {other} matches equally well; {id} was registered first)")
     });
     log::request(&req, true, &format!("matched {id}{name}{tie}"));
-    let mut response = respond(&s, &stub, &req, lifecycle).await;
+    let mut response = respond(&s, &stub, &req, upgrade, lifecycle).await;
     if let Err(e) = registration::apply_response_headers(&stub.respond, response.headers_mut()) {
         return json_response(500, json!({"error": e}));
     }
@@ -98,7 +101,8 @@ pub(crate) async fn handle(
 async fn respond(
     s: &Shared,
     stub: &Arc<Stub>,
-    req: &Request,
+    req: &Arc<Request>,
+    upgrade: Upgrade,
     lifecycle: tokio::sync::RwLockReadGuard<'_, ()>,
 ) -> Response {
     let spec = &stub.respond;
@@ -124,8 +128,8 @@ async fn respond(
         Ok(Plan::Live { framing, content_type, status }) => {
             let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
             let (commands, closed) =
-                s.streams.register(id.clone(), req.path.clone(), req.scope.clone(), stub.id.clone());
-            let mut response = wire::live(
+                s.streams.register(id.clone(), req.path.clone(), req.scope.clone(), stub.id.clone(), None);
+            let response = wire::live(
                 framing,
                 content_type,
                 status,
@@ -134,11 +138,25 @@ async fn respond(
                 ms("delayMs"),
                 Registration { state: s.clone(), id: id.clone() },
             );
-            response.headers_mut().insert(registration::STREAM_ID_HEADER, id.parse().expect("ascii id"));
-            response
+            with_stream_id(response, &id)
+        }
+        Ok(Plan::Socket { open }) => {
+            let Ok(upgrade) = upgrade else {
+                let mut response = json_response(426, json!({"error": "this stub serves WebSocket upgrades only"}));
+                response.headers_mut().insert(UPGRADE, HeaderValue::from_static("websocket"));
+                return response;
+            };
+            let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
+            let pacing = socket::Pacing { initial: ms("delayMs"), between: ms("chunkDelayMs") };
+            with_stream_id(socket::accept(s, upgrade, id.clone(), stub, req, open, pacing), &id)
         }
         Err(e) => json_response(500, json!({"error": e})),
     }
+}
+
+fn with_stream_id(mut response: Response, id: &str) -> Response {
+    response.headers_mut().insert(registration::STREAM_ID_HEADER, id.parse().expect("ascii id"));
+    response
 }
 
 fn json_response(status: u16, body: Value) -> Response {
@@ -180,9 +198,8 @@ mod tests {
         let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default(), "");
         let stub = serde_json::from_value(json!({"path": "/status", "respond": {"kind": "test.echo-status"}})).unwrap();
         registration::register(&state, stub, None).unwrap();
-        let mut headers = HeaderMap::new();
-        headers.insert("x-status", HeaderValue::from_static("1000"));
-        let reply = handle(State(state), Method::GET, "/status".parse().unwrap(), headers, Body::empty()).await;
+        let request = axum::http::Request::get("/status").header("x-status", "1000").body(Body::empty()).unwrap();
+        let reply = handle(State(state), request).await;
         assert_eq!(reply.status(), 500);
     }
 }

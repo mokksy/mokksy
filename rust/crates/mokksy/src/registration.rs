@@ -1,7 +1,7 @@
 //! Turns a client's stub description into a registered [`Stub`]; shared by the admin API and the config file.
 use crate::State;
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
-use mokksy_core::plan::Plan;
+use mokksy_core::plan::{Plan, Step};
 use mokksy_core::stub::{Stub, StubSpec};
 use serde_json::Value;
 
@@ -21,6 +21,9 @@ pub(crate) fn register(
         apply_response_headers(respond, &mut HeaderMap::new())
     })?;
     state.webhooks.check(&stub.then)?;
+    if let Some(id) = stub.id.as_deref().filter(|id| state.streams.holds(id)) {
+        return Err(format!("a stub with id '{id}' still has an open stream"));
+    }
     state.engine.register(stub)
 }
 
@@ -41,9 +44,14 @@ pub(crate) fn apply_response_headers(respond: &Value, headers: &mut HeaderMap) -
 
 /// Checks that the status and content type can be carried over HTTP.
 pub(crate) fn check_plan(plan: &Plan) -> Result<(), String> {
-    let status = match plan {
-        Plan::Body { status, .. } => Some(*status),
-        Plan::Script { status, .. } | Plan::Live { status, .. } => *status,
+    let (status, content_type) = match plan {
+        Plan::Socket { open } => return open.iter().try_for_each(|step| check_step(true, step)),
+        Plan::Body { status, content_type, .. } => (Some(*status), Some(content_type)),
+        Plan::Script { status, content_type, steps, .. } => {
+            steps.iter().try_for_each(|step| check_step(false, step))?;
+            (*status, content_type.as_ref())
+        }
+        Plan::Live { status, content_type, .. } => (*status, content_type.as_ref()),
     };
     if let Some(status) = status {
         // hyper turns a 1xx response into a 500
@@ -51,19 +59,49 @@ pub(crate) fn check_plan(plan: &Plan) -> Result<(), String> {
             return Err(format!("invalid status {status}, expected 200 to 599"));
         }
     }
-    let content_type = match plan {
-        Plan::Body { content_type, .. } => Some(content_type),
-        Plan::Script { content_type, .. } | Plan::Live { content_type, .. } => content_type.as_ref(),
-    };
     if let Some(content_type) = content_type {
         HeaderValue::from_str(content_type).map_err(|_| format!("invalid contentType {content_type:?}"))?;
     }
     Ok(())
 }
 
+/// Checks that a WebSocket, or an HTTP stream, has a form for `step`.
+pub(crate) fn check_step(websocket: bool, step: &Step) -> Result<(), String> {
+    match step {
+        Step::Chunk { frame: (Some(_), _), .. } if websocket => {
+            Err("`error` and `event` have no WebSocket form; send a `chunk`".into())
+        }
+        Step::Close { status: Some(_), .. } if !websocket => {
+            Err("`code` and `reason` of `close` are for WebSockets".into())
+        }
+        Step::Close { status: Some((code, _)), .. } if !matches!(code, 1000..=1003 | 1007..=1014 | 3000..=4999) => {
+            Err(format!("invalid close code {code}, expected 1000-1003, 1007-1014 or 3000-4999"))
+        }
+        // a control frame holds 125 bytes, two of them the code
+        Step::Close { status: Some((_, reason)), .. } if reason.len() > 123 => {
+            Err("a close `reason` is at most 123 bytes".into())
+        }
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mokksy_core::plan::Framing;
+
+    #[test]
+    fn a_plan_with_a_close_its_transport_cannot_send_is_rejected() {
+        // [SRV-172]
+        let close = |code, reason: &str| Step::Close { delay_ms: 0, status: Some((code, reason.into())) };
+        for step in [close(1006, ""), close(1000, &"x".repeat(124))] {
+            assert!(check_plan(&Plan::Socket { open: vec![step] }).is_err());
+        }
+        assert!(check_plan(&Plan::Socket { open: vec![close(4000, "ok")] }).is_ok());
+        let script =
+            Plan::Script { framing: Framing::Sse, content_type: None, steps: vec![close(1000, "")], status: None };
+        assert!(check_plan(&script).is_err());
+    }
 
     #[test]
     fn response_headers_report_capacity_errors() {

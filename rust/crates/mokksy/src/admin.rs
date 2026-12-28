@@ -1,5 +1,6 @@
 //! Control API under `/__mokksy/*`: stub management and request journal.
 //! Request and response bodies are the types generated from `mokksy-client/openapi.yaml`, so the wire contract is the spec.
+use crate::stream::live::Listed;
 use crate::{registration, Shared};
 use axum::extract::rejection::JsonRejection;
 use axum::{
@@ -141,7 +142,9 @@ fn error(msg: String) -> Response {
 async fn remove_stub(State(s): State<Shared>, Path(id): Path<String>, filter: Filter) -> StatusCode {
     let _lifecycle = s.lifecycle.write().await;
     if let Some(removed) = s.engine.take_stub(&id, filter.scope()) {
-        s.streams.close_stub(&id);
+        for socket in s.streams.close_stub(&id) {
+            socket.going_away(&s.engine);
+        }
         s.webhooks.cancel(&s.engine, |_, stub| std::ptr::eq(stub, removed.as_ref()));
         StatusCode::NO_CONTENT
     } else {
@@ -153,7 +156,9 @@ async fn clear_stubs(State(s): State<Shared>, filter: Filter) -> StatusCode {
     let _lifecycle = s.lifecycle.write().await;
     let scope = filter.scope();
     s.engine.clear_stubs(scope);
-    s.streams.close(scope);
+    for socket in s.streams.close(scope) {
+        socket.going_away(&s.engine);
+    }
     s.webhooks.cancel(&s.engine, |_, stub| scope.admits(stub.scope.as_deref()));
     StatusCode::NO_CONTENT
 }
@@ -164,8 +169,9 @@ async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
     // a shared stub's webhook belongs to the scope of the request that triggered it; cancelled before the journal is
     // cleared, so no reply is left in a cleared scope
     s.webhooks.cancel(&s.engine, |request, stub| scope.admits(request) || scope.admits(stub.scope.as_deref()));
-    s.engine.reset(scope);
+    // before the journal is cleared, so a connection that ends by itself leaves no event in a cleared scope
     s.streams.close(scope);
+    s.engine.reset(scope);
     StatusCode::NO_CONTENT
 }
 
@@ -214,6 +220,9 @@ async fn query_events(
         if let Some(kind) = query.type_ {
             filter = filter.of_kind(kind.to_string());
         }
+        if let Some(stream) = query.stream {
+            filter = filter.on_stream(stream);
+        }
         Ok((filter, limit))
     });
     let (events, limit) = match parsed {
@@ -258,7 +267,11 @@ async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {
 
 async fn streams(State(s): State<Shared>, filter: Filter) -> Json<Vec<StreamInfo>> {
     let open = s.streams.list(filter.scope(), filter.path.as_deref());
-    Json(open.into_iter().map(|(id, path, stub_id)| StreamInfo { id, path, stub_id }).collect())
+    let info = |l: Listed| {
+        let kind = l.websocket.then(|| "websocket".to_owned());
+        StreamInfo { id: l.id, path: l.path, stub_id: l.stub_id, kind }
+    };
+    Json(open.into_iter().map(info).collect())
 }
 
 async fn stream_command(
@@ -270,7 +283,7 @@ async fn stream_command(
         Ok(Json(c)) => command_of(&c),
         Err(e) => Err(e.body_text()),
     };
-    match command.map(|c| s.streams.send(&id, c)) {
+    match command.and_then(|c| s.streams.send(&id, c)) {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => StatusCode::NOT_FOUND.into_response(),
         Err(e) => error(e),
@@ -286,7 +299,7 @@ async fn relay(s: Shared, id: String, mut socket: WebSocket) {
     while let Some(Ok(message)) = socket.recv().await {
         let Message::Text(text) = message else { continue };
         let command = serde_json::from_str(&text).map_err(|e| e.to_string()).and_then(|c| command_of(&c));
-        let error = match command.map(|c| s.streams.send(&id, c)) {
+        let error = match command.and_then(|c| s.streams.send(&id, c)) {
             Ok(true) => continue,
             Ok(false) => "stream is not open".to_owned(),
             Err(reason) => reason,
@@ -323,13 +336,8 @@ mod tests {
         let stub =
             serde_json::from_value(serde_json::json!({"path": "/live", "respond": {"kind": "test.live"}})).unwrap();
         registration::register(&state, stub, None).unwrap();
-        let open = tokio::spawn(crate::mock::handle(
-            State(state.clone()),
-            axum::http::Method::GET,
-            "/live".parse().unwrap(),
-            axum::http::HeaderMap::new(),
-            axum::body::Body::empty(),
-        ));
+        let request = axum::http::Request::get("/live").body(axum::body::Body::empty()).unwrap();
+        let open = tokio::spawn(crate::mock::handle(State(state.clone()), request));
 
         ENCODING.wait();
         let mut reset = std::pin::pin!(reset(State(state.clone()), Filter::default()));
