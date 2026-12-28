@@ -18,8 +18,8 @@
   5 seconds. Python uses snake_case names and seconds.
 - Server: `MOKKSY_JOURNAL_MAX_ENTRIES` and `MOKKSY_JOURNAL_MAX_BYTES` set the journal limits.
 - Server: `GET /__mokksy/unmatched` reports dropped entries in `Mokksy-Journal-Dropped-Unmatched`.
-- Server: `GET /__mokksy/openapi.yaml` returns the admin API's OpenAPI document. The document moved to
-  `rust/crates/mokksy/openapi.yaml` and gained tags and fuller descriptions.
+- Server: `GET /__mokksy/openapi.yaml` returns the admin API's OpenAPI document,
+  `rust/crates/mokksy-client/openapi.yaml`, which gained tags and fuller descriptions.
 - Rust: `mokksy::app_with_journal_limits`, `mokksy::JournalLimits` and `Engine::with_journal_limits`.
 
 ## 1.0.0-alpha.2

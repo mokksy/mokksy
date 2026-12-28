@@ -1,6 +1,9 @@
-//! Types (`types::*`) and a `Client` generated at build time from `mokksy/openapi.yaml`.
+//! Types (`types::*`) and a `Client` generated at build time from [`OPENAPI`].
 #![allow(clippy::all, missing_docs, unused_imports, dead_code)]
 include!(concat!(env!("OUT_DIR"), "/admin.rs"));
+
+/// The admin API's OpenAPI document, which the server serves and the types here come from.
+pub const OPENAPI: &str = include_str!("../openapi.yaml");
 
 /// `skip_serializing_if` for fields whose default is the type's default (`false`, `0`).
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {

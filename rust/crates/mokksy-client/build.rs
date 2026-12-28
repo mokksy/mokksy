@@ -1,8 +1,8 @@
-//! Generates the admin API types and client from the server's `openapi.yaml`; the spec is the contract.
+//! Generates the admin API types and client from `openapi.yaml`; the spec is the contract.
 fn main() {
-    println!("cargo:rerun-if-changed=../mokksy/openapi.yaml");
+    println!("cargo:rerun-if-changed=openapi.yaml");
     let spec: openapiv3::OpenAPI =
-        serde_saphyr::from_str(&std::fs::read_to_string("../mokksy/openapi.yaml").unwrap()).expect("openapi.yaml");
+        serde_saphyr::from_str(&std::fs::read_to_string("openapi.yaml").unwrap()).expect("openapi.yaml");
     let generator =
         progenitor::Generator::build(&progenitor::GenerationSettings::default(), &spec).expect("generate admin API");
     let tokens = generator.generate_sdk().into_stream();

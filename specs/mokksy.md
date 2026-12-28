@@ -1,7 +1,7 @@
 # Mokksy server
 
 Requirements for the `mokksy` binary (`rust/`). Written from the implementation as of 2026-12-10.
-The admin API schema is [`openapi.yaml`](../rust/crates/mokksy/openapi.yaml).
+The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.yaml).
 
 ## Startup
 

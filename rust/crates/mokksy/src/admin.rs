@@ -1,5 +1,5 @@
 //! Control API under `/__mokksy/*`: stub management and request journal.
-//! Request and response bodies are the types generated from `openapi.yaml` of this crate, so the wire contract is the spec.
+//! Request and response bodies are the types generated from `mokksy-client/openapi.yaml`, so the wire contract is the spec.
 use crate::{registration, Shared};
 use axum::extract::rejection::JsonRejection;
 use axum::{
@@ -65,7 +65,7 @@ pub(crate) fn routes() -> Router<Shared> {
         .route("/__mokksy/health", get(|| async { "ok" }))
         .route(
             "/__mokksy/openapi.yaml",
-            get(|| async { ([(CONTENT_TYPE, "application/yaml")], include_str!("../openapi.yaml")) }),
+            get(|| async { ([(CONTENT_TYPE, "application/yaml")], mokksy_client::OPENAPI) }),
         )
         .route("/__mokksy/stubs", get(stubs).post(add_stub).delete(clear_stubs))
         .route("/__mokksy/stubs/{id}", get(stub).delete(remove_stub))

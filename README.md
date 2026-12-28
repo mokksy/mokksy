@@ -149,7 +149,7 @@ one of the clients. Matching, streaming, delays and the journal all live in the 
 the same.
 
 The admin API is described by an OpenAPI 3 document:
-[`openapi.yaml`](rust/crates/mokksy/openapi.yaml), served by the running server at
+[`openapi.yaml`](rust/crates/mokksy-client/openapi.yaml), served by the running server at
 `GET /__mokksy/openapi.yaml` and published at
 <https://mokksy.github.io/mokksy/api/mokksy.oas3.yaml>. The admin API has **no authentication**, so keep a shared
 server on a trusted network. Anyone with admin access can read complete request bodies, including binary uploads.
