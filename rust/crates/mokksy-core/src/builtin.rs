@@ -89,7 +89,7 @@ fn framing_of(spec: &Value) -> Result<Framing, String> {
     Framing::parse(name).ok_or_else(|| format!("unknown framing '{name}' (sse, ndjson, raw)"))
 }
 
-pub(crate) fn text_of(v: &Value) -> String {
+fn text_of(v: &Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), String::from)
 }
 
@@ -134,7 +134,10 @@ fn action_of(item: &Value, live: bool) -> Result<Command, String> {
         "chunk" | "error" => {
             let event = event_of(item)?;
             let event = if action == "error" { event.or_else(|| Some("error".into())) } else { event };
-            Ok(Command::Step(Step::Chunk { delay_ms, frame: (event, payload_of(item)?) }))
+            Ok(Command::Step(Step::Chunk {
+                delay_ms,
+                frame: (event, payload_of(item.get("data"), item.get("dataBase64"))?),
+            }))
         }
         "abort" => bare(action).map(|()| Command::Step(Step::Abort { delay_ms })),
         "close" if live => bare(action).map(|()| Command::Close),
@@ -146,9 +149,9 @@ fn action_of(item: &Value, live: bool) -> Result<Command, String> {
     }
 }
 
-/// The bytes of a frame; `data: null` is the JSON `null`, an absent payload is empty.
-fn payload_of(item: &Value) -> Result<Vec<u8>, String> {
-    match (item.get("data"), item.get("dataBase64")) {
+/// The bytes of a frame or webhook body; `data: null` is the JSON `null`, an absent payload is empty.
+pub(crate) fn payload_of(data: Option<&Value>, data_base64: Option<&Value>) -> Result<Vec<u8>, String> {
+    match (data, data_base64) {
         (Some(_), Some(_)) => Err("`data` and `dataBase64` are mutually exclusive".into()),
         (Some(data), None) => Ok(text_of(data).into_bytes()),
         (None, Some(encoded)) => base64_of(encoded, "dataBase64"),
@@ -156,7 +159,7 @@ fn payload_of(item: &Value) -> Result<Vec<u8>, String> {
     }
 }
 
-pub(crate) fn base64_of(v: &Value, key: &str) -> Result<Vec<u8>, String> {
+fn base64_of(v: &Value, key: &str) -> Result<Vec<u8>, String> {
     let encoded = v.as_str().ok_or_else(|| format!("`{key}` must be a string, got {v}"))?;
     base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|e| format!("invalid `{key}`: {e}"))
 }

@@ -131,13 +131,14 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 ## Webhooks
 
-A stub's `then` list holds steps `{action: "webhook", url, method?, headers?, data?, dataBase64?, delayMs?}`; the payload is that of SRV-146, with `data: null` counted as absent and `application/json` as the default content type. Each delivery records a `webhook` event before it is written, then a `webhookReply` with `status` or `error`; both carry the outgoing request, its path without a `/__scope/{id}` prefix, the sending stub as `matchedStub` and the triggering request's scope.
+A stub's `then` list holds steps `{action: "webhook", url, method?, headers?, data?, dataBase64?, delayMs?}`.
 
 - **SRV-163** MUST — Send each `then` webhook once `respond.delayMs` plus its `delayMs` has passed, even if the client disconnected.
-- **SRV-164** MUST — Send method (default `POST`), headers and exact body to `url`, giving up after 10 s; answer `400` to a `content-length` or `transfer-encoding` header.
+- **SRV-164** MUST — Send method (default `POST`), headers and exact body to `url`, giving up after 10 s; the body is the payload of SRV-146, with `data: null` counted as absent, and `content-type` defaults to `application/json`. Answer `400` to a `content-length` or `transfer-encoding` header.
 - **SRV-166** MUST — Send only to loopback and `MOKKSY_WEBHOOK_HOSTS` (`*` = all), with no redirects or proxy; reject other hosts with `400`. `https` gets `400`.
 - **SRV-167** MUST — Cancel pending webhooks on stub removal and scope reset; consuming a `once` stub cancels nothing.
 - **SRV-168** MUST — Keep at most 1000 webhooks pending; record one over the limit as a `webhookReply` with an `error`.
+- **SRV-169** MUST — Record a `webhook` event before each delivery is written, then a `webhookReply` with the reply's `status` or an `error`; both carry the outgoing request, its path without a `/__scope/{id}` prefix, the sending stub as `matchedStub` and the triggering request's scope.
 
 ## Request log
 

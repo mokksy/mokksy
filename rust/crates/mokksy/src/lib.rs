@@ -126,7 +126,7 @@ pub fn app_with(registry: Registry) -> Router {
 
 /// Like [`app_with`], accepting request bodies up to `max_body_bytes`.
 pub fn app_with_limit(registry: Registry, max_body_bytes: usize) -> Router {
-    router(new_state(registry, max_body_bytes, default_journal_limits(max_body_bytes)))
+    router(new_state(registry, max_body_bytes, default_journal_limits(max_body_bytes), ""))
 }
 
 /// Like [`app_with_limit`], with a journal kept within `journal`. Fails if its byte limit is under 16 bodies.
@@ -135,12 +135,12 @@ pub fn app_with_journal_limits(
     max_body_bytes: usize,
     journal: JournalLimits,
 ) -> Result<Router, String> {
-    build(registry, max_body_bytes, journal, None, None)
+    build(registry, max_body_bytes, journal, None, "")
 }
 
 /// Like [`app_with_limit`], with the stubs of a YAML config file already registered.
 pub fn app_with_config(registry: Registry, max_body_bytes: usize, yaml: &str) -> Result<Router, String> {
-    build(registry, max_body_bytes, default_journal_limits(max_body_bytes), Some(yaml), None)
+    build(registry, max_body_bytes, default_journal_limits(max_body_bytes), Some(yaml), "")
 }
 
 fn build(
@@ -148,19 +148,16 @@ fn build(
     max_body_bytes: usize,
     journal: JournalLimits,
     yaml: Option<&str>,
-    webhook_hosts: Option<&str>,
+    webhook_hosts: &str,
 ) -> Result<Router, String> {
-    let mut state = new_state(registry, max_body_bytes, check_journal_limits(journal, max_body_bytes)?);
-    if let Some(hosts) = webhook_hosts {
-        Arc::get_mut(&mut state).expect("not shared yet").webhooks.allow(hosts);
-    }
+    let state = new_state(registry, max_body_bytes, check_journal_limits(journal, max_body_bytes)?, webhook_hosts);
     if let Some(yaml) = yaml {
         config::load(&state, yaml)?;
     }
     Ok(router(state))
 }
 
-fn new_state(registry: Registry, max_body_bytes: usize, journal: JournalLimits) -> Shared {
+fn new_state(registry: Registry, max_body_bytes: usize, journal: JournalLimits, webhook_hosts: &str) -> Shared {
     Arc::new(State {
         registry,
         engine: Engine::with_journal_limits(journal),
@@ -168,7 +165,7 @@ fn new_state(registry: Registry, max_body_bytes: usize, journal: JournalLimits) 
         lifecycle: tokio::sync::RwLock::default(),
         response_ids: AtomicU64::new(0),
         max_body_bytes,
-        webhooks: Default::default(),
+        webhooks: webhook::Webhooks::new(webhook_hosts),
     })
 }
 

@@ -121,6 +121,11 @@ impl Serialize for JournalEntry {
 }
 
 impl JournalEntry {
+    /// Whether this is a request that no stub served.
+    fn is_miss(&self) -> bool {
+        self.kind == EventKind::Request && self.matched_stub.is_none()
+    }
+
     /// Scope the request belonged to, if any.
     pub fn scope(&self) -> Option<&str> {
         self.request.scope.as_deref()
@@ -305,7 +310,7 @@ impl Journal {
             log.bytes -= oldest.bytes;
             for e in oldest.entries {
                 let dropped = log.dropped.entry(e.request.scope.clone()).or_default();
-                dropped.unmatched += u64::from(e.kind == EventKind::Request && e.matched_stub.is_none());
+                dropped.unmatched += u64::from(e.is_miss());
                 dropped.through = e.seq;
             }
         }

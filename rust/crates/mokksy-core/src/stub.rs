@@ -1,5 +1,5 @@
 //! Stubs: the wire description ([`StubSpec`]) and the validated, ready-to-match runtime object ([`Stub`]).
-use crate::builtin::{base64_of, text_of};
+use crate::builtin::payload_of;
 use crate::plan::Plan;
 use crate::registry::{Encoder, Registry};
 use regex::Regex;
@@ -96,12 +96,7 @@ impl TryFrom<WebhookSpec> for Webhook {
     type Error = String;
 
     fn try_from(spec: WebhookSpec) -> Result<Self, String> {
-        let body = match (spec.data, spec.data_base64) {
-            (Some(_), Some(_)) => return Err("`data` and `dataBase64` are mutually exclusive".into()),
-            (Some(data), None) => text_of(&data).into_bytes(),
-            (None, Some(encoded)) => base64_of(&encoded, "dataBase64")?,
-            (None, None) => Vec::new(),
-        };
+        let body = payload_of(spec.data.as_ref(), spec.data_base64.as_ref())?;
         let method = spec.method.unwrap_or_else(|| "POST".into());
         Ok(Self { url: spec.url, method, headers: spec.headers, body, delay_ms: spec.delay_ms })
     }

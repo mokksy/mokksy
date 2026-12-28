@@ -55,7 +55,7 @@ async fn get_json(url: String) -> Value {
 
 #[tokio::test]
 async fn a_webhook_reaches_a_stub_and_records_both_events() {
-    // [SRV-163, SRV-164, SRV-160, SRV-161]
+    // [SRV-163, SRV-164, SRV-169, SRV-160, SRV-161]
     let url = server().await;
     register(&url, json!({"id": "hook", "path": "/hook", "respond": {"kind": "raw", "status": 202}})).await;
     let step = json!({"action": "webhook", "url": format!("{url}/__scope/one/hook?k=v"), "method": "PUT",
@@ -170,7 +170,7 @@ async fn invalid_webhooks_are_refused_over_http_and_in_yaml() {
 
 #[tokio::test]
 async fn a_redirect_is_recorded_not_followed_and_a_refused_connection_is_an_error() {
-    // [SRV-166]
+    // [SRV-166, SRV-169]
     let (url, sink) = (server().await, server().await);
     let moved = json!({"kind": "raw", "status": 302, "headers": {"location": "/elsewhere"}});
     register(&sink, json!({"path": "/moved", "respond": moved})).await;

@@ -36,23 +36,17 @@ pub(crate) struct Webhooks {
     next_id: AtomicU64,
 }
 
-impl Default for Webhooks {
-    fn default() -> Self {
+impl Webhooks {
+    /// Allows the comma-separated `hosts` besides loopback.
+    pub fn new(hosts: &str) -> Self {
         let client = Client::builder().no_proxy().redirect(redirect::Policy::none()).timeout(TIMEOUT).build();
+        let hosts = hosts.split(',').map(|h| h.trim().trim_matches(['[', ']']).to_ascii_lowercase());
         Self {
             client: client.expect("client without TLS"),
-            hosts: Vec::new(),
+            hosts: hosts.filter(|h| !h.is_empty()).collect(),
             pending: Default::default(),
             next_id: Default::default(),
         }
-    }
-}
-
-impl Webhooks {
-    /// Allows the comma-separated `hosts` besides loopback.
-    pub fn allow(&mut self, hosts: &str) {
-        let hosts = hosts.split(',').map(|h| h.trim().trim_matches(['[', ']']).to_ascii_lowercase());
-        self.hosts = hosts.filter(|h| !h.is_empty()).collect();
     }
 
     /// Fails with a message fit for the client if a webhook cannot be sent.
@@ -61,8 +55,18 @@ impl Webhooks {
     }
 
     fn request(&self, webhook: &Webhook) -> Result<reqwest::Request, String> {
+        let url = self.target(&webhook.url)?;
+        let method = Method::from_bytes(webhook.method.as_bytes())
+            .map_err(|_| format!("invalid webhook method {:?}", webhook.method))?;
+        let headers = outgoing_headers(webhook, &method)?;
+        let request = self.client.request(method, url).headers(headers);
+        request.build().map_err(|e| format!("invalid webhook: {}", e.without_url()))
+    }
+
+    /// The parsed `url`, if webhooks may be sent there.
+    fn target(&self, url: &str) -> Result<Url, String> {
         // the URL is not echoed: it can hold credentials, and a YAML error is printed
-        let url = Url::parse(&webhook.url).map_err(|e| format!("invalid webhook url: {e}"))?;
+        let url = Url::parse(url).map_err(|e| format!("invalid webhook url: {e}"))?;
         if url.scheme() != "http" {
             return Err(format!("webhook url must be http, not {}", url.scheme()));
         }
@@ -74,29 +78,7 @@ impl Webhooks {
                 crate::WEBHOOK_HOSTS_ENV
             ));
         }
-        let method = Method::from_bytes(webhook.method.as_bytes())
-            .map_err(|_| format!("invalid webhook method {:?}", webhook.method))?;
-        let mut headers = HeaderMap::new();
-        for (name, value) in &webhook.headers {
-            let key =
-                HeaderName::from_bytes(name.as_bytes()).map_err(|_| format!("invalid webhook header name {name:?}"))?;
-            // they frame the body, which is sent as it is
-            if key == CONTENT_LENGTH || key == TRANSFER_ENCODING {
-                return Err(format!("webhook header '{key}' is set by the server"));
-            }
-            let value = HeaderValue::from_str(value).map_err(|_| format!("invalid value of header {name:?}"))?;
-            headers.try_append(key, value).map_err(|e| format!("cannot add webhook header {name:?}: {e}"))?;
-        }
-        headers.try_reserve(4).map_err(|e| format!("too many webhook headers: {e}"))?;
-        if !headers.contains_key(CONTENT_TYPE) {
-            headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        }
-        headers.entry(ACCEPT).or_insert(HeaderValue::from_static("*/*"));
-        if !webhook.body.is_empty() || matches!(method, Method::POST | Method::PUT | Method::PATCH) {
-            headers.insert(CONTENT_LENGTH, HeaderValue::from(webhook.body.len() as u64));
-        }
-        let request = self.client.request(method, url).headers(headers);
-        request.build().map_err(|e| format!("invalid webhook: {}", e.without_url()))
+        Ok(url)
     }
 
     /// Cancels the webhooks chosen by the triggering request's scope and the sending stub.
@@ -152,6 +134,32 @@ async fn deliver(s: Shared, id: u64, delay: Duration, stub: Arc<Stub>, step: usi
     if s.webhooks.pending().remove(&id).is_some() {
         s.engine.record_webhook(&event, stub.id.clone(), EventKind::WebhookReply(reply));
     }
+}
+
+/// The headers of the webhook, with the defaults the client would add, so the journal shows them too.
+fn outgoing_headers(webhook: &Webhook, method: &Method) -> Result<HeaderMap, String> {
+    let mut headers = HeaderMap::new();
+    for (name, value) in &webhook.headers {
+        let (key, value) = header_of(name, value)?;
+        headers.try_append(key, value).map_err(|e| format!("cannot add webhook header {name:?}: {e}"))?;
+    }
+    headers.try_reserve(4).map_err(|e| format!("too many webhook headers: {e}"))?;
+    headers.entry(CONTENT_TYPE).or_insert(HeaderValue::from_static("application/json"));
+    headers.entry(ACCEPT).or_insert(HeaderValue::from_static("*/*"));
+    if !webhook.body.is_empty() || matches!(*method, Method::POST | Method::PUT | Method::PATCH) {
+        headers.insert(CONTENT_LENGTH, HeaderValue::from(webhook.body.len() as u64));
+    }
+    Ok(headers)
+}
+
+/// A header the stub sets, unless it is invalid or frames the body, which is sent as it is.
+fn header_of(name: &str, value: &str) -> Result<(HeaderName, HeaderValue), String> {
+    let key = HeaderName::from_bytes(name.as_bytes()).map_err(|_| format!("invalid webhook header name {name:?}"))?;
+    if key == CONTENT_LENGTH || key == TRANSFER_ENCODING {
+        return Err(format!("webhook header '{key}' is set by the server"));
+    }
+    let value = HeaderValue::from_str(value).map_err(|_| format!("invalid value of header {name:?}"))?;
+    Ok((key, value))
 }
 
 /// The error with its causes, without the URL.

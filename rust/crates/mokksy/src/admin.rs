@@ -318,7 +318,7 @@ mod tests {
             }
             Ok(Plan::Live { framing: Framing::Sse, content_type: None, status: None })
         });
-        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default());
+        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default(), "");
         let stub =
             serde_json::from_value(serde_json::json!({"path": "/live", "respond": {"kind": "test.live"}})).unwrap();
         registration::register(&state, stub, None).unwrap();
