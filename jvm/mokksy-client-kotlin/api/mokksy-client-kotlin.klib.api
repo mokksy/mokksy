@@ -630,11 +630,13 @@ final class dev.mokksy.kotlin.client/WebSocketConnection { // dev.mokksy.kotlin.
 }
 
 final class dev.mokksy.kotlin.client/WebSocketMessageStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/WebSocketMessageStub> { // dev.mokksy.kotlin.client/WebSocketMessageStub|null[0]
+    final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client/WebSocketMessageStub // dev.mokksy.kotlin.client/WebSocketMessageStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
     final suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketMessageStub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]
     final suspend fun replyMessages(dev.mokksy.kotlin.client/StreamScript): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketMessageStub.replyMessages|replyMessages(dev.mokksy.kotlin.client.StreamScript){}[0]
 }
 
 final class dev.mokksy.kotlin.client/WebSocketStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/WebSocketStub> { // dev.mokksy.kotlin.client/WebSocketStub|null[0]
+    final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/WebSocketStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
     final fun onOpen(dev.mokksy.kotlin.client/StreamScript): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/WebSocketStub.onOpen|onOpen(dev.mokksy.kotlin.client.StreamScript){}[0]
     final fun replyHeader(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/WebSocketStub.replyHeader|replyHeader(kotlin.String;kotlin.String){}[0]
     final suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketStub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]

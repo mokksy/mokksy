@@ -23,6 +23,7 @@ public class WebSocketStub internal constructor(
     path: String,
 ) : Stub<WebSocketStub>(server, path, "GET") {
     private var open = StreamScript()
+    private var chunkDelay = Duration.ZERO
 
     /** What to play once the connection is open; it then stays open unless the script closes or aborts it. */
     public fun onOpen(script: StreamScript): WebSocketStub = apply { open = script }
@@ -41,9 +42,13 @@ public class WebSocketStub internal constructor(
         value: String,
     ): WebSocketStub = apply { replyHeaders[name] = value }
 
+    /** Waits this long between the `open` steps. */
+    public fun delayBetweenChunks(value: Duration): WebSocketStub = apply { chunkDelay = value }
+
     public suspend fun replyWebSocket(): RegisteredStub =
         send("websocket") {
             put("open", JsonArray(open.steps))
+            putChunkDelay(chunkDelay)
             putHeaders(replyHeaders)
         }
 
@@ -67,8 +72,16 @@ public class WebSocketMessageStub internal constructor(
     server: MokksyServer,
     path: String,
 ) : Stub<WebSocketMessageStub>(server, path, "GET") {
+    private var chunkDelay = Duration.ZERO
+
+    /** Waits this long between the `steps`. */
+    public fun delayBetweenChunks(value: Duration): WebSocketMessageStub = apply { chunkDelay = value }
+
     public suspend fun replyMessages(script: StreamScript): RegisteredStub =
-        send("websocketMessage") { put("steps", JsonArray(script.steps)) }
+        send("websocketMessage") {
+            put("steps", JsonArray(script.steps))
+            putChunkDelay(chunkDelay)
+        }
 
     /**
      * A message has no HTTP response: script a `close` with a code instead.

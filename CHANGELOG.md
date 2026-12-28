@@ -20,12 +20,12 @@
 - Rust: `Plan::Socket`, `Step::Close` and a `binary` flag on `Step::Chunk`; `command_of` returns a `Step`, replacing
   `Command`; `Engine::record_webhook` is now `record_event`.
 - Rust: `Plan::Reply` (an extension kind returns it to answer WebSocket messages), `Engine::serve_message`,
-  `SocketEvent::Received`, `Stub::replies_to_messages` and `Request::stream`, the connection id of a WebSocket message.
+  `Engine::register_reserving`, `SocketEvent::Received`, `Stub::replies_to_messages` and `Request::stream`, the connection id of a WebSocket message.
 - Server: a stub's `then` list sends HTTP webhooks after it matches, recorded as `webhook` and `webhookReply` events,
   which `EventQuery.any()` includes. Only loopback hosts and those in `MOKKSY_WEBHOOK_HOSTS` are accepted.
 - Server: `POST /__mokksy/events/query` returns journal entries in order, filtered by path, stub, `afterSeq` and body
   matchers, with `limit`, a total count and a `Mokksy-Journal-Last-Seq` cursor. Every entry, also in `/requests` and `/unmatched`, has a `seq` and a `type`.
-- Java and Kotlin clients: `webSocket(path)` with `onOpen`, `replyHeader` and `replyWebSocket`, `webSocketMessage(path)` with
+- Java and Kotlin clients: `webSocket(path)` with `onOpen`, `delayBetweenChunks`, `replyHeader` and `replyWebSocket`, `webSocketMessage(path)` with
   `replyMessages`, `StreamScript.chunkBytes` and `close`, `awaitWebSocket(path, timeout)` with `send`, `sendBytes`,
   `close`, `abort` and `awaitMessage`, and `RecordedRequest.bodyBytes()`.
 - TypeScript and Python clients: the same WebSocket API (`webSocket`/`web_socket`, `webSocketMessage`/`web_socket_message`,

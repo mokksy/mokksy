@@ -86,6 +86,7 @@ async fn add_stub(State(s): State<Shared>, filter: Filter, payload: Result<Json<
         Ok(Json(stub)) => stub,
         Err(e) => return rejected(e),
     };
+    let _lifecycle = s.lifecycle.write().await;
     match registration::register(&s, stub, filter.scope) {
         Ok(id) => (StatusCode::CREATED, Json(StubCreated { id })).into_response(),
         Err(e) => error(e),

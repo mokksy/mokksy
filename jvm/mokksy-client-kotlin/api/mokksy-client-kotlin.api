@@ -285,11 +285,13 @@ public final class dev/mokksy/kotlin/client/WebSocketConnection {
 }
 
 public final class dev/mokksy/kotlin/client/WebSocketMessageStub : dev/mokksy/kotlin/client/Stub {
+	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/WebSocketMessageStub;
 	public fun replyError (ILjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyMessages (Ldev/mokksy/kotlin/client/StreamScript;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/mokksy/kotlin/client/WebSocketStub : dev/mokksy/kotlin/client/Stub {
+	public final fun delayBetweenChunks-LRDsOJo (J)Ldev/mokksy/kotlin/client/WebSocketStub;
 	public final fun onOpen (Ldev/mokksy/kotlin/client/StreamScript;)Ldev/mokksy/kotlin/client/WebSocketStub;
 	public fun replyError (ILjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replyHeader (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/WebSocketStub;

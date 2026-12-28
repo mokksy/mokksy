@@ -1,5 +1,7 @@
 package dev.mokksy.client;
 
+import java.time.Duration;
+
 /**
  * A WebSocket endpoint: the matchers select the handshake, {@link #replyError} refuses it.
  *
@@ -11,6 +13,7 @@ package dev.mokksy.client;
  */
 public final class WebSocketStub extends Stub<WebSocketStub> {
   private StreamScript open = new StreamScript();
+  private Duration chunkDelay = Duration.ZERO;
 
   WebSocketStub(MokksyServer server, String path) {
     super(server, "GET", path);
@@ -34,7 +37,14 @@ public final class WebSocketStub extends Stub<WebSocketStub> {
     return this;
   }
 
+  /** Waits this long between the {@code open} steps. */
+  public WebSocketStub delayBetweenChunks(Duration delay) {
+    this.chunkDelay = delay;
+    return this;
+  }
+
   public RegisteredStub replyWebSocket() {
-    return send("websocket", "\"open\":" + open.stepsJson() + headersField(replyHeaders));
+    return send("websocket", "\"open\":" + open.stepsJson() + chunkDelayField(chunkDelay)
+        + headersField(replyHeaders));
   }
 }

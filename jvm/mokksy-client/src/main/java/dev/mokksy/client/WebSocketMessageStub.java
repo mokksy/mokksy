@@ -1,5 +1,7 @@
 package dev.mokksy.client;
 
+import java.time.Duration;
+
 /**
  * Answers WebSocket messages: the matchers see the handshake's path and headers, with the message as body.
  *
@@ -10,12 +12,20 @@ package dev.mokksy.client;
  * }</pre>
  */
 public final class WebSocketMessageStub extends Stub<WebSocketMessageStub> {
+  private Duration chunkDelay = Duration.ZERO;
+
   WebSocketMessageStub(MokksyServer server, String path) {
     super(server, "GET", path);
   }
 
+  /** Waits this long between the {@code steps}. */
+  public WebSocketMessageStub delayBetweenChunks(Duration delay) {
+    this.chunkDelay = delay;
+    return this;
+  }
+
   public RegisteredStub replyMessages(StreamScript script) {
-    return send("websocketMessage", "\"steps\":" + script.stepsJson());
+    return send("websocketMessage", "\"steps\":" + script.stepsJson() + chunkDelayField(chunkDelay));
   }
 
   /**

@@ -115,6 +115,25 @@ class WebSocketTest {
   }
 
   @Test
+  void delayBetweenChunksSpacesTheSteps() throws Exception {
+    // [CLIENT-84]
+    mokksy.webSocket(path)
+        .onOpen(new StreamScript().chunk("a").chunk("b"))
+        .delayBetweenChunks(Duration.ofMillis(200))
+        .replyWebSocket();
+    var started = System.nanoTime();
+
+    var client = new Client();
+    http.newWebSocketBuilder()
+        .buildAsync(URI.create(mokksy.baseUrl().replaceFirst("^http", "ws") + path), client)
+        .join();
+
+    assertThat(client.next()).isEqualTo("text:a");
+    assertThat(client.next()).isEqualTo("text:b");
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(200));
+  }
+
+  @Test
   void replyHeaderIsSentWithARefusedHandshake() throws Exception {
     // [CLIENT-84]
     mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401, "no", "text/plain");
