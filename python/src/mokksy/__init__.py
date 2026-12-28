@@ -16,6 +16,7 @@ from mokksy._openai import EmbeddingsStub, ModerationStub, OpenAI, OpenAIChatStu
 from mokksy._server import MokksyServer
 from mokksy._streams import Framing, LiveStream, StreamScript, StreamStub
 from mokksy._stub import HttpStub, Method, RegisteredStub, Stub
+from mokksy._websockets import WebSocketConnection, WebSocketMessageStub, WebSocketStub
 
 __all__ = [
     "A2AStub",
@@ -56,4 +57,7 @@ __all__ = [
     "StreamStub",
     "Stub",
     "StubInfo",
+    "WebSocketConnection",
+    "WebSocketMessageStub",
+    "WebSocketStub",
 ]

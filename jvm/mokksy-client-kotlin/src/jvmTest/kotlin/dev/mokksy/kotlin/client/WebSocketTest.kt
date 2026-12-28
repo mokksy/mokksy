@@ -158,11 +158,11 @@ internal class WebSocketTest {
     suspend fun `each open connection is handed out once, oldest first`() {
         // [CLIENT-85]
         withSocket({ it.webSocket(path).replyWebSocket() }) { mokksy ->
-            send("older")
-            val first = mokksy.awaitWebSocket(path, 5.seconds)
             HttpClient { install(WebSockets) }.use { http ->
                 http.webSocket(mokksy.baseUrl().replaceFirst("http", "ws") + path) {
+                    this@withSocket.send("older")
                     send("newer")
+                    val first = mokksy.awaitWebSocket(path, 5.seconds)
                     val second = mokksy.awaitWebSocket(path, 5.seconds)
 
                     first.awaitMessage().body() shouldBe JsonPrimitive("older")

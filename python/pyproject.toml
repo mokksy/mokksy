@@ -26,7 +26,7 @@ default-groups = ["dev", "generate"]
 exclude-newer = "7 days"
 
 [dependency-groups]
-dev = ["pytest", "pytest-xdist", "pytest-cov", "pyright", "ruff"]
+dev = ["pytest", "pytest-xdist", "pytest-cov", "pyright", "ruff", "websockets"]
 generate = [
     "datamodel-code-generator>=0.108.0",
     "pyyaml",

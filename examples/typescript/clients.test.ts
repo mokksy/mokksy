@@ -76,6 +76,23 @@ await live.close();
   assert.match(await response.text(), /data: hello/);
 });
 
+test("mocks a WebSocket", async () => {
+  // [CLIENT-84, CLIENT-85]
+  await mokksy.webSocket("/realtime").replyWebSocket();
+  await mokksy.webSocketMessage("/realtime").replyMessages(new StreamScript().chunk("pong"));
+  const socket = new WebSocket(`${mokksy.baseUrl.replace(/^http/, "ws")}/realtime`);
+  const reply = new Promise((resolve, reject) => {
+    socket.onmessage = ({ data }) => resolve(data);
+    socket.onerror = () => reject(new Error("WebSocket failed"));
+  });
+  socket.onopen = () => socket.send('"ping"');
+
+  const connection = await mokksy.awaitWebSocket("/realtime", 5_000);
+
+  assert.equal((await connection.awaitMessage()).body(), "ping");
+  assert.equal(await reply, "pong");
+});
+
 test("connect", async (t) => {
   // [CLIENT-12]
   t.mock.method(MokksyClient, "connect", async () => new MokksyClient(server.baseUrl));

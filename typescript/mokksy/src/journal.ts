@@ -11,6 +11,8 @@ export type WireJournalEntry = {
   headers: Record<string, string>;
   query?: string | null;
   body: JsonValue;
+  bodyText?: string | null;
+  bodyBase64?: string | null;
   matchedStub?: string | null;
   scope?: string | null;
   closestStub?: ClosestStub;
@@ -31,6 +33,8 @@ export class RecordedRequest {
   readonly closestStub?: ClosestStub;
   readonly receivedAtMs: number;
   #body: JsonValue;
+  #bodyText: string | null;
+  #bodyBase64: string | null;
 
   /** @internal Built by {@link MokksyClient} from the server's answer. */
   constructor(wire: WireJournalEntry) {
@@ -39,10 +43,18 @@ export class RecordedRequest {
     this.headers = wire.headers;
     this.query = wire.query ?? null;
     this.#body = wire.body;
+    this.#bodyText = wire.bodyText ?? null;
+    this.#bodyBase64 = wire.bodyBase64 ?? null;
     this.matchedStub = wire.matchedStub ?? null;
     this.scope = wire.scope ?? null;
     this.closestStub = wire.closestStub;
     this.receivedAtMs = wire.receivedAtMs;
+  }
+
+  /** The body exactly as received, also a binary WebSocket message; empty without a body. */
+  bodyBytes(): Uint8Array {
+    if (this.#bodyBase64 !== null) return new Uint8Array(Buffer.from(this.#bodyBase64, "base64"));
+    return new TextEncoder().encode(this.#bodyText ?? "");
   }
 
   /** The parsed request body. */

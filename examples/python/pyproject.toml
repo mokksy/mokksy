@@ -6,7 +6,7 @@ requires-python = ">=3.13"
 dependencies = ["httpx>=0.27", "openai>=3.65", "anthropic>=2.17", "google-genai>=3.7"]
 
 [dependency-groups]
-dev = ["pytest", "pyright"]
+dev = ["pytest", "pyright", "websockets"]
 
 [tool.uv]
 package = false

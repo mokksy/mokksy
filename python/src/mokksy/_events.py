@@ -59,6 +59,7 @@ class EventQuery:
     _type: str | None = None
     _path: str | None = None
     _stub: str | None = None
+    _stream: str | None = None
     _after: int = 0
     _match: tuple[dict[str, JsonValue], ...] = ()
     _conditions: tuple[Callable[[Event], bool], ...] = ()
@@ -123,6 +124,8 @@ class EventQuery:
             body["path"] = self._path
         if self._stub is not None:
             body["stub"] = self._stub
+        if self._stream is not None:
+            body["stream"] = self._stream
         if self._match:
             body["match"] = [*copy.deepcopy(self._match)]
         return body
@@ -132,7 +135,10 @@ class EventQuery:
         return [e for e in events if all(condition(e) for condition in self._conditions)]
 
     def __str__(self) -> str:
-        text = "any event" if self._path is None else f"request {self._path}"
+        if self._stream is not None:
+            text = f"message received on {self._stream}"
+        else:
+            text = "any event" if self._path is None else f"request {self._path}"
         if self._stub is not None:
             text += f" served by {self._stub}"
         if self._after:
@@ -145,6 +151,11 @@ class EventQuery:
 
     def _matching(self, matcher: dict[str, JsonValue]) -> Self:
         return replace(self, _match=(*self._match, matcher))
+
+
+def received_query(stream: str, after: int) -> EventQuery:
+    """Messages received on the WebSocket `stream`, after the event `after`."""
+    return EventQuery(_type="received", _stream=stream, _after=after)
 
 
 def event_lines(events: Sequence[Event]) -> str:

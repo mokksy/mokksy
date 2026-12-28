@@ -5,7 +5,12 @@ type Framing = "sse" | "ndjson" | "raw";
 type DelayOptions = { delay?: number };
 type ChunkOptions = DelayOptions & { event?: string };
 
-/** Chunks, errors and an optional abort, each after its own delay in milliseconds. */
+/**
+ * Chunks, errors and an optional abort, each after its own delay in milliseconds.
+ *
+ * On a WebSocket a chunk is a text frame, `chunkBytes` a binary one, `close` sends the close frame and `error` is
+ * rejected.
+ */
 export class StreamScript {
   #steps: Record<string, unknown>[] = [];
 
@@ -19,6 +24,16 @@ export class StreamScript {
 
   abort({ delay = 0 }: DelayOptions = {}): this {
     return this.#step({ action: "abort" }, delay);
+  }
+
+  /** Sends `data` as it is; a binary frame on a WebSocket. */
+  chunkBytes(data: Uint8Array, { delay = 0 }: DelayOptions = {}): this {
+    return this.#step({ action: "chunk", dataBase64: Buffer.from(data).toString("base64") }, delay);
+  }
+
+  /** Closes a WebSocket, with an optional code and reason; later steps are never sent. HTTP streams reject it. */
+  close({ code, reason, delay = 0 }: DelayOptions & { code?: number; reason?: string } = {}): this {
+    return this.#step({ action: "close", code, reason }, delay);
   }
 
   steps(): object[] { return this.#steps.map((step) => ({ ...step })); }

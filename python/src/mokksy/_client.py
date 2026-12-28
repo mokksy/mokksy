@@ -29,6 +29,7 @@ from mokksy._ollama import Ollama
 from mokksy._openai import OpenAI
 from mokksy._streams import NO_DATA, Absent, LiveStream, StreamStub
 from mokksy._stub import HttpStub, Method, RegisteredStub
+from mokksy._websockets import WebSocketConnection, WebSocketMessageStub, WebSocketStub
 
 
 def require_http_url(url: str) -> None:
@@ -64,6 +65,9 @@ class MokksyClient:
         http: httpx.Client | None = None,
         stop: Callable[[], None] | None = None,
     ) -> None:
+        # the WebSocket connections await_web_socket has returned
+        self._handed_out: set[str] = set()
+        self._hand_out = threading.Lock()
         self._root = root.rstrip("/")
         self._scope = scope
         self._http = http or httpx.Client(timeout=30)
@@ -112,6 +116,27 @@ class MokksyClient:
         """A streaming `POST` stub: a scripted stream or a live one driven from the test."""
         return StreamStub(self, path)
 
+    def web_socket(self, path: str) -> WebSocketStub:
+        """A WebSocket endpoint, e.g. `web_socket("/realtime").on_open(script).reply_web_socket()`."""
+        return WebSocketStub(self, path)
+
+    def web_socket_message(self, path: str) -> WebSocketMessageStub:
+        """A reply to the messages of WebSockets on `path`, e.g. `web_socket_message(path).reply_messages(script)`."""
+        return WebSocketMessageStub(self, path)
+
+    def await_web_socket(self, path: str, timeout: float) -> WebSocketConnection:
+        """Waits up to `timeout` seconds until a WebSocket is open on `path`; raises [MokksyError] on expiry.
+
+        Returns the connection, to send to it and await its messages. This client returns each connection once, the
+        oldest open one first. A client of the whole server also gets the connections of every [scope].
+        Only connections still open are seen, not one that has already closed.
+
+        ```python
+        connection = mokksy.await_web_socket("/realtime", 5)
+        ```
+        """
+        return WebSocketConnection(self, self._await_stream(path, timeout, web_socket=True, what="WebSocket"))
+
     def await_live_stream(self, path: str, timeout: float) -> LiveStream:
         """Waits up to `timeout` seconds for a client to open a live stream on `path`; raises [MokksyError] on expiry.
 
@@ -119,6 +144,9 @@ class MokksyClient:
         raises. On a root client a stream on the same path from another scope or a second open stream may be
         picked: use unique paths, or a [scope].
         """
+        return LiveStream(self, self._await_stream(path, timeout, web_socket=False, what="live stream"))
+
+    def _await_stream(self, path: str, timeout: float, *, web_socket: bool, what: str) -> str:
         to_ms(timeout)  # validates before any request
         deadline = time.monotonic() + timeout
         last: httpx.TimeoutException | None = None
@@ -133,15 +161,29 @@ class MokksyClient:
                 raise
             _require_ok(r, "Cannot list streams")
             streams = [from_wire(StreamInfo, s) for s in r.json()]
-            if streams:
-                return LiveStream(self, streams[0].id)
+            for stream in streams:
+                if (stream.kind is not None) != web_socket:  # only a WebSocket is listed with a kind
+                    continue
+                if not web_socket:
+                    return stream.id
+                with self._hand_out:
+                    if stream.id not in self._handed_out:
+                        self._handed_out.add(stream.id)
+                        return stream.id
             time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
-        raise MokksyError(f"No live stream opened on {path} within {timeout}s") from last
+        raise MokksyError(f"No {what} opened on {path} within {timeout}s") from last
 
     def stream_command(
-        self, id: str, action: str, data: JsonValue | Absent = NO_DATA, event: str | None = None
+        self,
+        id: str,
+        action: str,
+        data: JsonValue | Absent = NO_DATA,
+        event: str | None = None,
+        *,
+        fields: Mapping[str, JsonValue] | None = None,
     ) -> None:
-        body: dict[str, JsonValue] = {"action": action}
+        """Sends a command to the open stream or WebSocket `id`; `fields` are further members of the command."""
+        body: dict[str, JsonValue] = {"action": action, **(fields or {})}
         if not isinstance(data, Absent):
             body["data"] = data
         if event is not None:
@@ -356,7 +398,10 @@ class MokksyClient:
         return [from_wire(KindInfo, k) for k in r.json()]
 
     def verify_no_unexpected_requests(self) -> None:
-        """Raises `AssertionError` listing the requests no stub matched, or if the journal dropped any of them."""
+        """Raises `AssertionError` listing the requests no stub matched, or if the journal dropped any of them.
+
+        Unmatched WebSocket messages are not counted: use `verify` of the message stub.
+        """
         unmatched, note = self.unmatched_with_note()
         if note or unmatched:
             raise AssertionError(f"Unexpected requests:\n{describe_misses(unmatched)}{note}")
