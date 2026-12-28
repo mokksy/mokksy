@@ -142,6 +142,36 @@ class ClosestStub:
     name: str | None = None
 
 
+class Type(StrEnum):
+    request = 'request'
+
+
+@dataclass(frozen=True, kw_only=True)
+class EventQuery:
+    """
+    Every given condition must hold; an empty query selects every event.
+    """
+
+    type: Type | None = None
+    path: str | None = None
+    """
+    The exact request path, without the scope prefix.
+    """
+    stub: str | None = None
+    """
+    The id of the stub that served the request.
+    """
+    after_seq: int | None = None
+    """
+    Only events with a higher `seq`.
+    """
+    limit: int | None = None
+    """
+    Return only the oldest this many; 0 returns none, leaving the count.
+    """
+    match: list[Matcher] | None = None
+
+
 class BodyDropped(StrEnum):
     """
     Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
@@ -162,6 +192,15 @@ class JournalEntry:
     body: Any
     """
     The parsed value, including `{}` for an empty URL-encoded form. If parsing fails, the value is the original nonempty UTF-8 text or `null` for an empty or non-UTF-8 body.
+    """
+    seq: int | None = None
+    """
+    Grows strictly in the order entries are recorded, for the life of the server.
+    """
+    type: str | None = None
+    """
+    What happened; `request` is the only value today, and `/requests` and `/unmatched` only list requests.
+
     """
     query: str | None = None
     body_text: str | None = None

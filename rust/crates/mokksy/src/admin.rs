@@ -12,8 +12,11 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use mokksy_client::types::{Error, FieldInfo, JournalEntry, KindInfo, StreamInfo, Stub, StubCreated, StubInfo};
+use mokksy_client::types::{
+    Error, EventQuery, FieldInfo, JournalEntry, KindInfo, StreamInfo, Stub, StubCreated, StubInfo,
+};
 use mokksy_core::builtin::command_of;
+use mokksy_core::journal::{EventFilter, Events};
 use mokksy_core::registry::{Field, COMMON_FIELDS};
 use mokksy_core::request::ScopeFilter;
 use serde::Deserialize;
@@ -64,6 +67,7 @@ pub(crate) fn routes() -> Router<Shared> {
         .route("/__mokksy/stubs/{id}", get(stub).delete(remove_stub))
         .route("/__mokksy/requests", get(requests).delete(clear_requests))
         .route("/__mokksy/unmatched", get(unmatched))
+        .route("/__mokksy/events/query", post(query_events))
         .route("/__mokksy/reset", post(reset))
         .route("/__mokksy/kinds", get(kinds))
         .route("/__mokksy/streams", get(streams))
@@ -75,19 +79,21 @@ pub(crate) fn routes() -> Router<Shared> {
 async fn add_stub(State(s): State<Shared>, filter: Filter, payload: Result<Json<Stub>, JsonRejection>) -> Response {
     let stub = match payload {
         Ok(Json(stub)) => stub,
-        // axum's own reply is 422 plain text; the spec promises an `Error` body, 400 unless the body is too big
-        Err(e) => {
-            let status = match e.status() {
-                StatusCode::PAYLOAD_TOO_LARGE => StatusCode::PAYLOAD_TOO_LARGE,
-                _ => StatusCode::BAD_REQUEST,
-            };
-            return (status, Json(Error { error: e.body_text() })).into_response();
-        }
+        Err(e) => return rejected(e),
     };
     match registration::register(&s, stub, filter.scope) {
         Ok(id) => (StatusCode::CREATED, Json(StubCreated { id })).into_response(),
         Err(e) => error(e),
     }
+}
+
+/// axum's own reply is 422 plain text; the spec promises an `Error` body, 400 unless the body is too big.
+fn rejected(e: JsonRejection) -> Response {
+    let status = match e.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => StatusCode::PAYLOAD_TOO_LARGE,
+        _ => StatusCode::BAD_REQUEST,
+    };
+    (status, Json(Error { error: e.body_text() })).into_response()
 }
 
 fn stub_info(counts: &HashMap<String, u64>, stub: Arc<mokksy_core::stub::Stub>) -> StubInfo {
@@ -178,6 +184,35 @@ async fn unmatched(State(s): State<Shared>, filter: Filter) -> Response {
     let header = (dropped > 0).then(|| [("mokksy-journal-dropped-unmatched", dropped.to_string())]);
     let entries = entries.into_iter().filter(|e| e.matched_stub.is_none() && closest_to(e));
     (header, Json(entries.map(to_wire).collect::<Vec<_>>())).into_response()
+}
+
+async fn query_events(
+    State(s): State<Shared>,
+    filter: Filter,
+    payload: Result<Json<EventQuery>, JsonRejection>,
+) -> Response {
+    let query = match payload {
+        Ok(Json(query)) => query,
+        Err(e) => return rejected(e),
+    };
+    let negative = |field: &str| format!("{field} must not be negative");
+    let parsed = u64::try_from(query.after_seq).map_err(|_| negative("afterSeq")).and_then(|after| {
+        let limit = query.limit.map(usize::try_from).transpose().map_err(|_| negative("limit"))?;
+        let matchers = serde_json::to_value(&query.match_)
+            .and_then(serde_json::from_value)
+            .map_err(|e| format!("invalid match: {e}"))?;
+        Ok((EventFilter::new(query.path, query.stub, after, matchers)?, limit))
+    });
+    let (events, limit) = match parsed {
+        Ok(parsed) => parsed,
+        Err(e) => return error(e),
+    };
+    let Events { mut entries, dropped_through, last_seq } = s.engine.events(filter.scope(), &events);
+    let count = entries.len().to_string();
+    entries.truncate(limit.unwrap_or(usize::MAX));
+    let headers = [("x-mokksy-count", count), ("mokksy-journal-last-seq", last_seq.to_string())];
+    let dropped = dropped_through.map(|seq| [("mokksy-journal-dropped-through", seq.to_string())]);
+    (headers, dropped, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
 }
 
 fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {

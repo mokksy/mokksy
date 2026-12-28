@@ -2,7 +2,7 @@
 //! a stub id stays reserved while journal history references it, and a match is journaled
 //! before the stubs lock is released, so ids cannot be reused between matching and recording.
 //! Lock order is always stubs, then journal.
-use crate::journal::{ClosestStub, Journal, JournalEntry, JournalLimits};
+use crate::journal::{ClosestStub, EventFilter, Events, Journal, JournalEntry, JournalLimits};
 use crate::matching;
 use crate::request::{Request, ScopeFilter};
 use crate::store::StubStore;
@@ -80,6 +80,11 @@ impl Engine {
     /// Journal entries of the admitted scopes.
     pub fn requests(&self, scope: ScopeFilter) -> Vec<JournalEntry> {
         self.journal.all(scope)
+    }
+
+    /// Journal entries of the admitted scopes that meet the filter.
+    pub fn events(&self, scope: ScopeFilter, filter: &EventFilter) -> Events {
+        self.journal.query(scope, filter)
     }
 
     /// How many requests each stub id has served since the journal was last cleared.

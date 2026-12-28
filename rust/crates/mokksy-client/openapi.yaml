@@ -209,6 +209,58 @@ paths:
                   $ref: "#/components/schemas/JournalEntry"
         "400":
           $ref: "#/components/responses/BadScope"
+  /__mokksy/events/query:
+    post:
+      operationId: queryEvents
+      summary: Journal entries that meet every condition of a query, oldest first
+      description: >
+        `match` sees the request of each entry. To wait for something new, pass the last `Mokksy-Journal-Last-Seq` as
+        `afterSeq`; when `limit` cut the reply short, pass the `seq` of its last entry instead.
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventQuery"
+      responses:
+        "200":
+          description: Matching events in `seq` order
+          headers:
+            x-mokksy-count:
+              description: Number of entries that meet the query, `limit` aside.
+              schema:
+                type: integer
+            Mokksy-Journal-Last-Seq:
+              description: The `seq` of the newest entry recorded in any scope, 0 before the first.
+              schema:
+                type: integer
+            Mokksy-Journal-Dropped-Through:
+              description: >
+                The highest `seq` dropped from the selected scopes to keep the journal within its limits, when it is
+                after `afterSeq`: matching events may be missing. Absent otherwise.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/JournalEntry"
+        "400":
+          description: Invalid query or scope filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: Query over the request body limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /__mokksy/reset:
     post:
       operationId: reset
@@ -565,10 +617,49 @@ components:
           description: The conditions the stub did not meet.
           items:
             type: string
+    EventQuery:
+      type: object
+      additionalProperties: false
+      description: Every given condition must hold; an empty query selects every event.
+      properties:
+        type:
+          type: string
+          enum: [request]
+        path:
+          type: string
+          description: The exact request path, without the scope prefix.
+        stub:
+          type: string
+          description: The id of the stub that served the request.
+        afterSeq:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+          description: Only events with a higher `seq`.
+        limit:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Return only the oldest this many; 0 returns none, leaving the count.
+        match:
+          type: array
+          default: []
+          items:
+            $ref: "#/components/schemas/Matcher"
     JournalEntry:
       type: object
       required: [method, path, receivedAtMs, headers, body]
       properties:
+        seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Grows strictly in the order entries are recorded, for the life of the server.
+        type:
+          type: string
+          description: >
+            What happened; `request` is the only value today, and `/requests` and `/unmatched` only list requests.
         method:
           type: string
         path:

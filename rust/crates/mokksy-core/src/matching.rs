@@ -95,6 +95,11 @@ pub fn evaluate(stub: &Stub, req: &Request) -> Evaluation {
     e
 }
 
+/// Whether the request meets every matcher; they must be compiled.
+pub(crate) fn all_hold(matchers: &[Matcher], req: &Request) -> bool {
+    matchers.iter().all(|m| holds(m, req))
+}
+
 fn cookie<'a>(req: &'a Request, name: &str) -> Option<&'a str> {
     req.headers.get("cookie")?.split(';').filter_map(|c| c.trim().split_once('=')).find(|c| c.0 == name).map(|c| c.1)
 }

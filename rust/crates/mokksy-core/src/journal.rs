@@ -1,5 +1,7 @@
 //! Record of the requests a server received.
+use crate::matching;
 use crate::request::{RawBody, Request, ScopeFilter};
+use crate::stub::{compile_matchers, Matcher};
 use base64::Engine;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
@@ -18,6 +20,8 @@ pub struct ClosestStub {
 /// One received request and the stub that served it, if any.
 #[derive(Debug, Clone)]
 pub struct JournalEntry {
+    /// Position in the journal: grows strictly, in the order entries are recorded, and is never reused.
+    pub seq: u64,
     /// The request as received, shared with the handler that served it.
     pub request: Arc<Request>,
     /// When the request was received, in milliseconds since the Unix epoch.
@@ -37,6 +41,8 @@ impl Serialize for JournalEntry {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
         struct Wire<'a> {
+            seq: u64,
+            r#type: &'static str,
             method: &'a str,
             path: &'a str,
             received_at_ms: u64,
@@ -61,6 +67,8 @@ impl Serialize for JournalEntry {
             RawBody::Binary(bytes) => (None, Some(base64::engine::general_purpose::STANDARD.encode(bytes))),
         };
         Wire {
+            seq: self.seq,
+            r#type: "request",
             method: &req.method,
             path: &req.path,
             received_at_ms: self.received_at_ms,
@@ -141,8 +149,58 @@ struct Log {
     bytes: usize,
     /// Requests served, by stub id and request scope; exact even after their entries are dropped.
     matches: HashMap<(String, Option<String>), u64>,
-    /// Unmatched entries dropped, by request scope.
-    dropped_unmatched: HashMap<Option<String>, u64>,
+    /// What was dropped, by request scope.
+    dropped: HashMap<Option<String>, Dropped>,
+    last_seq: u64,
+}
+
+#[derive(Default)]
+struct Dropped {
+    unmatched: u64,
+    /// The highest `seq` dropped.
+    through: u64,
+}
+
+/// What a query found, with where the journal stood when it was read.
+pub struct Events {
+    /// The entries that met the filter, oldest first.
+    pub entries: Vec<JournalEntry>,
+    /// The highest `seq` dropped from the queried scopes, if after the filter's `after_seq`.
+    pub dropped_through: Option<u64>,
+    /// The `seq` of the newest entry recorded in any scope, 0 before the first; a cursor for `after_seq`.
+    pub last_seq: u64,
+}
+
+/// Which entries to return: every condition must hold.
+pub struct EventFilter {
+    path: Option<String>,
+    stub: Option<String>,
+    after_seq: u64,
+    matchers: Vec<Matcher>,
+}
+
+impl EventFilter {
+    /// Entries after `after_seq` on `path`, served by `stub`, whose request meets every matcher. Fails for an
+    /// invalid matcher.
+    ///
+    /// ```
+    /// let filter = mokksy_core::journal::EventFilter::new(Some("/pay".into()), None, 0, Vec::new()).unwrap();
+    /// ```
+    pub fn new(
+        path: Option<String>,
+        stub: Option<String>,
+        after_seq: u64,
+        matchers: Vec<Matcher>,
+    ) -> Result<Self, String> {
+        Ok(Self { path, stub, after_seq, matchers: compile_matchers(matchers)? })
+    }
+
+    /// The conditions that are cheap to check, without the matchers.
+    fn selects(&self, e: &JournalEntry) -> bool {
+        e.seq > self.after_seq
+            && self.path.as_ref().is_none_or(|p| *p == e.request.path)
+            && self.stub.as_ref().is_none_or(|s| e.matched_stub.as_ref() == Some(s))
+    }
 }
 
 /// Record of the requests received, matched or not, within [`JournalLimits`].
@@ -164,7 +222,8 @@ impl Journal {
         closest_stub: Option<ClosestStub>,
         body_dropped: Option<&'static str>,
     ) {
-        let entry = JournalEntry {
+        let mut entry = JournalEntry {
+            seq: 0,
             request: req.clone(),
             received_at_ms: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
             matched_stub,
@@ -175,6 +234,9 @@ impl Journal {
         let JournalLimits { max_entries, max_bytes } = self.limits;
         let mut log = self.log.write().unwrap();
         let log = &mut *log;
+        // numbered under the lock, so `seq` follows the order entries are kept in
+        log.last_seq += 1;
+        entry.seq = log.last_seq;
         if let Some(id) = &entry.matched_stub {
             *log.matches.entry((id.clone(), entry.request.scope.clone())).or_default() += 1;
         }
@@ -192,8 +254,10 @@ impl Journal {
             let oldest = log.buckets.pop_front().expect("more than one");
             log.len -= oldest.entries.len();
             log.bytes -= oldest.bytes;
-            for e in oldest.entries.into_iter().filter(|e| e.matched_stub.is_none()) {
-                *log.dropped_unmatched.entry(e.request.scope.clone()).or_default() += 1;
+            for e in oldest.entries {
+                let dropped = log.dropped.entry(e.request.scope.clone()).or_default();
+                dropped.unmatched += u64::from(e.matched_stub.is_none());
+                dropped.through = e.seq;
             }
         }
     }
@@ -217,7 +281,7 @@ impl Journal {
         log.len = log.buckets.iter().map(|b| b.entries.len()).sum();
         log.bytes = log.buckets.iter().map(|b| b.bytes).sum();
         log.matches.retain(|(_, s), _| !scope.admits(s.as_deref()));
-        log.dropped_unmatched.retain(|s, _| !scope.admits(s.as_deref()));
+        log.dropped.retain(|s, _| !scope.admits(s.as_deref()));
     }
 
     /// Whether this stub id served a request since the last clear, or a retained entry names it as closest stub.
@@ -246,10 +310,24 @@ impl Journal {
         (entries.cloned().collect(), count.map(|(_, n)| n).sum())
     }
 
+    /// The entries of the admitted scopes that meet the filter.
+    pub fn query(&self, scope: ScopeFilter, filter: &EventFilter) -> Events {
+        let (mut entries, through, last_seq) = {
+            let log = self.log.read().unwrap();
+            let entries = log.buckets.iter().flat_map(|b| &b.entries);
+            let entries: Vec<_> = entries.filter(|e| scope.admits(e.scope()) && filter.selects(e)).cloned().collect();
+            let dropped = log.dropped.iter().filter(|(s, _)| scope.admits(s.as_deref()));
+            (entries, dropped.map(|(_, d)| d.through).max(), log.last_seq)
+        };
+        // matched outside the lock, so a slow expression does not hold up recording
+        entries.retain(|e| matching::all_hold(&filter.matchers, &e.request));
+        Events { entries, dropped_through: through.filter(|seq| *seq > filter.after_seq), last_seq }
+    }
+
     /// How many unmatched entries of the admitted scopes were dropped to keep within the limits.
     pub fn dropped_unmatched(&self, scope: ScopeFilter) -> u64 {
         let log = self.log.read().unwrap();
-        log.dropped_unmatched.iter().filter(|(s, _)| scope.admits(s.as_deref())).map(|(_, n)| n).sum()
+        log.dropped.iter().filter(|(s, _)| scope.admits(s.as_deref())).map(|(_, d)| d.unmatched).sum()
     }
 }
 
