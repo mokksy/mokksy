@@ -52,7 +52,7 @@ const reply = await mokksy.webSocketMessage("/realtime")
   .replyMessages(new StreamScript().chunk({ type: "response.done" }));
 // ...the code under test connects and sends a message...
 const connection = await mokksy.awaitWebSocket("/realtime", 5_000);
-(await connection.awaitMessage()).body("/type"); // "response.create"
+(await connection.awaitMessage()).body("/type"); // "response.create"; .binary is false for a text frame
 await reply.verify({ times: 1 });
 await connection.close(1000, "done"); // also: send, sendBytes, abort
 ```

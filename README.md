@@ -207,7 +207,7 @@ var reply = mokksy.webSocketMessage("/realtime")
     .replyMessages(new StreamScript().chunk("{\"type\":\"response.done\"}"));
 // ...the code under test connects and sends a message...
 var connection = mokksy.awaitWebSocket("/realtime", Duration.ofSeconds(5));
-connection.awaitMessage().body("/type"); // "response.create"
+connection.awaitMessage().body("/type"); // "response.create"; binary() is false for a text frame
 reply.verify(1);
 connection.close(1000, "done");
 ```

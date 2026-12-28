@@ -27,6 +27,11 @@ class Event:
     """What happened; `request` for a received request."""
     request: RecordedRequest
 
+    @property
+    def binary(self) -> bool | None:
+        """As `RecordedRequest.binary`."""
+        return self.request.binary
+
     @classmethod
     def from_wire(cls, wire: Mapping[str, object]) -> Self:
         e = _from_wire(JournalEntry, wire)

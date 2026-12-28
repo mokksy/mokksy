@@ -44,9 +44,15 @@ impl Engine {
     }
 
     /// Like [`Engine::serve`], for a message of the WebSocket `stream`: `req` is the handshake with the message as its
-    /// body, matched against the stubs that reply to messages and journaled as `received`.
-    pub fn serve_message(&self, req: &Arc<Request>, stream: String) -> Result<Found, Option<ClosestStub>> {
-        self.find(req, true, EventKind::Socket { stream, event: SocketEvent::Received })
+    /// body, matched against the stubs that reply to messages and journaled as `received`; `binary` says which kind of
+    /// frame carried it.
+    pub fn serve_message(
+        &self,
+        req: &Arc<Request>,
+        stream: String,
+        binary: bool,
+    ) -> Result<Found, Option<ClosestStub>> {
+        self.find(req, true, EventKind::Socket { stream, event: SocketEvent::Received { binary } })
     }
 
     fn find(&self, req: &Arc<Request>, message: bool, kind: EventKind) -> Result<Found, Option<ClosestStub>> {

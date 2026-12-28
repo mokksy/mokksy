@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -58,6 +59,9 @@ public class RecordedRequest internal constructor(
 
     /** When the server received the request, in milliseconds since the Unix epoch. */
     public val receivedAtMs: Long = wire.getValue("receivedAtMs").jsonPrimitive.long
+
+    /** Whether a WebSocket message was a binary frame rather than a text one; `null` for anything else. */
+    public val binary: Boolean? = (wire["binary"] as? JsonPrimitive)?.booleanOrNull
 
     private val body: JsonElement = wire["body"] ?: JsonNull
     private val bodyText: String? = wire.string("bodyText")

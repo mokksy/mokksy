@@ -42,6 +42,11 @@ public final class Event {
     return type;
   }
 
+  /** As {@link RecordedRequest#binary()}. */
+  public Boolean binary() {
+    return request.binary();
+  }
+
   /** The request of the event. */
   public RecordedRequest request() {
     return request;

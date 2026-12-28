@@ -17,6 +17,7 @@ export type WireJournalEntry = {
   scope?: string | null;
   closestStub?: ClosestStub;
   receivedAtMs: number;
+  binary?: boolean;
 };
 
 /** A request in the server's journal, as sent by `GET /__mokksy/requests` and `/__mokksy/unmatched`. */
@@ -32,6 +33,8 @@ export class RecordedRequest {
   /** For an unmatched request, the stub that came closest. */
   readonly closestStub?: ClosestStub;
   readonly receivedAtMs: number;
+  /** Whether a WebSocket message was a binary frame rather than a text one; `null` for anything else. */
+  readonly binary: boolean | null;
   #body: JsonValue;
   #bodyText: string | null;
   #bodyBase64: string | null;
@@ -49,6 +52,7 @@ export class RecordedRequest {
     this.scope = wire.scope ?? null;
     this.closestStub = wire.closestStub;
     this.receivedAtMs = wire.receivedAtMs;
+    this.binary = wire.binary ?? null;
   }
 
   /** The body exactly as received, also a binary WebSocket message; empty without a body. */

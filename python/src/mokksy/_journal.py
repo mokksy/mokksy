@@ -27,6 +27,8 @@ class RecordedRequest:
     _body: JsonValue = field(default=None, repr=False)
     _body_text: str | None = field(default=None, repr=False)
     _body_base64: str | None = field(default=None, repr=False)
+    binary: bool | None = None
+    """Whether a WebSocket message was a binary frame rather than a text one; `None` for anything else."""
 
     @classmethod
     def from_wire(cls, wire: Mapping[str, object]) -> Self:
@@ -43,6 +45,7 @@ class RecordedRequest:
             _body=e.body,
             _body_text=e.body_text,
             _body_base64=e.body_base64,
+            binary=e.binary,
         )
 
     def body_bytes(self) -> bytes:

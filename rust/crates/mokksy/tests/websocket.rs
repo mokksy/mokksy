@@ -691,3 +691,59 @@ async fn dropped_unmatched_messages_are_reported_only_for_a_stub() {
     assert!(dropped("?stub=dm").await.is_some());
     assert_eq!(dropped("").await, None, "verifyNoUnexpectedRequests does not see messages");
 }
+
+#[tokio::test]
+async fn a_reply_plays_before_a_command_sent_after_its_message_was_received() {
+    // [SRV-171, SRV-173]
+    let s = server().await;
+    let open = json!([{"action": "chunk", "data": "ready", "delayMs": 500}]);
+    s.stub("o", "/order", json!({"kind": "websocket", "open": open})).await;
+    s.register("", reply_stub("re", "/order", "reply", json!({}))).await;
+
+    // many sockets, over both command channels, so an order left to chance cannot pass
+    let sockets = (0..20).map(|i| {
+        let s = &s;
+        async move {
+            let (mut socket, id) = s.connect("/order").await;
+            socket.send(Message::text("x")).await.unwrap();
+            s.awaited_events(json!({"stream": id, "type": "received"}), 1).await;
+            let close = json!({"action": "close", "code": 1000, "reason": "done"});
+            if i % 2 == 0 {
+                assert_eq!(s.command(&id, close).await, 204);
+            } else {
+                let url = s.ws_url(&format!("/__mokksy/streams/{id}/ws"));
+                let (mut control, _) = connect_async(url).await.unwrap();
+                control.send(Message::text(close.to_string())).await.unwrap();
+            }
+            assert_eq!(message(&mut socket).await, Message::text("ready"));
+            assert_eq!(message(&mut socket).await, Message::text("reply"), "socket {i}");
+            assert_eq!(closed_with(&mut socket).await, (1000, "done".into()));
+        }
+    });
+    futures_util::future::join_all(sockets).await;
+}
+
+#[tokio::test]
+async fn message_events_say_whether_the_frame_was_binary() {
+    // [SRV-160, SRV-176]
+    let s = server().await;
+    let open = json!([{"action": "chunk", "data": "a"}, {"action": "chunk", "dataBase64": "Yg=="}]);
+    s.stub("f", "/f", json!({"kind": "websocket", "open": open})).await;
+    s.register("", reply_stub("fr", "/f", "ok", json!({"bodyContains": ["hit"]}))).await;
+    let (mut socket, id) = s.connect("/f").await;
+    message(&mut socket).await;
+    message(&mut socket).await;
+    socket.send(Message::binary(b"hit".to_vec())).await.unwrap();
+    message(&mut socket).await;
+    socket.send(Message::text("miss")).await.unwrap();
+
+    let events = s.awaited_events(json!({"stream": id}), 6).await;
+
+    assert_eq!(types(&events), ["open", "sent", "sent", "received", "sent", "received"]);
+    let binary: Vec<_> = events.iter().map(|e| e.get("binary").cloned()).collect();
+    let (no, yes) = (Some(json!(false)), Some(json!(true)));
+    assert_eq!(binary, [None, no.clone(), yes.clone(), yes.clone(), no.clone(), no.clone()]);
+    assert_eq!(s.get("/__mokksy/requests?stub=fr").await[0]["binary"], true);
+    assert_eq!(s.get("/__mokksy/unmatched?stub=fr").await[0]["binary"], false);
+    assert_eq!(s.get("/__mokksy/requests").await[0].get("binary"), None);
+}

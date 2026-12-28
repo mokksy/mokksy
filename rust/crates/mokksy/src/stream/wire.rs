@@ -126,7 +126,7 @@ mod tests {
     async fn dropping_live_stream_registration_discards_queued_chunks_during_initial_delay() {
         // [SRV-115]
         let streams = Streams::default();
-        let (commands, closed) = streams.register("live".into(), "/live".into(), None, None, None);
+        let (_, commands, closed) = streams.register("live".into(), "/live".into(), None, None, None);
         let mut body = live(Framing::Raw, None, None, commands, closed, Duration::from_secs(60), ())
             .into_body()
             .into_data_stream();

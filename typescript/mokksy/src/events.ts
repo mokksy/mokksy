@@ -12,12 +12,15 @@ export class Event {
   readonly type: string;
   /** The request of the event. */
   readonly request: RecordedRequest;
+  /** As {@link RecordedRequest.binary}. */
+  readonly binary: boolean | null;
 
   /** @internal Built by {@link MokksyClient} from the server's answer. */
   constructor(wire: WireJournalEntry & { seq: number; type: string }) {
     this.seq = wire.seq;
     this.type = wire.type;
     this.request = new RecordedRequest(wire);
+    this.binary = this.request.binary;
   }
 
   toString(): string {

@@ -14,13 +14,15 @@
 - Server: `kind: "websocket"` stubs accept a WebSocket upgrade (`426` otherwise), play their `open` steps (text and
   binary frames, delays, `close` with code and reason, `abort`) and take live commands through `/__mokksy/streams`.
   The connection is journaled as `open`, `received`, `sent` and `close` events, which `events/query` filters by
-  `stream`.
+  `stream`. `received` and `sent` entries say in `binary` whether the frame was text or binary, exposed as `binary`
+  on the events and recorded requests of all four clients.
 - Server: `kind: "websocketMessage"` stubs match each message like a request and play their `steps` in reply; matched
-  messages count in the stub's `matchCount`. More than 32 pending replies close the socket with `1008`.
+  messages count in the stub's `matchCount`. A reply plays before any live command sent after its message's
+  `received` event. More than 32 pending replies close the socket with `1008`.
 - Rust: `Plan::Socket`, `Step::Close` and a `binary` flag on `Step::Chunk`; `command_of` returns a `Step`, replacing
   `Command`; `Engine::record_webhook` is now `record_event`.
 - Rust: `Plan::Reply` (an extension kind returns it to answer WebSocket messages), `Engine::serve_message`,
-  `Engine::register_reserving`, `SocketEvent::Received`, `Stub::replies_to_messages` and `Request::stream`, the connection id of a WebSocket message.
+  `Engine::register_reserving`, `SocketEvent::Received` and `Sent` (both with `binary`), `Stub::replies_to_messages` and `Request::stream`, the connection id of a WebSocket message.
 - Server: a stub's `then` list sends HTTP webhooks after it matches, recorded as `webhook` and `webhookReply` events,
   which `EventQuery.any()` includes. Only loopback hosts and those in `MOKKSY_WEBHOOK_HOSTS` are accepted.
 - Server: `POST /__mokksy/events/query` returns journal entries in order, filtered by path, stub, `afterSeq` and body

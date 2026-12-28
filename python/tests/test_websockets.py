@@ -8,7 +8,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import ClientConnection, connect
 from websockets.typing import Subprotocol
 
-from mokksy import MokksyClient, MokksyError, StreamScript
+from mokksy import EventQuery, MokksyClient, MokksyError, StreamScript
 
 
 @pytest.fixture
@@ -123,15 +123,21 @@ def test_verification_failure_lists_the_messages_that_came_close(
 
 
 def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyClient, path: str, sockets: ExitStack) -> None:
-    # [CLIENT-85]
+    # [CLIENT-85, CLIENT-86]
     mokksy.web_socket(path).reply_web_socket()
     socket = open_socket(mokksy, path, sockets)
     socket.send('{"n":1}')
     socket.send(bytes([0, 255]))
     connection = mokksy.await_web_socket(path, 5)
 
-    assert connection.await_message(5).body("/n") == 1
-    assert connection.await_message().body_bytes() == bytes([0, 255])
+    text = connection.await_message(5)
+    assert text.body("/n") == 1
+    assert text.binary is False
+    binary = connection.await_message()
+    assert binary.body_bytes() == bytes([0, 255])
+    assert binary.binary is True
+    # the handshake request and `open` have no frame
+    assert [e.binary for e in mokksy.events(EventQuery.any())] == [None, None, False, True]
     with pytest.raises(AssertionError, match=f"message received on {connection.id}"):
         connection.await_message(0.1)
 

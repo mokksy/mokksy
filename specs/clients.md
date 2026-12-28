@@ -52,6 +52,7 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 
 - **CLIENT-84** MUST — `webSocket(path)` offers the HTTP matchers, `onOpen(script)`, `delayBetweenChunks` (also on message stubs), `replyHeader(name, value)` for the handshake response (the `101`, such as its subprotocol, or the `replyError` refusal) and `replyWebSocket()`; `webSocketMessage(path)` offers the HTTP matchers, `once` and `replyMessages(script)`, and throws for `replyError`, which would register an HTTP stub (TypeScript `Error`). A script sends binary frames (`chunkBytes`) and closes with an optional code and reason (`close`). `error` steps are rejected at registration like any other stub the server refuses.
 - **CLIENT-85** MUST — `awaitWebSocket(path, timeout)` returns a connection once a WebSocket is open on `path`, failing as CLIENT-62 does. A client returns each connection once, the oldest open one first; a client of the whole server also gets those of every scope. It offers `send`, `sendBytes`, `close`, `abort`, which throw as CLIENT-63 does, and `awaitMessage(timeout)`: the next received message of this connection not returned before (skipping any the journal dropped), with its exact bytes in `bodyBytes()`, or `AssertionError` once the timeout passes.
+- **CLIENT-86** MUST — Events and recorded requests expose the journal's `binary` (SRV-160) as `binary`: whether the frame of a `received` or `sent` message was binary, and no value (`null`, Python `None`) on other entries.
 
 ## Journal and provider matching
 

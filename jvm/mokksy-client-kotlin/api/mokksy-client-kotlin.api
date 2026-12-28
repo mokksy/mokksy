@@ -62,6 +62,7 @@ public final class dev/mokksy/kotlin/client/ErrorReply {
 }
 
 public final class dev/mokksy/kotlin/client/Event {
+	public final fun getBinary ()Ljava/lang/Boolean;
 	public final fun getRequest ()Ldev/mokksy/kotlin/client/RecordedRequest;
 	public final fun getSeq ()J
 	public final fun getType ()Ljava/lang/String;
@@ -173,6 +174,7 @@ public final class dev/mokksy/kotlin/client/RecordedRequest {
 	public final fun body ()Lkotlinx/serialization/json/JsonElement;
 	public final fun body (Ljava/lang/String;)Lkotlinx/serialization/json/JsonElement;
 	public final fun bodyBytes ()[B
+	public final fun getBinary ()Ljava/lang/Boolean;
 	public final fun getClosestStub ()Ldev/mokksy/kotlin/client/ClosestStub;
 	public final fun getHeaders ()Ljava/util/Map;
 	public final fun getMatchedStub ()Ljava/lang/String;

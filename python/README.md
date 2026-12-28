@@ -139,7 +139,7 @@ reply = (
 )
 # ...the code under test connects and sends a message...
 connection = mokksy.await_web_socket("/realtime", timeout=5)
-connection.await_message().body("/type")  # "response.create"
+connection.await_message().body("/type")  # "response.create"; .binary is False for a text frame
 reply.verify(1)
 connection.close(1000, "done")  # also: send, send_bytes, abort
 ```

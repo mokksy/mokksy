@@ -17,7 +17,7 @@ use std::future::pending;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
 use tokio::task::yield_now;
 use tokio::time::{sleep, timeout};
 use tungstenite::Error;
@@ -52,6 +52,22 @@ impl Connection {
     /// Records the close of a socket that stub removal ends.
     pub fn going_away(&self, engine: &Engine) {
         self.closed(engine, Some((GOING_AWAY, String::new())));
+    }
+}
+
+/// What a socket plays, one at a time and in the order queued.
+enum Queued {
+    Command(Step),
+    /// The place of a matched message's reply, taken as the message is journaled, so a command sent by a client that
+    /// has seen the event plays after the reply. Dropped unfilled when there is none.
+    // shortcut: a matched stub with no steps leaves an empty place until the writer gets to it; bound these if a
+    // client can flood such a stub during a long script
+    Reply(oneshot::Receiver<(Script, OwnedSemaphorePermit)>),
+}
+
+impl From<Step> for Queued {
+    fn from(step: Step) -> Self {
+        Self::Command(step)
     }
 }
 
@@ -113,7 +129,7 @@ pub(crate) fn accept(
     open: Vec<Step>,
 ) -> Response {
     let connection = Arc::new(Connection { id: id.clone(), request: request.clone(), stub: stub.clone() });
-    let (mut commands, closed) = s.streams.register(
+    let (queue, mut queued, closed) = s.streams.register(
         id.clone(),
         request.path.clone(),
         request.scope.clone(),
@@ -123,37 +139,44 @@ pub(crate) fn accept(
     connection.record(&s.engine, request, stub, SocketEvent::Open);
     // dropped with the callback if the upgrade never completes, which removes the socket
     let registration = Registration { state: s.clone(), id };
-    let (replies, mut queued) = mpsc::channel::<Script>(MAX_PENDING_REPLIES);
     let open = Script::of(stub, open);
     let stub = stub.clone();
-    // the `open` steps, then replies and live commands as they come, one script at a time
+    // the `open` steps, then replies and live commands, one script at a time
     let steps = async_stream::stream! {
         let mut next = Some(open);
         while let Some(script) = next {
             for await step in script.play() {
                 yield step;
             }
-            next = tokio::select! {
-                command = commands.recv() => command.map(|step| Script {
-                    steps: vec![step],
-                    initial: Duration::ZERO,
-                    between: Duration::ZERO,
-                    stub: stub.clone(),
-                }),
-                Some(reply) = queued.recv() => Some(reply),
+            next = loop {
+                match queued.recv().await {
+                    Some(Queued::Command(step)) => break Some(Script {
+                        steps: vec![step],
+                        initial: Duration::ZERO,
+                        between: Duration::ZERO,
+                        stub: stub.clone(),
+                    }),
+                    // the permit is dropped here, as the reply no longer waits
+                    Some(Queued::Reply(reply)) => {
+                        if let Ok((script, _)) = reply.await {
+                            break Some(script);
+                        }
+                    }
+                    None => break None,
+                }
             };
         }
     };
     let limit = s.max_body_bytes;
     upgrade.max_message_size(limit).max_frame_size(limit).on_upgrade(move |socket| async move {
-        serve(socket, steps, replies, closed, &connection, &registration).await;
+        serve(socket, steps, queue, closed, &connection, &registration).await;
     })
 }
 
 async fn serve(
     socket: WebSocket,
     steps: impl Stream<Item = (Step, Arc<Stub>)>,
-    replies: mpsc::Sender<Script>,
+    queue: mpsc::UnboundedSender<Queued>,
     closed: oneshot::Receiver<()>,
     connection: &Connection,
     registration: &Registration,
@@ -164,7 +187,7 @@ async fn serve(
     // shortcut: a live `abort` waits behind the playing script and a write the client never reads; reset and removal do not
     let exchange = async {
         tokio::select! {
-            end = read(&mut messages, state, connection, replies) => end,
+            end = read(&mut messages, state, connection, queue) => end,
             end = write(&mut sink, steps, state, connection) => end,
         }
     };
@@ -207,18 +230,25 @@ async fn read(
     messages: &mut SplitStream<WebSocket>,
     state: &Shared,
     connection: &Connection,
-    replies: mpsc::Sender<Script>,
+    queue: mpsc::UnboundedSender<Queued>,
 ) -> End {
+    let pending = Arc::new(Semaphore::new(MAX_PENDING_REPLIES));
     loop {
         match messages.next().await {
             Some(Ok(message @ (Message::Text(_) | Message::Binary(_)))) => {
-                let Some(reply) = receive(state, connection, message.into_data()).await else { continue };
-                match reply.map(|reply| replies.try_send(reply)) {
-                    // lets the writer take it before the next message is read
-                    Ok(Ok(())) => yield_now().await,
-                    Ok(Err(_)) => return End::Close(Some((TOO_MANY_PENDING, "too many pending replies".into()))),
-                    Err(end) => return end,
-                }
+                let (place, reply) = oneshot::channel();
+                let binary = matches!(message, Message::Binary(_));
+                let script = match receive(state, connection, message.into_data(), binary, &queue, reply).await {
+                    Some(Ok(script)) => script,
+                    Some(Err(end)) => return end,
+                    None => continue,
+                };
+                let Ok(permit) = pending.clone().try_acquire_owned() else {
+                    return End::Close(Some((TOO_MANY_PENDING, "too many pending replies".into())));
+                };
+                let _ = place.send((script, permit));
+                // lets the writer take it before the next message is read
+                yield_now().await;
             }
             Some(Ok(Message::Close(frame))) => {
                 return End::Peer(frame.map(|f| (f.code, f.reason.as_str().to_owned())));
@@ -231,14 +261,30 @@ async fn read(
 }
 
 /// Matches and journals a message. `Some` is the reply to play, or how the failure to make one ends the socket.
-async fn receive(state: &Shared, connection: &Connection, data: Bytes) -> Option<Result<Script, End>> {
+async fn receive(
+    state: &Shared,
+    connection: &Connection,
+    data: Bytes,
+    binary: bool,
+    queue: &mpsc::UnboundedSender<Queued>,
+    reply: oneshot::Receiver<(Script, OwnedSemaphorePermit)>,
+) -> Option<Result<Script, End>> {
     let request = message_request(state, connection, data).await;
     // orders matching against reset and stub removal, as for a request
     let _lifecycle = state.lifecycle.read().await;
-    if !state.streams.while_open(&connection.id, || ()) {
-        return Some(Err(going_away()));
-    }
-    let Found { stub, tied_with } = match state.engine.serve_message(&request, connection.id.clone()) {
+    // the reply is queued under the lock live commands take, so none sent after the `received` event gets ahead of it
+    // the stub lock is taken inside; registration takes them the other way round, but never while `_lifecycle` is held
+    let mut served = None;
+    state.streams.while_open(&connection.id, || {
+        let found = state.engine.serve_message(&request, connection.id.clone(), binary);
+        if found.is_ok() {
+            // fails only once the writer is gone, which ends the socket
+            let _ = queue.send(Queued::Reply(reply));
+        }
+        served = Some(found);
+    });
+    let Some(served) = served else { return Some(Err(going_away())) };
+    let Found { stub, tied_with } = match served {
         Ok(found) => found,
         Err(closest) => {
             let hint = log::closest_hint(closest.as_ref());
@@ -274,11 +320,14 @@ async fn write(
         match step {
             Step::Chunk { frame: (_, data), binary, .. } => {
                 let sent = message_request(state, connection, Bytes::from(data.clone())).await;
-                let record = || connection.record(&state.engine, &sent, &stub, SocketEvent::Sent);
+                let message = message_of(data, binary);
+                // what goes on the wire, which is binary also for a text step that is not UTF-8
+                let binary = matches!(message, Message::Binary(_));
+                let record = || connection.record(&state.engine, &sent, &stub, SocketEvent::Sent { binary });
                 if !state.streams.while_open(&connection.id, record) {
                     return going_away();
                 }
-                if sink.send(message_of(data, binary)).await.is_err() {
+                if sink.send(message).await.is_err() {
                     return End::Abort;
                 }
             }

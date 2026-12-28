@@ -158,14 +158,20 @@ internal class WebSocketTest {
 
     @Test
     suspend fun `connection sends and awaits messages in order`() {
-        // [CLIENT-85]
+        // [CLIENT-85, CLIENT-86]
         withSocket({ it.webSocket(path).replyWebSocket() }) { mokksy ->
             send("""{"n":1}""")
             send(Frame.Binary(true, byteArrayOf(0, -1)))
             val connection = mokksy.awaitWebSocket(path, 5.seconds)
 
-            connection.awaitMessage().body("/n") shouldBe JsonPrimitive(1)
-            connection.awaitMessage(5.seconds).bodyBytes().toList() shouldBe listOf<Byte>(0, -1)
+            val text = connection.awaitMessage()
+            text.body("/n") shouldBe JsonPrimitive(1)
+            text.binary shouldBe false
+            val binary = connection.awaitMessage(5.seconds)
+            binary.bodyBytes().toList() shouldBe listOf<Byte>(0, -1)
+            binary.binary shouldBe true
+            // the handshake request and `open` have no frame
+            mokksy.events(EventQuery.any()).map { it.binary } shouldBe listOf(null, null, false, true)
             shouldThrow<AssertionError> { connection.awaitMessage(100.milliseconds) }
 
             connection.send("hi").sendBytes("raw".encodeToByteArray()).close(4002, "bye")

@@ -410,6 +410,8 @@ final class dev.mokksy.kotlin.client/ErrorReply { // dev.mokksy.kotlin.client/Er
 }
 
 final class dev.mokksy.kotlin.client/Event { // dev.mokksy.kotlin.client/Event|null[0]
+    final val binary // dev.mokksy.kotlin.client/Event.binary|{}binary[0]
+        final fun <get-binary>(): kotlin/Boolean? // dev.mokksy.kotlin.client/Event.binary.<get-binary>|<get-binary>(){}[0]
     final val request // dev.mokksy.kotlin.client/Event.request|{}request[0]
         final fun <get-request>(): dev.mokksy.kotlin.client/RecordedRequest // dev.mokksy.kotlin.client/Event.request.<get-request>|<get-request>(){}[0]
     final val seq // dev.mokksy.kotlin.client/Event.seq|{}seq[0]
@@ -515,6 +517,8 @@ final class dev.mokksy.kotlin.client/MokksyServer : kotlin/AutoCloseable { // de
 }
 
 final class dev.mokksy.kotlin.client/RecordedRequest { // dev.mokksy.kotlin.client/RecordedRequest|null[0]
+    final val binary // dev.mokksy.kotlin.client/RecordedRequest.binary|{}binary[0]
+        final fun <get-binary>(): kotlin/Boolean? // dev.mokksy.kotlin.client/RecordedRequest.binary.<get-binary>|<get-binary>(){}[0]
     final val closestStub // dev.mokksy.kotlin.client/RecordedRequest.closestStub|{}closestStub[0]
         final fun <get-closestStub>(): dev.mokksy.kotlin.client/ClosestStub? // dev.mokksy.kotlin.client/RecordedRequest.closestStub.<get-closestStub>|<get-closestStub>(){}[0]
     final val headers // dev.mokksy.kotlin.client/RecordedRequest.headers|{}headers[0]

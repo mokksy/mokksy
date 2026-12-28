@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { AssertionError } from "node:assert";
-import { MokksyClient, MokksyServer, StreamScript } from "../src/index.ts";
+import { EventQuery, MokksyClient, MokksyServer, StreamScript } from "../src/index.ts";
 
 let server: MokksyServer;
 
@@ -118,7 +118,7 @@ test("a verification failure lists the messages that came close", () => scoped(a
 }));
 
 test("a connection sends and awaits messages in order", () => scoped(async (mokksy, path) => {
-  // [CLIENT-85]
+  // [CLIENT-85, CLIENT-86]
   await mokksy.webSocket(path).replyWebSocket();
   const client = connect(mokksy, path);
   await client.opened;
@@ -126,8 +126,14 @@ test("a connection sends and awaits messages in order", () => scoped(async (mokk
   client.socket.send(new Uint8Array([0, 255]));
   const connection = await mokksy.awaitWebSocket(path, 5_000);
 
-  assert.equal((await connection.awaitMessage(5_000)).body("/n"), 1);
-  assert.deepEqual((await connection.awaitMessage()).bodyBytes(), new Uint8Array([0, 255]));
+  const text = await connection.awaitMessage(5_000);
+  assert.equal(text.body("/n"), 1);
+  assert.equal(text.binary, false);
+  const binary = await connection.awaitMessage();
+  assert.deepEqual(binary.bodyBytes(), new Uint8Array([0, 255]));
+  assert.equal(binary.binary, true);
+  // the handshake request and `open` have no frame
+  assert.deepEqual((await mokksy.events(EventQuery.any())).map((e) => e.binary), [null, null, false, true]);
   await assert.rejects(connection.awaitMessage(100),
     (e: Error) => e instanceof AssertionError && e.message.includes(`message received on ${connection.id}`));
 
