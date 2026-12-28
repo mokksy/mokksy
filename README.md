@@ -177,8 +177,9 @@ match, so it uses up a `once` stub:
 
 `data` is sent as a text frame and `dataBase64` as a binary one. `close` (`code` and `reason` optional) and `abort`
 end the connection; without them it stays open for `chunk`, `close` and `abort` commands on
-`/__mokksy/streams/{id}`, with the id from `x-mokksy-stream-id`. `respond.headers` go on the `101`, for example
-`sec-websocket-protocol`. The `open`, `sent` and `close` events of a connection are queried with
+`POST /__mokksy/streams/{id}/commands` (or a WebSocket on `/__mokksy/streams/{id}/ws`), with the id from
+`x-mokksy-stream-id`; each takes effect after the script that is playing. `respond.headers` go on the `101`, for
+example `sec-websocket-protocol`. The `open`, `sent` and `close` events of a connection are queried with
 `{"stream": "<id>"}`. A message over `MOKKSY_MAX_BODY_BYTES` closes the socket with `1009`; a reset or stub removal
 with `1001`.
 

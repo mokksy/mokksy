@@ -28,7 +28,13 @@ impl Engine {
     /// Stores the stub, assigning an id if it has none; returns the id.
     /// Fails if the id is taken or still referenced by recorded requests, or a non-blank name is taken in the same scope.
     pub fn register(&self, stub: Stub) -> Result<String, String> {
-        self.stubs.add(stub, |id| self.journal.references(id))
+        self.register_reserving(stub, |_| false)
+    }
+
+    /// Like [`register`](Self::register), also treating the ids `held` accepts as taken, such as those of open
+    /// streams.
+    pub fn register_reserving(&self, stub: Stub, held: impl Fn(&str) -> bool) -> Result<String, String> {
+        self.stubs.add(stub, |id| held(id) || self.journal.references(id))
     }
 
     /// Finds the best stub for the HTTP request and journals the outcome. `once` stubs are claimed atomically and

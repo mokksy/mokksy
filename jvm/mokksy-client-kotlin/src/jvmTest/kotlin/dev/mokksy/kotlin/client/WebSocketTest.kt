@@ -1,5 +1,7 @@
 package dev.mokksy.kotlin.client
 
+import kotlin.time.TimeSource
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeIn
 import io.kotest.matchers.shouldBe
@@ -64,6 +66,26 @@ internal class WebSocketTest {
             next() shouldBe "binary:raw"
             next() shouldBe "close:4001 done"
             stub.verify(1)
+        }
+    }
+
+    @Test
+    suspend fun `delayBetweenChunks spaces the steps`() {
+        // [CLIENT-84]
+        MokksyServer.shared().withScope { mokksy ->
+            mokksy
+                .webSocket(path)
+                .onOpen(StreamScript().chunk("a").chunk("b"))
+                .delayBetweenChunks(200.milliseconds)
+                .replyWebSocket()
+            val started = TimeSource.Monotonic.markNow()
+            HttpClient { install(WebSockets) }.use { http ->
+                http.webSocket(mokksy.baseUrl().replaceFirst("http", "ws") + path) {
+                    incoming.receive()
+                    incoming.receive()
+                    started.elapsedNow() shouldBeGreaterThanOrEqualTo 200.milliseconds
+                }
+            }
         }
     }
 

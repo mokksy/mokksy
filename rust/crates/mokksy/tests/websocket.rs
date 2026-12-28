@@ -325,6 +325,20 @@ async fn a_reset_during_the_open_steps_leaves_no_events_of_the_connection() {
 }
 
 #[tokio::test]
+async fn a_generated_stub_id_skips_one_held_by_an_open_socket() {
+    // [SRV-21, SRV-22]
+    let s = server().await;
+    let stub = json!({"id": "stub-0", "path": "/generated", "once": true, "respond": {"kind": "websocket"}});
+    assert_eq!(s.post("/__mokksy/stubs", stub).await.status(), 201);
+    let _open = s.connect("/generated").await;
+    s.http.delete(format!("{}/__mokksy/requests", s.url)).send().await.unwrap();
+
+    let unnamed = json!({"path": "/other", "respond": {"kind": "websocket"}});
+    let created: Value = s.post("/__mokksy/stubs", unnamed).await.json().await.unwrap();
+    assert_ne!(created["id"], "stub-0");
+}
+
+#[tokio::test]
 async fn an_open_socket_keeps_its_stub_id() {
     // [SRV-22]
     let s = server().await;

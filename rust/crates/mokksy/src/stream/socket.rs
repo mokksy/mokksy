@@ -161,7 +161,7 @@ async fn serve(
     let state = &registration.state;
     let (mut sink, mut messages) = socket.split();
     // reading goes on while a write waits for the client, or two large messages would deadlock
-    // shortcut: a live `abort` waits behind a write the client never reads; reset and removal do not
+    // shortcut: a live `abort` waits behind the playing script and a write the client never reads; reset and removal do not
     let exchange = async {
         tokio::select! {
             end = read(&mut messages, state, connection, replies) => end,

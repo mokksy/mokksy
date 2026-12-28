@@ -31,7 +31,9 @@ impl StubStore {
         let id = match stub.id.clone() {
             Some(id) if id.is_empty() => return Err("stub id must not be empty".into()),
             Some(id) if taken(&id) => {
-                return Err(format!("a stub with id '{id}' is already registered or has recorded requests"))
+                return Err(format!(
+                    "a stub with id '{id}' is already registered, has recorded requests or has an open stream"
+                ))
             }
             Some(id) => id,
             // skips numbers a caller already used as an explicit id
