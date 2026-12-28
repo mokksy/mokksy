@@ -3,12 +3,14 @@ package dev.mokksy.docs.mokksy.verification;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.mokksy.client.EventQuery;
 import dev.mokksy.client.HttpStub;
 import dev.mokksy.client.MokksyServer;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -67,5 +69,25 @@ assertThat(mokksy.unmatchedRequests().get(0).path()).isEqualTo("/unknown"); // m
 // Clears the stubs and the journal of this client's scope
 mokksy.reset();
 // snips-end: verification_reset
+    }
+
+    @Test
+    void events() throws Exception {
+        // [CLIENT-80, CLIENT-81]
+mokksy.stub(HttpStub.Method.POST, "/authorize").reply("ok");
+mokksy.stub(HttpStub.Method.POST, "/capture").reply("ok");
+for (var path : new String[] {"/authorize", "/capture"}) {
+    httpClient.send(
+        HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path)).POST(HttpRequest.BodyPublishers.ofString("{}")).build(),
+        HttpResponse.BodyHandlers.ofString());
+}
+// snips-start: verification_events
+// Waits up to 5 seconds for the request
+var captured = mokksy.awaitEvent(EventQuery.request("/capture"));
+assertThat(captured.request().method()).isEqualTo("POST");
+
+mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"));
+mokksy.verifyNoEvents(EventQuery.request("/refund"), Duration.ofMillis(100));
+// snips-end: verification_events
     }
 }

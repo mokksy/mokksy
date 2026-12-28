@@ -57,19 +57,19 @@ public abstract class Stub<S extends Stub<S>> {
 
   /** Requires the value at {@code jsonPath} to equal the given JSON literal (e.g. {@code "\"gpt-6-luna\""}, {@code "0.5"}). */
   public S matchEquals(String jsonPath, String jsonLiteral) {
-    matchers.add("{\"path\":" + Json.str(jsonPath) + ",\"equals\":" + jsonLiteral + "}");
+    matchers.add(Json.matcher(jsonPath, "equals", jsonLiteral));
     return self();
   }
 
   /** Requires the number at {@code jsonPath} to be within 1e-6 of {@code value} (clients that send 32-bit floats). */
   public S matchNear(String jsonPath, double value) {
-    matchers.add("{\"path\":" + Json.str(jsonPath) + ",\"near\":" + value + "}");
+    matchers.add(Json.matcher(jsonPath, "near", Double.toString(value)));
     return self();
   }
 
   /** Requires the (stringified) value at {@code jsonPath} to contain {@code text}. */
   public S matchContains(String jsonPath, String text) {
-    matchers.add("{\"path\":" + Json.str(jsonPath) + ",\"contains\":" + Json.str(text) + "}");
+    matchers.add(Json.matcher(jsonPath, "contains", Json.str(text)));
     return self();
   }
 

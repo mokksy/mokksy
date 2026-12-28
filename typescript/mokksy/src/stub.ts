@@ -1,4 +1,5 @@
 import { AssertionError } from "node:assert";
+import { DEFAULT_AWAIT, pause, requireDuration, within } from "./events.ts";
 import { describeMisses, type JsonObject, type RecordedRequest } from "./journal.ts";
 
 export type Fields = Record<string, unknown>;
@@ -6,11 +7,11 @@ export type Fields = Record<string, unknown>;
 /** What a registered stub needs from the client: the journal of its own requests, and removal. */
 export interface StubAdmin {
   requests(stubId: string): Promise<RecordedRequest[]>;
-  matchCount(stubId: string): Promise<number>;
+  matchCount(stubId: string, signal?: AbortSignal): Promise<number>;
   /** Unmatched requests, or only those whose closest stub is `closestStubId`. */
   unmatchedRequests(closestStubId?: string): Promise<RecordedRequest[]>;
   /** {@link unmatchedRequests}, with a line on how many the journal dropped, if any. */
-  unmatchedWithNote(closestStubId?: string): Promise<{ entries: RecordedRequest[]; note: string }>;
+  unmatchedWithNote(closestStubId?: string, signal?: AbortSignal): Promise<{ entries: RecordedRequest[]; note: string }>;
   removeStub(id: string): Promise<boolean>;
 }
 
@@ -41,18 +42,47 @@ export class RegisteredStub {
 
   /** Throws an `AssertionError` unless the stub served exactly `times` requests, listing the near misses. */
   async verify({ times }: { times: number }): Promise<void> {
-    if (!Number.isInteger(times) || times < 0) throw new TypeError(`times must be a non-negative integer, got ${times}`);
+    requireTimes(times);
     const actual = await this.matchCount();
-    if (actual === times) return;
-    const { entries, note } = await this.#admin.unmatchedWithNote(this.id);
-    const misses = describeMisses(entries);
-    const near = misses ? `Unmatched requests that came closest:\n${misses}` : "no unmatched request came close to this stub";
+    if (actual !== times) throw this.#mismatch(actual, times, await this.#admin.unmatchedWithNote(this.id));
+  }
+
+  /**
+   * Waits up to `timeout` milliseconds until this stub has served at least `times` requests; throws like
+   * {@link verify} when the timeout passes.
+   */
+  async awaitRequests(times: number, timeout = DEFAULT_AWAIT): Promise<void> {
+    requireTimes(times);
+    requireDuration(timeout);
+    const deadline = performance.now() + timeout;
+    for (;;) {
+      const sentAt = performance.now();
+      const actual = await within(deadline - sentAt, (signal) => this.#admin.matchCount(this.id, signal));
+      if (actual >= times) return;
+      if (sentAt >= deadline) {
+        // a server that stalls here must not hide the failed count
+        const misses = await within(0, (signal) => this.#admin.unmatchedWithNote(this.id, signal)).catch(() => undefined);
+        throw this.#mismatch(actual, times, misses);
+      }
+      await pause(deadline);
+    }
+  }
+
+  #mismatch(actual: number, times: number, nearMisses?: { entries: RecordedRequest[]; note: string }): AssertionError {
+    const misses = nearMisses && describeMisses(nearMisses.entries);
+    const near = nearMisses === undefined ? "the unmatched requests could not be listed"
+      : misses ? `Unmatched requests that came closest:\n${misses}` : "no unmatched request came close to this stub";
+    const note = nearMisses?.note ?? "";
     const who = this.name ? `${this.id} (${this.name})` : this.id;
-    throw new AssertionError({
+    return new AssertionError({
       message: `Stub ${who} served ${actual} request(s), expected ${times}; ${near}${note}`,
       actual, expected: times, operator: "verify",
     });
   }
+}
+
+function requireTimes(times: number): void {
+  if (!Number.isInteger(times) || times < 0) throw new TypeError(`times must be a non-negative integer, got ${times}`);
 }
 
 /** Matches the request's `stream` flag; `whenMissing` is the API's default, which an absent flag also satisfies. */

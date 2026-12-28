@@ -13,6 +13,9 @@
 
 - Server: `POST /__mokksy/events/query` returns journal entries in order, filtered by path, stub, `afterSeq` and body
   matchers, with `limit`, a total count and a `Mokksy-Journal-Last-Seq` cursor. Every entry, also in `/requests` and `/unmatched`, has a `seq` and a `type`.
+- Every client: `events`, `awaitEvent`, `awaitEvents`, `verifyEvents`, `verifyNoEvents` and `verifyOrder` with
+  `EventQuery` (including `where` with your own predicate), and `RegisteredStub.awaitRequests`. Waits default to
+  5 seconds. Python uses snake_case names and seconds.
 - Server: `MOKKSY_JOURNAL_MAX_ENTRIES` and `MOKKSY_JOURNAL_MAX_BYTES` set the journal limits.
 - Server: `GET /__mokksy/unmatched` reports dropped entries in `Mokksy-Journal-Dropped-Unmatched`.
 - Server: `GET /__mokksy/openapi.yaml` returns the admin API's OpenAPI document. The document moved to

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { EventQuery, MokksyClient, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
 const root = new MokksyClient(server.baseUrl);
@@ -77,4 +77,20 @@ await mokksy.verifyNoUnmatchedStubs();
 // snips-start: ts_unexpected_requests
 await mokksy.verifyNoUnexpectedRequests();
 // snips-end: ts_unexpected_requests
+});
+
+test("events", async () => {
+  // [CLIENT-80, CLIENT-81]
+await mokksy.register({ method: "POST", path: "/authorize", respond: { kind: "raw", body: "ok" } });
+await mokksy.register({ method: "POST", path: "/capture", respond: { kind: "raw", body: "ok" } });
+await fetch(`${mokksy.baseUrl}/authorize`, { method: "POST" });
+await fetch(`${mokksy.baseUrl}/capture`, { method: "POST" });
+// snips-start: ts_events
+// Waits up to 5 seconds for the request
+const captured = await mokksy.awaitEvent(EventQuery.request("/capture"));
+assert.equal(captured.request.method, "POST");
+
+await mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"));
+await mokksy.verifyNoEvents(EventQuery.request("/refund"), 100);
+// snips-end: ts_events
 });

@@ -4,6 +4,7 @@ import re
 import time
 import uuid
 from collections.abc import Callable, Mapping
+from functools import partial
 from types import TracebackType
 from typing import Self
 from urllib.parse import quote, urlsplit
@@ -16,6 +17,7 @@ from mokksy._admin_wire import from_wire
 from mokksy._anthropic import Anthropic
 from mokksy._duration import to_ms
 from mokksy._errors import MokksyError
+from mokksy._events import DEFAULT_AWAIT, Event, EventQuery, event_lines, pause, within
 from mokksy._gemini import Gemini
 from mokksy._journal import RecordedRequest, describe_misses
 from mokksy._json import JsonValue
@@ -213,13 +215,120 @@ class MokksyClient:
         """Requests no stub matched, or only those whose closest stub was `closest_stub_id`."""
         return self._journal("unmatched", closest_stub_id)
 
-    def unmatched_with_note(self, closest_stub_id: str | None = None) -> tuple[list[RecordedRequest], str]:
+    def unmatched_with_note(
+        self, closest_stub_id: str | None = None, timeout: float | None = None
+    ) -> tuple[list[RecordedRequest], str]:
         """`unmatched_requests`, with a line on how many the journal dropped, if any."""
-        return self._journal_page("unmatched", closest_stub_id)
+        return self._journal_page("unmatched", closest_stub_id, timeout)
 
-    def match_count(self, stub_id: str) -> int:
+    def events(self, query: EventQuery) -> list[Event]:
+        """The events the journal still holds that meet the query, oldest first."""
+        return self._query_events(query, query.after_seq, 0)[0]
+
+    def await_event(self, query: EventQuery, timeout: float = DEFAULT_AWAIT) -> Event:
+        """The first event that meets the query, waiting up to `timeout` seconds for it.
+
+        ```python
+        event = mokksy.await_event(EventQuery.request("/payments"))
+        event.request.body("/amount")
+        ```
+        """
+        return self.await_events(query, 1, timeout)[0]
+
+    def await_events(self, query: EventQuery, count: int, timeout: float = DEFAULT_AWAIT) -> list[Event]:
+        """The first `count` events that meet the query, oldest first, waiting up to `timeout` seconds for them.
+
+        Raises `AssertionError` listing the latest events when the timeout passes.
+        """
+        if count < 1:
+            raise ValueError(f"count must be positive, got {count}")
+        to_ms(timeout)  # validates before any request
+        events, note = self._poll(query, count, timeout, stop_on_drop=False)
+        if len(events) < count:
+            what = f"No event {query}" if count == 1 else f"Found {len(events)} of {count} events {query}"
+            raise AssertionError(f"{what} within {timeout}s; {self._latest_events()}{note}")
+        return events[:count]
+
+    def verify_events(self, query: EventQuery, times: int) -> None:
+        """Raises `AssertionError` on another count of events, or if events that could meet the query were dropped."""
+        if times < 0:
+            raise ValueError(f"times must be non-negative, got {times}")
+        events, _, note = self._query_events(query, query.after_seq, 0)
+        if len(events) != times or note:
+            raise AssertionError(f"Events {query}: expected {times}, found {len(events)}{event_lines(events)}{note}")
+
+    def verify_no_events(self, query: EventQuery, during: float) -> None:
+        """Raises `AssertionError` if an event meets the query, now or within `during` seconds, or if events that
+        could meet it were dropped from the journal."""
+        to_ms(during)
+        events, note = self._poll(query, 1, during, stop_on_drop=True)
+        if events or note:
+            raise AssertionError(f"Expected no event {query}{event_lines(events)}{note}")
+
+    def verify_order(self, *queries: EventQuery) -> None:
+        """Raises `AssertionError` unless each query has an event after the one matched by the previous query.
+
+        ```python
+        mokksy.verify_order(EventQuery.request("/authorize"), EventQuery.request("/capture"))
+        ```
+        """
+        seq = 0
+        for query in queries:
+            events, _, note = self._query_events(query, max(seq, query.after_seq), 1)
+            if not events:
+                after = f" after #{seq}" if seq else ""
+                raise AssertionError(f"No event {query}{after}; {self._latest_events()}{note}")
+            seq = events[0].seq
+
+    def _query_events(
+        self, query: EventQuery, after: int, limit: int, timeout: float | None = None
+    ) -> tuple[list[Event], int, str]:
+        """Events, the journal's newest `seq`, and a line on dropped events, empty if none."""
+        r = self._send(
+            "POST",
+            "/__mokksy/events/query",
+            content=json.dumps(query.to_wire(after, limit), allow_nan=False),
+            headers={"content-type": "application/json"},
+            timeout=timeout,
+        )
+        _require_ok(r, "Cannot query events")
+        last_seq = r.headers.get("mokksy-journal-last-seq", "")
+        if not re.fullmatch(r"[0-9]+", last_seq):
+            raise MokksyError(f"The server sent no valid mokksy-journal-last-seq header: {last_seq!r}")
+        dropped = r.headers.get("mokksy-journal-dropped-through")
+        note = f"\nEvents up to #{dropped} were dropped from the journal" if dropped else ""
+        return query.filter([Event.from_wire(e) for e in r.json()]), int(last_seq), note
+
+    def _poll(self, query: EventQuery, count: int, timeout: float, *, stop_on_drop: bool) -> tuple[list[Event], str]:
+        """Queries until `count` events meet the query or `timeout` passed before the last query; with
+        `stop_on_drop`, also until events are dropped."""
+        deadline = time.monotonic() + timeout
+        events: list[Event] = []
+        cursor = query.after_seq
+        note = ""
+        while True:
+            sent_at = time.monotonic()
+            found, last_seq, dropped = within(
+                deadline - sent_at, partial(self._query_events, query, cursor, count - len(events))
+            )
+            events.extend(found)
+            note = note or dropped  # a later query starts past the drop and no longer reports it
+            if len(events) >= count or (stop_on_drop and note) or sent_at >= deadline:
+                return events, note
+            # only what arrives from now on: the earlier events are already collected or do not meet the query
+            cursor = max(last_seq, cursor)
+            pause(deadline)
+
+    def _latest_events(self) -> str:
+        try:
+            events = within(0, lambda t: self._query_events(EventQuery.any(), 0, 0, t))[0]
+        except (AssertionError, MokksyError):
+            return "the events could not be listed"
+        return f"the latest events:{event_lines(events[-10:])}" if events else "no events were recorded"
+
+    def match_count(self, stub_id: str, timeout: float | None = None) -> int:
         """How many requests the stub served; unlike the stub itself, this still counts after it is consumed."""
-        r = self._send("GET", "/__mokksy/requests", params={"stub": stub_id})
+        r = self._send("GET", "/__mokksy/requests", params={"stub": stub_id}, timeout=timeout)
         _require_ok(r, "Cannot read requests")
         count = r.headers.get("x-mokksy-count", "")
         if not re.fullmatch(r"[0-9]+", count):
@@ -290,9 +399,12 @@ class MokksyClient:
     def _journal(self, endpoint: str, stub_id: str | None = None) -> list[RecordedRequest]:
         return self._journal_page(endpoint, stub_id)[0]
 
-    def _journal_page(self, endpoint: str, stub_id: str | None = None) -> tuple[list[RecordedRequest], str]:
+    def _journal_page(
+        self, endpoint: str, stub_id: str | None = None, timeout: float | None = None
+    ) -> tuple[list[RecordedRequest], str]:
         """The entries, and a note on the unmatched ones the journal dropped, as the server reports on `/unmatched`."""
-        r = self._send("GET", f"/__mokksy/{endpoint}", params={"stub": stub_id} if stub_id is not None else None)
+        params = {"stub": stub_id} if stub_id is not None else None
+        r = self._send("GET", f"/__mokksy/{endpoint}", params=params, timeout=timeout)
         _require_ok(r, f"Cannot read {endpoint}")
         entries = [RecordedRequest.from_wire(entry) for entry in r.json()]
         dropped = r.headers.get("mokksy-journal-dropped-unmatched")

@@ -409,6 +409,32 @@ final class dev.mokksy.kotlin.client/ErrorReply { // dev.mokksy.kotlin.client/Er
         final fun <set-status>(kotlin/Int) // dev.mokksy.kotlin.client/ErrorReply.status.<set-status>|<set-status>(kotlin.Int){}[0]
 }
 
+final class dev.mokksy.kotlin.client/Event { // dev.mokksy.kotlin.client/Event|null[0]
+    final val request // dev.mokksy.kotlin.client/Event.request|{}request[0]
+        final fun <get-request>(): dev.mokksy.kotlin.client/RecordedRequest // dev.mokksy.kotlin.client/Event.request.<get-request>|<get-request>(){}[0]
+    final val seq // dev.mokksy.kotlin.client/Event.seq|{}seq[0]
+        final fun <get-seq>(): kotlin/Long // dev.mokksy.kotlin.client/Event.seq.<get-seq>|<get-seq>(){}[0]
+    final val type // dev.mokksy.kotlin.client/Event.type|{}type[0]
+        final fun <get-type>(): kotlin/String // dev.mokksy.kotlin.client/Event.type.<get-type>|<get-type>(){}[0]
+
+    final fun toString(): kotlin/String // dev.mokksy.kotlin.client/Event.toString|toString(){}[0]
+}
+
+final class dev.mokksy.kotlin.client/EventQuery { // dev.mokksy.kotlin.client/EventQuery|null[0]
+    final fun after(dev.mokksy.kotlin.client/Event): dev.mokksy.kotlin.client/EventQuery // dev.mokksy.kotlin.client/EventQuery.after|after(dev.mokksy.kotlin.client.Event){}[0]
+    final fun matchContains(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/EventQuery // dev.mokksy.kotlin.client/EventQuery.matchContains|matchContains(kotlin.String;kotlin.String){}[0]
+    final fun matchEquals(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/EventQuery // dev.mokksy.kotlin.client/EventQuery.matchEquals|matchEquals(kotlin.String;kotlin.String){}[0]
+    final fun matchNear(kotlin/String, kotlin/Double): dev.mokksy.kotlin.client/EventQuery // dev.mokksy.kotlin.client/EventQuery.matchNear|matchNear(kotlin.String;kotlin.Double){}[0]
+    final fun stub(dev.mokksy.kotlin.client/RegisteredStub): dev.mokksy.kotlin.client/EventQuery // dev.mokksy.kotlin.client/EventQuery.stub|stub(dev.mokksy.kotlin.client.RegisteredStub){}[0]
+    final fun toString(): kotlin/String // dev.mokksy.kotlin.client/EventQuery.toString|toString(){}[0]
+    final fun where(kotlin/Function1<dev.mokksy.kotlin.client/Event, kotlin/Boolean>): dev.mokksy.kotlin.client/EventQuery // dev.mokksy.kotlin.client/EventQuery.where|where(kotlin.Function1<dev.mokksy.kotlin.client.Event,kotlin.Boolean>){}[0]
+
+    final object Companion { // dev.mokksy.kotlin.client/EventQuery.Companion|null[0]
+        final fun any(): dev.mokksy.kotlin.client/EventQuery // dev.mokksy.kotlin.client/EventQuery.Companion.any|any(){}[0]
+        final fun request(kotlin/String): dev.mokksy.kotlin.client/EventQuery // dev.mokksy.kotlin.client/EventQuery.Companion.request|request(kotlin.String){}[0]
+    }
+}
+
 final class dev.mokksy.kotlin.client/HttpStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/HttpStub> { // dev.mokksy.kotlin.client/HttpStub|null[0]
     final suspend fun reply(kotlin/Int): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.reply|reply(kotlin.Int){}[0]
     final suspend fun reply(kotlin/String, dev.mokksy.kotlin.client/HttpStub.BodyStatus = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.reply|reply(kotlin.String;dev.mokksy.kotlin.client.HttpStub.BodyStatus;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
@@ -465,14 +491,20 @@ final class dev.mokksy.kotlin.client/MokksyServer : kotlin/AutoCloseable { // de
     final fun stub(dev.mokksy.kotlin.client/HttpStub.Method, kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyServer.stub|stub(dev.mokksy.kotlin.client.HttpStub.Method;kotlin.String){}[0]
     final suspend fun <#A1: kotlin/Any?> withScope(kotlin.coroutines/SuspendFunction1<dev.mokksy.kotlin.client/MokksyServer, #A1>): #A1 // dev.mokksy.kotlin.client/MokksyServer.withScope|withScope(kotlin.coroutines.SuspendFunction1<dev.mokksy.kotlin.client.MokksyServer,0:0>){0§<kotlin.Any?>}[0]
     final suspend fun agentCard(kotlin/String, kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyServer.agentCard|agentCard(kotlin.String;kotlin.String;kotlin.time.Duration){}[0]
+    final suspend fun awaitEvent(dev.mokksy.kotlin.client/EventQuery, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/Event // dev.mokksy.kotlin.client/MokksyServer.awaitEvent|awaitEvent(dev.mokksy.kotlin.client.EventQuery;kotlin.time.Duration){}[0]
+    final suspend fun awaitEvents(dev.mokksy.kotlin.client/EventQuery, kotlin/Int, kotlin.time/Duration = ...): kotlin.collections/List<dev.mokksy.kotlin.client/Event> // dev.mokksy.kotlin.client/MokksyServer.awaitEvents|awaitEvents(dev.mokksy.kotlin.client.EventQuery;kotlin.Int;kotlin.time.Duration){}[0]
     final suspend fun awaitLiveStream(kotlin/String, kotlin.time/Duration): dev.mokksy.kotlin.client/LiveStream // dev.mokksy.kotlin.client/MokksyServer.awaitLiveStream|awaitLiveStream(kotlin.String;kotlin.time.Duration){}[0]
+    final suspend fun events(dev.mokksy.kotlin.client/EventQuery): kotlin.collections/List<dev.mokksy.kotlin.client/Event> // dev.mokksy.kotlin.client/MokksyServer.events|events(dev.mokksy.kotlin.client.EventQuery){}[0]
     final suspend fun register(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyServer.register|register(kotlin.String){}[0]
     final suspend fun removeStub(kotlin/String): kotlin/Boolean // dev.mokksy.kotlin.client/MokksyServer.removeStub|removeStub(kotlin.String){}[0]
     final suspend fun requests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/MokksyServer.requests|requests(){}[0]
     final suspend fun reset() // dev.mokksy.kotlin.client/MokksyServer.reset|reset(){}[0]
     final suspend fun unmatchedRequests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/MokksyServer.unmatchedRequests|unmatchedRequests(){}[0]
+    final suspend fun verifyEvents(dev.mokksy.kotlin.client/EventQuery, kotlin/Int) // dev.mokksy.kotlin.client/MokksyServer.verifyEvents|verifyEvents(dev.mokksy.kotlin.client.EventQuery;kotlin.Int){}[0]
+    final suspend fun verifyNoEvents(dev.mokksy.kotlin.client/EventQuery, kotlin.time/Duration) // dev.mokksy.kotlin.client/MokksyServer.verifyNoEvents|verifyNoEvents(dev.mokksy.kotlin.client.EventQuery;kotlin.time.Duration){}[0]
     final suspend fun verifyNoUnexpectedRequests() // dev.mokksy.kotlin.client/MokksyServer.verifyNoUnexpectedRequests|verifyNoUnexpectedRequests(){}[0]
     final suspend fun verifyNoUnmatchedStubs() // dev.mokksy.kotlin.client/MokksyServer.verifyNoUnmatchedStubs|verifyNoUnmatchedStubs(){}[0]
+    final suspend fun verifyOrder(kotlin/Array<out dev.mokksy.kotlin.client/EventQuery>...) // dev.mokksy.kotlin.client/MokksyServer.verifyOrder|verifyOrder(kotlin.Array<out|dev.mokksy.kotlin.client.EventQuery>...){}[0]
 
     final object Companion { // dev.mokksy.kotlin.client/MokksyServer.Companion|null[0]
         final suspend fun connect(kotlin/String): dev.mokksy.kotlin.client/MokksyServer // dev.mokksy.kotlin.client/MokksyServer.Companion.connect|connect(kotlin.String){}[0]
@@ -506,6 +538,7 @@ final class dev.mokksy.kotlin.client/RegisteredStub { // dev.mokksy.kotlin.clien
     final val id // dev.mokksy.kotlin.client/RegisteredStub.id|{}id[0]
         final fun <get-id>(): kotlin/String // dev.mokksy.kotlin.client/RegisteredStub.id.<get-id>|<get-id>(){}[0]
 
+    final suspend fun awaitRequests(kotlin/Int, kotlin.time/Duration = ...) // dev.mokksy.kotlin.client/RegisteredStub.awaitRequests|awaitRequests(kotlin.Int;kotlin.time.Duration){}[0]
     final suspend fun matchCount(): kotlin/Int // dev.mokksy.kotlin.client/RegisteredStub.matchCount|matchCount(){}[0]
     final suspend fun remove(): kotlin/Boolean // dev.mokksy.kotlin.client/RegisteredStub.remove|remove(){}[0]
     final suspend fun requests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/RegisteredStub.requests|requests(){}[0]

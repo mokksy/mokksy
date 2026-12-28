@@ -1,9 +1,11 @@
 import json
 import re
+import time
 from collections.abc import Mapping
 from typing import Literal, Protocol, Self
 
 from mokksy._duration import to_ms
+from mokksy._events import DEFAULT_AWAIT, pause, within
 from mokksy._journal import RecordedRequest, describe_misses
 from mokksy._json import JsonValue
 
@@ -27,12 +29,14 @@ class StubAdmin(Protocol):
         """Requests no stub matched, optionally only those closest to `closest_stub_id`."""
         raise NotImplementedError
 
-    def unmatched_with_note(self, closest_stub_id: str | None = None) -> tuple[list[RecordedRequest], str]:
+    def unmatched_with_note(
+        self, closest_stub_id: str | None = None, timeout: float | None = None
+    ) -> tuple[list[RecordedRequest], str]:
         """`unmatched_requests`, with a line on how many the journal dropped, if any."""
         raise NotImplementedError
 
-    def match_count(self, stub_id: str) -> int:
-        """How many requests `stub_id` matched."""
+    def match_count(self, stub_id: str, timeout: float | None = None) -> int:
+        """How many requests `stub_id` matched, within `timeout` seconds if given."""
         raise NotImplementedError
 
     def remove_stub(self, id: str) -> bool:
@@ -66,22 +70,52 @@ class RegisteredStub:
 
     def verify(self, times: int) -> None:
         """Raises `AssertionError` unless the stub served exactly `times` requests, listing the near misses."""
-        if isinstance(times, bool) or not isinstance(times, int):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise TypeError(f"times must be an integer, got {times!r}")
-        if times < 0:
-            raise ValueError(f"times must be non-negative, got {times}")
+        _require_times(times)
         actual = self.match_count()
-        if actual == times:
-            return
-        closest, note = self._admin.unmatched_with_note(self._id)
+        if actual != times:
+            raise self._mismatch(actual, times, self._admin.unmatched_with_note(self._id))
+
+    def await_requests(self, times: int, timeout: float = DEFAULT_AWAIT) -> None:
+        """Waits up to `timeout` seconds until this stub has served at least `times` requests; raises like [verify]."""
+        _require_times(times)
+        to_ms(timeout)  # validates before any request
+        deadline = time.monotonic() + timeout
+        while True:
+            sent_at = time.monotonic()
+            actual = within(deadline - sent_at, lambda t: self._admin.match_count(self._id, t))
+            if actual >= times:
+                return
+            if sent_at >= deadline:
+                # a server that stalls here must not hide the failed count
+                try:
+                    near_misses = within(0, lambda t: self._admin.unmatched_with_note(self._id, t))
+                except AssertionError:
+                    near_misses = None
+                raise self._mismatch(actual, times, near_misses)
+            pause(deadline)
+
+    def _mismatch(
+        self, actual: int, times: int, near_misses: tuple[list[RecordedRequest], str] | None
+    ) -> AssertionError:
+        who = f"{self._id} ({self.name})" if self.name else self._id
+        failure = f"Stub {who} served {actual} request(s), expected {times}"
+        if near_misses is None:
+            return AssertionError(f"{failure}; the unmatched requests could not be listed")
+        closest, note = near_misses
         misses = describe_misses(closest)
         near = (
             f"Unmatched requests that came closest:\n{misses}"
             if misses
             else "no unmatched request came close to this stub"
         )
-        who = f"{self._id} ({self.name})" if self.name else self._id
-        raise AssertionError(f"Stub {who} served {actual} request(s), expected {times}; {near}{note}")
+        return AssertionError(f"{failure}; {near}{note}")
+
+
+def _require_times(times: int) -> None:
+    if isinstance(times, bool) or not isinstance(times, int):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise TypeError(f"times must be an integer, got {times!r}")
+    if times < 0:
+        raise ValueError(f"times must be non-negative, got {times}")
 
 
 def raw_fields(status: int, body: str, content_type: str) -> dict[str, JsonValue]:

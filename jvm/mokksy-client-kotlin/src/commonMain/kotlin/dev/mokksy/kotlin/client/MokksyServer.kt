@@ -8,6 +8,7 @@ import dev.mokksy.kotlin.client.ollama.Ollama
 import dev.mokksy.kotlin.client.openai.OpenAi
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.parameter
 import io.ktor.client.request.request
@@ -22,6 +23,7 @@ import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -36,13 +38,26 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 private const val HEALTH_TIMEOUT_MS = 5_000L
 private const val ADMIN_TIMEOUT_MS = 10_000L
 private const val SCOPE_ID_RADIX = 36
+private const val LATEST_EVENTS_SHOWN = 10
+
+/** Marks the requests of a waiting check. */
+private object Waiting : AbstractCoroutineContextElement(WaitingKey)
+
+private object WaitingKey : CoroutineContext.Key<Waiting>
+
+/** How long a waiting check without an explicit timeout waits. */
+internal val DEFAULT_AWAIT: Duration = 5.seconds
 
 /**
  * Control client for a running `mokksy`. All matching, streaming and journaling happen in the
@@ -191,6 +206,183 @@ public class MokksyServer private constructor(
         }
     }
 
+    /** The events the journal still holds that meet the query, oldest first. */
+    public suspend fun events(query: EventQuery): List<Event> = queryEvents(query, query.afterSeq, 0).events
+
+    /**
+     * The first event that meets the query, waiting for it to happen.
+     *
+     * ```kotlin
+     * val event = mokksy.awaitEvent(EventQuery.request("/payments"))
+     * event.request.body("/amount")
+     * ```
+     *
+     * @throws AssertionError listing the latest events when the timeout passes
+     */
+    public suspend fun awaitEvent(
+        query: EventQuery,
+        timeout: Duration = DEFAULT_AWAIT,
+    ): Event = awaitEvents(query, 1, timeout).first()
+
+    /**
+     * The first [count] events that meet the query, oldest first, waiting for them to happen.
+     *
+     * ```kotlin
+     * val attempts = mokksy.awaitEvents(EventQuery.request("/payments"), 3, 10.seconds)
+     * ```
+     *
+     * @throws IllegalArgumentException if [count] is not positive
+     * @throws AssertionError listing the latest events when the timeout passes
+     */
+    public suspend fun awaitEvents(
+        query: EventQuery,
+        count: Int,
+        timeout: Duration = DEFAULT_AWAIT,
+    ): List<Event> {
+        require(count >= 1) { "count must be positive, got $count" }
+        require(!timeout.isNegative()) { "timeout must not be negative, got $timeout" }
+        val found = poll(query, count, timeout, stopOnDrop = false)
+        val size = found.events.size
+        if (size < count) {
+            val what = if (count == 1) "No event $query" else "Found $size of $count events $query"
+            throw AssertionError("$what within $timeout; ${latestEvents()}${found.note}")
+        }
+        return found.events.take(count)
+    }
+
+    /**
+     * Checks how many events meet the query.
+     *
+     * @throws AssertionError on another count, or if events that could meet the query were dropped from the journal
+     */
+    public suspend fun verifyEvents(
+        query: EventQuery,
+        times: Int,
+    ) {
+        require(times >= 0) { "times must be non-negative, got $times" }
+        val found = queryEvents(query, query.afterSeq, 0)
+        val actual = found.events.size
+        if (actual != times || found.note.isNotEmpty()) {
+            throw AssertionError("Events $query: expected $times, found $actual${lines(found.events)}${found.note}")
+        }
+    }
+
+    /**
+     * Checks that no event meets the query, now or within [during].
+     *
+     * @throws AssertionError if one does, or if events that could meet the query were dropped from the journal
+     */
+    public suspend fun verifyNoEvents(
+        query: EventQuery,
+        during: Duration,
+    ) {
+        require(!during.isNegative()) { "during must not be negative, got $during" }
+        val found = poll(query, 1, during, stopOnDrop = true)
+        if (found.events.isNotEmpty() || found.note.isNotEmpty()) {
+            throw AssertionError("Expected no event $query${lines(found.events)}${found.note}")
+        }
+    }
+
+    /**
+     * Checks that each query has an event recorded after the one matched by the previous query.
+     *
+     * ```kotlin
+     * mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"))
+     * ```
+     *
+     * @throws AssertionError naming the first query without such an event
+     */
+    public suspend fun verifyOrder(vararg queries: EventQuery) {
+        var seq = 0L
+        for (query in queries) {
+            val found = queryEvents(query, maxOf(seq, query.afterSeq), 1)
+            seq = found.events.firstOrNull()?.seq ?: run {
+                val after = if (seq == 0L) "" else " after #$seq"
+                throw AssertionError("No event $query$after; ${latestEvents()}${found.note}")
+            }
+        }
+    }
+
+    /** Events, the journal's newest `seq`, and a line on dropped events, empty if none. */
+    private class Found(
+        val events: List<Event>,
+        val lastSeq: Long,
+        val note: String,
+    )
+
+    private suspend fun queryEvents(
+        query: EventQuery,
+        after: Long,
+        limit: Int,
+    ): Found {
+        val response = send(HttpMethod.Post, "/__mokksy/events/query", query.toJson(after, limit))
+        val body = response.bodyAsText()
+        check(response.status == HttpStatusCode.OK) { "Cannot query events: ${response.status.value} $body" }
+        val note =
+            response.headers["mokksy-journal-dropped-through"]
+                ?.let { "\nEvents up to #$it were dropped from the journal" }
+                .orEmpty()
+        val lastSeq = checkNotNull(response.headers["mokksy-journal-last-seq"]) { "no last-seq header" }.toLong()
+        return Found(query.filter(Event.parse(body)), lastSeq, note)
+    }
+
+    /**
+     * Queries until [count] events meet the query or [timeout] passed before the last query; with [stopOnDrop],
+     * also until events are dropped.
+     */
+    @Suppress("InjectDispatcher") // only leaves a test dispatcher's virtual clock
+    private suspend fun poll(
+        query: EventQuery,
+        count: Int,
+        timeout: Duration,
+        stopOnDrop: Boolean,
+    ): Found =
+        // real time even inside runTest, whose virtual clock would turn the polling into a busy loop
+        withContext(Dispatchers.Default) {
+            val start = TimeSource.Monotonic.markNow()
+            var cursor = query.afterSeq
+            var note = ""
+            val events = mutableListOf<Event>()
+            var found: Found
+            do {
+                val sentAt = start.elapsedNow()
+                found = within(timeout - sentAt) { queryEvents(query, cursor, count - events.size) }
+                events += found.events
+                // a later query starts past the drop and no longer reports it
+                note = note.ifEmpty { found.note }
+                val done = events.size >= count || (stopOnDrop && note.isNotEmpty()) || sentAt >= timeout
+                if (!done) {
+                    // only what arrives from now on: the earlier events are already collected or do not meet the query
+                    cursor = maxOf(found.lastSeq, cursor)
+                    pause(timeout - start.elapsedNow())
+                }
+            } while (!done)
+            Found(events, found.lastSeq, note)
+        }
+
+    /**
+     * Runs one request of a wait, giving it what is left of the wait and at least a second to get the last answer;
+     * a server that does not answer in time fails the check.
+     */
+    internal suspend fun <T : Any> within(
+        remaining: Duration,
+        request: suspend () -> T,
+    ): T =
+        withTimeoutOrNull(maxOf(remaining, 1.seconds)) { withContext(Waiting) { request() } }
+            ?: throw AssertionError("The server did not answer in time")
+
+    /** Pauses between two requests of a wait, never past its end. */
+    internal suspend fun pause(remaining: Duration): Unit = delay(remaining.coerceIn(Duration.ZERO, 20.milliseconds))
+
+    private suspend fun latestEvents(): String {
+        val events =
+            withTimeoutOrNull(1.seconds) { events(EventQuery.any()) } ?: return "the events could not be listed"
+        val latest = events.takeLast(LATEST_EVENTS_SHOWN)
+        return if (latest.isEmpty()) "no events were recorded" else "the latest events:${lines(latest)}"
+    }
+
+    private fun lines(events: List<Event>): String = events.joinToString("") { "\n  $it" }
+
     internal suspend fun streamCommand(
         id: String,
         commandJson: String,
@@ -264,7 +456,8 @@ public class MokksyServer private constructor(
     internal suspend fun requestsOf(stubId: String): List<RecordedRequest> =
         RecordedRequest.parse(requestsResponse(stubId).bodyAsText())
 
-    private suspend fun journal(path: String): List<RecordedRequest> = RecordedRequest.parse(journalResponse(path).second)
+    private suspend fun journal(path: String): List<RecordedRequest> =
+        RecordedRequest.parse(journalResponse(path).second)
 
     private suspend fun journalResponse(path: String): Pair<HttpResponse, String> {
         val response = send(HttpMethod.Get, path)
@@ -296,12 +489,18 @@ public class MokksyServer private constructor(
         method: HttpMethod,
         path: String,
         body: String? = null,
-    ): HttpResponse =
-        http.request(url + path) {
+    ): HttpResponse {
+        val waiting = currentCoroutineContext()[WaitingKey] != null
+        return http.request(url + path) {
             this.method = method
+            // a wait bounds its requests itself, and may be longer than the client's own timeout
+            if (waiting) {
+                timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
+            }
             scope?.let { parameter("scope", it) }
             if (body != null) setBody(TextContent(body, ContentType.Application.Json))
         }
+    }
 
     public companion object {
         /** Connects to a server that is already running. [close] leaves it running. */

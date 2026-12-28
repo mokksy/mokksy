@@ -6,6 +6,7 @@ from mokksy._anthropic import Anthropic, AnthropicMessagesStub
 from mokksy._chat import ChatApi
 from mokksy._client import MokksyClient
 from mokksy._errors import MokksyError
+from mokksy._events import Event, EventQuery
 from mokksy._gemini import Gemini, GeminiEmbedStub, GeminiPart, GeminiStub, GeminiUsage
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
@@ -23,6 +24,8 @@ __all__ = [
     "ChatApi",
     "ClosestStub",
     "EmbeddingsStub",
+    "Event",
+    "EventQuery",
     "FieldInfo",
     "Framing",
     "Gemini",

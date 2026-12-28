@@ -1,15 +1,18 @@
 package dev.mokksy.docs.mokksy.verification
 
+import dev.mokksy.kotlin.client.EventQuery
 import dev.mokksy.kotlin.client.HttpStub
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.post
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.milliseconds
 
 class VerificationKotlinTest {
     private val mokksy = sharedMokksy.scope()
@@ -70,6 +73,25 @@ mokksy.unmatchedRequests().first().path shouldBe "/unknown" // matched no stub
 // Clears the stubs and the journal of this client's scope
 mokksy.reset()
 // snips-end: verification_reset
+        }
+    }
+
+    @Test
+    fun `events`() {
+        // [CLIENT-80, CLIENT-81]
+        runBlocking {
+mokksy.stub(HttpStub.Method.POST, "/authorize").reply("ok")
+mokksy.stub(HttpStub.Method.POST, "/capture").reply("ok")
+client.post("${mokksy.baseUrl()}/authorize")
+client.post("${mokksy.baseUrl()}/capture")
+// snips-start: verification_events
+// Waits up to 5 seconds for the request
+val captured = mokksy.awaitEvent(EventQuery.request("/capture"))
+captured.request.method shouldBe "POST"
+
+mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"))
+mokksy.verifyNoEvents(EventQuery.request("/refund"), 100.milliseconds)
+// snips-end: verification_events
         }
     }
 }

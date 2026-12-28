@@ -57,14 +57,56 @@ public final class RegisteredStub {
   public void verify(int times) {
     if (times < 0) throw new IllegalArgumentException("times must be non-negative, got " + times);
     var actual = matchCount();
-    if (actual == times) return;
-    var r = server.nearMisses(id);
-    var misses = RecordedRequest.describeMisses(RecordedRequest.listOf(r.body()));
-    var near = (misses.isEmpty()
-        ? "no unmatched request came close to this stub"
-        : "Unmatched requests that came closest:\n" + misses) + MokksyServer.droppedNote(r);
+    if (actual != times) throw mismatch(actual, times, null);
+  }
+
+  /**
+   * Waits up to 5 seconds until this stub has served at least {@code times} requests.
+   *
+   * @throws IllegalArgumentException if {@code times} is negative
+   * @throws AssertionError like {@link #verify(int)} when the timeout passes
+   */
+  public void awaitRequests(int times) {
+    awaitRequests(times, MokksyServer.DEFAULT_AWAIT);
+  }
+
+  /**
+   * Waits until this stub has served at least {@code times} requests.
+   *
+   * <pre>{@code
+   * stub.awaitRequests(2, Duration.ofSeconds(5));
+   * }</pre>
+   *
+   * @throws IllegalArgumentException if {@code times} is negative
+   * @throws AssertionError like {@link #verify(int)} when the timeout passes
+   */
+  public void awaitRequests(int times, java.time.Duration timeout) {
+    if (times < 0) throw new IllegalArgumentException("times must be non-negative, got " + times);
+    MokksyServer.requireNotNegative(timeout);
+    var deadline = System.nanoTime() + timeout.toNanos();
+    while (true) {
+      var sentAt = System.nanoTime();
+      var reply = server.requestsOf(id, MokksyServer.within(deadline - sentAt));
+      var actual = Integer.parseInt(reply.headers().firstValue("x-mokksy-count").orElseThrow());
+      if (actual >= times) return;
+      if (sentAt - deadline >= 0) throw mismatch(actual, times, MokksyServer.within(0));
+      MokksyServer.pause(deadline);
+    }
+  }
+
+  private AssertionError mismatch(int actual, int times, java.time.Duration timeout) {
+    String near;
+    try {
+      var r = server.nearMisses(id, timeout);
+      var misses = RecordedRequest.describeMisses(RecordedRequest.listOf(r.body()));
+      near = (misses.isEmpty()
+          ? "no unmatched request came close to this stub"
+          : "Unmatched requests that came closest:\n" + misses) + MokksyServer.droppedNote(r);
+    } catch (AssertionError stalled) {
+      near = "the unmatched requests could not be listed";
+    }
     var who = name == null ? id : id + " (" + name + ")";
-    throw new AssertionError("Stub " + who + " served " + actual + " request(s), expected " + times + "; " + near);
+    return new AssertionError("Stub " + who + " served " + actual + " request(s), expected " + times + "; " + near);
   }
 
   /** Removes the stub; {@code false} if it is already gone, for example a consumed {@code once()} stub. */
