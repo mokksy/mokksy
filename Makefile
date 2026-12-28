@@ -52,6 +52,12 @@ rust-build:
 	@echo "🦀 Building Rust server..."
 	@cd rust && cargo build --workspace
 
+# Run by hand; compare with another server binary: make bench BASELINE=/path/to/mokksy
+.PHONY: bench
+bench:
+	@cd rust && cargo build --release -p mokksy
+	@python3 scripts/bench.py rust/target/release/mokksy $(BASELINE)
+
 .PHONY: rust-fmt
 rust-fmt:
 	@cd rust && cargo fmt --all
