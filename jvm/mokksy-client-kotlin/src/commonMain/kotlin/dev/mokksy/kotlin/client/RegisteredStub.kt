@@ -20,7 +20,7 @@ public class RegisteredStub internal constructor(
     public suspend fun matchCount(): Int = server.countRequestsOf(id)
 
     /**
-     * The requests this stub served, oldest first.
+     * The requests this stub served that the journal still holds, oldest first.
      *
      * @throws IllegalStateException if the server refuses
      */
@@ -41,7 +41,8 @@ public class RegisteredStub internal constructor(
         require(times >= 0) { "times must be non-negative, got $times" }
         val actual = matchCount()
         if (actual == times) return
-        val misses = RecordedRequest.describeMisses(server.unmatchedRequests(closestStubId = id))
+        val (closest, note) = server.unmatchedWithNote(closestStubId = id)
+        val misses = RecordedRequest.describeMisses(closest)
         val near =
             if (misses.isEmpty()) {
                 "no unmatched request came close to this stub"
@@ -49,7 +50,7 @@ public class RegisteredStub internal constructor(
                 "Unmatched requests that came closest:\n$misses"
             }
         val who = if (name == null) id else "$id ($name)"
-        throw AssertionError("Stub $who served $actual request(s), expected $times; $near")
+        throw AssertionError("Stub $who served $actual request(s), expected $times; $near$note")
     }
 
     /** Removes the stub; `false` if it is already gone, for example a consumed `once()` stub. */

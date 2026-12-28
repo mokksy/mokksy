@@ -27,7 +27,7 @@ These requirements cover `jvm/mokksy-client-kotlin`. The shared client contract 
 
 - **KT-40** MUST — Provide typed A2A 1.0.0 replies for sending and streaming messages, getting, cancelling and subscribing to tasks, push notification configs, and agent cards.
 - **KT-41** MUST — Root each `A2aMock` at a unique path unless one is given.
-- **KT-42** MUST — Limit `A2aMock.verifyNoUnexpectedRequests()` to requests under its path.
+- **KT-42** MUST — Limit `A2aMock.verifyNoUnexpectedRequests()` to requests under its path; dropped unmatched entries (SRV-150) fail it whatever their path.
 - **KT-43** MUST — Reply with a JSON-RPC error when the block sets `error`.
 - **KT-44** MUST — Throw `IllegalArgumentException` when a reply block lacks its required result, flow or card.
 

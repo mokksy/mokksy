@@ -2,7 +2,7 @@
 //! a stub id stays reserved while journal history references it, and a match is journaled
 //! before the stubs lock is released, so ids cannot be reused between matching and recording.
 //! Lock order is always stubs, then journal.
-use crate::journal::{ClosestStub, Journal, JournalEntry};
+use crate::journal::{ClosestStub, Journal, JournalEntry, JournalLimits};
 use crate::matching;
 use crate::request::{Request, ScopeFilter};
 use crate::store::StubStore;
@@ -20,6 +20,11 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// An engine whose journal keeps within `limits`; [`Engine::default`] uses [`JournalLimits::default`].
+    pub fn with_journal_limits(limits: JournalLimits) -> Self {
+        Self { stubs: Default::default(), journal: Journal::new(limits) }
+    }
+
     /// Stores the stub, assigning an id if it has none; returns the id.
     /// Fails if the id is taken or still referenced by recorded requests, or a non-blank name is taken in the same scope.
     pub fn register(&self, stub: Stub) -> Result<String, String> {
@@ -80,6 +85,17 @@ impl Engine {
     /// How many requests each stub id has served since the journal was last cleared.
     pub fn match_counts(&self) -> HashMap<String, u64> {
         self.journal.match_counts()
+    }
+
+    /// The retained entries a stub served in the admitted scopes, and how many requests it has served since they
+    /// were last cleared.
+    pub fn served_by(&self, id: &str, scope: ScopeFilter) -> (Vec<JournalEntry>, u64) {
+        self.journal.served_by(id, scope)
+    }
+
+    /// How many unmatched requests of the admitted scopes the journal dropped to keep within its limits.
+    pub fn dropped_unmatched(&self, scope: ScopeFilter) -> u64 {
+        self.journal.dropped_unmatched(scope)
     }
 }
 

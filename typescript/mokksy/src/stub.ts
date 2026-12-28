@@ -9,6 +9,8 @@ export interface StubAdmin {
   matchCount(stubId: string): Promise<number>;
   /** Unmatched requests, or only those whose closest stub is `closestStubId`. */
   unmatchedRequests(closestStubId?: string): Promise<RecordedRequest[]>;
+  /** {@link unmatchedRequests}, with a line on how many the journal dropped, if any. */
+  unmatchedWithNote(closestStubId?: string): Promise<{ entries: RecordedRequest[]; note: string }>;
   removeStub(id: string): Promise<boolean>;
 }
 
@@ -32,7 +34,7 @@ export class RegisteredStub {
 
   /** How many requests this stub served. */
   matchCount(): Promise<number> { return this.#admin.matchCount(this.id); }
-  /** The requests this stub served. */
+  /** The requests this stub served that the journal still holds. */
   requests(): Promise<RecordedRequest[]> { return this.#admin.requests(this.id); }
   /** Removes the stub; false if it was already gone. */
   remove(): Promise<boolean> { return this.#admin.removeStub(this.id); }
@@ -42,11 +44,12 @@ export class RegisteredStub {
     if (!Number.isInteger(times) || times < 0) throw new TypeError(`times must be a non-negative integer, got ${times}`);
     const actual = await this.matchCount();
     if (actual === times) return;
-    const misses = describeMisses(await this.#admin.unmatchedRequests(this.id));
+    const { entries, note } = await this.#admin.unmatchedWithNote(this.id);
+    const misses = describeMisses(entries);
     const near = misses ? `Unmatched requests that came closest:\n${misses}` : "no unmatched request came close to this stub";
     const who = this.name ? `${this.id} (${this.name})` : this.id;
     throw new AssertionError({
-      message: `Stub ${who} served ${actual} request(s), expected ${times}; ${near}`,
+      message: `Stub ${who} served ${actual} request(s), expected ${times}; ${near}${note}`,
       actual, expected: times, operator: "verify",
     });
   }

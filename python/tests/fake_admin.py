@@ -21,6 +21,9 @@ class FakeAdmin:
     def unmatched_requests(self, closest_stub_id: str | None = None) -> list[RecordedRequest]:
         return []
 
+    def unmatched_with_note(self, closest_stub_id: str | None = None) -> tuple[list[RecordedRequest], str]:
+        return [], ""
+
     def match_count(self, stub_id: str) -> int:
         return 0
 

@@ -27,6 +27,10 @@ class StubAdmin(Protocol):
         """Requests no stub matched, optionally only those closest to `closest_stub_id`."""
         raise NotImplementedError
 
+    def unmatched_with_note(self, closest_stub_id: str | None = None) -> tuple[list[RecordedRequest], str]:
+        """`unmatched_requests`, with a line on how many the journal dropped, if any."""
+        raise NotImplementedError
+
     def match_count(self, stub_id: str) -> int:
         """How many requests `stub_id` matched."""
         raise NotImplementedError
@@ -53,7 +57,7 @@ class RegisteredStub:
         return self._admin.match_count(self._id)
 
     def requests(self) -> list[RecordedRequest]:
-        """The requests this stub served."""
+        """The requests this stub served that the journal still holds."""
         return self._admin.requests(self._id)
 
     def remove(self) -> bool:
@@ -69,14 +73,15 @@ class RegisteredStub:
         actual = self.match_count()
         if actual == times:
             return
-        misses = describe_misses(self._admin.unmatched_requests(self._id))
+        closest, note = self._admin.unmatched_with_note(self._id)
+        misses = describe_misses(closest)
         near = (
             f"Unmatched requests that came closest:\n{misses}"
             if misses
             else "no unmatched request came close to this stub"
         )
         who = f"{self._id} ({self.name})" if self.name else self._id
-        raise AssertionError(f"Stub {who} served {actual} request(s), expected {times}; {near}")
+        raise AssertionError(f"Stub {who} served {actual} request(s), expected {times}; {near}{note}")
 
 
 def raw_fields(status: int, body: str, content_type: str) -> dict[str, JsonValue]:

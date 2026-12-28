@@ -212,29 +212,41 @@ public class MokksyServer private constructor(
     }
 
     /**
-     * All received requests, oldest first; on a [scope], only its own.
+     * Received requests the journal still holds, oldest first; on a [scope], only its own.
      *
      * @throws IllegalStateException if the server refuses
      */
     public suspend fun requests(): List<RecordedRequest> = journal("/__mokksy/requests")
 
     /**
-     * Requests that matched no stub, oldest first, each naming the stub that came closest.
+     * Requests that matched no stub and are still in the journal, oldest first, each naming the stub that came closest.
      *
      * @throws IllegalStateException if the server refuses
      */
     public suspend fun unmatchedRequests(): List<RecordedRequest> = journal("/__mokksy/unmatched")
 
-    /** Unmatched requests whose closest stub is [closestStubId]. */
-    internal suspend fun unmatchedRequests(closestStubId: String): List<RecordedRequest> =
-        journal("/__mokksy/unmatched?stub=${closestStubId.encodeURLParameter()}")
+    /**
+     * Fails with the unmatched requests and the conditions their closest stubs failed, if there are any; also fails
+     * if the journal dropped unmatched requests to keep within its limits.
+     */
+    public suspend fun verifyNoUnexpectedRequests(): Unit = verifyNoUnmatched { true }
 
-    /** Fails with the unmatched requests and the conditions their closest stubs failed, if there are any. */
-    public suspend fun verifyNoUnexpectedRequests() {
-        val unmatched = unmatchedRequests()
-        if (unmatched.isNotEmpty()) {
-            throw AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched))
+    /** Dropped entries have no path left to filter by, so they fail every [filter]. */
+    internal suspend fun verifyNoUnmatched(filter: (RecordedRequest) -> Boolean) {
+        val (all, note) = unmatchedWithNote()
+        val unmatched = all.filter(filter)
+        if (note.isNotEmpty() || unmatched.isNotEmpty()) {
+            throw AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched) + note)
         }
+    }
+
+    /** The unmatched requests, or those closest to [closestStubId], and a line on how many were dropped, if any. */
+    internal suspend fun unmatchedWithNote(closestStubId: String? = null): Pair<List<RecordedRequest>, String> {
+        val filter = closestStubId?.let { "?stub=${it.encodeURLParameter()}" }.orEmpty()
+        val (response, body) = journalResponse("/__mokksy/unmatched$filter")
+        val dropped = response.headers["mokksy-journal-dropped-unmatched"]
+        val note = dropped?.let { "\n$it unmatched requests were dropped from the journal" }.orEmpty()
+        return RecordedRequest.parse(body) to note
     }
 
     /** Fails if a registered stub has not matched any request since the journal was last cleared. */
@@ -252,11 +264,13 @@ public class MokksyServer private constructor(
     internal suspend fun requestsOf(stubId: String): List<RecordedRequest> =
         RecordedRequest.parse(requestsResponse(stubId).bodyAsText())
 
-    private suspend fun journal(path: String): List<RecordedRequest> {
+    private suspend fun journal(path: String): List<RecordedRequest> = RecordedRequest.parse(journalResponse(path).second)
+
+    private suspend fun journalResponse(path: String): Pair<HttpResponse, String> {
         val response = send(HttpMethod.Get, path)
         val body = response.bodyAsText()
         check(response.status == HttpStatusCode.OK) { "Cannot read $path: ${response.status.value} $body" }
-        return RecordedRequest.parse(body)
+        return response to body
     }
 
     private suspend fun requestsResponse(stubId: String): HttpResponse {

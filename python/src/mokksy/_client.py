@@ -206,12 +206,16 @@ class MokksyClient:
         _require_ok(r, "Reset failed")
 
     def requests(self, stub_id: str | None = None) -> list[RecordedRequest]:
-        """All received requests, or only those the stub with `stub_id` served."""
+        """Requests the journal still holds, or only those the stub with `stub_id` served."""
         return self._journal("requests", stub_id)
 
     def unmatched_requests(self, closest_stub_id: str | None = None) -> list[RecordedRequest]:
         """Requests no stub matched, or only those whose closest stub was `closest_stub_id`."""
         return self._journal("unmatched", closest_stub_id)
+
+    def unmatched_with_note(self, closest_stub_id: str | None = None) -> tuple[list[RecordedRequest], str]:
+        """`unmatched_requests`, with a line on how many the journal dropped, if any."""
+        return self._journal_page("unmatched", closest_stub_id)
 
     def match_count(self, stub_id: str) -> int:
         """How many requests the stub served; unlike the stub itself, this still counts after it is consumed."""
@@ -241,10 +245,10 @@ class MokksyClient:
         return [from_wire(KindInfo, k) for k in r.json()]
 
     def verify_no_unexpected_requests(self) -> None:
-        """Raises `AssertionError` listing the requests no stub matched."""
-        unmatched = self.unmatched_requests()
-        if unmatched:
-            raise AssertionError(f"Unexpected requests:\n{describe_misses(unmatched)}")
+        """Raises `AssertionError` listing the requests no stub matched, or if the journal dropped any of them."""
+        unmatched, note = self.unmatched_with_note()
+        if note or unmatched:
+            raise AssertionError(f"Unexpected requests:\n{describe_misses(unmatched)}{note}")
 
     def verify_no_unmatched_stubs(self) -> None:
         """Raises `AssertionError` if a registered stub has not matched any request since the journal was cleared."""
@@ -283,10 +287,16 @@ class MokksyClient:
                 raise
             exc.add_note(f"close() also failed: {e!r}")  # the body's exception stays the primary one
 
-    def _journal(self, endpoint: str, stub_id: str | None) -> list[RecordedRequest]:
+    def _journal(self, endpoint: str, stub_id: str | None = None) -> list[RecordedRequest]:
+        return self._journal_page(endpoint, stub_id)[0]
+
+    def _journal_page(self, endpoint: str, stub_id: str | None = None) -> tuple[list[RecordedRequest], str]:
+        """The entries, and a note on the unmatched ones the journal dropped, as the server reports on `/unmatched`."""
         r = self._send("GET", f"/__mokksy/{endpoint}", params={"stub": stub_id} if stub_id is not None else None)
         _require_ok(r, f"Cannot read {endpoint}")
-        return [RecordedRequest.from_wire(entry) for entry in r.json()]
+        entries = [RecordedRequest.from_wire(entry) for entry in r.json()]
+        dropped = r.headers.get("mokksy-journal-dropped-unmatched")
+        return entries, f"\n{dropped} unmatched requests were dropped from the journal" if dropped else ""
 
     def _send(
         self,

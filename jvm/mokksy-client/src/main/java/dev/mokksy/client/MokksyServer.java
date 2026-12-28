@@ -301,7 +301,7 @@ public final class MokksyServer implements Server {
   }
 
   /**
-   * All received requests, oldest first; on a {@link #scope()}, only its own.
+   * Received requests the journal still holds, oldest first; on a {@link #scope()}, only its own.
    *
    * @throws IllegalStateException if the server refuses
    */
@@ -310,7 +310,7 @@ public final class MokksyServer implements Server {
   }
 
   /**
-   * Requests that matched no stub, oldest first, each with the stub that came closest.
+   * Requests that matched no stub and are still in the journal, oldest first, each with the stub that came closest.
    *
    * @throws IllegalStateException if the server refuses
    */
@@ -318,16 +318,16 @@ public final class MokksyServer implements Server {
     return journal("/__mokksy/unmatched");
   }
 
-  /** Unmatched requests whose closest stub is {@code closestStubId}. */
-  List<RecordedRequest> unmatchedRequests(String closestStubId) {
-    return journal("/__mokksy/unmatched?stub=" + URLEncoder.encode(closestStubId, StandardCharsets.UTF_8));
-  }
-
-  /** Fails if a request arrived that matched no stub, listing each with the conditions its closest stub failed. */
+  /**
+   * Fails if a request arrived that matched no stub, listing each with the conditions its closest stub failed; also
+   * fails if the journal dropped unmatched requests to keep within its limits.
+   */
   public void verifyNoUnexpectedRequests() {
-    var unmatched = unmatchedRequests();
-    if (!unmatched.isEmpty()) {
-      throw new AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched));
+    var r = journalResponse("/__mokksy/unmatched");
+    var note = droppedNote(r);
+    var unmatched = RecordedRequest.listOf(r.body());
+    if (!note.isEmpty() || !unmatched.isEmpty()) {
+      throw new AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched) + note);
     }
   }
 
@@ -347,10 +347,26 @@ public final class MokksyServer implements Server {
     return r;
   }
 
+  /** The {@code /unmatched} reply for one closest stub. */
+  HttpResponse<String> nearMisses(String closestStubId) {
+    return journalResponse("/__mokksy/unmatched?stub=" + URLEncoder.encode(closestStubId, StandardCharsets.UTF_8));
+  }
+
+  /** A line saying how many unmatched requests the journal dropped, or nothing. */
+  static String droppedNote(HttpResponse<String> unmatched) {
+    return unmatched.headers().firstValue("mokksy-journal-dropped-unmatched")
+        .map(n -> "\n" + n + " unmatched requests were dropped from the journal")
+        .orElse("");
+  }
+
   private List<RecordedRequest> journal(String path) {
+    return RecordedRequest.listOf(journalResponse(path).body());
+  }
+
+  private HttpResponse<String> journalResponse(String path) {
     var r = send("GET", path, null);
     if (r.statusCode() != 200) throw new IllegalStateException("Cannot read " + path + ": " + r.statusCode() + " " + r.body());
-    return RecordedRequest.listOf(r.body());
+    return r;
   }
 
   /** Stops a server this client started; on a {@link #scope()}, only removes the scope's stubs and requests. */

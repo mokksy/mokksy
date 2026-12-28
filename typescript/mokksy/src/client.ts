@@ -259,7 +259,7 @@ export class MokksyClient implements StubAdmin {
     if (!r.ok) throw new Error(`Reset failed: ${r.status} ${await r.text()}`);
   }
 
-  /** All received requests, or only those the stub with `stubId` served. */
+  /** Requests the journal still holds, or only those the stub with `stubId` served. */
   async requests(stubId?: string): Promise<RecordedRequest[]> {
     return this.#journal("requests", stubId);
   }
@@ -282,10 +282,16 @@ export class MokksyClient implements StubAdmin {
     return this.#journal("unmatched", closestStubId);
   }
 
+  /** {@link unmatchedRequests}, with a line on how many the journal dropped, if any. */
+  async unmatchedWithNote(closestStubId?: string): Promise<{ entries: RecordedRequest[]; note: string }> {
+    return this.#journalPage("unmatched", closestStubId);
+  }
+
+  /** Also fails if the journal dropped unmatched requests to keep within its limits. */
   async verifyNoUnexpectedRequests(): Promise<void> {
-    const unmatched = await this.unmatchedRequests();
-    if (unmatched.length) {
-      const message = `Unexpected requests:\n${describeMisses(unmatched)}`;
+    const { entries: unmatched, note } = await this.unmatchedWithNote();
+    if (note || unmatched.length) {
+      const message = `Unexpected requests:\n${describeMisses(unmatched)}${note}`;
       throw new AssertionError({ message, actual: unmatched.length, expected: 0, operator: "verifyNoUnexpectedRequests" });
     }
   }
@@ -304,10 +310,17 @@ export class MokksyClient implements StubAdmin {
   }
 
   async #journal(endpoint: string, stubId?: string): Promise<RecordedRequest[]> {
+    return (await this.#journalPage(endpoint, stubId)).entries;
+  }
+
+  /** The entries, and a note on the unmatched ones the journal dropped, as the server reports on `/unmatched`. */
+  async #journalPage(endpoint: string, stubId?: string): Promise<{ entries: RecordedRequest[]; note: string }> {
     const filter = stubId === undefined ? "" : `?stub=${encodeURIComponent(stubId)}`;
     const r = await this.#send("GET", `/__mokksy/${endpoint}${filter}`);
     if (!r.ok) throw new Error(`Cannot read ${endpoint}: ${r.status} ${await r.text()}`);
-    return ((await r.json()) as WireJournalEntry[]).map((wire) => new RecordedRequest(wire));
+    const entries = ((await r.json()) as WireJournalEntry[]).map((wire) => new RecordedRequest(wire));
+    const dropped = r.headers.get("mokksy-journal-dropped-unmatched");
+    return { entries, note: dropped ? `\n${dropped} unmatched requests were dropped from the journal` : "" };
   }
 
   #send(method: string, path: string, body?: object, signal?: AbortSignal): Promise<Response> {

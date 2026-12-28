@@ -1,5 +1,6 @@
 //! Command line of the `mokksy` binary, for every binary that serves its own set of providers.
-use crate::{app_with_config, app_with_limit, parse_max_body_bytes, set_quiet, MAX_BODY_ENV};
+use crate::{build, parse_journal_limits, parse_max_body_bytes, set_quiet, JournalLimits};
+use crate::{JOURNAL_BYTES_ENV, JOURNAL_ENTRIES_ENV, MAX_BODY_ENV};
 use mokksy_core::registry::Registry;
 use tokio::net::TcpListener;
 
@@ -56,8 +57,14 @@ pub async fn run_with(
         eprintln!("{name}: {e}");
         std::process::exit(1);
     });
+    let env = |name| std::env::var(name).ok();
+    let (entries, bytes) = (env(JOURNAL_ENTRIES_ENV), env(JOURNAL_BYTES_ENV));
+    let journal = parse_journal_limits(entries.as_deref(), bytes.as_deref(), max_body_bytes).unwrap_or_else(|e| {
+        eprintln!("{name}: {e}");
+        std::process::exit(1);
+    });
     // stubs are loaded before the port is bound, so the first request can already match
-    let app = build_app(name, registry, &args.config, max_body_bytes).unwrap_or_else(|e| {
+    let app = build_app(name, registry, &args.config, max_body_bytes, journal).unwrap_or_else(|e| {
         eprintln!("{name}: {e}");
         std::process::exit(1);
     });
@@ -135,18 +142,24 @@ fn parse(args: &[String]) -> Result<Args, String> {
 }
 
 /// `--config` must exist; a missing `MOKKSY_CONFIG` file only warns, so an image can set a default path.
-fn build_app(name: &str, registry: Registry, flag: &str, max_body_bytes: usize) -> Result<axum::Router, String> {
+fn build_app(
+    name: &str,
+    registry: Registry,
+    flag: &str,
+    max_body_bytes: usize,
+    journal: JournalLimits,
+) -> Result<axum::Router, String> {
     let env = std::env::var("MOKKSY_CONFIG").unwrap_or_default();
     let path = if flag.is_empty() { env.trim() } else { flag };
     if path.is_empty() {
-        return Ok(app_with_limit(registry, max_body_bytes));
+        return build(registry, max_body_bytes, journal, None);
     }
     if flag.is_empty() && !std::path::Path::new(path).exists() {
         eprintln!("{name}: MOKKSY_CONFIG file '{path}' not found, starting without stubs");
-        return Ok(app_with_limit(registry, max_body_bytes));
+        return build(registry, max_body_bytes, journal, None);
     }
     let yaml = std::fs::read_to_string(path).map_err(|e| format!("cannot read config file '{path}': {e}"))?;
-    app_with_config(registry, max_body_bytes, &yaml).map_err(|e| format!("invalid config file '{path}': {e}"))
+    build(registry, max_body_bytes, journal, Some(&yaml)).map_err(|e| format!("invalid config file '{path}': {e}"))
 }
 
 #[cfg(test)]

@@ -142,7 +142,7 @@ paths:
   /__mokksy/requests:
     get:
       operationId: listRequests
-      summary: Every request the server received
+      summary: The requests the server received that the journal still holds
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -152,7 +152,9 @@ paths:
           description: Request journal
           headers:
             x-mokksy-count:
-              description: Number of entries returned.
+              description: >
+                Number of entries returned; with `stub`, the number of requests it served since the journal was
+                cleared, dropped entries included.
               schema:
                 type: integer
           content:
@@ -192,6 +194,13 @@ paths:
       responses:
         "200":
           description: Unmatched requests
+          headers:
+            Mokksy-Journal-Dropped-Unmatched:
+              description: >
+                Unmatched entries of the selected scopes dropped to keep the journal within its limits; absent when
+                none were.
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -403,7 +412,7 @@ components:
       required: [path, respond]
       properties:
         id:
-          description: A nonempty ID, unique among registered stubs and retained journal matches.
+          description: A nonempty ID, unique among registered stubs and stubs matched since the journal was last cleared.
           type: string
         method:
           type: string

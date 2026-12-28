@@ -1,8 +1,10 @@
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
 
-from mokksy import RecordedRequest
+from mokksy import MokksyClient, RecordedRequest
 
 BODY = {"a": [{"b": 1}], "arr": [1, 2], "k/e~y": "v", "": "empty-key"}
 
@@ -53,3 +55,42 @@ def test_wire_fields_are_typed() -> None:
     assert r.closest_stub is not None
     assert (r.closest_stub.id, r.closest_stub.failed) == ("c", ["header x"])
     assert request().closest_stub is None
+
+
+def test_dropped_unmatched_entries_fail_the_unexpected_requests_check() -> None:
+    # [CLIENT-73, CLIENT-34]
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self._answer(200, b"[]")
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["content-length"]))
+            self._answer(201, b'{"id":"s"}')
+
+        def _answer(self, status: int, body: bytes) -> None:
+            self.send_response(status)
+            self.send_header("x-mokksy-count", "0")
+            self.send_header("Mokksy-Journal-Dropped-Unmatched", "3")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}"
+        with (
+            MokksyClient.connect(url) as client,
+            pytest.raises(AssertionError, match="3 unmatched requests were dropped"),
+        ):
+            client.verify_no_unexpected_requests()
+        with MokksyClient.connect(url) as client:
+            stub = client.register({"path": "/p", "respond": {"kind": "raw"}})
+            with pytest.raises(AssertionError, match="3 unmatched requests were dropped"):
+                stub.verify(times=1)
+    finally:
+        server.shutdown()
+        server.server_close()

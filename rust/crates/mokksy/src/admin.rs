@@ -156,20 +156,28 @@ async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
 
 /// The count is repeated in a header, so a client without a JSON parser can read it.
 async fn requests(State(s): State<Shared>, filter: Filter) -> Response {
-    let mut entries = s.engine.requests(filter.scope());
-    if filter.stub.is_some() {
-        entries.retain(|e| e.matched_stub == filter.stub);
-    }
-    let count = [("x-mokksy-count", entries.len().to_string())];
+    // a stub's matches are counted apart, so the number stays exact after entries are dropped
+    let (entries, count) = match &filter.stub {
+        Some(id) => s.engine.served_by(id, filter.scope()),
+        None => {
+            let entries = s.engine.requests(filter.scope());
+            let count = entries.len() as u64;
+            (entries, count)
+        }
+    };
+    let count = [("x-mokksy-count", count.to_string())];
     (count, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
 }
 
-async fn unmatched(State(s): State<Shared>, filter: Filter) -> Json<Vec<JournalEntry>> {
+async fn unmatched(State(s): State<Shared>, filter: Filter) -> Response {
     let entries = s.engine.requests(filter.scope());
     let closest_to = |e: &mokksy_core::journal::JournalEntry| {
         filter.stub.is_none() || e.closest_stub.as_ref().map(|c| &c.id) == filter.stub.as_ref()
     };
-    Json(entries.into_iter().filter(|e| e.matched_stub.is_none() && closest_to(e)).map(to_wire).collect())
+    let dropped = s.engine.dropped_unmatched(filter.scope());
+    let header = (dropped > 0).then(|| [("mokksy-journal-dropped-unmatched", dropped.to_string())]);
+    let entries = entries.into_iter().filter(|e| e.matched_stub.is_none() && closest_to(e));
+    (header, Json(entries.map(to_wire).collect::<Vec<_>>())).into_response()
 }
 
 fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {
@@ -263,7 +271,7 @@ mod tests {
             }
             Ok(Plan::Live { framing: Framing::Sse, content_type: None, status: None })
         });
-        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES);
+        let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default());
         let stub =
             serde_json::from_value(serde_json::json!({"path": "/live", "respond": {"kind": "test.live"}})).unwrap();
         registration::register(&state, stub, None).unwrap();

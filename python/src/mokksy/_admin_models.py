@@ -201,7 +201,7 @@ class Stub:
     respond: Respond
     id: str | None = None
     """
-    A nonempty ID, unique among registered stubs and retained journal matches.
+    A nonempty ID, unique among registered stubs and stubs matched since the journal was last cleared.
     """
     method: str | None = None
     """

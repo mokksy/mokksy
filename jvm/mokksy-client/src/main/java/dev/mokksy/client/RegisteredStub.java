@@ -34,7 +34,7 @@ public final class RegisteredStub {
   }
 
   /**
-   * The requests this stub served, oldest first.
+   * The requests this stub served that the journal still holds, oldest first.
    *
    * @throws IllegalStateException if the server refuses
    */
@@ -58,10 +58,11 @@ public final class RegisteredStub {
     if (times < 0) throw new IllegalArgumentException("times must be non-negative, got " + times);
     var actual = matchCount();
     if (actual == times) return;
-    var misses = RecordedRequest.describeMisses(server.unmatchedRequests(id));
-    var near = misses.isEmpty()
+    var r = server.nearMisses(id);
+    var misses = RecordedRequest.describeMisses(RecordedRequest.listOf(r.body()));
+    var near = (misses.isEmpty()
         ? "no unmatched request came close to this stub"
-        : "Unmatched requests that came closest:\n" + misses;
+        : "Unmatched requests that came closest:\n" + misses) + MokksyServer.droppedNote(r);
     var who = name == null ? id : id + " (" + name + ")";
     throw new AssertionError("Stub " + who + " served " + actual + " request(s), expected " + times + "; " + near);
   }
