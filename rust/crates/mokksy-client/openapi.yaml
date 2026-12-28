@@ -35,7 +35,7 @@ tags:
     description: The request journal, which records every mock request, matched or not.
   - name: Streams
     description: >-
-      Drive the connections held open by `live` stubs. `GET /__mokksy/streams/{id}/ws` accepts the same commands as
+      Drive the connections held open by `live` and `websocket` stubs. `GET /__mokksy/streams/{id}/ws` accepts the same commands as
       JSON text messages over a WebSocket; OpenAPI 3.0 cannot describe it, so it is not listed as an operation.
 paths:
   /__mokksy/openapi.yaml:
@@ -128,7 +128,7 @@ paths:
       tags: [Stubs]
       operationId: clearStubs
       summary: Remove all stubs
-      description: Also ends open live streams in the selected scopes.
+      description: Also ends open live streams in the selected scopes, closing WebSockets with `1001`.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -167,7 +167,7 @@ paths:
       operationId: removeStub
       summary: Remove one stub
       description: >-
-        Also ends the open live streams of this stub. The journal keeps its entries.
+        Also ends the open live streams of this stub, closing WebSockets with `1001`. The journal keeps its entries.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -323,7 +323,7 @@ paths:
       tags: [Server]
       operationId: reset
       summary: Remove all stubs and clear the journal
-      description: Also ends open live streams in the selected scopes.
+      description: Also ends open live streams in the selected scopes, closing WebSockets with `1001`.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -353,9 +353,9 @@ paths:
     get:
       tags: [Streams]
       operationId: listStreams
-      summary: Open live streams
+      summary: Open live streams and WebSockets
       description: >
-        Connections held open by `respond.kind: "live"` stubs. The id is also sent to the client in the
+        Connections held open by `respond.kind: "live"` and `"websocket"` stubs. The id is also sent to the client in the
         `x-mokksy-stream-id` response header.
       parameters:
         - $ref: "#/components/parameters/Scope"
@@ -377,7 +377,7 @@ paths:
     post:
       tags: [Streams]
       operationId: sendStreamCommand
-      summary: Push a chunk, error, close or abort into an open live stream
+      summary: Push a chunk, error, close or abort into an open stream
       description: >
         The same command objects are accepted as WebSocket text messages on
         `GET /__mokksy/streams/{id}/ws`. A rejected command returns a JSON text message with an `error` field
@@ -528,7 +528,7 @@ components:
     StreamInfo:
       example: {"id": "stream-2", "path": "/events", "stubId": "stub-0"}
       description: >-
-        An open connection of a `live` stub.
+        An open connection of a `live` or `websocket` stub.
       type: object
       required: [id, path]
       properties:
@@ -544,6 +544,9 @@ components:
             The stub that opened the stream.
           type: string
           nullable: true
+        kind:
+          type: string
+          description: "`websocket` for a WebSocket; absent for an HTTP stream."
     StreamCommand:
       example: {"action": "chunk", "data": {"delta": "Hel"}}
       type: object
@@ -558,6 +561,8 @@ components:
           description: >
             `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body
             cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`.
+            A WebSocket takes only `chunk` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close`
+            and `abort`.
         data:
           description: >
             Frame payload; a string is sent as is, anything else (including `null`) as compact JSON. An absent payload
@@ -569,6 +574,12 @@ components:
           type: string
           nullable: true
           description: SSE event name; must not contain a line break.
+        code:
+          type: integer
+          description: "Close code of a WebSocket `close`: 1000-1003, 1007-1014 or 3000-4999."
+        reason:
+          type: string
+          description: Close reason of a WebSocket `close`, at most 123 bytes; the code defaults to 1000.
     Stub:
       example: {"id": "chat", "name": "chat completion", "method": "POST", "path": "/v1/chat/completions", "match": [{"path": "/model", "equals": "gpt-6-luna"}], "respond": {"kind": "openai.chat", "text": "Hello!"}}
       description: >-
@@ -743,6 +754,7 @@ components:
       description: >
         `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject
         unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200).
+        `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps.
         `GET /__mokksy/kinds` lists every kind and its fields.
       required: [kind]
       properties:
@@ -825,13 +837,16 @@ components:
           description: >-
             Only events of this type.
           type: string
-          enum: [request, webhook, webhookReply]
+          enum: [request, webhook, webhookReply, open, sent, close]
         path:
           type: string
           description: The exact request path, without the scope prefix.
         stub:
           type: string
           description: The id of the stub that served the request or sent the webhook.
+        stream:
+          type: string
+          description: Only events of the WebSocket with this id.
         afterSeq:
           type: integer
           format: int64
@@ -854,7 +869,9 @@ components:
       example: {"seq": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}
       description: >-
         One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to
-        be sent, and `webhookReply`, the same request with `status` or `error`.
+        be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`,
+        `sent` or `close`, with the handshake request and the connection id in `stream`; the body of `sent` is the
+        message.
       type: object
       required: [method, path, receivedAtMs, headers, body]
       properties:
@@ -866,7 +883,7 @@ components:
         type:
           type: string
           description: >
-            What happened: `request`, `webhook` or `webhookReply`. `/requests` and `/unmatched` only list requests.
+            What happened: `request`, `webhook`, `webhookReply`, `open`, `sent` or `close`. `/requests` and `/unmatched` only list requests.
         method:
           description: >-
             HTTP method.
@@ -923,3 +940,12 @@ components:
         error:
           type: string
           description: Why a `webhookReply` got no status.
+        stream:
+          type: string
+          description: Id of the WebSocket of an `open`, `sent` or `close` event.
+        code:
+          type: integer
+          description: Close code of a `close` event, if there was one.
+        reason:
+          type: string
+          description: Close reason of a `close` event, if there was one.

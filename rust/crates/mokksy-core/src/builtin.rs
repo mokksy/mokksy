@@ -27,9 +27,13 @@ pub fn register(r: &mut Registry) {
     });
     r.add_checked("sse", &[("frames", Field::Array), ("status", Field::Int)], |spec, _, _| {
         let frames = spec.get("frames").and_then(Value::as_array).ok_or("sse needs `frames`")?;
-        let steps = frames
-            .iter()
-            .map(|f| frame_of(f).map(|(event, data)| Step::Chunk { delay_ms: 0, frame: (event, data.into_bytes()) }));
+        let steps = frames.iter().map(|f| {
+            frame_of(f).map(|(event, data)| Step::Chunk {
+                delay_ms: 0,
+                frame: (event, data.into_bytes()),
+                binary: false,
+            })
+        });
         let steps = steps.collect::<Result<_, _>>()?;
         Ok(Plan::Script { framing: Framing::Sse, content_type: None, steps, status: status_of(spec)? })
     });
@@ -42,7 +46,7 @@ pub fn register(r: &mut Registry) {
             Ok(Plan::Script {
                 framing,
                 content_type: str_of(spec, "contentType").map(String::from),
-                steps: steps.iter().map(step_of).collect::<Result<_, _>>()?,
+                steps: steps.iter().map(|s| action_of(s, Shape::Step)).collect::<Result<_, _>>()?,
                 status: status_of(spec)?,
             })
         },
@@ -55,6 +59,11 @@ pub fn register(r: &mut Registry) {
             Ok(Plan::Live { framing: framing_of(spec)?, content_type, status: status_of(spec)? })
         },
     );
+    r.add_checked("websocket", &[("open", Field::Array)], |spec, _, _| {
+        let open = spec.get("open").and_then(Value::as_array).into_iter().flatten();
+        Ok(Plan::Socket { open: open.map(|s| action_of(s, Shape::SocketStep)).collect::<Result<_, _>>()? })
+    });
+    r.default_value("websocket", "open", Value::Array(Vec::new()));
     for kind in ["raw", "sse", "stream", "live"] {
         r.default_value(kind, "status", ok());
     }
@@ -93,31 +102,33 @@ fn text_of(v: &Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), String::from)
 }
 
-/// A live command: a step to perform now, or the end of the body.
-pub enum Command {
-    Step(Step),
-    /// Ends the body cleanly.
-    Close,
-}
-
-fn step_of(step: &Value) -> Result<Step, String> {
-    match action_of(step, false)? {
-        Command::Step(step) => Ok(step),
-        Command::Close => unreachable!("`close` is rejected in steps"),
-    }
+/// Where an action is written, which decides the keys and actions it takes.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    /// A step of a `stream`.
+    Step,
+    /// A step of a `websocket`, which may also close.
+    SocketStep,
+    /// A live command: a step to perform now.
+    Command,
 }
 
 /// Parses a live command; it has the shape of a stream step, without `delayMs` and with `close`.
-pub fn command_of(command: &Value) -> Result<Command, String> {
-    action_of(command, true)
+/// Whether the open stream has a form for it (`error` on a WebSocket, a close `code` on HTTP) is the transport's check.
+pub fn command_of(command: &Value) -> Result<Step, String> {
+    action_of(command, Shape::Command)
 }
 
-/// `{action, data?, dataBase64?, event?, delayMs?}`: `chunk` and `error` (event defaults to `error`) send a frame of
-/// `data` (a string as is, anything else as JSON) or of the decoded `dataBase64`; `abort` and `close` take no payload.
-fn action_of(item: &Value, live: bool) -> Result<Command, String> {
-    let (what, keys): (_, &[_]) = match live {
-        true => ("a stream command", &["action", "data", "dataBase64", "event"]),
-        false => ("a stream step", &["action", "data", "dataBase64", "event", "delayMs"]),
+/// `{action, data?, dataBase64?, event?, delayMs?, code?, reason?}`: `chunk` and `error` (event defaults to `error`)
+/// send a frame of `data` (a string as is, anything else as JSON) or of the decoded `dataBase64`; `abort` takes no
+/// payload, `close` only an optional `code` and `reason`.
+fn action_of(item: &Value, shape: Shape) -> Result<Step, String> {
+    let (what, keys): (_, &[_]) = match shape {
+        Shape::Command => ("a stream command", &["action", "data", "dataBase64", "event", "code", "reason"]),
+        Shape::Step => ("a stream step", &["action", "data", "dataBase64", "event", "delayMs"]),
+        Shape::SocketStep => {
+            ("a websocket step", &["action", "data", "dataBase64", "event", "delayMs", "code", "reason"])
+        }
     };
     check_keys(item, keys, what)?;
     let delay_ms = match item.get("delayMs") {
@@ -126,27 +137,50 @@ fn action_of(item: &Value, live: bool) -> Result<Command, String> {
     };
     let action = item.get("action").ok_or_else(|| format!("{what} needs `action`"))?;
     let action = action.as_str().ok_or_else(|| format!("`action` must be a string, got {action}"))?;
-    let bare = |action: &str| match ["data", "dataBase64", "event"].into_iter().find(|k| item.get(*k).is_some()) {
+    let none_of = |taken: &[&str]| match taken.iter().find(|k| item.get(**k).is_some()) {
         Some(k) => Err(format!("`{action}` takes no `{k}`")),
         None => Ok(()),
     };
+    const PAYLOAD: [&str; 3] = ["data", "dataBase64", "event"];
+    const STATUS: [&str; 2] = ["code", "reason"];
     match action {
         "chunk" | "error" => {
+            none_of(&STATUS)?;
             let event = event_of(item)?;
             let event = if action == "error" { event.or_else(|| Some("error".into())) } else { event };
-            Ok(Command::Step(Step::Chunk {
+            Ok(Step::Chunk {
                 delay_ms,
                 frame: (event, payload_of(item.get("data"), item.get("dataBase64"))?),
-            }))
+                binary: item.get("dataBase64").is_some(),
+            })
         }
-        "abort" => bare(action).map(|()| Command::Step(Step::Abort { delay_ms })),
-        "close" if live => bare(action).map(|()| Command::Close),
+        "abort" => none_of(&PAYLOAD).and_then(|()| none_of(&STATUS)).map(|()| Step::Abort { delay_ms }),
+        "close" if shape != Shape::Step => {
+            none_of(&PAYLOAD)?;
+            Ok(Step::Close { delay_ms, status: close_status_of(item)? })
+        }
         "close" => Err("`close` is a live command; a script ends after its last step".into()),
         other => Err(format!(
             "unknown action `{other}`, expected chunk, error, abort{}",
-            if live { " or close" } else { "" }
+            if shape == Shape::Step { "" } else { " or close" }
         )),
     }
+}
+
+/// The optional `code` (RFC 6455 7.4) and `reason` of a close; a reason alone gets the normal code. The transport
+/// checks what a close frame can carry, so it covers providers' steps too.
+fn close_status_of(item: &Value) -> Result<Option<(u16, String)>, String> {
+    let present = |k| item.get(k).filter(|v| !v.is_null());
+    let (code, reason) = (present("code"), present("reason"));
+    if code.is_none() && reason.is_none() {
+        return Ok(None);
+    }
+    let code = match code {
+        None => 1000,
+        Some(v) => v.as_u64().and_then(|c| u16::try_from(c).ok()).ok_or_else(|| format!("invalid close code {v}"))?,
+    };
+    let reason = reason.map(|v| v.as_str().ok_or_else(|| format!("`reason` must be a string, got {v}"))).transpose()?;
+    Ok(Some((code, reason.unwrap_or_default().into())))
 }
 
 /// The bytes of a frame or webhook body; `data: null` is the JSON `null`, an absent payload is empty.

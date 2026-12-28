@@ -50,8 +50,9 @@ impl Engine {
         self.journal.record(EventKind::Request, req, None, None, Some("tooLarge"));
     }
 
-    /// Journals one step of a webhook delivery: `req` is what stub `stub` sends.
-    pub fn record_webhook(&self, req: &Arc<Request>, stub: &Stub, kind: EventKind) {
+    /// Journals an event that is not a request, such as a webhook delivery step or a WebSocket message: `req` is what
+    /// stub `stub` sends, or the handshake of its connection.
+    pub fn record_event(&self, req: &Arc<Request>, stub: &Stub, kind: EventKind) {
         self.journal.record(kind, req, stub.id.clone(), None, None);
     }
 
