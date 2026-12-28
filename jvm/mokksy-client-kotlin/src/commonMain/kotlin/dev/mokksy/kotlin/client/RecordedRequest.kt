@@ -11,6 +11,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 private val BAD_ESCAPE = Regex("~(?![01])")
 private val ARRAY_INDEX = Regex("0|[1-9][0-9]{0,8}")
@@ -58,6 +60,12 @@ public class RecordedRequest internal constructor(
     public val receivedAtMs: Long = wire.getValue("receivedAtMs").jsonPrimitive.long
 
     private val body: JsonElement = wire["body"] ?: JsonNull
+    private val bodyText: String? = wire.string("bodyText")
+    private val bodyBase64: String? = wire.string("bodyBase64")
+
+    /** The body exactly as received, also a binary WebSocket message; empty without a body. */
+    @OptIn(ExperimentalEncodingApi::class)
+    public fun bodyBytes(): ByteArray = bodyBase64?.let { Base64.decode(it) } ?: bodyText.orEmpty().encodeToByteArray()
 
     /** The whole body; [JsonNull] for a request without a body. Decode it with `Json.decodeFromJsonElement<T>()`. */
     public fun body(): JsonElement = body

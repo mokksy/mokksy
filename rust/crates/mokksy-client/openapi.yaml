@@ -188,7 +188,7 @@ paths:
       summary: The requests the server received that the journal still holds
       description: >-
         Entries in the order recorded, matched and unmatched. The oldest ones are dropped when the journal reaches its
-        limits. WebSocket messages are not listed; with `stub` set to a `websocketMessage` stub, `x-mokksy-count` counts
+        limits. WebSocket messages are listed only with `stub` set to a `websocketMessage` stub: the `received` entries of
         the messages it matched.
       parameters:
         - $ref: "#/components/parameters/Scope"
@@ -200,8 +200,8 @@ paths:
           headers:
             x-mokksy-count:
               description: >
-                Number of entries returned; with `stub`, the number of requests it served since the journal was
-                cleared, dropped entries included.
+                Number of entries returned; with `stub`, the number of requests or messages it served since the journal
+                was cleared, dropped entries included.
               schema:
                 type: integer
           content:
@@ -242,8 +242,8 @@ paths:
           in: query
           required: false
           description: >
-            Only the requests whose `closestStub` is this stub id. Unlike `stub` on `/requests`, this is not the stub
-            that served the request: these requests were served by none. An unknown id gives an empty list.
+            Only the requests and WebSocket messages whose `closestStub` is this stub id. Unlike `stub` on `/requests`,
+            this is not the stub that served them: they were served by none. An unknown id gives an empty list.
           schema:
             type: string
       responses:
@@ -252,8 +252,8 @@ paths:
           headers:
             Mokksy-Journal-Dropped-Unmatched:
               description: >
-                Unmatched entries of the selected scopes dropped to keep the journal within its limits; absent when
-                none were.
+                Unmatched requests of the selected scopes dropped to keep the journal within its limits, and with `stub`
+                unmatched WebSocket messages too; absent when none were.
               schema:
                 type: integer
           content:
@@ -357,7 +357,7 @@ paths:
       summary: Open live streams and WebSockets
       description: >
         Connections held open by `respond.kind: "live"` and `"websocket"` stubs. The id is also sent to the client in the
-        `x-mokksy-stream-id` response header.
+        `x-mokksy-stream-id` response header. Listed in opening order.
       parameters:
         - $ref: "#/components/parameters/Scope"
         - $ref: "#/components/parameters/Unscoped"
@@ -441,7 +441,7 @@ components:
     StubId:
       name: stub
       in: query
-      description: Only the requests this stub served.
+      description: Only the requests and WebSocket messages this stub served.
       schema:
         type: string
     Path:
@@ -886,7 +886,7 @@ components:
         type:
           type: string
           description: >
-            What happened: `request`, `webhook`, `webhookReply`, `open`, `received`, `sent` or `close`. `/requests` and `/unmatched` only list requests.
+            What happened: `request`, `webhook`, `webhookReply`, `open`, `received`, `sent` or `close`. `/requests` and `/unmatched` only list requests; with `stub`, also `received` messages.
         method:
           description: >-
             HTTP method.

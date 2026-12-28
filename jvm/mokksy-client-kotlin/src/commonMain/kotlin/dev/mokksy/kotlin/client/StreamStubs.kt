@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Duration
 
 /** Streaming stub for any POST endpoint: a [StreamScript] or a [LiveStream] driven from the test. */
@@ -38,6 +40,9 @@ public class StreamStub internal constructor(
 /**
  * Scripted stream: chunks, errors and aborts, each after its own delay.
  * `chunk("""{"n":1}""")` sends the text as is; use [chunkJson] for JSON payloads.
+ *
+ * On a WebSocket a chunk is a text frame, [chunkBytes] a binary one, [close] sends the close frame and [error] is
+ * rejected: `StreamScript().chunk("hello").chunkBytes(audio).close(1000, "done")`.
  */
 public class StreamScript {
     internal val steps = mutableListOf<JsonObject>()
@@ -53,6 +58,20 @@ public class StreamScript {
         jsonLiteral: String,
         delay: Duration = Duration.ZERO,
     ): StreamScript = step("chunk", delay) { put("data", Json.parseToJsonElement(jsonLiteral)) }
+
+    /** Sends [data] as it is; a binary frame on a WebSocket. */
+    @OptIn(ExperimentalEncodingApi::class)
+    public fun chunkBytes(
+        data: ByteArray,
+        delay: Duration = Duration.ZERO,
+    ): StreamScript = step("chunk", delay) { put("dataBase64", Base64.encode(data)) }
+
+    /** Closes a WebSocket, with a code and reason if given; later steps are never sent. HTTP streams reject it. */
+    public fun close(
+        code: Int? = null,
+        reason: String? = null,
+        delay: Duration = Duration.ZERO,
+    ): StreamScript = step("close", delay) { putCloseStatus(code, reason) }
 
     /** Sends an error frame (SSE `event: error`) and keeps streaming. */
     public fun error(
@@ -116,4 +135,12 @@ public class LiveStream internal constructor(
         )
         return this
     }
+}
+
+internal fun JsonObjectBuilder.putCloseStatus(
+    code: Int?,
+    reason: String?,
+) {
+    code?.let { put("code", it) }
+    reason?.let { put("reason", it) }
 }

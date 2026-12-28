@@ -16,19 +16,23 @@ import kotlinx.serialization.json.put
  * mokksy.awaitEvent(paid, 5.seconds)
  * ```
  */
+@Suppress("LongParameterList") // one per condition of the query endpoint, all defaulted
 public class EventQuery private constructor(
     private val type: String? = null,
     private val path: String? = null,
     private val stubId: String? = null,
+    private val stream: String? = null,
     internal val afterSeq: Long = 0,
     private val matchers: List<JsonObject> = emptyList(),
     private val conditions: List<(Event) -> Boolean> = emptyList(),
 ) {
     /** Only events served by this stub. */
-    public fun stub(stub: RegisteredStub): EventQuery = EventQuery(type, path, stub.id, afterSeq, matchers, conditions)
+    public fun stub(stub: RegisteredStub): EventQuery =
+        EventQuery(type, path, stub.id, stream, afterSeq, matchers, conditions)
 
     /** Only events recorded after this one. */
-    public fun after(event: Event): EventQuery = EventQuery(type, path, stubId, event.seq, matchers, conditions)
+    public fun after(event: Event): EventQuery =
+        EventQuery(type, path, stubId, stream, event.seq, matchers, conditions)
 
     /** Requires the body value at [jsonPath] to equal the given JSON literal, as on a stub. */
     public fun matchEquals(
@@ -57,13 +61,13 @@ public class EventQuery private constructor(
      * ```
      */
     public fun where(condition: (Event) -> Boolean): EventQuery =
-        EventQuery(type, path, stubId, afterSeq, matchers, conditions + condition)
+        EventQuery(type, path, stubId, stream, afterSeq, matchers, conditions + condition)
 
     private fun match(
         jsonPath: String,
         condition: String,
         value: JsonElement,
-    ) = EventQuery(type, path, stubId, afterSeq, matchers + matcher(jsonPath, condition, value), conditions)
+    ) = EventQuery(type, path, stubId, stream, afterSeq, matchers + matcher(jsonPath, condition, value), conditions)
 
     internal fun filter(events: List<Event>): List<Event> =
         events.filter { event -> conditions.all { condition -> condition(event) } }
@@ -80,17 +84,24 @@ public class EventQuery private constructor(
             type?.let { put("type", it) }
             path?.let { put("path", it) }
             stubId?.let { put("stub", it) }
+            stream?.let { put("stream", it) }
             if (matchers.isNotEmpty()) put("match", JsonArray(matchers))
         }.toString()
 
     override fun toString(): String =
-        (path?.let { "request $it" } ?: "any event") +
+        (stream?.let { "message received on $it" } ?: path?.let { "request $it" } ?: "any event") +
             stubId?.let { " served by $it" }.orEmpty() +
             (if (afterSeq == 0L) "" else " after #$afterSeq") +
             (if (matchers.isEmpty()) "" else " matching " + matchers.joinToString()) +
             if (conditions.isEmpty()) "" else " with a custom condition"
 
     public companion object {
+        /** Messages received on the WebSocket [stream], after the event [afterSeq]. */
+        internal fun received(
+            stream: String,
+            afterSeq: Long,
+        ): EventQuery = EventQuery("received", stream = stream, afterSeq = afterSeq)
+
         /** Every event. */
         public fun any(): EventQuery = EventQuery()
 

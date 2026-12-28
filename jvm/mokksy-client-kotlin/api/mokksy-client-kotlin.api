@@ -138,6 +138,7 @@ public final class dev/mokksy/kotlin/client/MokksyServer : java/lang/AutoCloseab
 	public final fun awaitEvents-exY8QGI (Ldev/mokksy/kotlin/client/EventQuery;IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun awaitEvents-exY8QGI$default (Ldev/mokksy/kotlin/client/MokksyServer;Ldev/mokksy/kotlin/client/EventQuery;IJLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun awaitLiveStream-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitWebSocket-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun baseUrl ()Ljava/lang/String;
 	public fun close ()V
 	public final fun events (Ldev/mokksy/kotlin/client/EventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -159,6 +160,8 @@ public final class dev/mokksy/kotlin/client/MokksyServer : java/lang/AutoCloseab
 	public final fun verifyNoUnexpectedRequests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyNoUnmatchedStubs (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyOrder ([Ldev/mokksy/kotlin/client/EventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun webSocket (Ljava/lang/String;)Ldev/mokksy/kotlin/client/WebSocketStub;
+	public final fun webSocketMessage (Ljava/lang/String;)Ldev/mokksy/kotlin/client/WebSocketMessageStub;
 	public final fun withScope (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -169,6 +172,7 @@ public final class dev/mokksy/kotlin/client/MokksyServer$Companion {
 public final class dev/mokksy/kotlin/client/RecordedRequest {
 	public final fun body ()Lkotlinx/serialization/json/JsonElement;
 	public final fun body (Ljava/lang/String;)Lkotlinx/serialization/json/JsonElement;
+	public final fun bodyBytes ()[B
 	public final fun getClosestStub ()Ldev/mokksy/kotlin/client/ClosestStub;
 	public final fun getHeaders ()Ljava/util/Map;
 	public final fun getMatchedStub ()Ljava/lang/String;
@@ -233,8 +237,12 @@ public final class dev/mokksy/kotlin/client/StreamScript {
 	public static synthetic fun abort-LRDsOJo$default (Ldev/mokksy/kotlin/client/StreamScript;JILjava/lang/Object;)Ldev/mokksy/kotlin/client/StreamScript;
 	public final fun chunk-HG0u8IE (Ljava/lang/String;J)Ldev/mokksy/kotlin/client/StreamScript;
 	public static synthetic fun chunk-HG0u8IE$default (Ldev/mokksy/kotlin/client/StreamScript;Ljava/lang/String;JILjava/lang/Object;)Ldev/mokksy/kotlin/client/StreamScript;
+	public final fun chunkBytes-HG0u8IE ([BJ)Ldev/mokksy/kotlin/client/StreamScript;
+	public static synthetic fun chunkBytes-HG0u8IE$default (Ldev/mokksy/kotlin/client/StreamScript;[BJILjava/lang/Object;)Ldev/mokksy/kotlin/client/StreamScript;
 	public final fun chunkJson-HG0u8IE (Ljava/lang/String;J)Ldev/mokksy/kotlin/client/StreamScript;
 	public static synthetic fun chunkJson-HG0u8IE$default (Ldev/mokksy/kotlin/client/StreamScript;Ljava/lang/String;JILjava/lang/Object;)Ldev/mokksy/kotlin/client/StreamScript;
+	public final fun close-SxA4cEA (Ljava/lang/Integer;Ljava/lang/String;J)Ldev/mokksy/kotlin/client/StreamScript;
+	public static synthetic fun close-SxA4cEA$default (Ldev/mokksy/kotlin/client/StreamScript;Ljava/lang/Integer;Ljava/lang/String;JILjava/lang/Object;)Ldev/mokksy/kotlin/client/StreamScript;
 	public final fun error-HG0u8IE (Ljava/lang/String;J)Ldev/mokksy/kotlin/client/StreamScript;
 	public static synthetic fun error-HG0u8IE$default (Ldev/mokksy/kotlin/client/StreamScript;Ljava/lang/String;JILjava/lang/Object;)Ldev/mokksy/kotlin/client/StreamScript;
 }
@@ -262,7 +270,30 @@ public abstract class dev/mokksy/kotlin/client/Stub {
 	public final fun matchEquals (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/Stub;
 	public final fun matchNear (Ljava/lang/String;D)Ldev/mokksy/kotlin/client/Stub;
 	public final fun once ()Ldev/mokksy/kotlin/client/Stub;
-	public final fun replyError (ILjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun replyError (ILjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/mokksy/kotlin/client/WebSocketConnection {
+	public final fun abort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitMessage-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitMessage-VtjQ1oo$default (Ldev/mokksy/kotlin/client/WebSocketConnection;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun close (Ljava/lang/Integer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun close$default (Ldev/mokksy/kotlin/client/WebSocketConnection;Ljava/lang/Integer;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getId ()Ljava/lang/String;
+	public final fun send (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun sendBytes ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/mokksy/kotlin/client/WebSocketMessageStub : dev/mokksy/kotlin/client/Stub {
+	public fun replyError (ILjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyMessages (Ldev/mokksy/kotlin/client/StreamScript;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/mokksy/kotlin/client/WebSocketStub : dev/mokksy/kotlin/client/Stub {
+	public final fun onOpen (Ldev/mokksy/kotlin/client/StreamScript;)Ldev/mokksy/kotlin/client/WebSocketStub;
+	public fun replyError (ILjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyHeader (Ljava/lang/String;Ljava/lang/String;)Ldev/mokksy/kotlin/client/WebSocketStub;
+	public final fun replyWebSocket (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/mokksy/kotlin/client/a2a/A2AStub : dev/mokksy/kotlin/client/Stub {

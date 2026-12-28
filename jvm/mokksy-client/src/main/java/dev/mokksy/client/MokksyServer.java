@@ -24,7 +24,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Control client for the Rust {@code mokksy}. All matching, streaming and journaling happen in
@@ -48,6 +49,8 @@ public final class MokksyServer implements Server {
   private final HttpClient http;
   /** {@code null} for the whole server. */
   private final String scope;
+  /** The WebSocket connections {@link #awaitWebSocket} has returned. */
+  private final Set<String> handedOut = ConcurrentHashMap.newKeySet();
 
   private MokksyServer(Server server) {
     this(server, HttpClient.newHttpClient(), null);
@@ -227,17 +230,49 @@ public final class MokksyServer implements Server {
     return new StreamStub(this, path);
   }
 
+  /** A WebSocket endpoint, e.g. {@code webSocket("/realtime").onOpen(script).replyWebSocket()}. */
+  public WebSocketStub webSocket(String path) {
+    return new WebSocketStub(this, path);
+  }
+
+  /** A reply to the messages of WebSockets on {@code path}, e.g. {@code webSocketMessage(path).replyMessages(script)}. */
+  public WebSocketMessageStub webSocketMessage(String path) {
+    return new WebSocketMessageStub(this, path);
+  }
+
   /** Waits until a client has connected to the live stub at {@code path}; returns the handle that feeds it. */
   public LiveStream awaitLiveStream(String path, Duration timeout) {
+    return new LiveStream(this, awaitStream(path, timeout, false, "live stream"));
+  }
+
+  /**
+   * Waits until a WebSocket is open on {@code path}; returns the connection, to send to it and await its messages.
+   * This client returns each connection once, the oldest open one first. A client of the whole server also gets the
+   * connections of every {@link #scope()}.
+   *
+   * <pre>{@code
+   * var connection = mokksy.awaitWebSocket("/realtime", Duration.ofSeconds(5));
+   * var type = connection.awaitMessage().body("/type");
+   * connection.send("{\"type\":\"done\"}").close();
+   * }</pre>
+   */
+  public WebSocketConnection awaitWebSocket(String path, Duration timeout) {
+    return new WebSocketConnection(this, awaitStream(path, timeout, true, "WebSocket"));
+  }
+
+  private String awaitStream(String path, Duration timeout, boolean webSocket, String what) {
     var deadline = System.nanoTime() + timeout.toNanos();
-    var id = Pattern.compile("\"id\":\"([^\"]+)\"");
     var query = "/__mokksy/streams?path=" + URLEncoder.encode(path, StandardCharsets.UTF_8);
     long remaining;
     while ((remaining = deadline - System.nanoTime()) > 0) {
       var pending = http.sendAsync(request("GET", query, null, null), HttpResponse.BodyHandlers.ofString());
       try {
-        var open = id.matcher(pending.get(remaining, TimeUnit.NANOSECONDS).body());
-        if (open.find()) return new LiveStream(this, open.group(1));
+        for (var element : JsonParser.parseString(pending.get(remaining, TimeUnit.NANOSECONDS).body()).getAsJsonArray()) {
+          var open = element.getAsJsonObject();
+          // only a WebSocket is listed with a kind
+          var id = open.get("id").getAsString();
+          if (open.has("kind") == webSocket && (!webSocket || handedOut.add(id))) return id;
+        }
         TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(20), deadline - System.nanoTime()));
       } catch (TimeoutException e) {
         pending.cancel(true);
@@ -250,7 +285,7 @@ public final class MokksyServer implements Server {
         throw new IllegalStateException(e.getCause());
       }
     }
-    throw new IllegalStateException("No live stream opened on " + path + " within " + timeout);
+    throw new IllegalStateException("No " + what + " opened on " + path + " within " + timeout);
   }
 
   /** The events the journal still holds that meet the query, oldest first. */
@@ -528,7 +563,8 @@ public final class MokksyServer implements Server {
 
   /**
    * Fails if a request arrived that matched no stub, listing each with the conditions its closest stub failed; also
-   * fails if the journal dropped unmatched requests to keep within its limits.
+   * fails if the journal dropped unmatched requests to keep within its limits. Unmatched WebSocket messages are not
+   * counted: use {@link RegisteredStub#verify} of the message stub.
    */
   public void verifyNoUnexpectedRequests() {
     var r = journalResponse("/__mokksy/unmatched");

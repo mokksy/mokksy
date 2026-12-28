@@ -114,8 +114,13 @@ impl Engine {
         self.journal.match_counts()
     }
 
-    /// The retained entries a stub served in the admitted scopes, and how many requests it has served since they
-    /// were last cleared.
+    /// The unmatched requests and messages of the admitted scopes that came closest to the stub `closest`.
+    pub fn near_misses(&self, closest: &str, scope: ScopeFilter) -> Vec<JournalEntry> {
+        self.journal.near_misses(closest, scope)
+    }
+
+    /// The retained requests and messages a stub served in the admitted scopes, and how many it has served since
+    /// they were last cleared.
     pub fn served_by(&self, id: &str, scope: ScopeFilter) -> (Vec<JournalEntry>, u64) {
         self.journal.served_by(id, scope)
     }
@@ -123,6 +128,11 @@ impl Engine {
     /// How many unmatched requests of the admitted scopes the journal dropped to keep within its limits.
     pub fn dropped_unmatched(&self, scope: ScopeFilter) -> u64 {
         self.journal.dropped_unmatched(scope)
+    }
+
+    /// How many unmatched WebSocket messages of the admitted scopes the journal dropped.
+    pub fn dropped_unmatched_messages(&self, scope: ScopeFilter) -> u64 {
+        self.journal.dropped_unmatched_messages(scope)
     }
 }
 

@@ -121,11 +121,16 @@ public abstract class Stub<S extends Stub<S>> {
 
   /** The {@code raw} reply members; {@code status} and {@code contentType} are left out at their defaults (200, JSON). */
   protected static String rawFields(int status, String body, String contentType, Map<String, String> headers) {
-    var responseHeaders = new JsonObject();
-    headers.forEach(responseHeaders::addProperty);
     return (status == 200 ? "" : "\"status\":" + status + ",") + "\"body\":" + Json.str(body)
         + ("application/json".equals(contentType) ? "" : ",\"contentType\":" + Json.str(contentType))
-        + (headers.isEmpty() ? "" : ",\"headers\":" + responseHeaders);
+        + headersField(headers);
+  }
+
+  /** {@code ,"headers":{...}}, or nothing without headers. */
+  static String headersField(Map<String, String> headers) {
+    var object = new JsonObject();
+    headers.forEach(object::addProperty);
+    return headers.isEmpty() ? "" : ",\"headers\":" + object;
   }
 
   /** {@code ,"chunkDelayMs":n}, or nothing for no delay. */
