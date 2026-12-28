@@ -167,6 +167,11 @@ impl JournalEntry {
         matches!(self.kind, EventKind::Request | EventKind::Socket { event: SocketEvent::Received, .. })
     }
 
+    /// Whether this is a WebSocket message that no stub served.
+    fn is_missed_message(&self) -> bool {
+        self.kind != EventKind::Request && self.is_match() && self.matched_stub.is_none()
+    }
+
     /// Whether this is a request that no stub served.
     fn is_miss(&self) -> bool {
         self.kind == EventKind::Request && self.matched_stub.is_none()
@@ -248,6 +253,7 @@ struct Log {
 #[derive(Default)]
 struct Dropped {
     unmatched: u64,
+    unmatched_messages: u64,
     /// The highest `seq` dropped.
     through: u64,
 }
@@ -366,6 +372,7 @@ impl Journal {
             for e in oldest.entries {
                 let dropped = log.dropped.entry(e.request.scope.clone()).or_default();
                 dropped.unmatched += u64::from(e.is_miss());
+                dropped.unmatched_messages += u64::from(e.is_missed_message());
                 dropped.through = e.seq;
             }
         }
@@ -413,14 +420,23 @@ impl Journal {
         counts
     }
 
-    /// The retained requests a stub served in the admitted scopes, and how many requests or messages it has served
+    /// The retained requests and messages of the admitted scopes that no stub served and that came closest to `closest`.
+    pub fn near_misses(&self, closest: &str, scope: ScopeFilter) -> Vec<JournalEntry> {
+        let log = self.log.read().unwrap();
+        let entries = log.buckets.iter().flat_map(|b| &b.entries);
+        let near = |e: &&JournalEntry| {
+            e.is_match() && e.matched_stub.is_none() && e.closest_stub.as_ref().is_some_and(|c| c.id == closest)
+        };
+        entries.filter(near).filter(|e| scope.admits(e.scope())).cloned().collect()
+    }
+
+    /// The retained requests and messages a stub served in the admitted scopes, and how many requests or messages it has served
     /// since they were last cleared, read together.
     pub fn served_by(&self, id: &str, scope: ScopeFilter) -> (Vec<JournalEntry>, u64) {
         let log = self.log.read().unwrap();
         let entries = log.buckets.iter().flat_map(|b| &b.entries);
-        let entries = entries.filter(|e| {
-            e.kind == EventKind::Request && scope.admits(e.scope()) && e.matched_stub.as_deref() == Some(id)
-        });
+        let entries =
+            entries.filter(|e| e.is_match() && scope.admits(e.scope()) && e.matched_stub.as_deref() == Some(id));
         let count = log.matches.iter().filter(|((stub, s), _)| stub == id && scope.admits(s.as_deref()));
         (entries.cloned().collect(), count.map(|(_, n)| n).sum())
     }
@@ -439,10 +455,19 @@ impl Journal {
         Events { entries, dropped_through: through.filter(|seq| *seq > filter.after_seq), last_seq }
     }
 
-    /// How many unmatched entries of the admitted scopes were dropped to keep within the limits.
+    /// How many unmatched requests of the admitted scopes were dropped to keep within the limits.
     pub fn dropped_unmatched(&self, scope: ScopeFilter) -> u64 {
+        self.sum_dropped(scope, |d| d.unmatched)
+    }
+
+    /// How many unmatched WebSocket messages of the admitted scopes were dropped to keep within the limits.
+    pub fn dropped_unmatched_messages(&self, scope: ScopeFilter) -> u64 {
+        self.sum_dropped(scope, |d| d.unmatched_messages)
+    }
+
+    fn sum_dropped(&self, scope: ScopeFilter, count: fn(&Dropped) -> u64) -> u64 {
         let log = self.log.read().unwrap();
-        log.dropped.iter().filter(|(s, _)| scope.admits(s.as_deref())).map(|(_, d)| d.unmatched).sum()
+        log.dropped.iter().filter(|(s, _)| scope.admits(s.as_deref())).map(|(_, d)| count(d)).sum()
     }
 }
 

@@ -195,6 +195,22 @@ HTTP requests never match these stubs. A matched message counts in the stub's `m
 `received` event, and one that no stub matches gets no reply. More than 32 replies waiting closes the socket with
 `1008`.
 
+The Java and Kotlin clients register these stubs and drive an open socket (Java shown):
+
+```java
+mokksy.webSocket("/realtime")
+    .onOpen(new StreamScript().chunk("{\"type\":\"session.created\"}"))
+    .replyWebSocket();
+var reply = mokksy.webSocketMessage("/realtime")
+    .matchEquals("/type", "\"response.create\"")
+    .replyMessages(new StreamScript().chunk("{\"type\":\"response.done\"}"));
+// ...the code under test connects and sends a message...
+var connection = mokksy.awaitWebSocket("/realtime", Duration.ofSeconds(5));
+connection.awaitMessage().body("/type"); // "response.create"
+reply.verify(1);
+connection.close(1000, "done");
+```
+
 ## How it works
 
 The mock engine is one standalone Rust binary, `mokksy`. Your SDK sends requests to its mock endpoints. Your test

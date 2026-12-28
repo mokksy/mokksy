@@ -27,6 +27,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -81,6 +83,10 @@ public class MokksyServer private constructor(
     private val http: HttpClient,
     private val ownsHttp: Boolean = true,
 ) : AutoCloseable {
+    /** The WebSocket connections [awaitWebSocket] has returned. */
+    private val handedOut = mutableSetOf<String>()
+    private val handOut = Mutex()
+
     internal constructor(url: String, onClose: () -> Unit = {}) : this(
         url,
         onClose,
@@ -182,26 +188,60 @@ public class MokksyServer private constructor(
             }.toString(),
         )
 
+    /** A WebSocket endpoint, e.g. `webSocket("/realtime").onOpen(script).replyWebSocket()`. */
+    public fun webSocket(path: String): WebSocketStub = WebSocketStub(this, path)
+
+    /** A reply to the messages of WebSockets on [path], e.g. `webSocketMessage(path).replyMessages(script)`. */
+    public fun webSocketMessage(path: String): WebSocketMessageStub = WebSocketMessageStub(this, path)
+
     /** Waits until a client has connected to the live stub at [path]; returns the handle that feeds it. */
-    @Suppress("InjectDispatcher") // only leaves a test dispatcher's virtual clock
     public suspend fun awaitLiveStream(
         path: String,
         timeout: Duration,
-    ): LiveStream =
+    ): LiveStream = LiveStream(this, awaitStream(path, timeout, webSocket = false, "live stream"))
+
+    /**
+     * Waits until a WebSocket is open on [path]; returns the connection, to send to it and await its messages.
+     * This client returns each connection once, the oldest open one first. A client of the whole server also gets
+     * the connections of every [scope].
+     *
+     * ```kotlin
+     * val connection = mokksy.awaitWebSocket("/realtime", 5.seconds)
+     * ```
+     */
+    public suspend fun awaitWebSocket(
+        path: String,
+        timeout: Duration,
+    ): WebSocketConnection = WebSocketConnection(this, awaitStream(path, timeout, webSocket = true, "WebSocket"))
+
+    @Suppress("InjectDispatcher") // only leaves a test dispatcher's virtual clock
+    private suspend fun awaitStream(
+        path: String,
+        timeout: Duration,
+        webSocket: Boolean,
+        what: String,
+    ): String =
         // real time even inside runTest, whose virtual clock would turn the polling into a busy loop
         withContext(Dispatchers.Default) {
             // bounds the requests too, not only the pauses between them
-            checkNotNull(withTimeoutOrNull(timeout) { pollLiveStream(path) }) {
-                "No live stream opened on $path within $timeout"
+            checkNotNull(withTimeoutOrNull(timeout) { pollStream(path, webSocket) }) {
+                "No $what opened on $path within $timeout"
             }
         }
 
-    private suspend fun pollLiveStream(path: String): LiveStream {
+    private suspend fun pollStream(
+        path: String,
+        webSocket: Boolean,
+    ): String {
         val query = "/__mokksy/streams?path=${path.encodeURLParameter()}"
         while (true) {
             val open = Json.parseToJsonElement(send(HttpMethod.Get, query).bodyAsText()).jsonArray
-            val match = open.firstOrNull()?.jsonObject
-            if (match != null) return LiveStream(this, match.getValue("id").jsonPrimitive.content)
+            // only a WebSocket is listed with a kind
+            for (stream in open.map { it.jsonObject }) {
+                if (("kind" in stream) != webSocket) continue
+                val id = stream.getValue("id").jsonPrimitive.content
+                if (!webSocket || handOut.withLock { handedOut.add(id) }) return id
+            }
             delay(20.milliseconds)
         }
     }
@@ -432,7 +472,8 @@ public class MokksyServer private constructor(
 
     /**
      * Fails with the unmatched requests and the conditions their closest stubs failed, if there are any; also fails
-     * if the journal dropped unmatched requests to keep within its limits.
+     * if the journal dropped unmatched requests to keep within its limits. Unmatched WebSocket messages are not
+     * counted: use [RegisteredStub.verify] of the message stub.
      */
     public suspend fun verifyNoUnexpectedRequests(): Unit = verifyNoUnmatched { true }
 

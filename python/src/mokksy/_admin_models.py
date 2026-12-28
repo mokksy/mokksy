@@ -363,7 +363,7 @@ class JournalEntry:
     """
     type: str | None = None
     """
-    What happened: `request`, `webhook`, `webhookReply`, `open`, `received`, `sent` or `close`. `/requests` and `/unmatched` only list requests.
+    What happened: `request`, `webhook`, `webhookReply`, `open`, `received`, `sent` or `close`. `/requests` and `/unmatched` only list requests; with `stub`, also `received` messages.
 
     """
     query: str | None = None

@@ -55,7 +55,7 @@ abstract class <#A: dev.mokksy.kotlin.client/Stub<#A>> dev.mokksy.kotlin.client/
     final fun matchEquals(kotlin/String, kotlin/String): #A // dev.mokksy.kotlin.client/Stub.matchEquals|matchEquals(kotlin.String;kotlin.String){}[0]
     final fun matchNear(kotlin/String, kotlin/Double): #A // dev.mokksy.kotlin.client/Stub.matchNear|matchNear(kotlin.String;kotlin.Double){}[0]
     final fun once(): #A // dev.mokksy.kotlin.client/Stub.once|once(){}[0]
-    final suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/Stub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]
+    open suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/Stub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]
 }
 
 final class dev.mokksy.kotlin.client.a2a/A2AStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.a2a/A2AStub> { // dev.mokksy.kotlin.client.a2a/A2AStub|null[0]
@@ -489,11 +489,14 @@ final class dev.mokksy.kotlin.client/MokksyServer : kotlin/AutoCloseable { // de
     final fun scope(): dev.mokksy.kotlin.client/MokksyServer // dev.mokksy.kotlin.client/MokksyServer.scope|scope(){}[0]
     final fun stream(kotlin/String): dev.mokksy.kotlin.client/StreamStub // dev.mokksy.kotlin.client/MokksyServer.stream|stream(kotlin.String){}[0]
     final fun stub(dev.mokksy.kotlin.client/HttpStub.Method, kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyServer.stub|stub(dev.mokksy.kotlin.client.HttpStub.Method;kotlin.String){}[0]
+    final fun webSocket(kotlin/String): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/MokksyServer.webSocket|webSocket(kotlin.String){}[0]
+    final fun webSocketMessage(kotlin/String): dev.mokksy.kotlin.client/WebSocketMessageStub // dev.mokksy.kotlin.client/MokksyServer.webSocketMessage|webSocketMessage(kotlin.String){}[0]
     final suspend fun <#A1: kotlin/Any?> withScope(kotlin.coroutines/SuspendFunction1<dev.mokksy.kotlin.client/MokksyServer, #A1>): #A1 // dev.mokksy.kotlin.client/MokksyServer.withScope|withScope(kotlin.coroutines.SuspendFunction1<dev.mokksy.kotlin.client.MokksyServer,0:0>){0§<kotlin.Any?>}[0]
     final suspend fun agentCard(kotlin/String, kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyServer.agentCard|agentCard(kotlin.String;kotlin.String;kotlin.time.Duration){}[0]
     final suspend fun awaitEvent(dev.mokksy.kotlin.client/EventQuery, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/Event // dev.mokksy.kotlin.client/MokksyServer.awaitEvent|awaitEvent(dev.mokksy.kotlin.client.EventQuery;kotlin.time.Duration){}[0]
     final suspend fun awaitEvents(dev.mokksy.kotlin.client/EventQuery, kotlin/Int, kotlin.time/Duration = ...): kotlin.collections/List<dev.mokksy.kotlin.client/Event> // dev.mokksy.kotlin.client/MokksyServer.awaitEvents|awaitEvents(dev.mokksy.kotlin.client.EventQuery;kotlin.Int;kotlin.time.Duration){}[0]
     final suspend fun awaitLiveStream(kotlin/String, kotlin.time/Duration): dev.mokksy.kotlin.client/LiveStream // dev.mokksy.kotlin.client/MokksyServer.awaitLiveStream|awaitLiveStream(kotlin.String;kotlin.time.Duration){}[0]
+    final suspend fun awaitWebSocket(kotlin/String, kotlin.time/Duration): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/MokksyServer.awaitWebSocket|awaitWebSocket(kotlin.String;kotlin.time.Duration){}[0]
     final suspend fun events(dev.mokksy.kotlin.client/EventQuery): kotlin.collections/List<dev.mokksy.kotlin.client/Event> // dev.mokksy.kotlin.client/MokksyServer.events|events(dev.mokksy.kotlin.client.EventQuery){}[0]
     final suspend fun register(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyServer.register|register(kotlin.String){}[0]
     final suspend fun removeStub(kotlin/String): kotlin/Boolean // dev.mokksy.kotlin.client/MokksyServer.removeStub|removeStub(kotlin.String){}[0]
@@ -531,6 +534,7 @@ final class dev.mokksy.kotlin.client/RecordedRequest { // dev.mokksy.kotlin.clie
 
     final fun body(): kotlinx.serialization.json/JsonElement // dev.mokksy.kotlin.client/RecordedRequest.body|body(){}[0]
     final fun body(kotlin/String): kotlinx.serialization.json/JsonElement? // dev.mokksy.kotlin.client/RecordedRequest.body|body(kotlin.String){}[0]
+    final fun bodyBytes(): kotlin/ByteArray // dev.mokksy.kotlin.client/RecordedRequest.bodyBytes|bodyBytes(){}[0]
     final fun toString(): kotlin/String // dev.mokksy.kotlin.client/RecordedRequest.toString|toString(){}[0]
 }
 
@@ -590,7 +594,9 @@ final class dev.mokksy.kotlin.client/StreamScript { // dev.mokksy.kotlin.client/
 
     final fun abort(kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.abort|abort(kotlin.time.Duration){}[0]
     final fun chunk(kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.chunk|chunk(kotlin.String;kotlin.time.Duration){}[0]
+    final fun chunkBytes(kotlin/ByteArray, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.chunkBytes|chunkBytes(kotlin.ByteArray;kotlin.time.Duration){}[0]
     final fun chunkJson(kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.chunkJson|chunkJson(kotlin.String;kotlin.time.Duration){}[0]
+    final fun close(kotlin/Int? = ..., kotlin/String? = ..., kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.close|close(kotlin.Int?;kotlin.String?;kotlin.time.Duration){}[0]
     final fun error(kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.error|error(kotlin.String;kotlin.time.Duration){}[0]
 }
 
@@ -610,6 +616,29 @@ final class dev.mokksy.kotlin.client/StreamStub : dev.mokksy.kotlin.client/Stub<
         final fun valueOf(kotlin/String): dev.mokksy.kotlin.client/StreamStub.Framing // dev.mokksy.kotlin.client/StreamStub.Framing.valueOf|valueOf#static(kotlin.String){}[0]
         final fun values(): kotlin/Array<dev.mokksy.kotlin.client/StreamStub.Framing> // dev.mokksy.kotlin.client/StreamStub.Framing.values|values#static(){}[0]
     }
+}
+
+final class dev.mokksy.kotlin.client/WebSocketConnection { // dev.mokksy.kotlin.client/WebSocketConnection|null[0]
+    final val id // dev.mokksy.kotlin.client/WebSocketConnection.id|{}id[0]
+        final fun <get-id>(): kotlin/String // dev.mokksy.kotlin.client/WebSocketConnection.id.<get-id>|<get-id>(){}[0]
+
+    final suspend fun abort() // dev.mokksy.kotlin.client/WebSocketConnection.abort|abort(){}[0]
+    final suspend fun awaitMessage(kotlin.time/Duration = ...): dev.mokksy.kotlin.client/RecordedRequest // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessage|awaitMessage(kotlin.time.Duration){}[0]
+    final suspend fun close(kotlin/Int? = ..., kotlin/String? = ...) // dev.mokksy.kotlin.client/WebSocketConnection.close|close(kotlin.Int?;kotlin.String?){}[0]
+    final suspend fun send(kotlin/String): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/WebSocketConnection.send|send(kotlin.String){}[0]
+    final suspend fun sendBytes(kotlin/ByteArray): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/WebSocketConnection.sendBytes|sendBytes(kotlin.ByteArray){}[0]
+}
+
+final class dev.mokksy.kotlin.client/WebSocketMessageStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/WebSocketMessageStub> { // dev.mokksy.kotlin.client/WebSocketMessageStub|null[0]
+    final suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketMessageStub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]
+    final suspend fun replyMessages(dev.mokksy.kotlin.client/StreamScript): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketMessageStub.replyMessages|replyMessages(dev.mokksy.kotlin.client.StreamScript){}[0]
+}
+
+final class dev.mokksy.kotlin.client/WebSocketStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/WebSocketStub> { // dev.mokksy.kotlin.client/WebSocketStub|null[0]
+    final fun onOpen(dev.mokksy.kotlin.client/StreamScript): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/WebSocketStub.onOpen|onOpen(dev.mokksy.kotlin.client.StreamScript){}[0]
+    final fun replyHeader(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/WebSocketStub.replyHeader|replyHeader(kotlin.String;kotlin.String){}[0]
+    final suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketStub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]
+    final suspend fun replyWebSocket(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketStub.replyWebSocket|replyWebSocket(){}[0]
 }
 
 open class dev.mokksy.kotlin.client.a2a/RpcReply { // dev.mokksy.kotlin.client.a2a/RpcReply|null[0]

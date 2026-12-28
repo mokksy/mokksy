@@ -7,7 +7,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.ToNumberPolicy;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +47,8 @@ public final class RecordedRequest {
   private final ClosestStub closestStub;
   private final long receivedAtMs;
   private final JsonElement body;
+  private final String bodyText;
+  private final String bodyBase64;
 
   RecordedRequest(JsonObject wire) {
     this.method = wire.get("method").getAsString();
@@ -72,6 +76,8 @@ public final class RecordedRequest {
     }
     this.receivedAtMs = wire.get("receivedAtMs").getAsLong();
     this.body = wire.get("body");
+    this.bodyText = string(wire, "bodyText");
+    this.bodyBase64 = string(wire, "bodyBase64");
   }
 
   /** Parses a journal answer of the server, a JSON array of entries. */
@@ -127,6 +133,12 @@ public final class RecordedRequest {
   /** The whole body: the content of a JSON string, or the JSON text of any other value. */
   public String body() {
     return text(body);
+  }
+
+  /** The body exactly as received, also a binary WebSocket message; empty without a body. */
+  public byte[] bodyBytes() {
+    if (bodyBase64 != null) return Base64.getDecoder().decode(bodyBase64);
+    return bodyText == null ? new byte[0] : bodyText.getBytes(StandardCharsets.UTF_8);
   }
 
   /**

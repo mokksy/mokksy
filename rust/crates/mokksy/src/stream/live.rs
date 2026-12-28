@@ -87,9 +87,10 @@ impl Streams {
         sockets
     }
 
-    /// The open streams, optionally only those of the admitted scopes or one path.
+    /// The open streams in opening order, optionally only those of the admitted scopes or one path.
     pub fn list(&self, scope: ScopeFilter, path: Option<&str>) -> Vec<Listed> {
-        self.open
+        let mut listed: Vec<_> = self
+            .open
             .lock()
             .unwrap()
             .iter()
@@ -101,7 +102,10 @@ impl Streams {
                 stub_id: o.stub_id.clone(),
                 websocket: o.socket.is_some(),
             })
-            .collect()
+            .collect();
+        // ids are `stream-{n}` with `n` growing, so a shorter one is older
+        listed.sort_by_key(|l| l.id.len());
+        listed
     }
 
     /// Whether a stream the stub `stub_id` opened is still open.

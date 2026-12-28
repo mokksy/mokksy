@@ -105,7 +105,7 @@ public abstract class Stub<S : Stub<S>> internal constructor(
     }
 
     /** Replies with a raw HTTP response (error simulation). */
-    public suspend fun replyError(
+    public open suspend fun replyError(
         status: Int,
         body: String,
         contentType: String,
@@ -125,8 +125,13 @@ public abstract class Stub<S : Stub<S>> internal constructor(
             if (status != HttpStatusCode.OK.value) put("status", status)
             put("body", body)
             if (contentType != "application/json") put("contentType", contentType)
-            if (headers.isNotEmpty()) putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
+            putHeaders(headers)
         }
+    }
+
+    /** Puts `headers` unless there are none. */
+    internal fun JsonObjectBuilder.putHeaders(headers: Map<String, String>) {
+        if (headers.isNotEmpty()) putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
     }
 
     private fun match(

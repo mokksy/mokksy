@@ -29,7 +29,7 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 - **CLIENT-33** MUST — Remove a stub whose id contains URL-reserved or non-ASCII characters.
 - **CLIENT-40** MUST — `verifyNoUnexpectedRequests()` throws `AssertionError` listing the unmatched requests, if any.
 - **CLIENT-41** MUST — `verifyNoUnmatchedStubs()` throws `AssertionError` when a registered stub has not matched since the journal was cleared.
-- **CLIENT-73** MUST — `verifyNoUnexpectedRequests()` also throws `AssertionError`, naming the count, when the server reports dropped unmatched entries (SRV-150).
+- **CLIENT-73** MUST — `verifyNoUnexpectedRequests()` also throws `AssertionError`, naming the count, when the server reports dropped unmatched entries (SRV-150). Unmatched WebSocket messages are not counted; `verify` of the message stub covers them.
 - **CLIENT-80** MUST — `events(query)` returns the journal entries that meet an `EventQuery` (path, serving stub, after an event, body matchers, and `where` with a predicate the client applies) as events with `seq`, `type` and the request. `awaitEvents(query, count, timeout)` returns the first `count` of them and `awaitEvent(query, timeout)` the first one, or throws `AssertionError` listing the latest events once the timeout passes; the timeout defaults to 5 seconds here and in CLIENT-82. Dropped events do not end the wait, and no query of a wait runs past a second after the timeout, so a slow or silent server fails it (listing the latest events for the message may add a second); this holds for CLIENT-81 and CLIENT-82 too.
 - **CLIENT-81** MUST — `verifyEvents(query, times)` checks the exact count and `verifyNoEvents(query, during)` that none appears within `during`; both throw `AssertionError` when events that could match were dropped (SRV-150). `verifyOrder(queries...)` throws `AssertionError` unless each query has an event after the one matched by the previous query.
 - **CLIENT-82** MUST — `RegisteredStub.awaitRequests(times, timeout)` returns once the stub has served at least `times` requests, or throws `AssertionError` as CLIENT-34 does.
@@ -47,6 +47,11 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 - **CLIENT-61** MUST — `awaitLiveStream(path, timeout)` returns a handle once a stream is open on `path`.
 - **CLIENT-62** MUST — `awaitLiveStream(path, timeout)` throws `IllegalStateException` (TypeScript `Error`) when the deadline expires. The timeout covers the entire wait, including a stalled server response. TypeScript timeouts are milliseconds.
 - **CLIENT-63** MUST — `LiveStream` sends `chunk`, `error`, `close` and `abort`, and throws `IllegalStateException` (TypeScript `Error`) when the server rejects the command.
+
+## WebSockets
+
+- **CLIENT-84** MUST — `webSocket(path)` offers the HTTP matchers, `onOpen(script)`, `replyHeader(name, value)` for the handshake response (the `101`, such as its subprotocol, or the `replyError` refusal) and `replyWebSocket()`; `webSocketMessage(path)` offers the HTTP matchers, `once` and `replyMessages(script)`, and throws for `replyError`, which would register an HTTP stub (TypeScript `Error`). A script sends binary frames (`chunkBytes`) and closes with an optional code and reason (`close`). `error` steps are rejected at registration like any other stub the server refuses.
+- **CLIENT-85** MUST — `awaitWebSocket(path, timeout)` returns a connection once a WebSocket is open on `path`, failing as CLIENT-62 does. A client returns each connection once, the oldest open one first; a client of the whole server also gets those of every scope. It offers `send`, `sendBytes`, `close`, `abort`, which throw as CLIENT-63 does, and `awaitMessage(timeout)`: the next received message of this connection not returned before (skipping any the journal dropped), with its exact bytes in `bodyBytes()`, or `AssertionError` once the timeout passes.
 
 ## Journal and provider matching
 

@@ -191,14 +191,17 @@ async fn requests(State(s): State<Shared>, filter: Filter) -> Response {
 }
 
 async fn unmatched(State(s): State<Shared>, filter: Filter) -> Response {
-    let entries = s.engine.requests(filter.scope());
-    let closest_to = |e: &mokksy_core::journal::JournalEntry| {
-        filter.stub.is_none() || e.closest_stub.as_ref().map(|c| &c.id) == filter.stub.as_ref()
+    let entries = match &filter.stub {
+        Some(id) => s.engine.near_misses(id, filter.scope()),
+        None => s.engine.requests(filter.scope()).into_iter().filter(|e| e.matched_stub.is_none()).collect(),
     };
-    let dropped = s.engine.dropped_unmatched(filter.scope());
+    let mut dropped = s.engine.dropped_unmatched(filter.scope());
+    // only a stub's own lookup sees messages
+    if filter.stub.is_some() {
+        dropped += s.engine.dropped_unmatched_messages(filter.scope());
+    }
     let header = (dropped > 0).then(|| [("mokksy-journal-dropped-unmatched", dropped.to_string())]);
-    let entries = entries.into_iter().filter(|e| e.matched_stub.is_none() && closest_to(e));
-    (header, Json(entries.map(to_wire).collect::<Vec<_>>())).into_response()
+    (header, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
 }
 
 async fn query_events(

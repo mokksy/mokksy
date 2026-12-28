@@ -530,8 +530,12 @@ async fn matched_messages_are_counted_and_journaled_for_their_stub() {
     assert_eq!((&events[0]["body"], &events[1]["body"]), (&json!("ping 1"), &json!("pong")));
     let served = s.http.get(format!("{}/__mokksy/requests?stub=counted", s.url)).send().await.unwrap();
     assert_eq!(served.headers()["x-mokksy-count"], "2");
-    assert_eq!(served.json::<Value>().await.unwrap(), json!([]));
+    let served = served.json::<Vec<Value>>().await.unwrap();
+    assert_eq!(types(&served), ["received", "received"], "the handshake and the replies are not listed");
     assert_eq!(s.get("/__mokksy/stubs/counted").await["matchCount"], 2);
+    // the unmatched message is listed for the stub it came closest to, and only there
+    let missed = s.get("/__mokksy/unmatched?stub=counted").await;
+    assert_eq!((missed.as_array().unwrap().len(), &missed[0]["body"]), (1, &json!("unknown")));
     assert_eq!(s.get("/__mokksy/requests").await.as_array().unwrap().len(), 1);
     assert_eq!(s.get("/__mokksy/unmatched").await, json!([]));
 
@@ -629,4 +633,47 @@ async fn a_custom_kind_replies_from_the_message_and_fails_safely() {
 
     s.stub("fickle", "/f", json!({"kind": "test.fickle"})).await;
     assert_eq!(s.http.get(format!("{}/f", s.url)).send().await.unwrap().status(), 500);
+}
+
+#[tokio::test]
+async fn open_sockets_are_listed_in_opening_order() {
+    // [SRV-111, SRV-173]
+    let s = server().await;
+    s.stub("o", "/o", json!({"kind": "websocket"})).await;
+    let mut sockets = Vec::new();
+    let mut opened = Vec::new();
+    // past stream-9, where ids stop sorting as text
+    for _ in 0..12 {
+        let (socket, id) = s.connect("/o").await;
+        sockets.push(socket);
+        opened.push(id);
+    }
+
+    let listed = s.get("/__mokksy/streams").await;
+    let listed: Vec<_> = listed.as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap().to_owned()).collect();
+
+    assert_eq!(listed, opened);
+}
+
+#[tokio::test]
+async fn dropped_unmatched_messages_are_reported_only_for_a_stub() {
+    // [SRV-143, SRV-150]
+    let limits = mokksy::JournalLimits { max_entries: 8, ..Default::default() };
+    let app = mokksy::app_with_journal_limits(mokksy::default_registry(), mokksy::DEFAULT_MAX_BODY_BYTES, limits);
+    let s = server_of(app.unwrap()).await;
+    s.stub("d", "/d", json!({"kind": "websocket"})).await;
+    s.register("", reply_stub("dm", "/d", "pong", json!({"bodyContains": ["ping"]}))).await;
+    let (mut socket, id) = s.connect("/d").await;
+    for _ in 0..20 {
+        socket.send(Message::text("unknown")).await.unwrap();
+    }
+    exchange(&mut socket, "ping").await;
+    s.awaited_events(json!({"stream": id, "type": "sent"}), 1).await;
+    let dropped = |query: &str| {
+        let request = s.http.get(format!("{}/__mokksy/unmatched{query}", s.url)).send();
+        async { request.await.unwrap().headers().get("mokksy-journal-dropped-unmatched").cloned() }
+    };
+
+    assert!(dropped("?stub=dm").await.is_some());
+    assert_eq!(dropped("").await, None, "verifyNoUnexpectedRequests does not see messages");
 }
