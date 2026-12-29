@@ -56,7 +56,9 @@ internal class EventsTest {
                 listOf(all[0].seq)
             mokksy.events(EventQuery.any().stub(stub)).map { it.type } shouldContainExactly
                 listOf("request", "response", "request", "response")
-            mokksy.events(EventQuery.any().after(all[1])).map { it.seq } shouldContain all[2].seq
+            val after = mokksy.events(EventQuery.any().after(all[1])).map { it.seq }
+            after shouldContain all[2].seq
+            after.forEach { all[1].seq shouldBeLessThan it }
         }
     }
 

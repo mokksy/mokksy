@@ -453,7 +453,8 @@ impl Journal {
         PendingReply { log: self.log.clone(), scope }
     }
 
-    /// Records an entry and returns its `seq`. Without `exchange`, the entry begins its own.
+    /// Records an entry and returns its `seq`, or `None` if reset suppressed it.
+    /// Without `exchange`, the entry begins its own.
     pub fn record(
         &self,
         kind: EventKind,
@@ -462,7 +463,7 @@ impl Journal {
         matched_stub: Option<String>,
         closest_stub: Option<ClosestStub>,
         body_dropped: Option<&'static str>,
-    ) -> u64 {
+    ) -> Option<u64> {
         let mut entry = Event {
             seq: 0,
             exchange: 0,
@@ -480,7 +481,7 @@ impl Journal {
         if entry.kind.is_reply() {
             let reset = log.pending_replies.get(&entry.request.scope).map_or(0, |p| p.reset_at).max(log.reset_all);
             if exchange.is_some_and(|x| x <= reset) {
-                return log.last_seq;
+                return None;
             }
         }
         // numbered under the lock, so `seq` follows the order entries are kept in
@@ -512,7 +513,7 @@ impl Journal {
                 dropped.through = e.seq;
             }
         }
-        seq
+        Some(seq)
     }
 
     /// Retained requests in the scopes the filter admits.

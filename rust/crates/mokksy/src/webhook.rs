@@ -136,7 +136,10 @@ async fn deliver(s: Shared, id: u64, delay: Duration, stub: Arc<Stub>, step: usi
         let _lifecycle = s.lifecycle.read().await;
         let mut pending = s.webhooks.pending();
         let Some(pending) = pending.get_mut(&id) else { return };
-        let seq = s.engine.record_event(&event, Some(&stub), EventKind::Webhook, None, None);
+        let seq = s
+            .engine
+            .record_event(&event, Some(&stub), EventKind::Webhook, None, None)
+            .expect("webhook events are always recorded");
         pending.started = Some((event.clone(), seq));
         seq
     };
