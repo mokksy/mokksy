@@ -72,6 +72,7 @@ pub(crate) fn routes() -> Router<Shared> {
         .route("/__mokksy/stubs/{id}", get(stub).delete(remove_stub))
         .route("/__mokksy/requests", get(requests).delete(clear_requests))
         .route("/__mokksy/unmatched", get(unmatched))
+        .route("/__mokksy/unmatched/messages", get(unmatched_messages))
         .route("/__mokksy/events/query", post(query_events))
         .route("/__mokksy/reset", post(reset))
         .route("/__mokksy/kinds", get(kinds))
@@ -201,6 +202,20 @@ async fn unmatched(State(s): State<Shared>, filter: Filter) -> Response {
     if filter.stub.is_some() {
         dropped += s.engine.dropped_unmatched_messages(filter.scope());
     }
+    unmatched_reply(entries, dropped)
+}
+
+async fn unmatched_messages(State(s): State<Shared>, filter: Filter) -> Response {
+    let received = EventFilter::new(None, None, 0, Vec::new()).expect("no matchers").of_kind("received");
+    let mut entries = s.engine.events(filter.scope(), &received).entries;
+    entries.retain(|e| {
+        let closest = e.closest_stub.as_ref().map(|c| c.id.as_str());
+        e.matched_stub.is_none() && filter.stub.as_deref().is_none_or(|id| closest == Some(id))
+    });
+    unmatched_reply(entries, s.engine.dropped_unmatched_messages(filter.scope()))
+}
+
+fn unmatched_reply(entries: Vec<mokksy_core::journal::JournalEntry>, dropped: u64) -> Response {
     let header = (dropped > 0).then(|| [("mokksy-journal-dropped-unmatched", dropped.to_string())]);
     (header, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
 }

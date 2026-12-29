@@ -225,9 +225,15 @@ public final class RecordedRequest {
   static String describeMisses(List<RecordedRequest> requests) {
     var lines = new ArrayList<String>();
     for (var r : requests) {
-      lines.add("  " + r);
+      // a message is told apart by its text, not by the handshake's method and path
+      lines.add("  " + r + (r.binary == null ? "" : " " + excerpt(r.bodyText)));
       if (r.closestStub != null) r.closestStub.failed().forEach(f -> lines.add("    - " + f));
     }
     return String.join("\n", lines);
+  }
+
+  private static String excerpt(String text) {
+    if (text == null) return "<binary>";
+    return text.length() <= 200 ? text : text.substring(0, 200) + "…";
   }
 }

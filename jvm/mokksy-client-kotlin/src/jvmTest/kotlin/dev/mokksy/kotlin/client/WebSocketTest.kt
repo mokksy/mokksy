@@ -1,5 +1,9 @@
 package dev.mokksy.kotlin.client
 
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.TimeSource
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.assertions.throwables.shouldThrow
@@ -78,14 +82,36 @@ internal class WebSocketTest {
                 .onOpen(StreamScript().chunk("a").chunk("b"))
                 .delayBetweenChunks(200.milliseconds)
                 .replyWebSocket()
-            val started = TimeSource.Monotonic.markNow()
             HttpClient { install(WebSockets) }.use { http ->
                 http.webSocket(mokksy.baseUrl().replaceFirst("http", "ws") + path) {
                     incoming.receive()
+                    // between the frames, not since connecting; less than the delay, as the first may be read late
+                    val first = TimeSource.Monotonic.markNow()
                     incoming.receive()
-                    started.elapsedNow() shouldBeGreaterThanOrEqualTo 200.milliseconds
+                    first.elapsedNow() shouldBeGreaterThanOrEqualTo 150.milliseconds
                 }
             }
+        }
+    }
+
+    @Test
+    suspend fun `unexpected messages fail verification`() {
+        // [CLIENT-87]
+        withSocket({ mokksy ->
+            mokksy.webSocket(path).replyWebSocket()
+            mokksy.webSocketMessage(path).bodyContains("ping").replyMessages(StreamScript().chunk("pong"))
+        }) { mokksy ->
+            val connection = mokksy.awaitWebSocket(path, 5.seconds)
+            send("ping")
+            connection.awaitMessage()
+            mokksy.verifyNoUnexpectedMessages()
+
+            send("surprise")
+            connection.awaitMessage()
+
+            val failure = shouldThrow<AssertionError> { mokksy.verifyNoUnexpectedMessages() }.message
+            failure shouldContain "Unexpected messages"
+            failure shouldContain "surprise"
         }
     }
 
@@ -256,6 +282,34 @@ internal class WebSocketTest {
             shouldThrow<UnsupportedOperationException> {
                 mokksy.webSocketMessage(path).replyError(500, "x", "text/plain")
             }
+        }
+    }
+
+    @Test
+    suspend fun `a cancelled awaitWebSocket leaves the connection for the next one`() {
+        // [CLIENT-85]
+        withSocket({ it.webSocket(path).replyWebSocket() }) { mokksy ->
+            // holds back every resumption, to cancel between the claim and the caller receiving it
+            val held = Channel<Runnable>(Channel.UNLIMITED)
+            val dispatcher =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        held.trySend(block)
+                    }
+                }
+            coroutineScope {
+                val waiting = async(dispatcher) { mokksy.awaitWebSocket(path, 5.seconds) }
+                held.receive().run()
+                val resume = held.receive()
+                waiting.cancel()
+                resume.run()
+                while (!waiting.isCompleted) held.receive().run()
+            }
+
+            mokksy.awaitWebSocket(path, 5.seconds).close()
         }
     }
 }

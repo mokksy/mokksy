@@ -265,6 +265,38 @@ paths:
                   $ref: "#/components/schemas/JournalEntry"
         "400":
           $ref: "#/components/responses/BadScope"
+  /__mokksy/unmatched/messages:
+    get:
+      tags: [Requests]
+      operationId: listUnmatchedMessages
+      summary: WebSocket messages that no stub matched
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/Unscoped"
+        - name: stub
+          in: query
+          required: false
+          description: Only the messages whose `closestStub` is this stub id.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Unmatched messages, as `received` entries
+          headers:
+            Mokksy-Journal-Dropped-Unmatched:
+              description: >
+                Unmatched messages of the selected scopes dropped to keep the journal within its limits; absent when
+                none were.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/JournalEntry"
+        "400":
+          $ref: "#/components/responses/BadScope"
   /__mokksy/events/query:
     post:
       tags: [Requests]

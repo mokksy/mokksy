@@ -90,6 +90,8 @@ public class RecordedRequest internal constructor(
     override fun toString(): String = "$method $path" + if (query.isNullOrEmpty()) "" else "?$query"
 
     internal companion object {
+        private const val EXCERPT_LENGTH = 200
+
         /** Parses a journal answer of the server, a JSON array of entries. */
         fun parse(journalJson: String): List<RecordedRequest> =
             Json.parseToJsonElement(journalJson).jsonArray.map { RecordedRequest(it.jsonObject) }
@@ -97,7 +99,17 @@ public class RecordedRequest internal constructor(
         /** One `METHOD path` line per request, each followed by the conditions its closest stub failed. */
         fun describeMisses(requests: List<RecordedRequest>): String =
             requests.joinToString("\n") { request ->
-                (listOf("  $request") + request.closestStub?.failed.orEmpty().map { "    - $it" }).joinToString("\n")
+                // a message is told apart by its text, not by the handshake's method and path
+                val message = request.binary?.let { " " + excerpt(request.bodyText) }.orEmpty()
+                val failed = request.closestStub?.failed.orEmpty().map { "    - $it" }
+                (listOf("  $request$message") + failed).joinToString("\n")
+            }
+
+        private fun excerpt(text: String?): String =
+            when {
+                text == null -> "<binary>"
+                text.length <= EXCERPT_LENGTH -> text
+                else -> text.take(EXCERPT_LENGTH) + "…"
             }
     }
 }

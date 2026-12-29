@@ -878,6 +878,26 @@ async fn a_close_is_read_while_a_long_script_is_being_written() {
 }
 
 #[tokio::test]
+async fn unmatched_messages_are_listed_on_their_own() {
+    // [SRV-177]
+    let s = server().await;
+    s.stub("sock", "/u", json!({"kind": "websocket"})).await;
+    s.register("", reply_stub("pong", "/u", "pong", json!({"bodyContains": ["ping"]}))).await;
+    let (mut socket, id) = s.connect("/u").await;
+    exchange(&mut socket, "ping").await;
+    socket.send(Message::text("surprise")).await.unwrap();
+    s.awaited_events(json!({"stream": id, "type": "received"}), 2).await;
+    s.http.get(format!("{}/nowhere", s.url)).send().await.unwrap();
+
+    let messages = s.get("/__mokksy/unmatched/messages").await;
+    assert_eq!(messages.as_array().unwrap().len(), 1, "{messages}");
+    assert_eq!(messages[0]["bodyText"], "surprise");
+    assert_eq!(s.get("/__mokksy/unmatched/messages?stub=pong").await, messages);
+    assert_eq!(s.get("/__mokksy/unmatched/messages?stub=sock").await, json!([]));
+    assert_eq!(s.get("/__mokksy/unmatched").await[0]["path"], "/nowhere");
+}
+
+#[tokio::test]
 async fn replies_without_steps_count_as_pending_until_the_writer_takes_them() {
     // [SRV-174]
     let s = server().await;

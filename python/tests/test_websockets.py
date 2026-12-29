@@ -122,6 +122,23 @@ def test_verification_failure_lists_the_messages_that_came_close(
         stub.verify(1)
 
 
+def test_unexpected_messages_fail_verification(mokksy: MokksyClient, path: str, sockets: ExitStack) -> None:
+    # [CLIENT-87]
+    mokksy.web_socket(path).reply_web_socket()
+    mokksy.web_socket_message(path).body_contains("ping").reply_messages(StreamScript().chunk("pong"))
+    socket = open_socket(mokksy, path, sockets)
+    connection = mokksy.await_web_socket(path, 5)
+    socket.send("ping")
+    connection.await_message()
+    mokksy.verify_no_unexpected_messages()
+
+    socket.send("surprise")
+    connection.await_message()
+
+    with pytest.raises(AssertionError, match=r"(?s)Unexpected messages.*surprise.*ping"):
+        mokksy.verify_no_unexpected_messages()
+
+
 def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyClient, path: str, sockets: ExitStack) -> None:
     # [CLIENT-85, CLIENT-86]
     mokksy.web_socket(path).reply_web_socket()

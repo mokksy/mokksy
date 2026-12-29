@@ -30,6 +30,8 @@
   which `EventQuery.any()` includes. Only loopback hosts and those in `MOKKSY_WEBHOOK_HOSTS` are accepted.
 - Server: `POST /__mokksy/events/query` returns journal entries in order, filtered by path, stub, `afterSeq` and body
   matchers, with `limit`, a total count and a `Mokksy-Journal-Last-Seq` cursor. Every entry, also in `/requests` and `/unmatched`, has a `seq` and a `type`.
+- All four clients: `verifyNoUnexpectedMessages()` fails on WebSocket messages that matched no stub, listing them
+  (`GET /__mokksy/unmatched/messages`).
 - Java and Kotlin clients: `webSocket(path)` with `onOpen`, `delayBetweenChunks`, `replyHeader` and `replyWebSocket`, `webSocketMessage(path)` with
   `replyMessages`, `StreamScript.chunkBytes` and `close`, `awaitWebSocket(path, timeout)` with `send`, `sendBytes`,
   `close`, `abort` and `awaitMessage`, and `RecordedRequest.bodyBytes()`.

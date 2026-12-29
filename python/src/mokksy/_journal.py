@@ -79,10 +79,16 @@ class RecordedRequest:
         return value
 
 
+def _excerpt(text: str) -> str:
+    return text if len(text) <= 200 else f"{text[:200]}…"
+
+
 def describe_misses(requests: Sequence[RecordedRequest]) -> str:
     """One `METHOD path` line per request, each followed by the conditions its closest stub failed."""
     lines: list[str] = []
     for r in requests:
-        lines.append(f"  {r.method} {r.path}{f'?{r.query}' if r.query else ''}")
+        # a message is told apart by its text, not by the handshake's method and path
+        message = "" if r.binary is None else f" {_excerpt(r.body_bytes().decode(errors='replace'))}"
+        lines.append(f"  {r.method} {r.path}{f'?{r.query}' if r.query else ''}{message}")
         lines.extend(f"    - {f}" for f in (r.closest_stub.failed if r.closest_stub else []))
     return "\n".join(lines)

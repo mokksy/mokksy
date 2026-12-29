@@ -221,18 +221,31 @@ public class MokksyServer private constructor(
         timeout: Duration,
         webSocket: Boolean,
         what: String,
-    ): String =
-        // real time even inside runTest, whose virtual clock would turn the polling into a busy loop
-        withContext(Dispatchers.Default) {
-            // bounds the requests too, not only the pauses between them
-            checkNotNull(withTimeoutOrNull(timeout) { pollStream(path, webSocket) }) {
-                "No $what opened on $path within $timeout"
-            }
+    ): String {
+        var claimed: String? = null
+        var delivered = false
+        try {
+            // real time even inside runTest, whose virtual clock would turn the polling into a busy loop
+            val id =
+                withContext(Dispatchers.Default) {
+                    // bounds the requests too, not only the pauses between them
+                    checkNotNull(withTimeoutOrNull(timeout) { pollStream(path, webSocket) { claimed = it } }) {
+                        "No $what opened on $path within $timeout"
+                    }
+                }
+            delivered = true
+            return id
+        } finally {
+            // cancellation or the timeout can strike after the claim: give back what the caller never received
+            val lost = claimed.takeUnless { delivered }
+            if (lost != null) withContext(NonCancellable) { handOut.withLock { handedOut.remove(lost) } }
         }
+    }
 
     private suspend fun pollStream(
         path: String,
         webSocket: Boolean,
+        claim: (String) -> Unit,
     ): String {
         val query = "/__mokksy/streams?path=${path.encodeURLParameter()}"
         while (true) {
@@ -241,7 +254,7 @@ public class MokksyServer private constructor(
             for (stream in open.map { it.jsonObject }) {
                 if (("kind" in stream) != webSocket) continue
                 val id = stream.getValue("id").jsonPrimitive.content
-                if (!webSocket || handOut.withLock { handedOut.add(id) }) return id
+                if (!webSocket || handOut.withLock { handedOut.add(id).also { if (it) claim(id) } }) return id
             }
             delay(20.milliseconds)
         }
@@ -474,9 +487,34 @@ public class MokksyServer private constructor(
     /**
      * Fails with the unmatched requests and the conditions their closest stubs failed, if there are any; also fails
      * if the journal dropped unmatched requests to keep within its limits. Unmatched WebSocket messages are not
-     * counted: use [RegisteredStub.verify] of the message stub.
+     * counted: use [verifyNoUnexpectedMessages].
      */
     public suspend fun verifyNoUnexpectedRequests(): Unit = verifyNoUnmatched { true }
+
+    /**
+     * Fails with the WebSocket messages no stub matched, each with its text and the conditions its closest stub
+     * failed, if there are any; also fails if the journal dropped unmatched messages to keep within its limits.
+     *
+     * ```kotlin
+     * mokksy.verifyNoUnexpectedMessages()
+     * ```
+     */
+    public suspend fun verifyNoUnexpectedMessages() {
+        val (response, body) = journalResponse("/__mokksy/unmatched/messages")
+        val unmatched = RecordedRequest.parse(body)
+        val note = droppedNote(response, "messages")
+        if (note.isNotEmpty() || unmatched.isNotEmpty()) {
+            throw AssertionError("Unexpected messages:\n" + RecordedRequest.describeMisses(unmatched) + note)
+        }
+    }
+
+    private fun droppedNote(
+        response: HttpResponse,
+        what: String,
+    ): String =
+        response.headers["mokksy-journal-dropped-unmatched"]
+            ?.let { "\n$it unmatched $what were dropped from the journal" }
+            .orEmpty()
 
     /** Dropped entries have no path left to filter by, so they fail every [filter]. */
     internal suspend fun verifyNoUnmatched(filter: (RecordedRequest) -> Boolean) {
@@ -491,9 +529,7 @@ public class MokksyServer private constructor(
     internal suspend fun unmatchedWithNote(closestStubId: String? = null): Pair<List<RecordedRequest>, String> {
         val filter = closestStubId?.let { "?stub=${it.encodeURLParameter()}" }.orEmpty()
         val (response, body) = journalResponse("/__mokksy/unmatched$filter")
-        val dropped = response.headers["mokksy-journal-dropped-unmatched"]
-        val note = dropped?.let { "\n$it unmatched requests were dropped from the journal" }.orEmpty()
-        return RecordedRequest.parse(body) to note
+        return RecordedRequest.parse(body) to droppedNote(response, "requests")
     }
 
     /** Fails if a registered stub has not matched any request since the journal was last cleared. */

@@ -1,11 +1,12 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { AssertionError } from "node:assert";
-import { EventQuery, MokksyClient, MokksyServer, StreamScript } from "../src/index.ts";
+import { EventQuery, MokksyClient, StreamScript } from "../src/index.ts";
 
-let server: MokksyServer;
+// the server at MOKKSY_URL, or one started for this file
+let server: MokksyClient;
 
-before(async () => { server = await MokksyServer.start(); });
+before(async () => { server = await MokksyClient.open(); });
 after(() => server.close());
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -115,6 +116,23 @@ test("a verification failure lists the messages that came close", () => scoped(a
   await assert.rejects(stub.verify({ times: 1 }),
     (e: Error) => e instanceof AssertionError && e.message.includes("Unmatched requests that came closest")
       && e.message.includes("ping"));
+}));
+
+test("unexpected messages fail verification", () => scoped(async (mokksy, path) => {
+  // [CLIENT-87]
+  await mokksy.webSocket(path).replyWebSocket();
+  await mokksy.webSocketMessage(path).matchEquals("/type", "ping").replyMessages(new StreamScript().chunk("pong"));
+  const client = connect(mokksy, path);
+  await client.opened;
+  const connection = await mokksy.awaitWebSocket(path, 5_000);
+  client.socket.send('{"type":"ping"}');
+  await connection.awaitMessage();
+  await mokksy.verifyNoUnexpectedMessages();
+
+  client.socket.send("surprise");
+  await connection.awaitMessage();
+
+  await assert.rejects(mokksy.verifyNoUnexpectedMessages(), /Unexpected messages[\s\S]*surprise[\s\S]*type/);
 }));
 
 test("a connection sends and awaits messages in order", () => scoped(async (mokksy, path) => {

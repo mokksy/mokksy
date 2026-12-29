@@ -15,7 +15,7 @@ use mokksy_core::stub::Stub;
 use std::error::Error as _;
 use std::future::pending;
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
 use tokio::task::yield_now;
@@ -40,6 +40,16 @@ pub(crate) struct Connection {
     stub: Arc<Stub>,
     /// [`Streams::resets`](crate::stream::live::Streams::resets) as the connection opened.
     resets: u64,
+    phase: Mutex<Phase>,
+}
+
+/// What the journal says of a connection.
+#[derive(Default, PartialEq)]
+enum Phase {
+    #[default]
+    Upgrading,
+    Open,
+    Closed,
 }
 
 impl Connection {
@@ -47,8 +57,22 @@ impl Connection {
         engine.record_event(request, stub, EventKind::Socket { stream: self.id.clone(), event });
     }
 
+    /// Records `open`, once the upgrade has completed.
+    fn opened(&self, engine: &Engine) {
+        self.advance(engine, Phase::Upgrading, Phase::Open, SocketEvent::Open);
+    }
+
+    /// Records `close`, once, and only for a connection that opened.
     pub fn closed(&self, engine: &Engine, status: Option<(u16, String)>) {
-        self.record(engine, &self.request, &self.stub, SocketEvent::Close(status));
+        self.advance(engine, Phase::Open, Phase::Closed, SocketEvent::Close(status));
+    }
+
+    fn advance(&self, engine: &Engine, from: Phase, to: Phase, event: SocketEvent) {
+        let mut phase = self.phase.lock().unwrap();
+        if *phase == from {
+            *phase = to;
+            self.record(engine, &self.request, &self.stub, event);
+        }
     }
 
     /// Records the close of a socket that stub removal ends.
@@ -130,7 +154,13 @@ pub(crate) fn accept(
     open: Vec<Step>,
 ) -> Response {
     let resets = s.streams.resets();
-    let connection = Arc::new(Connection { id: id.clone(), request: request.clone(), stub: stub.clone(), resets });
+    let connection = Arc::new(Connection {
+        id: id.clone(),
+        request: request.clone(),
+        stub: stub.clone(),
+        resets,
+        phase: Default::default(),
+    });
     let (queue, mut queued, closed) = s.streams.register(
         id.clone(),
         request.path.clone(),
@@ -138,7 +168,6 @@ pub(crate) fn accept(
         stub.id.clone(),
         Some(connection.clone()),
     );
-    connection.record(&s.engine, request, stub, SocketEvent::Open);
     // dropped with the callback if the upgrade never completes, which removes the socket
     let registration = Registration { state: s.clone(), id };
     let open = Script::of(stub, open);
@@ -171,6 +200,12 @@ pub(crate) fn accept(
     };
     let limit = s.max_body_bytes;
     upgrade.max_message_size(limit).max_frame_size(limit).on_upgrade(move |socket| async move {
+        let (state, id) = (&registration.state, &connection.id);
+        let open = state.streams.record(id, connection.resets, || connection.opened(&state.engine));
+        if !open {
+            // stub removal ended it while upgrading; after a reset, neither is recorded
+            state.streams.record(id, connection.resets, || connection.going_away(&state.engine));
+        }
         serve(socket, steps, queue, closed, &connection, &registration).await;
     })
 }
@@ -371,4 +406,39 @@ fn message_of(data: Vec<u8>, binary: bool) -> Message {
 
 fn is_too_big(error: &axum::Error) -> bool {
     matches!(error.source().and_then(|e| e.downcast_ref()), Some(Error::Capacity(_)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mokksy_core::journal::EventFilter;
+    use mokksy_core::registry::Registry;
+    use mokksy_core::request::ScopeFilter;
+    use mokksy_core::stub::StubSpec;
+
+    #[test]
+    fn a_connection_that_never_opened_records_nothing() {
+        // [SRV-160]
+        let engine = Engine::default();
+        let spec: StubSpec =
+            serde_json::from_value(serde_json::json!({"method": "GET", "path": "/x", "respond": {"kind": "raw"}}))
+                .unwrap();
+        let stub = Arc::new(Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap());
+        let recorded = |engine: &Engine| {
+            engine.events(ScopeFilter::All, &EventFilter::new(None, None, 0, Vec::new()).unwrap()).entries.len()
+        };
+        let connection = Connection {
+            id: "stream-0".into(),
+            request: Default::default(),
+            stub,
+            resets: 0,
+            phase: Default::default(),
+        };
+        connection.closed(&engine, None);
+        assert_eq!(recorded(&engine), 0);
+        connection.opened(&engine);
+        connection.closed(&engine, None);
+        connection.closed(&engine, None);
+        assert_eq!(recorded(&engine), 2);
+    }
 }

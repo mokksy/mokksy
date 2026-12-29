@@ -82,8 +82,10 @@ test("mocks a WebSocket", async () => {
   await mokksy.webSocketMessage("/realtime").replyMessages(new StreamScript().chunk("pong"));
   const socket = new WebSocket(`${mokksy.baseUrl.replace(/^http/, "ws")}/realtime`);
   const reply = new Promise((resolve, reject) => {
-    socket.onmessage = ({ data }) => resolve(data);
-    socket.onerror = () => reject(new Error("WebSocket failed"));
+    const fail = (why: string) => () => reject(new Error(why));
+    const timer = setTimeout(fail("no reply within 5s"), 5_000);
+    socket.onmessage = ({ data }) => { clearTimeout(timer); resolve(data); };
+    socket.onclose = () => { clearTimeout(timer); fail("closed before the reply")(); };
   });
   socket.onopen = () => socket.send('"ping"');
 

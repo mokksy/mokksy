@@ -565,7 +565,7 @@ public final class MokksyServer implements Server {
   /**
    * Fails if a request arrived that matched no stub, listing each with the conditions its closest stub failed; also
    * fails if the journal dropped unmatched requests to keep within its limits. Unmatched WebSocket messages are not
-   * counted: use {@link RegisteredStub#verify} of the message stub.
+   * counted: use {@link #verifyNoUnexpectedMessages()}.
    */
   public void verifyNoUnexpectedRequests() {
     var r = journalResponse("/__mokksy/unmatched");
@@ -573,6 +573,23 @@ public final class MokksyServer implements Server {
     var unmatched = RecordedRequest.listOf(r.body());
     if (!note.isEmpty() || !unmatched.isEmpty()) {
       throw new AssertionError("Unexpected requests:\n" + RecordedRequest.describeMisses(unmatched) + note);
+    }
+  }
+
+  /**
+   * Fails if a WebSocket message arrived that matched no stub, listing each with its text and the conditions its
+   * closest stub failed; also fails if the journal dropped unmatched messages to keep within its limits.
+   *
+   * <pre>{@code
+   * mokksy.verifyNoUnexpectedMessages();
+   * }</pre>
+   */
+  public void verifyNoUnexpectedMessages() {
+    var r = journalResponse("/__mokksy/unmatched/messages");
+    var note = droppedNote(r, "messages");
+    var unmatched = RecordedRequest.listOf(r.body());
+    if (!note.isEmpty() || !unmatched.isEmpty()) {
+      throw new AssertionError("Unexpected messages:\n" + RecordedRequest.describeMisses(unmatched) + note);
     }
   }
 
@@ -611,8 +628,12 @@ public final class MokksyServer implements Server {
 
   /** A line saying how many unmatched requests the journal dropped, or nothing. */
   static String droppedNote(HttpResponse<String> unmatched) {
+    return droppedNote(unmatched, "requests");
+  }
+
+  private static String droppedNote(HttpResponse<String> unmatched, String what) {
     return unmatched.headers().firstValue("mokksy-journal-dropped-unmatched")
-        .map(n -> "\n" + n + " unmatched requests were dropped from the journal")
+        .map(n -> "\n" + n + " unmatched " + what + " were dropped from the journal")
         .orElse("");
   }
 

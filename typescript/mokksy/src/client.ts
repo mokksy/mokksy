@@ -447,13 +447,29 @@ export class MokksyClient implements StubAdmin {
 
   /**
    * Also fails if the journal dropped unmatched requests to keep within its limits. Unmatched WebSocket messages are
-   * not counted: use `verify` of the message stub.
+   * not counted: use `verifyNoUnexpectedMessages`.
    */
   async verifyNoUnexpectedRequests(): Promise<void> {
     const { entries: unmatched, note } = await this.unmatchedWithNote();
     if (note || unmatched.length) {
       const message = `Unexpected requests:\n${describeMisses(unmatched)}${note}`;
       throw new AssertionError({ message, actual: unmatched.length, expected: 0, operator: "verifyNoUnexpectedRequests" });
+    }
+  }
+
+  /**
+   * Fails if a WebSocket message matched no stub, listing each with its text and the conditions its closest stub
+   * failed; also fails if the journal dropped unmatched messages to keep within its limits.
+   *
+   * ```ts
+   * await mokksy.verifyNoUnexpectedMessages();
+   * ```
+   */
+  async verifyNoUnexpectedMessages(): Promise<void> {
+    const { entries: unmatched, note } = await this.#journalPage("unmatched/messages", undefined, undefined, "messages");
+    if (note || unmatched.length) {
+      const message = `Unexpected messages:\n${describeMisses(unmatched)}${note}`;
+      throw new AssertionError({ message, actual: unmatched.length, expected: 0, operator: "verifyNoUnexpectedMessages" });
     }
   }
 
@@ -475,13 +491,13 @@ export class MokksyClient implements StubAdmin {
   }
 
   /** The entries, and a note on the unmatched ones the journal dropped, as the server reports on `/unmatched`. */
-  async #journalPage(endpoint: string, stubId?: string, signal?: AbortSignal): Promise<{ entries: RecordedRequest[]; note: string }> {
+  async #journalPage(endpoint: string, stubId?: string, signal?: AbortSignal, what = "requests"): Promise<{ entries: RecordedRequest[]; note: string }> {
     const filter = stubId === undefined ? "" : `?stub=${encodeURIComponent(stubId)}`;
     const r = await this.#send("GET", `/__mokksy/${endpoint}${filter}`, undefined, signal);
     if (!r.ok) throw new Error(`Cannot read ${endpoint}: ${r.status} ${await r.text()}`);
     const entries = ((await r.json()) as WireJournalEntry[]).map((wire) => new RecordedRequest(wire));
     const dropped = r.headers.get("mokksy-journal-dropped-unmatched");
-    return { entries, note: dropped ? `\n${dropped} unmatched requests were dropped from the journal` : "" };
+    return { entries, note: dropped ? `\n${dropped} unmatched ${what} were dropped from the journal` : "" };
   }
 
   #send(method: string, path: string, body?: object, signal?: AbortSignal): Promise<Response> {

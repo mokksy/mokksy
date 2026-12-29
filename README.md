@@ -197,7 +197,8 @@ headers, query and scope, with the message as body, so matchers, `priority` and 
 ```
 
 HTTP requests never match these stubs. A matched message counts in the stub's `matchCount`; every message is a
-`received` event, and one that no stub matches gets no reply. More than 32 replies waiting, ones without steps included, closes the
+`received` event, and one that no stub matches gets no reply; `verifyNoUnexpectedMessages()` fails on those
+(`GET /__mokksy/unmatched/messages`). More than 32 replies waiting, ones without steps included, closes the
 socket with `1008`.
 
 The Java, Kotlin, TypeScript and Python clients register these stubs and drive an open socket (Java shown):
