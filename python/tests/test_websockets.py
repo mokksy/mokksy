@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -8,7 +9,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import ClientConnection, connect
 from websockets.typing import Subprotocol
 
-from mokksy import EventQuery, MokksyClient, MokksyError, StreamScript
+from mokksy import EventQuery, MessageEvent, MokksyClient, MokksyError, StreamScript, WebSocketConnection
 
 
 @pytest.fixture
@@ -224,3 +225,14 @@ def test_http_only_features_fail(mokksy: MokksyClient, path: str) -> None:
         mokksy.web_socket_message(path).reply_messages(error)
     with pytest.raises(NotImplementedError):
         mokksy.web_socket_message(path).reply_error(500, "x", "text/plain")
+
+
+def test_await_message_rejects_a_chunk_without_a_websocket_handshake() -> None:
+    # [CLIENT-85, CLIENT-89]
+    chunk = Mock(spec=MessageEvent, seq=2, handshake=None)
+    admin = Mock()
+    admin.await_event.return_value = chunk
+    connection = WebSocketConnection(admin, "websocket")
+
+    with pytest.raises(MokksyError, match="The server returned a message without a WebSocket handshake for websocket"):
+        connection.await_message()

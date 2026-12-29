@@ -105,7 +105,11 @@ export class WebSocketConnection {
 
   /** Returns the next message with the handshake metadata, sharing the cursor with {@link awaitMessageEvent}. */
   async awaitMessage(timeout = DEFAULT_AWAIT): Promise<RecordedRequest> {
-    return (await this.awaitMessageEvent(timeout)).handshake!;
+    const { handshake } = await this.awaitMessageEvent(timeout);
+    if (handshake === null) {
+      throw new Error(`The server returned a message without a WebSocket handshake for ${this.id}`);
+    }
+    return handshake;
   }
 
   /**
