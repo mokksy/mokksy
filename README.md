@@ -217,6 +217,22 @@ reply.verify(1);
 connection.close(1000, "done");
 ```
 
+## Events
+
+Every request, reply, WebSocket message and webhook is an event in one journal, with one order. All four clients can
+wait for events of different kinds in order (Java shown):
+
+```java
+var events = mokksy.awaitOrder(Duration.ofSeconds(5),
+    EventQuery.request("/payments"),
+    EventQuery.webhook(),
+    EventQuery.webhookReply().status(200));
+```
+
+Other events may come between. A `response` means the reply was handed to the HTTP library, not that the client got
+it. Reply bodies and stream `chunk`s are kept only with `recordResponse(true)` on the stub or
+`MOKKSY_JOURNAL_RESPONSES=true` on the server.
+
 ## How it works
 
 The mock engine is one standalone Rust binary, `mokksy`. Your SDK sends requests to its mock endpoints. Your test
