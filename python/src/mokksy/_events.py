@@ -105,7 +105,7 @@ class Event:
         e = event_from_wire(wire)
         # an unknown type reads as a request, which would lose the fields of its own
         own = e if kind in _EVENT_CLASSES else SimpleNamespace(**wire)
-        dropped = getattr(own, "body_dropped", None)
+        dropped = wire.get("bodyDropped")
         return _EVENT_CLASSES.get(kind, Event)(
             seq=e.seq,
             type=kind,

@@ -244,3 +244,20 @@ test("a webhook reply keeps the webhook as its request", () => scoped(async (mok
   assert.equal(reply.request.path, reply.path);
   assert.ok(reply.path.endsWith(ship), reply.path);
 }));
+
+test("the queries of an order share one timeout", async () => {
+  // [CLIENT-91]
+  const event = { seq: 9, exchange: 9, type: "request", method: "POST", path: "/p", headers: {}, timestampMs: 1, body: null };
+  const slow = createServer((request, response) => {
+    request.resume();
+    setTimeout(() => response.writeHead(200, { "mokksy-journal-last-seq": "9" }).end(JSON.stringify([event])), 700);
+  });
+  await once(slow.listen(0, "127.0.0.1"), "listening");
+  try {
+    const mokksy = new MokksyClient(`http://127.0.0.1:${(slow.address() as AddressInfo).port}`);
+    await assert.rejects(mokksy.awaitOrder([EventQuery.any(), EventQuery.any()], 100), AssertionError);
+  } finally {
+    slow.closeAllConnections();
+    slow.close();
+  }
+});

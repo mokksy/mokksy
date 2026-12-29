@@ -95,9 +95,10 @@ impl Recorder {
         }
     }
 
-    /// Records `close`, once.
+    /// Records `close`, once; a reply short of its `content-length` is aborted whatever ended it.
     pub fn end(&mut self, aborted: bool) {
         if !std::mem::replace(&mut self.ended, true) {
+            let aborted = aborted || self.length.is_some_and(|length| self.sent < length);
             let event = StreamEvent::Close { status: None, aborted };
             let kind = EventKind::Stream { stream: self.stream.clone(), event };
             self.reply.record(kind, RequestBody::default(), None);
@@ -108,7 +109,6 @@ impl Recorder {
 impl Drop for Recorder {
     fn drop(&mut self) {
         // the library stops reading once it has the `content-length`, which is not an abort
-        let complete = self.length.is_some_and(|length| self.sent >= length);
-        self.end(!complete);
+        self.end(self.length.is_none_or(|length| self.sent < length));
     }
 }

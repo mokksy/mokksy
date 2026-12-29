@@ -106,6 +106,9 @@ async fn a_close_says_whether_the_stream_was_aborted() {
     s.stub(json!({"path": "/ab", "respond": {"kind": "stream", "steps": [step, {"action": "abort"}]}})).await;
     s.stub(json!({"path": "/gone", "respond": {"kind": "stream", "chunkDelayMs": 60_000, "steps": [step, step]}}))
         .await;
+    s.stub(json!({"path": "/short", "respond": {"kind": "stream", "framing": "raw",
+        "headers": {"content-length": "9"}, "steps": [{"action": "chunk", "data": "abc"}]}}))
+        .await;
     let length = json!({"content-length": "9"});
     s.stub(json!({"path": "/cut", "respond": {"kind": "stream", "framing": "raw", "headers": length,
         "steps": [{"action": "chunk", "data": "123456789"}]}}))
@@ -116,8 +119,9 @@ async fn a_close_says_whether_the_stream_was_aborted() {
     gone.chunk().await.unwrap();
     drop(gone);
     assert_eq!(s.get("/cut").await.text().await.unwrap(), "123456789");
+    assert!(s.get("/short").await.text().await.is_err());
 
-    for (path, aborted) in [("/ab", true), ("/gone", true), ("/cut", false)] {
+    for (path, aborted) in [("/ab", true), ("/gone", true), ("/cut", false), ("/short", true)] {
         let close = s.awaited(json!({"path": path, "type": "close"}), 1).await;
         assert_eq!(close[0]["aborted"], aborted, "{path}");
     }

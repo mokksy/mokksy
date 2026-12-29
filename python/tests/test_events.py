@@ -140,17 +140,18 @@ def test_a_webhook_reply_keeps_the_webhook_as_its_request(mokksy: MokksyClient, 
     assert reply.path.endswith(ship)
 
 
-def test_an_event_of_an_unknown_type_is_a_plain_event() -> None:
+@pytest.mark.parametrize("dropped", ["notRecorded", "tooLarge"])
+def test_an_event_of_an_unknown_type_is_a_plain_event(dropped: str) -> None:
     # [CLIENT-89]
     wire: dict[str, object] = {
         "seq": 2, "exchange": 1, "type": "later", "method": "GET", "path": "/p", "headers": {},
-        "timestampMs": 1, "body": None, "stream": "s-1", "status": 7,
+        "timestampMs": 1, "body": None, "stream": "s-1", "status": 7, "bodyDropped": dropped,
     }  # fmt: skip
 
     event = Event.from_wire(wire)
 
     assert type(event) is Event
-    assert (event.stream, event.status, event.request) == ("s-1", 7, None)
+    assert (event.stream, event.status, event.body_dropped, event.request) == ("s-1", 7, dropped, None)
 
 
 def test_a_streamed_reply_has_chunks_and_an_end(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
@@ -187,6 +188,42 @@ def test_await_order_waits_for_each_query_in_turn(mokksy: MokksyClient, paths: t
     assert [(e.type, e.path) for e in events] == [("request", pay), ("response", pay), ("request", ship)]
     with pytest.raises(AssertionError, match=f"No event request {pay} after #"):
         mokksy.await_order(EventQuery.request(ship), EventQuery.request(pay), timeout=0.1)
+
+
+def test_the_queries_of_an_order_share_one_timeout() -> None:
+    # [CLIENT-91]
+    event: dict[str, object] = {"seq": 9, "exchange": 9, "type": "request", "method": "POST", "path": "/p", "headers": {},
+             "timestampMs": 1, "body": None}  # fmt: skip
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.reply({"status": "ok"})
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["content-length"]))
+            time.sleep(0.7)
+            self.reply([event])
+
+        def reply(self, value: object) -> None:
+            body = json.dumps(value).encode()
+            self.send_response(200)
+            self.send_header("mokksy-journal-last-seq", "9")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            with contextlib.suppress(OSError):
+                self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with MokksyClient(f"http://127.0.0.1:{server.server_port}") as client, pytest.raises(AssertionError):
+            client.await_order(EventQuery.any(), EventQuery.any(), timeout=0.1)
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_an_order_not_found_after_a_drop_is_unknown() -> None:

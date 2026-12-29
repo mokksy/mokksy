@@ -337,7 +337,8 @@ class MokksyClient:
         matched: list[Event] = []
         for query in queries:
             seq = matched[-1].seq if matched else 0
-            left = max(0.0, deadline - time.monotonic())
+            # negative once over: the requests of all queries share the one second of grace
+            left = deadline - time.monotonic()
             next_query = query.after_position(max(seq, query.after_seq))
             if timeout:
                 events, note = self._poll(next_query, 1, left, stop_on_drop=False)

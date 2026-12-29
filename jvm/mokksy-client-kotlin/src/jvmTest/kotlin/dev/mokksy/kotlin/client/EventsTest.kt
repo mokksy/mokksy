@@ -188,6 +188,35 @@ internal class EventsTest {
     }
 
     @Test
+    suspend fun `the queries of an order share one timeout`() {
+        // [CLIENT-91]
+        val slow = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        slow.createContext("/") { exchange ->
+            var body = "[]"
+            if (exchange.requestURI.path == "/__mokksy/events/query") {
+                Thread.sleep(700)
+                body = """[{"seq":9,"exchange":9,"type":"request","method":"POST","path":"/p","headers":{},""" +
+                    """"timestampMs":1,"body":null}]"""
+                exchange.responseHeaders.add("Mokksy-Journal-Last-Seq", "9")
+            }
+            val bytes = body.toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.write(bytes)
+            exchange.close()
+        }
+        slow.start()
+        try {
+            MokksyServer.connect("http://127.0.0.1:${slow.address.port}").use { client ->
+                shouldThrow<AssertionError> {
+                    client.awaitOrder(EventQuery.any(), EventQuery.any(), timeout = 100.milliseconds)
+                }
+            }
+        } finally {
+            slow.stop(0)
+        }
+    }
+
+    @Test
     suspend fun `an order not found after a drop is unknown`() {
         // [CLIENT-91]
         withEventsServer(stalls = false) { client ->

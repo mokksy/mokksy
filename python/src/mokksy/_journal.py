@@ -34,7 +34,11 @@ _MODELS: dict[str, type[EventBase]] = {
 
 def event_from_wire(wire: Mapping[str, object]) -> EventBase:
     """The journal entry as the generated model of its `type`; an unknown type reads as a request."""
-    return _from_wire(_MODELS.get(str(wire.get("type")), RequestEvent), wire)
+    model = _MODELS.get(str(wire.get("type")))
+    if model is None:
+        # why a body is missing may be a value a request cannot have
+        return _from_wire(RequestEvent, {key: value for key, value in wire.items() if key != "bodyDropped"})
+    return _from_wire(model, wire)
 
 
 @dataclass(frozen=True)

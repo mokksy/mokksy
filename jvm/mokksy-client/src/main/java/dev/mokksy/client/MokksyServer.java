@@ -414,7 +414,8 @@ public final class MokksyServer implements Server {
     var matched = new ArrayList<Event>();
     long seq = 0;
     for (var query : queries) {
-      var left = Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
+      // negative once over: the requests of all queries share the one second of grace
+      var left = Duration.ofNanos(deadline - System.nanoTime());
       var next = query.after(Math.max(seq, query.afterSeq()));
       // not waiting: the request gets the client's usual time, not that of an elapsed wait
       var found = timeout.isZero() ? queryEvents(next, next.afterSeq(), 1, null) : poll(next, 1, left, false);

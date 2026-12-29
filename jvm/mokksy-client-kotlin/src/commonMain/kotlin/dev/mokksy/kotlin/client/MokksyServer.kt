@@ -382,7 +382,8 @@ public class MokksyServer private constructor(
         val matched = mutableListOf<Event>()
         for (query in queries) {
             val seq = matched.lastOrNull()?.seq ?: 0L
-            val left = (timeout - start.elapsedNow()).coerceAtLeast(Duration.ZERO)
+            // negative once over: the requests of all queries share the one second of grace
+            val left = timeout - start.elapsedNow()
             val next = query.after(maxOf(seq, query.afterSeq))
             // not waiting: the request gets the client's usual time, not that of an elapsed wait
             val found =
