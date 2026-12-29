@@ -81,7 +81,7 @@ internal class JournalTest {
             server.baseUrl() shouldEndWith "/${scope.shouldNotBeNull()}"
             matchedStub shouldBe stub.id
             closestStub.shouldBeNull()
-            receivedAtMs.shouldBePositive()
+            timestampMs.shouldBePositive()
         }
         server.requests().map { it.matchedStub } shouldContainExactly listOf(stub.id)
     }

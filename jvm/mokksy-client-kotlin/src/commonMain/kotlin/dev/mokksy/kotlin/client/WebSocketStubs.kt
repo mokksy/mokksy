@@ -135,16 +135,16 @@ public class WebSocketConnection internal constructor(
 
     /**
      * The next message the client sent on this connection that this function has not returned yet, waiting for it.
-     * Its [RecordedRequest.body] is the message; read a binary one with [RecordedRequest.bodyBytes]. Messages the
+     * Its [Event.body] is the message; read a binary one with [Event.bodyBytes]. Messages the
      * journal dropped to keep within its limits are skipped.
      * Make one call at a time on a connection: overlapping calls return the same message.
      *
      * @throws AssertionError listing the latest events when the timeout passes
      */
-    public suspend fun awaitMessage(timeout: Duration = DEFAULT_AWAIT): RecordedRequest {
-        val event = server.awaitEvent(EventQuery.received(id, lastMessage), timeout)
+    public suspend fun awaitMessage(timeout: Duration = DEFAULT_AWAIT): MessageEvent {
+        val event = server.awaitEvent(EventQuery.messageReceived().stream(id).after(lastMessage), timeout)
         lastMessage = event.seq
-        return event.request
+        return event
     }
 
     private suspend fun command(

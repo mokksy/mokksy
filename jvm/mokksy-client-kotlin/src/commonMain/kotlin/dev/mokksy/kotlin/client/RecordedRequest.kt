@@ -58,7 +58,7 @@ public class RecordedRequest internal constructor(
         }
 
     /** When the server received the request, in milliseconds since the Unix epoch. */
-    public val receivedAtMs: Long = wire.getValue("receivedAtMs").jsonPrimitive.long
+    public val timestampMs: Long = wire.getValue("timestampMs").jsonPrimitive.long
 
     /** Whether a WebSocket message was a binary frame rather than a text one; `null` for anything else. */
     public val binary: Boolean? = (wire["binary"] as? JsonPrimitive)?.booleanOrNull
