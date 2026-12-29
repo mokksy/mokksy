@@ -2,7 +2,9 @@
 //! a stub id stays reserved while journal history references it, and a match is journaled
 //! before the stubs lock is released, so ids cannot be reused between matching and recording.
 //! Lock order is always stubs, then journal.
-use crate::journal::{ClosestStub, Event, EventFilter, EventKind, Events, Journal, JournalLimits, StreamEvent};
+use crate::journal::{
+    ClosestStub, Event, EventFilter, EventKind, Events, Journal, JournalLimits, PendingReply, StreamEvent,
+};
 use crate::matching;
 use crate::request::{Request, ScopeFilter};
 use crate::store::StubStore;
@@ -78,6 +80,12 @@ impl Engine {
         found
             .map(|found| Found { exchange: exchange.unwrap_or(seq), ..found })
             .ok_or(Miss { closest: miss, exchange: exchange.unwrap_or(seq) })
+    }
+
+    /// Keeps a scope's reset position until the HTTP reply is sent or dropped.
+    /// Call while establishing the request's journal entry, before a reset can clear it.
+    pub fn pending_reply(&self, scope: Option<String>) -> PendingReply {
+        self.journal.pending_reply(scope)
     }
 
     /// Journals, as unmatched, a request whose body was over the size limit and was not kept.

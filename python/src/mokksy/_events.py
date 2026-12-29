@@ -124,7 +124,11 @@ class Event:
     def __str__(self) -> str:
         r = self._data
         status = "" if self.status is None else f" {self.status}"
-        return f"#{self.seq} {self.type} {r.method} {r.path}{f'?{r.query}' if r.query else ''}{status}"
+        stream = f" stream={self.stream}" if self.stream is not None else ""
+        return (
+            f"#{self.seq} {self.type} {r.method} {r.path}{f'?{r.query}' if r.query else ''}{status}"
+            f" exchange=#{self.exchange}{stream}"
+        )
 
 
 class RequestEvent(Event):

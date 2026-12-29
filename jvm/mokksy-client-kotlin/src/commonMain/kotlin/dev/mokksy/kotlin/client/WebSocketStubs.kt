@@ -133,6 +133,10 @@ public class WebSocketConnection internal constructor(
         command("abort") {}
     }
 
+    /** Returns the next message with the handshake metadata, sharing the cursor with [awaitMessageEvent]. */
+    public suspend fun awaitMessage(timeout: Duration = DEFAULT_AWAIT): RecordedRequest =
+        awaitMessageEvent(timeout).data
+
     /**
      * The next message the client sent on this connection that this function has not returned yet, waiting for it.
      * Its [Event.body] is the message; read a binary one with [Event.bodyBytes]. Messages the
@@ -141,7 +145,7 @@ public class WebSocketConnection internal constructor(
      *
      * @throws AssertionError listing the latest events when the timeout passes
      */
-    public suspend fun awaitMessage(timeout: Duration = DEFAULT_AWAIT): MessageEvent {
+    public suspend fun awaitMessageEvent(timeout: Duration = DEFAULT_AWAIT): MessageEvent {
         val event = server.awaitEvent(EventQuery.messageReceived().stream(id).after(lastMessage), timeout)
         lastMessage = event.seq
         return event

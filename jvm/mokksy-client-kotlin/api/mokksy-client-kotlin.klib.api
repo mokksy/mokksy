@@ -649,7 +649,8 @@ final class dev.mokksy.kotlin.client/WebSocketConnection { // dev.mokksy.kotlin.
         final fun <get-id>(): kotlin/String // dev.mokksy.kotlin.client/WebSocketConnection.id.<get-id>|<get-id>(){}[0]
 
     final suspend fun abort() // dev.mokksy.kotlin.client/WebSocketConnection.abort|abort(){}[0]
-    final suspend fun awaitMessage(kotlin.time/Duration = ...): dev.mokksy.kotlin.client/MessageEvent // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessage|awaitMessage(kotlin.time.Duration){}[0]
+    final suspend fun awaitMessage(kotlin.time/Duration = ...): dev.mokksy.kotlin.client/RecordedRequest // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessage|awaitMessage(kotlin.time.Duration){}[0]
+    final suspend fun awaitMessageEvent(kotlin.time/Duration = ...): dev.mokksy.kotlin.client/MessageEvent // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessageEvent|awaitMessageEvent(kotlin.time.Duration){}[0]
     final suspend fun close(kotlin/Int? = ..., kotlin/String? = ...) // dev.mokksy.kotlin.client/WebSocketConnection.close|close(kotlin.Int?;kotlin.String?){}[0]
     final suspend fun send(kotlin/String): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/WebSocketConnection.send|send(kotlin.String){}[0]
     final suspend fun sendBytes(kotlin/ByteArray): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/WebSocketConnection.sendBytes|sendBytes(kotlin.ByteArray){}[0]

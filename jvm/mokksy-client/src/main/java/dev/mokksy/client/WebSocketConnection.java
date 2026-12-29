@@ -53,8 +53,18 @@ public final class WebSocketConnection {
   }
 
   /** As {@link #awaitMessage(Duration)}, waiting up to 5 seconds. */
-  public MessageEvent awaitMessage() {
+  public RecordedRequest awaitMessage() {
     return awaitMessage(MokksyServer.DEFAULT_AWAIT);
+  }
+
+  /** As {@link #awaitMessageEvent(Duration)}, waiting up to 5 seconds. */
+  public MessageEvent awaitMessageEvent() {
+    return awaitMessageEvent(MokksyServer.DEFAULT_AWAIT);
+  }
+
+  /** Returns the next message with the handshake metadata, using the same cursor as {@link #awaitMessageEvent}. */
+  public RecordedRequest awaitMessage(Duration timeout) {
+    return awaitMessageEvent(timeout).data;
   }
 
   /**
@@ -65,7 +75,7 @@ public final class WebSocketConnection {
    *
    * @throws AssertionError listing the latest events when the timeout passes
    */
-  public MessageEvent awaitMessage(Duration timeout) {
+  public MessageEvent awaitMessageEvent(Duration timeout) {
     var event = server.awaitEvent(EventQuery.messageReceived().stream(id).after(lastMessage), timeout);
     lastMessage = event.seq();
     return event;

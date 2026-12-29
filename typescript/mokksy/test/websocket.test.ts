@@ -136,7 +136,7 @@ test("unexpected messages fail verification", () => scoped(async (mokksy, path) 
 }));
 
 test("a connection sends and awaits messages in order", () => scoped(async (mokksy, path) => {
-  // [CLIENT-85, CLIENT-86]
+  // [CLIENT-80, CLIENT-85, CLIENT-86]
   await mokksy.webSocket(path).replyWebSocket();
   const client = connect(mokksy, path);
   await client.opened;
@@ -147,14 +147,15 @@ test("a connection sends and awaits messages in order", () => scoped(async (mokk
   const text = await connection.awaitMessage(5_000);
   assert.equal(text.body("/n"), 1);
   assert.equal(text.binary, false);
-  const binary = await connection.awaitMessage();
+  const binary = await connection.awaitMessageEvent();
   assert.deepEqual(binary.bodyBytes(), new Uint8Array([0, 255]));
   assert.equal(binary.binary, true);
   assert.equal(binary.handshake?.path, binary.path);
   // the handshake request and `open` have no frame
   assert.deepEqual((await mokksy.events(EventQuery.any())).map((e) => e.binary), [null, null, false, true]);
   await assert.rejects(connection.awaitMessage(100),
-    (e: Error) => e instanceof AssertionError && e.message.includes(`received on ${connection.id}`));
+    (e: Error) => e instanceof AssertionError && e.message.includes(`received on ${connection.id}`)
+      && e.message.includes(`exchange=#${binary.exchange} stream=${connection.id}`));
 
   await (await connection.send("hi")).sendBytes(bytes("raw"));
   await connection.close(4002, "bye");

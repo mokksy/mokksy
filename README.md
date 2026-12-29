@@ -219,6 +219,9 @@ connection.close(1000, "done");
 
 ## Events
 
+Use `awaitMessageEvent()` (Python `await_message_event()`) to read a WebSocket message with its stream and exchange IDs.
+It shares the cursor with `awaitMessage()`.
+
 Every request, reply, WebSocket message and webhook is an event in one journal, with one order. All four clients can
 wait for events of different kinds in order (Java shown):
 

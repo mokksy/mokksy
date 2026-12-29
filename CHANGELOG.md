@@ -13,9 +13,9 @@
   `Engine::record_event` takes an optional stub, the `exchange` and why a body is missing, and `Engine::serve` fails
   with a `Miss`.
 - All clients: `Event` no longer always has a request: `request` is `null` (Python `None`) except on `request`,
-  `webhook` and `webhookReply` events. `EventQuery` is generic over the events it returns, and `awaitMessage` returns a
-  `MessageEvent` instead of a `RecordedRequest` (`body`, `bodyBytes` and `binary` are unchanged; the handshake is
-  `handshake`).
+  `webhook` and `webhookReply` events. `EventQuery` is generic over the events it returns.
+- All clients: `awaitMessageEvent` returns a typed WebSocket message with its stream and exchange IDs and
+  shares its cursor with `awaitMessage`.
 - The journal now records a `response` for every reply, so `events` queries without a `type` or `path` return more
   entries, and `MOKKSY_JOURNAL_MAX_ENTRIES` defaults to 200000.
   `MOKKSY_JOURNAL_MAX_BYTES` now also counts about 500 bytes per entry, so the default 64 MiB holds some 50000 small

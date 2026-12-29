@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from typing import NoReturn, Protocol, Self
 
 from mokksy._events import DEFAULT_AWAIT, Event, EventQuery, MessageEvent, received_query
+from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
 from mokksy._streams import NO_DATA, Absent, StreamScript, close_fields
 from mokksy._stub import RegisteredStub, Stub, StubAdmin
@@ -122,7 +123,13 @@ class WebSocketConnection:
         """Drops the connection without a close frame."""
         self._admin.stream_command(self._id, "abort")
 
-    def await_message(self, timeout: float = DEFAULT_AWAIT) -> MessageEvent:
+    def await_message(self, timeout: float = DEFAULT_AWAIT) -> RecordedRequest:
+        """Returns the next message with the handshake metadata, sharing the cursor with `await_message_event`."""
+        message = self.await_message_event(timeout).handshake
+        assert message is not None
+        return message
+
+    def await_message_event(self, timeout: float = DEFAULT_AWAIT) -> MessageEvent:
         """The next message the client sent on this connection that this method has not returned yet, waiting up to
         `timeout` seconds for it.
         Make one call at a time on a connection: overlapping calls return the same message.

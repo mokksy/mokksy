@@ -226,23 +226,26 @@ class WebSocketTest {
 
   @Test
   void connectionSendsAndAwaitsMessagesInOrder() throws Exception {
-    // [CLIENT-85, CLIENT-86]
+    // [CLIENT-80, CLIENT-85, CLIENT-86]
     mokksy.webSocket(path).replyWebSocket();
     var client = connect();
     client.send("{\"n\":1}");
     client.socket.sendBinary(ByteBuffer.wrap(new byte[] {0, -1}), true).join();
     var connection = mokksy.awaitWebSocket(path, WAIT);
 
-    var text = connection.awaitMessage(WAIT);
+    RecordedRequest text = connection.awaitMessage(WAIT);
     assertThat(text.body("/n")).isEqualTo("1");
     assertThat(text.binary()).isFalse();
-    var binary = connection.awaitMessage();
+    var binary = connection.awaitMessageEvent();
     assertThat(binary.bodyBytes()).containsExactly(0, -1);
     assertThat(binary.binary()).isTrue();
     assertThat(binary.handshake().path()).isEqualTo(binary.path());
+    assertThat(binary.stream()).isEqualTo(connection.id());
     // the handshake request and `open` have no frame
     assertThat(mokksy.events(EventQuery.any())).extracting(Event::binary).containsExactly(null, null, false, true);
-    assertThatThrownBy(() -> connection.awaitMessage(Duration.ofMillis(100))).isInstanceOf(AssertionError.class);
+    assertThatThrownBy(() -> connection.awaitMessage(Duration.ofMillis(100)))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("exchange=#" + binary.exchange() + " stream=" + connection.id());
 
     connection.send("hi").sendBytes("raw".getBytes(StandardCharsets.UTF_8)).close(4002, "bye");
     assertThat(client.next()).isEqualTo("text:hi");

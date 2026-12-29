@@ -140,7 +140,7 @@ def test_unexpected_messages_fail_verification(mokksy: MokksyClient, path: str, 
 
 
 def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyClient, path: str, sockets: ExitStack) -> None:
-    # [CLIENT-85, CLIENT-86]
+    # [CLIENT-80, CLIENT-85, CLIENT-86]
     mokksy.web_socket(path).reply_web_socket()
     socket = open_socket(mokksy, path, sockets)
     socket.send('{"n":1}')
@@ -150,13 +150,14 @@ def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyClient, pat
     text = connection.await_message(5)
     assert text.body("/n") == 1
     assert text.binary is False
-    binary = connection.await_message()
+    binary = connection.await_message_event()
     assert binary.body_bytes() == bytes([0, 255])
     assert binary.binary is True
     # the handshake request and `open` have no frame
     assert [e.binary for e in mokksy.events(EventQuery.any())] == [None, None, False, True]
-    with pytest.raises(AssertionError, match=f"received on {connection.id}"):
+    with pytest.raises(AssertionError, match=f"received on {connection.id}") as failure:
         connection.await_message(0.1)
+    assert f"exchange=#{binary.exchange} stream={connection.id}" in str(failure.value)
 
     connection.send("hi").send_bytes(b"raw").close(4002, "bye")
     assert frame(socket) == "hi"
