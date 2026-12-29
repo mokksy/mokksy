@@ -4,76 +4,50 @@
 
 ### Breaking changes
 
-- Admin API: journal entries are `Event` variants (`RequestEvent`, `WebhookReplyEvent`, `MessageEvent`,
-  `ConnectionEvent`, `ResponseEvent`, `ChunkEvent`) instead of `JournalEntry`, and `receivedAtMs` is now `timestampMs`. Every entry has `exchange`,
-  the `seq` of the request, handshake or webhook that began it; WebSocket `close` entries have `aborted`.
-- All clients: `RecordedRequest.receivedAtMs` is now `timestampMs` (Python `timestamp_ms`).
-- Rust: `JournalEntry` is now `Event`; `Engine::serve_message` takes the handshake's `exchange`,
-  `SocketEvent` is now `StreamEvent` (`EventKind::Stream`), its `Close` is `{ status, aborted }`,
-  `Engine::record_event` takes an optional stub, the `exchange` and why a body is missing, and `Engine::serve` fails
-  with a `Miss`.
-- All clients: `Event` no longer always has a request: `request` is `null` (Python `None`) except on `request`,
-  `webhook` and `webhookReply` events. `EventQuery` is generic over the events it returns.
-- All clients: `awaitMessageEvent` returns a typed WebSocket message with its stream and exchange IDs and
-  shares its cursor with `awaitMessage`.
-- The journal now records a `response` for every reply, so `events` queries without a `type` or `path` return more
-  entries, and `MOKKSY_JOURNAL_MAX_ENTRIES` defaults to 200000.
-  `MOKKSY_JOURNAL_MAX_BYTES` now also counts about 500 bytes per entry, so the default 64 MiB holds some 50000 small
-  requests with their responses.
-
-
-### Changed
-
-- Server: the request journal is now bounded, by default to 200000 entries and 64 MiB (or 16 times the body limit).
-  The oldest entries are dropped, so `requests()` can be shorter than a stub's match count, which stays exact.
-  `verifyNoUnexpectedRequests` fails in every client when unmatched entries were dropped. Match counters are kept
-  until the journal is cleared, so a long-lived server should still reset it.
+- **Journal API.** The OpenAPI `JournalEntry` schema is now `Event`. Rename `receivedAtMs` to `timestampMs`
+  in wire readers and on `RecordedRequest` (Python `timestamp_ms`).
+- **Client events.** `EventQuery` is generic over the event it selects. Only request, webhook, and webhook reply
+  events expose `Event.request`. Use `body` or `bodyBytes` for payloads and `handshake` for WebSocket handshake
+  metadata. Use `EventQuery.request` or `requests()` for request-only checks.
+- **Rust extensions.** `JournalEntry` becomes `Event`. `EventKind::Stream` uses `StreamEvent` with
+  `Close { status, aborted }`. Use `Engine::record_event` in place of `record_webhook` and pass the optional
+  stub, exchange, and body omission reason. `Engine::serve` returns a `Miss` on failure, and
+  `Engine::serve_message` takes the handshake's exchange. `command_of` returns a `Step` in place of `Command`.
 
 ### Added
 
-- All clients: typed events (`RequestEvent`, `ResponseEvent`, `WebhookReplyEvent`, `MessageEvent`,
-  `ConnectionEvent`), queries for them (`response`, `messageReceived`, `messageSent`, `streamChunk`,
-  `connectionOpened`, `connectionClosed`, `webhook`, `webhookReply`) narrowed by `path`, `stream`, `exchange` and
-  `status`, `awaitOrder` to wait for events in order, and `recordResponse` on stub builders.
-- Server: every reply is journaled as a `response` with its status; a streamed one also records `close`, with
-  `aborted`. `recordResponse` on a stub, or `MOKKSY_JOURNAL_RESPONSES=true`, keeps reply bodies and records each frame
-  as a `chunk`. `events/query` filters by `exchange` and `status`. A reset stops late replies from being recorded.
-- Server: `kind: "websocket"` stubs accept a WebSocket upgrade (`426` otherwise), play their `open` steps (text and
-  binary frames, delays, `close` with code and reason, `abort`) and take live commands through `/__mokksy/streams`.
-  The connection is journaled as `open`, `received`, `sent` and `close` events, which `events/query` filters by
-  `stream`. `received` and `sent` entries say in `binary` whether the frame was text or binary, exposed as `binary`
-  on the events and recorded requests of all four clients. `sent` is recorded once the write succeeds, so await it: a
-  client may get the message a moment before the event is visible, and its answer's `received` may come first.
-- Server: at most 10000 live commands, with payloads of 16 times `MOKKSY_MAX_BODY_BYTES`, wait for one live stream or WebSocket;
-  more are refused (`429`, or an `error` message on `/__mokksy/streams/{id}/ws`).
-- Server: `kind: "websocketMessage"` stubs match each message like a request and play their `steps` in reply; matched
-  messages count in the stub's `matchCount`. A reply plays before any live command sent after its message's
-  `received` event. More than 32 pending replies close the socket with `1008`.
-- Rust: `Plan::Socket`, `Step::Close` and a `binary` flag on `Step::Chunk`; `command_of` returns a `Step`, replacing
-  `Command`; `Engine::record_webhook` is now `record_event`.
-- Rust: `Plan::Reply` (an extension kind returns it to answer WebSocket messages), `Engine::serve_message`,
-  `Engine::register_reserving`, `SocketEvent::Received` and `Sent` (both with `binary`), `Stub::replies_to_messages` and `Request::stream`, the connection id of a WebSocket message.
-- Server: a stub's `then` list sends HTTP webhooks after it matches, recorded as `webhook` and `webhookReply` events,
-  which `EventQuery.any()` includes. Only loopback hosts and those in `MOKKSY_WEBHOOK_HOSTS` are accepted.
-- Server: `POST /__mokksy/events/query` returns journal entries in order, filtered by path, stub, `afterSeq` and body
-  matchers, with `limit`, a total count and a `Mokksy-Journal-Last-Seq` cursor. Every entry, also in `/requests` and `/unmatched`, has a `seq` and a `type`.
-- All four clients: `verifyNoUnexpectedMessages()` fails on WebSocket messages that matched no stub, listing them
-  (`GET /__mokksy/unmatched/messages`).
-- Java and Kotlin clients: `webSocket(path)` with `onOpen`, `delayBetweenChunks`, `replyHeader` and `replyWebSocket`, `webSocketMessage(path)` with
-  `replyMessages`, `StreamScript.chunkBytes` and `close`, `awaitWebSocket(path, timeout)` with `send`, `sendBytes`,
-  `close`, `abort` and `awaitMessage`, and `RecordedRequest.bodyBytes()`.
-- TypeScript and Python clients: the same WebSocket API (`webSocket`/`web_socket`, `webSocketMessage`/`web_socket_message`,
-  `awaitWebSocket`/`await_web_socket`, `chunkBytes`/`chunk_bytes`, `close`, `bodyBytes()`/`body_bytes()`).
-- Server: `requests?stub=` of a `websocketMessage` stub lists the messages it matched, and `unmatched?stub=` the
-  messages that came closest, so `requests()` and verification failures cover messages.
-- Every client: `events`, `awaitEvent`, `awaitEvents`, `verifyEvents`, `verifyNoEvents` and `verifyOrder` with
-  `EventQuery` (including `where` with your own predicate), and `RegisteredStub.awaitRequests`. Waits default to
-  5 seconds. Python uses snake_case names and seconds.
-- Server: `MOKKSY_JOURNAL_MAX_ENTRIES` and `MOKKSY_JOURNAL_MAX_BYTES` set the journal limits.
-- Server: `GET /__mokksy/unmatched` reports dropped entries in `Mokksy-Journal-Dropped-Unmatched`.
-- Server: `GET /__mokksy/openapi.yaml` returns the admin API's OpenAPI document,
-  `rust/crates/mokksy-client/openapi.yaml`, which gained tags and fuller descriptions.
-- Rust: `mokksy::app_with_journal_limits`, `mokksy::JournalLimits` and `Engine::with_journal_limits`.
+- **Unified event journal.** Query HTTP requests and replies, stream lifecycle events, WebSocket traffic, and webhooks
+  in sequence order. An exchange ID ties each event to its originating request, handshake, or webhook. The
+  `/__mokksy/events/query` endpoint supports type, path, stub, exchange, stream, status, and body filters, plus
+  `afterSeq` and `limit`. It returns the total match count and a `Mokksy-Journal-Last-Seq` cursor.
+- **Event assertions in all four clients.** Read, await, count, verify absence, or verify order with `EventQuery`.
+  `awaitOrder` waits for a sequence under one timeout, and failures include exchange and stream IDs.
+  `RegisteredStub.awaitRequests` waits for matches to one stub. Event waits default to five seconds.
+- **HTTP response recording.** Status and stream closure are recorded by default. Set `recordResponse(true)` on a
+  stub or `MOKKSY_JOURNAL_RESPONSES=true` on the server to capture response bodies and stream chunks.
+  `recordResponse(false)` overrides the server setting.
+- **WebSocket mocks in all four clients.** Use `webSocket` for upgrades, `webSocketMessage` for scripted replies,
+  and `awaitWebSocket` for live commands. The journal records opens, text and binary messages, and closes.
+  `awaitMessageEvent` returns the typed message and shares a cursor with `awaitMessage`, which still returns
+  `RecordedRequest`. A scripted reply runs before live commands issued after its message was recorded.
+  Use `verifyNoUnexpectedMessages` to check for unmatched messages.
+- **Outgoing webhooks.** A stub's `then` list sends HTTP webhooks and records delivery results.
+  The server accepts loopback hosts and hosts listed in `MOKKSY_WEBHOOK_HOSTS`.
+- **Rust WebSocket extensions.** Custom reply kinds can use `Plan::Socket` and `Plan::Reply`. Stream steps
+  support close frames and binary chunks. Message requests expose the connection ID through `Request::stream`.
+- **Admin API reference.** Read the running server's OpenAPI document at `GET /__mokksy/openapi.yaml`.
+
+### Changed
+
+- **Bounded history.** One server journal shares a budget of 200,000 events and an estimated 64 MiB across
+  all event types and scopes. The default byte budget grows to 16 times `MOKKSY_MAX_BODY_BYTES` when that is
+  larger. Mokksy drops the oldest events when either limit is exceeded. Stub match counts stay exact until
+  clear or reset, but absence checks can fail if matching events may have been dropped. Configure the budgets
+  with `MOKKSY_JOURNAL_MAX_ENTRIES` and `MOKKSY_JOURNAL_MAX_BYTES`, or `JournalLimits` in Rust.
+- **Reset.** Pending replies cannot append response, chunk, or close events after a reset in their scope.
+  Clearing the request journal alone leaves in-flight recording active.
+- **Live command limits.** Each stream or WebSocket can queue up to 10,000 live commands with a payload budget
+  of 16 times `MOKKSY_MAX_BODY_BYTES`. A WebSocket closes with `1008` if queuing another scripted reply would exceed 32 pending replies.
 
 ## 1.0.0-alpha.2
 
