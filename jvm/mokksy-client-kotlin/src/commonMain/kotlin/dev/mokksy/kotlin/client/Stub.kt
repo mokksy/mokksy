@@ -32,6 +32,7 @@ public abstract class Stub<S : Stub<S>> internal constructor(
     private val headers = mutableMapOf<String, String>()
     private val bodyContains = mutableListOf<String>()
     private var once = false
+    private var recordResponse: Boolean? = null
     internal var initialDelay = Duration.ZERO
         private set
 
@@ -96,6 +97,20 @@ public abstract class Stub<S : Stub<S>> internal constructor(
     /** Serves a single request, then removes the stub. */
     public fun once(): S {
         once = true
+        return self()
+    }
+
+    /**
+     * Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one;
+     * overrides the server's `MOKKSY_JOURNAL_RESPONSES`.
+     *
+     * ```kotlin
+     * mokksy.stub(HttpStub.Method.GET, "/weather").recordResponse(true).reply("sunny")
+     * mokksy.awaitEvent(EventQuery.response().path("/weather")).body() // JsonPrimitive("sunny")
+     * ```
+     */
+    public fun recordResponse(recordResponse: Boolean): S {
+        this.recordResponse = recordResponse
         return self()
     }
 
@@ -197,6 +212,7 @@ public abstract class Stub<S : Stub<S>> internal constructor(
                     putJsonArray("match") { (matchers + extraMatch).forEach { add(it) } }
                 }
                 if (once) put("once", true)
+                recordResponse?.let { put("recordResponse", it) }
                 if (priority != 0) put("priority", priority)
                 putJsonObject("respond") {
                     put("kind", kind)

@@ -196,6 +196,7 @@ internal class WebSocketTest {
             val binary = connection.awaitMessage(5.seconds)
             binary.bodyBytes().toList() shouldBe listOf<Byte>(0, -1)
             binary.binary shouldBe true
+            binary.handshake?.path shouldBe binary.path
             // the handshake request and `open` have no frame
             mokksy.events(EventQuery.any()).map { it.binary } shouldBe listOf(null, null, false, true)
             shouldThrow<AssertionError> { connection.awaitMessage(100.milliseconds) }

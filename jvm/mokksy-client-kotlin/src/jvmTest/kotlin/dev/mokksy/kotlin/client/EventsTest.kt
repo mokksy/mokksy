@@ -2,8 +2,8 @@ package dev.mokksy.kotlin.client
 
 import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -14,6 +14,7 @@ import io.ktor.client.request.setBody
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
@@ -44,9 +45,8 @@ internal class EventsTest {
             post(pay, """{"amount":20}""")
             post(ship, "{}")
 
-            val all = mokksy.events(EventQuery.any())
+            val all = mokksy.events(EventQuery.any()).filterIsInstance<RequestEvent>()
             all.map { it.request.path } shouldContainExactly listOf(pay, pay, ship)
-            all.map { it.type }.toSet() shouldBe setOf("request")
             all[0].seq shouldBeLessThan all[1].seq
             mokksy.events(EventQuery.request(pay).matchEquals("/amount", "20")).map { it.seq } shouldContainExactly
                 listOf(all[1].seq)
@@ -54,8 +54,9 @@ internal class EventsTest {
                 listOf(all[0].seq)
             mokksy.events(EventQuery.any().matchNear("/amount", 10.0)).map { it.seq } shouldContainExactly
                 listOf(all[0].seq)
-            mokksy.events(EventQuery.any().stub(stub)) shouldHaveSize 2
-            mokksy.events(EventQuery.any().after(all[1])).map { it.seq } shouldContainExactly listOf(all[2].seq)
+            mokksy.events(EventQuery.any().stub(stub)).map { it.type } shouldContainExactly
+                listOf("request", "response", "request", "response")
+            mokksy.events(EventQuery.any().after(all[1])).map { it.seq } shouldContain all[2].seq
         }
     }
 
@@ -98,6 +99,106 @@ internal class EventsTest {
     }
 
     /** A server whose event queries report a drop and find the event on the third, after [stallMillis] each. */
+    @Test
+    suspend fun `typed queries return the events of an exchange`() {
+        // [CLIENT-88, CLIENT-89, CLIENT-90, CLIENT-92]
+        withMokksy { mokksy, post ->
+            mokksy
+                .stub(HttpStub.Method.POST, pay)
+                .recordResponse(true)
+                .reply("""{"ok":true}""", HttpStub.BodyStatus(202), "application/json")
+            post(pay, """{"amount":10}""")
+
+            val request = mokksy.awaitEvent(EventQuery.request(pay))
+            val response = mokksy.awaitEvent(EventQuery.response().exchange(request).status(202))
+
+            response.status shouldBe 202
+            response.body("/ok") shouldBe JsonPrimitive(true)
+            response.exchange shouldBe request.seq
+            response.request shouldBe null
+            mokksy.events(EventQuery.any().exchange(request)).map { it::class } shouldContainExactly
+                listOf(RequestEvent::class, ResponseEvent::class)
+        }
+    }
+
+    @Test
+    suspend fun `a webhook reply keeps the webhook as its request`() {
+        // [CLIENT-88, CLIENT-89]
+        withMokksy { mokksy, post ->
+            val hook = mokksy.baseUrl() + ship
+            mokksy.register(
+                """{"path":"$pay","respond":{"kind":"raw"},"then":[{"action":"webhook","url":"$hook"}]}""",
+            )
+            post(pay, "{}")
+
+            val reply = mokksy.awaitEvent(EventQuery.webhookReply())
+
+            reply.request.path shouldBe reply.path
+            reply.path shouldContain ship
+        }
+    }
+
+    @Test
+    suspend fun `a streamed reply has chunks and an end`() {
+        // [CLIENT-89, CLIENT-90, CLIENT-92]
+        withMokksy { mokksy, post ->
+            mokksy.stream(pay).recordResponse(true).replyScript(StreamScript().chunk("a").abort(10.milliseconds))
+
+            coroutineScope {
+                launch { runCatching { post(pay, "{}") } }
+                val close = mokksy.awaitEvent(EventQuery.connectionClosed().path(pay))
+                val chunk = mokksy.awaitEvent(EventQuery.streamChunk().stream(close.stream!!))
+
+                close.aborted shouldBe true
+                close.handshake shouldBe null
+                chunk.body() shouldBe JsonPrimitive("a")
+                chunk.handshake shouldBe null
+            }
+        }
+    }
+
+    @Test
+    suspend fun `awaitOrder waits for each query in turn`() {
+        // [CLIENT-91]
+        withMokksy { mokksy, post ->
+            mokksy.stub(HttpStub.Method.POST, pay).reply(204)
+
+            coroutineScope {
+                launch {
+                    delay(100.milliseconds)
+                    post(pay, "{}")
+                    post(ship, "{}")
+                }
+                val events =
+                    mokksy.awaitOrder(
+                        EventQuery.request(pay),
+                        EventQuery.response().path(pay),
+                        EventQuery.request(ship),
+                    )
+                events.map { it.type to it.path } shouldContainExactly
+                    listOf("request" to pay, "response" to pay, "request" to ship)
+            }
+
+            val failure =
+                shouldThrow<AssertionError> {
+                    mokksy.awaitOrder(EventQuery.request(ship), EventQuery.request(pay), timeout = 100.milliseconds)
+                }
+            failure.message shouldContain "No event request $pay after #"
+        }
+    }
+
+    @Test
+    suspend fun `an order not found after a drop is unknown`() {
+        // [CLIENT-91]
+        withEventsServer(stalls = false) { client ->
+            val late = EventQuery.request("/late")
+            val failure = shouldThrow<AssertionError> { client.awaitOrder(late, late, timeout = 500.milliseconds) }
+            failure.message shouldContain "No event request /late after #9"
+            failure.message shouldContain "#4 were dropped"
+            failure.message shouldContain "result is unknown"
+        }
+    }
+
     private suspend fun withEventsServer(
         stalls: Boolean,
         block: suspend (MokksyServer) -> Unit,
@@ -116,8 +217,8 @@ internal class EventsTest {
             exchange.responseHeaders.add("x-mokksy-count", "0")
             if (path == "/__mokksy/events/query") {
                 if (queries.incrementAndGet() == 3) {
-                    body = """[{"seq":9,"type":"request","method":"POST","path":"/late","headers":{},""" +
-                        """"receivedAtMs":1,"body":null}]"""
+                    body = """[{"seq":9,"exchange":9,"type":"request","method":"POST","path":"/late","headers":{},""" +
+                        """"timestampMs":1,"body":null}]"""
                 }
                 exchange.responseHeaders.add("Mokksy-Journal-Last-Seq", "8")
                 exchange.responseHeaders.add("Mokksy-Journal-Dropped-Through", "4")

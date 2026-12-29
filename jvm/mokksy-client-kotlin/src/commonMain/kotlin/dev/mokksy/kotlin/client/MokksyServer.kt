@@ -261,7 +261,7 @@ public class MokksyServer private constructor(
     }
 
     /** The events the journal still holds that meet the query, oldest first. */
-    public suspend fun events(query: EventQuery): List<Event> = queryEvents(query, query.afterSeq, 0).events
+    public suspend fun <E : Event> events(query: EventQuery<E>): List<E> = queryEvents(query, query.afterSeq, 0).events
 
     /**
      * The first event that meets the query, waiting for it to happen.
@@ -273,10 +273,10 @@ public class MokksyServer private constructor(
      *
      * @throws AssertionError listing the latest events when the timeout passes
      */
-    public suspend fun awaitEvent(
-        query: EventQuery,
+    public suspend fun <E : Event> awaitEvent(
+        query: EventQuery<E>,
         timeout: Duration = DEFAULT_AWAIT,
-    ): Event = awaitEvents(query, 1, timeout).first()
+    ): E = awaitEvents(query, 1, timeout).first()
 
     /**
      * The first [count] events that meet the query, oldest first, waiting for them to happen.
@@ -288,11 +288,11 @@ public class MokksyServer private constructor(
      * @throws IllegalArgumentException if [count] is not positive
      * @throws AssertionError listing the latest events when the timeout passes
      */
-    public suspend fun awaitEvents(
-        query: EventQuery,
+    public suspend fun <E : Event> awaitEvents(
+        query: EventQuery<E>,
         count: Int,
         timeout: Duration = DEFAULT_AWAIT,
-    ): List<Event> {
+    ): List<E> {
         require(count >= 1) { "count must be positive, got $count" }
         require(!timeout.isNegative()) { "timeout must not be negative, got $timeout" }
         val found = poll(query, count, timeout, stopOnDrop = false)
@@ -310,7 +310,7 @@ public class MokksyServer private constructor(
      * @throws AssertionError on another count, or if events that could meet the query were dropped from the journal
      */
     public suspend fun verifyEvents(
-        query: EventQuery,
+        query: EventQuery<*>,
         times: Int,
     ) {
         require(times >= 0) { "times must be non-negative, got $times" }
@@ -327,7 +327,7 @@ public class MokksyServer private constructor(
      * @throws AssertionError if one does, or if events that could meet the query were dropped from the journal
      */
     public suspend fun verifyNoEvents(
-        query: EventQuery,
+        query: EventQuery<*>,
         during: Duration,
     ) {
         require(!during.isNegative()) { "during must not be negative, got $during" }
@@ -338,7 +338,8 @@ public class MokksyServer private constructor(
     }
 
     /**
-     * Checks that each query has an event recorded after the one matched by the previous query.
+     * Checks that each query has an event recorded after the one matched by the previous query. Other events in
+     * between are allowed.
      *
      * ```kotlin
      * mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"))
@@ -346,29 +347,72 @@ public class MokksyServer private constructor(
      *
      * @throws AssertionError naming the first query without such an event
      */
-    public suspend fun verifyOrder(vararg queries: EventQuery) {
-        var seq = 0L
+    public suspend fun verifyOrder(vararg queries: EventQuery<*>) {
+        inOrder(queries.asList(), Duration.ZERO)
+    }
+
+    /**
+     * As [verifyOrder], waiting for events that have not happened yet. All queries share the one [timeout].
+     *
+     * ```kotlin
+     * val (request, webhook, reply) =
+     *     mokksy.awaitOrder(
+     *         EventQuery.request("/payments"),
+     *         EventQuery.webhook(),
+     *         EventQuery.webhookReply(),
+     *     )
+     * ```
+     *
+     * @return the matched events, one per query
+     * @throws AssertionError naming the first query without such an event when the timeout passes
+     */
+    public suspend fun awaitOrder(
+        vararg queries: EventQuery<*>,
+        timeout: Duration = DEFAULT_AWAIT,
+    ): List<Event> {
+        require(!timeout.isNegative()) { "timeout must not be negative, got $timeout" }
+        return inOrder(queries.asList(), timeout)
+    }
+
+    private suspend fun inOrder(
+        queries: List<EventQuery<*>>,
+        timeout: Duration,
+    ): List<Event> {
+        val start = TimeSource.Monotonic.markNow()
+        val matched = mutableListOf<Event>()
         for (query in queries) {
-            val found = queryEvents(query, maxOf(seq, query.afterSeq), 1)
-            seq = found.events.firstOrNull()?.seq ?: run {
+            val seq = matched.lastOrNull()?.seq ?: 0L
+            val left = (timeout - start.elapsedNow()).coerceAtLeast(Duration.ZERO)
+            val next = query.after(maxOf(seq, query.afterSeq))
+            // not waiting: the request gets the client's usual time, not that of an elapsed wait
+            val found =
+                if (timeout == Duration.ZERO) {
+                    queryEvents(next, next.afterSeq, 1)
+                } else {
+                    poll(next, 1, left, stopOnDrop = false)
+                }
+            matched += found.events.firstOrNull() ?: run {
                 val after = if (seq == 0L) "" else " after #$seq"
-                throw AssertionError("No event $query$after; ${latestEvents()}${found.note}")
+                val within = if (timeout == Duration.ZERO) "" else " within $timeout"
+                val unknown = if (found.note.isEmpty()) "" else "${found.note}, so the result is unknown"
+                throw AssertionError("No event $query$after$within; ${latestEvents()}$unknown")
             }
         }
+        return matched
     }
 
     /** Events, the journal's newest `seq`, and a line on dropped events, empty if none. */
-    private class Found(
-        val events: List<Event>,
+    private class Found<E : Event>(
+        val events: List<E>,
         val lastSeq: Long,
         val note: String,
     )
 
-    private suspend fun queryEvents(
-        query: EventQuery,
+    private suspend fun <E : Event> queryEvents(
+        query: EventQuery<E>,
         after: Long,
         limit: Int,
-    ): Found {
+    ): Found<E> {
         val response = send(HttpMethod.Post, "/__mokksy/events/query", query.toJson(after, limit))
         val body = response.bodyAsText()
         check(response.status == HttpStatusCode.OK) { "Cannot query events: ${response.status.value} $body" }
@@ -385,19 +429,19 @@ public class MokksyServer private constructor(
      * also until events are dropped.
      */
     @Suppress("InjectDispatcher") // only leaves a test dispatcher's virtual clock
-    private suspend fun poll(
-        query: EventQuery,
+    private suspend fun <E : Event> poll(
+        query: EventQuery<E>,
         count: Int,
         timeout: Duration,
         stopOnDrop: Boolean,
-    ): Found =
+    ): Found<E> =
         // real time even inside runTest, whose virtual clock would turn the polling into a busy loop
         withContext(Dispatchers.Default) {
             val start = TimeSource.Monotonic.markNow()
             var cursor = query.afterSeq
             var note = ""
-            val events = mutableListOf<Event>()
-            var found: Found
+            val events = mutableListOf<E>()
+            var found: Found<E>
             do {
                 val sentAt = start.elapsedNow()
                 found = within(timeout - sentAt) { queryEvents(query, cursor, count - events.size) }
