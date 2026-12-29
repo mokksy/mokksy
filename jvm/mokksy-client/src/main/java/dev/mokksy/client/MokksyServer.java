@@ -290,7 +290,7 @@ public final class MokksyServer implements Server {
   }
 
   /** The events the journal still holds that meet the query, oldest first. */
-  public List<Event> events(EventQuery query) {
+  public <E extends Event> List<E> events(EventQuery<E> query) {
     return queryEvents(query, query.afterSeq(), 0, null).events();
   }
 
@@ -299,7 +299,7 @@ public final class MokksyServer implements Server {
    *
    * @throws AssertionError listing the latest events when the timeout passes
    */
-  public Event awaitEvent(EventQuery query) {
+  public <E extends Event> E awaitEvent(EventQuery<E> query) {
     return awaitEvent(query, DEFAULT_AWAIT);
   }
 
@@ -313,7 +313,7 @@ public final class MokksyServer implements Server {
    *
    * @throws AssertionError listing the latest events when the timeout passes
    */
-  public Event awaitEvent(EventQuery query, Duration timeout) {
+  public <E extends Event> E awaitEvent(EventQuery<E> query, Duration timeout) {
     return awaitEvents(query, 1, timeout).get(0);
   }
 
@@ -323,7 +323,7 @@ public final class MokksyServer implements Server {
    * @throws IllegalArgumentException if {@code count} is not positive
    * @throws AssertionError listing the latest events when the timeout passes
    */
-  public List<Event> awaitEvents(EventQuery query, int count) {
+  public <E extends Event> List<E> awaitEvents(EventQuery<E> query, int count) {
     return awaitEvents(query, count, DEFAULT_AWAIT);
   }
 
@@ -337,7 +337,7 @@ public final class MokksyServer implements Server {
    * @throws IllegalArgumentException if {@code count} is not positive
    * @throws AssertionError listing the latest events when the timeout passes
    */
-  public List<Event> awaitEvents(EventQuery query, int count, Duration timeout) {
+  public <E extends Event> List<E> awaitEvents(EventQuery<E> query, int count, Duration timeout) {
     if (count < 1) throw new IllegalArgumentException("count must be positive, got " + count);
     requireNotNegative(timeout);
     var found = poll(query, count, timeout, false);
@@ -354,7 +354,7 @@ public final class MokksyServer implements Server {
    *
    * @throws AssertionError on another count, or if events that could meet the query were dropped from the journal
    */
-  public void verifyEvents(EventQuery query, int times) {
+  public void verifyEvents(EventQuery<?> query, int times) {
     if (times < 0) throw new IllegalArgumentException("times must be non-negative, got " + times);
     var found = queryEvents(query, query.afterSeq(), 0, null);
     var actual = found.events().size();
@@ -369,7 +369,7 @@ public final class MokksyServer implements Server {
    *
    * @throws AssertionError if one does, or if events that could meet the query were dropped from the journal
    */
-  public void verifyNoEvents(EventQuery query, Duration during) {
+  public void verifyNoEvents(EventQuery<?> query, Duration during) {
     requireNotNegative(during);
     var found = poll(query, 1, during, true);
     if (!found.events().isEmpty() || !found.note().isEmpty()) {
@@ -378,7 +378,8 @@ public final class MokksyServer implements Server {
   }
 
   /**
-   * Checks that each query has an event recorded after the one matched by the previous query.
+   * Checks that each query has an event recorded after the one matched by the previous query. Other events in between
+   * are allowed.
    *
    * <pre>{@code
    * mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"));
@@ -386,29 +387,61 @@ public final class MokksyServer implements Server {
    *
    * @throws AssertionError naming the first query without such an event
    */
-  public void verifyOrder(EventQuery... queries) {
+  public void verifyOrder(EventQuery<?>... queries) {
+    inOrder(Duration.ZERO, queries);
+  }
+
+  /**
+   * As {@link #verifyOrder}, waiting for events that have not happened yet. All queries share the one timeout.
+   *
+   * <pre>{@code
+   * var events = mokksy.awaitOrder(Duration.ofSeconds(5),
+   *     EventQuery.request("/payments"),
+   *     EventQuery.webhook(),
+   *     EventQuery.webhookReply());
+   * }</pre>
+   *
+   * @return the matched events, one per query
+   * @throws AssertionError naming the first query without such an event when the timeout passes
+   */
+  public List<Event> awaitOrder(Duration timeout, EventQuery<?>... queries) {
+    requireNotNegative(timeout);
+    return inOrder(timeout, queries);
+  }
+
+  private List<Event> inOrder(Duration timeout, EventQuery<?>[] queries) {
+    var deadline = System.nanoTime() + timeout.toNanos();
+    var matched = new ArrayList<Event>();
     long seq = 0;
     for (var query : queries) {
-      var found = queryEvents(query, Math.max(seq, query.afterSeq()), 1, null);
+      var left = Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
+      var next = query.after(Math.max(seq, query.afterSeq()));
+      // not waiting: the request gets the client's usual time, not that of an elapsed wait
+      var found = timeout.isZero() ? queryEvents(next, next.afterSeq(), 1, null) : poll(next, 1, left, false);
       if (found.events().isEmpty()) {
         var after = seq == 0 ? "" : " after #" + seq;
-        throw new AssertionError("No event " + query + after + "; " + latestEvents() + found.note());
+        var within = timeout.isZero() ? "" : " within " + timeout;
+        var unknown = found.note().isEmpty() ? "" : found.note() + ", so the result is unknown";
+        throw new AssertionError("No event " + query + after + within + "; " + latestEvents() + unknown);
       }
-      seq = found.events().get(0).seq();
+      var event = found.events().get(0);
+      matched.add(event);
+      seq = event.seq();
     }
+    return List.copyOf(matched);
   }
 
   /** Events, the journal's newest {@code seq}, and a line on dropped events, empty if none. */
-  private record Found(List<Event> events, long lastSeq, String note) {}
+  private record Found<E extends Event>(List<E> events, long lastSeq, String note) {}
 
-  private Found queryEvents(EventQuery query, long after, int limit, Duration timeout) {
+  private <E extends Event> Found<E> queryEvents(EventQuery<E> query, long after, int limit, Duration timeout) {
     var r = sendWithin(request("POST", "/__mokksy/events/query", query.toJson(after, limit), timeout));
     if (r.statusCode() != 200) throw new IllegalStateException("Cannot query events: " + r.statusCode() + " " + r.body());
     var note = r.headers().firstValue("mokksy-journal-dropped-through")
         .map(seq -> "\nEvents up to #" + seq + " were dropped from the journal")
         .orElse("");
     var lastSeq = Long.parseLong(r.headers().firstValue("mokksy-journal-last-seq").orElseThrow());
-    return new Found(query.filter(Event.listOf(r.body())), lastSeq, note);
+    return new Found<>(query.filter(Event.listOf(r.body())), lastSeq, note);
   }
 
   /** Sends a request of a waiting check: a server that does not answer within its timeout fails the check. */
@@ -452,11 +485,11 @@ public final class MokksyServer implements Server {
    * Queries until {@code count} events meet the query or the timeout passed before the last query; with
    * {@code stopOnDrop}, also until events are dropped.
    */
-  private Found poll(EventQuery query, int count, Duration timeout, boolean stopOnDrop) {
+  private <E extends Event> Found<E> poll(EventQuery<E> query, int count, Duration timeout, boolean stopOnDrop) {
     var deadline = System.nanoTime() + timeout.toNanos();
     var cursor = query.afterSeq();
     var note = "";
-    var events = new ArrayList<Event>();
+    var events = new ArrayList<E>();
     while (true) {
       var sentAt = System.nanoTime();
       var found = queryEvents(query, cursor, count - events.size(), within(deadline - sentAt));
@@ -464,7 +497,7 @@ public final class MokksyServer implements Server {
       // a later query starts past the drop and no longer reports it
       if (note.isEmpty()) note = found.note();
       if (events.size() >= count || stopOnDrop && !note.isEmpty() || sentAt - deadline >= 0) {
-        return new Found(events, found.lastSeq(), note);
+        return new Found<>(events, found.lastSeq(), note);
       }
       // only what arrives from now on: the earlier events are already collected or do not meet the query
       cursor = Math.max(found.lastSeq(), cursor);
@@ -483,7 +516,7 @@ public final class MokksyServer implements Server {
     return "the latest events:" + lines(events.subList(Math.max(0, events.size() - 10), events.size()));
   }
 
-  private static String lines(List<Event> events) {
+  private static String lines(List<? extends Event> events) {
     var lines = new StringBuilder();
     events.forEach(event -> lines.append("\n  ").append(event));
     return lines.toString();

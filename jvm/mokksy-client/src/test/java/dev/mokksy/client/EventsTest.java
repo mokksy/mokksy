@@ -2,6 +2,7 @@ package dev.mokksy.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -57,15 +58,15 @@ class EventsTest {
     post(pay, "{\"amount\":20}");
     post(ship, "{}");
 
-    var all = mokksy.events(EventQuery.any());
+    var all = mokksy.events(EventQuery.any()).stream().filter(RequestEvent.class::isInstance).toList();
     assertThat(all).extracting(e -> e.request().path()).containsExactly(pay, pay, ship);
-    assertThat(all).extracting(Event::type).containsOnly("request");
     assertThat(all.get(0).seq()).isLessThan(all.get(1).seq());
     assertThat(mokksy.events(EventQuery.request(pay).matchEquals("/amount", "20"))).extracting(Event::seq).containsExactly(all.get(1).seq());
     assertThat(mokksy.events(EventQuery.any().matchContains("/note", "first"))).extracting(Event::seq).containsExactly(all.get(0).seq());
     assertThat(mokksy.events(EventQuery.any().matchNear("/amount", 10))).extracting(Event::seq).containsExactly(all.get(0).seq());
-    assertThat(mokksy.events(EventQuery.any().stub(stub))).hasSize(2);
-    assertThat(mokksy.events(EventQuery.any().after(all.get(1)))).extracting(Event::seq).containsExactly(all.get(2).seq());
+    assertThat(mokksy.events(EventQuery.any().stub(stub))).extracting(Event::type)
+        .containsExactly("request", "response", "request", "response");
+    assertThat(mokksy.events(EventQuery.any().after(all.get(1)))).extracting(Event::seq).containsSequence(all.get(2).seq());
   }
 
   @Test
@@ -114,8 +115,8 @@ class EventsTest {
       if (path.equals("/__mokksy/events/query")) {
         // the third query finds the event
         if (queries.incrementAndGet() == 3) {
-          body = "[{\"seq\":9,\"type\":\"request\",\"method\":\"POST\",\"path\":\"/late\",\"headers\":{},"
-              + "\"receivedAtMs\":1,\"body\":null}]";
+          body = "[{\"seq\":9,\"exchange\":9,\"type\":\"request\",\"method\":\"POST\",\"path\":\"/late\",\"headers\":{},"
+              + "\"timestampMs\":1,\"body\":null}]";
         }
         exchange.getResponseHeaders().add("Mokksy-Journal-Last-Seq", "8");
         exchange.getResponseHeaders().add("Mokksy-Journal-Dropped-Through", "4");
@@ -281,6 +282,86 @@ class EventsTest {
     assertThatThrownBy(() -> mokksy.verifyOrder(EventQuery.request(ship), EventQuery.request(pay)))
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("request " + pay);
+  }
+
+  @Test
+  void typedQueriesReturnTheEventsOfAnExchange() throws Exception {
+    // [CLIENT-88, CLIENT-89, CLIENT-90, CLIENT-92]
+    mokksy.stub(HttpStub.Method.POST, pay).recordResponse(true).replyJson(202, "{\"ok\":true}");
+    post(pay, "{\"amount\":10}");
+
+    RequestEvent request = mokksy.awaitEvent(EventQuery.request(pay), LONG);
+    ResponseEvent response = mokksy.awaitEvent(EventQuery.response().exchange(request).status(202), LONG);
+
+    assertThat(response.status()).isEqualTo(202);
+    assertThat(response.body("/ok", Boolean.class)).isTrue();
+    assertThat(response.exchange()).isEqualTo(request.seq());
+    assertThat(response.request()).isNull();
+    assertThat(mokksy.events(EventQuery.any().exchange(request)))
+        .hasExactlyElementsOfTypes(RequestEvent.class, ResponseEvent.class);
+  }
+
+  @Test
+  void aWebhookReplyKeepsTheWebhookAsItsRequest() throws Exception {
+    // [CLIENT-88, CLIENT-89]
+    mokksy.register("{\"path\":\"" + pay + "\",\"respond\":{\"kind\":\"raw\"},\"then\":[{\"action\":\"webhook\",\"url\":\""
+        + mokksy.baseUrl() + ship + "\"}]}");
+    post(pay, "{}");
+
+    var reply = mokksy.awaitEvent(EventQuery.webhookReply(), LONG);
+
+    assertThat(reply.request().path()).isEqualTo(reply.path()).endsWith(ship);
+  }
+
+  @Test
+  void aStreamedReplyHasChunksAndAnEnd() throws Exception {
+    // [CLIENT-89, CLIENT-90, CLIENT-92]
+    mokksy.stream(pay).recordResponse(true)
+        .replyScript(new StreamScript().chunk("a").abort(Duration.ofMillis(10)));
+    var sent = http.sendAsync(request(pay, "{}"), HttpResponse.BodyHandlers.ofString());
+
+    ConnectionEvent close = mokksy.awaitEvent(EventQuery.connectionClosed().path(pay), LONG);
+    MessageEvent chunk = mokksy.awaitEvent(EventQuery.streamChunk().stream(close.stream()), LONG);
+
+    assertThat(close.aborted()).isTrue();
+    assertThat(close.handshake()).isNull();
+    assertThat(chunk.body()).isEqualTo("a");
+    assertThat(chunk.handshake()).isNull();
+    sent.exceptionally(e -> null).join();
+  }
+
+  @Test
+  void awaitOrderWaitsForEachQueryInTurn() throws Exception {
+    // [CLIENT-91]
+    mokksy.stub(HttpStub.Method.POST, pay).reply(204);
+    var sent = CompletableFuture.runAsync(() -> {
+      http.sendAsync(request(pay, "{}"), HttpResponse.BodyHandlers.ofString()).join();
+      http.sendAsync(request(ship, "{}"), HttpResponse.BodyHandlers.ofString()).join();
+    }, CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS));
+
+    var events = mokksy.awaitOrder(LONG, EventQuery.request(pay), EventQuery.response().path(pay),
+        EventQuery.request(ship));
+    sent.join();
+
+    assertThat(events).extracting(Event::type, Event::path)
+        .containsExactly(tuple("request", pay), tuple("response", pay), tuple("request", ship));
+    assertThatThrownBy(() -> mokksy.awaitOrder(SHORT, EventQuery.request(ship), EventQuery.request(pay)))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("No event request " + pay + " after #");
+  }
+
+  @Test
+  void anOrderNotFoundAfterADropIsUnknown() throws Exception {
+    // [CLIENT-91]
+    var server = eventsServer(new AtomicInteger(3), null);
+    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+      assertThatThrownBy(() -> client.awaitOrder(SHORT, EventQuery.any()))
+          .isInstanceOf(AssertionError.class)
+          .hasMessageContaining("#4 were dropped")
+          .hasMessageContaining("result is unknown");
+    } finally {
+      server.stop(0);
+    }
   }
 
   @Test

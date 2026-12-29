@@ -45,7 +45,7 @@ public final class RecordedRequest {
   private final String scope;
   private final String matchedStub;
   private final ClosestStub closestStub;
-  private final long receivedAtMs;
+  private final long timestampMs;
   private final JsonElement body;
   private final String bodyText;
   private final String bodyBase64;
@@ -75,7 +75,7 @@ public final class RecordedRequest {
     } else {
       this.closestStub = null;
     }
-    this.receivedAtMs = wire.get("receivedAtMs").getAsLong();
+    this.timestampMs = wire.get("timestampMs").getAsLong();
     this.body = wire.get("body");
     this.bodyText = string(wire, "bodyText");
     this.bodyBase64 = string(wire, "bodyBase64");
@@ -129,8 +129,8 @@ public final class RecordedRequest {
   }
 
   /** When the server received the request, in milliseconds since the Unix epoch. */
-  public long receivedAtMs() {
-    return receivedAtMs;
+  public long timestampMs() {
+    return timestampMs;
   }
 
   /** The whole body: the content of a JSON string, or the JSON text of any other value. */

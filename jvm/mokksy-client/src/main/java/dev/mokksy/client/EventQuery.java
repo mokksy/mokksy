@@ -11,64 +11,134 @@ import java.util.function.Predicate;
  * var paid = EventQuery.request("/payments").matchEquals("/status", "\"paid\"");
  * mokksy.awaitEvent(paid, Duration.ofSeconds(5));
  * }</pre>
+ *
+ * @param <E> the events the query returns
  */
-public final class EventQuery {
+public final class EventQuery<E extends Event> {
+  private final Class<E> eventClass;
   private final String type;
-  private final String path;
-  private final String stubId;
-  private final String stream;
-  private final long afterSeq;
-  private final List<String> matchers;
-  private final List<Predicate<Event>> conditions;
+  private String path;
+  private String stubId;
+  private String stream;
+  private Long exchange;
+  private Integer status;
+  private long afterSeq;
+  private List<String> matchers = List.of();
+  private List<Predicate<? super E>> conditions = List.of();
 
-  private EventQuery(String type, String path, String stubId, String stream, long afterSeq, List<String> matchers,
-      List<Predicate<Event>> conditions) {
+  private EventQuery(Class<E> eventClass, String type) {
+    this.eventClass = eventClass;
     this.type = type;
-    this.path = path;
-    this.stubId = stubId;
-    this.stream = stream;
-    this.afterSeq = afterSeq;
-    this.matchers = matchers;
-    this.conditions = conditions;
   }
 
   /** Every event. */
-  public static EventQuery any() {
-    return new EventQuery(null, null, null, null, 0, List.of(), List.of());
+  public static EventQuery<Event> any() {
+    return new EventQuery<>(Event.class, null);
   }
 
   /** Requests on exactly this path, without the scope prefix. */
-  public static EventQuery request(String path) {
-    return new EventQuery("request", path, null, null, 0, List.of(), List.of());
+  public static EventQuery<RequestEvent> request(String path) {
+    return new EventQuery<>(RequestEvent.class, "request").path(path);
   }
 
-  /** Messages received on the WebSocket {@code stream}, after the event {@code afterSeq}. */
-  static EventQuery received(String stream, long afterSeq) {
-    return new EventQuery("received", null, null, stream, afterSeq, List.of(), List.of());
+  /** Replies of the server. */
+  public static EventQuery<ResponseEvent> response() {
+    return new EventQuery<>(ResponseEvent.class, "response");
   }
 
-  /** Only events served by this stub. */
-  public EventQuery stub(RegisteredStub stub) {
-    return new EventQuery(type, path, stub.id(), stream, afterSeq, matchers, conditions);
+  /** WebSocket messages from the client. */
+  public static EventQuery<MessageEvent> messageReceived() {
+    return new EventQuery<>(MessageEvent.class, "received");
+  }
+
+  /** WebSocket messages from the server. */
+  public static EventQuery<MessageEvent> messageSent() {
+    return new EventQuery<>(MessageEvent.class, "sent");
+  }
+
+  /** Frames of streamed replies; recorded only when the stub or server records responses. */
+  public static EventQuery<MessageEvent> streamChunk() {
+    return new EventQuery<>(MessageEvent.class, "chunk");
+  }
+
+  /** Opened WebSockets. */
+  public static EventQuery<ConnectionEvent> connectionOpened() {
+    return new EventQuery<>(ConnectionEvent.class, "open");
+  }
+
+  /** Closed WebSockets and ended streamed replies. */
+  public static EventQuery<ConnectionEvent> connectionClosed() {
+    return new EventQuery<>(ConnectionEvent.class, "close");
+  }
+
+  /** Webhooks the server sends. */
+  public static EventQuery<RequestEvent> webhook() {
+    return new EventQuery<>(RequestEvent.class, "webhook");
+  }
+
+  /** What webhooks got back. */
+  public static EventQuery<WebhookReplyEvent> webhookReply() {
+    return new EventQuery<>(WebhookReplyEvent.class, "webhookReply");
+  }
+
+  /** Only events on exactly this path, without the scope prefix. */
+  public EventQuery<E> path(String path) {
+    var query = copy();
+    query.path = path;
+    return query;
+  }
+
+  /** Only events served or sent by this stub. */
+  public EventQuery<E> stub(RegisteredStub stub) {
+    var query = copy();
+    query.stubId = stub.id();
+    return query;
+  }
+
+  /** Only events of the WebSocket or streamed reply with this {@link Event#stream()} id. */
+  public EventQuery<E> stream(String id) {
+    var query = copy();
+    query.stream = id;
+    return query;
+  }
+
+  /** Only events of the same exchange as this one, such as the response to a request. */
+  public EventQuery<E> exchange(Event event) {
+    var query = copy();
+    query.exchange = event.exchange();
+    return query;
+  }
+
+  /** Only replies with this status; for {@link #response()} and {@link #webhookReply()}. */
+  public EventQuery<E> status(int status) {
+    var query = copy();
+    query.status = status;
+    return query;
   }
 
   /** Only events recorded after this one. */
-  public EventQuery after(Event event) {
-    return new EventQuery(type, path, stubId, stream, event.seq(), matchers, conditions);
+  public EventQuery<E> after(Event event) {
+    return after(event.seq());
+  }
+
+  EventQuery<E> after(long seq) {
+    var query = copy();
+    query.afterSeq = seq;
+    return query;
   }
 
   /** Requires the body value at {@code jsonPath} to equal the given JSON literal, as on a stub. */
-  public EventQuery matchEquals(String jsonPath, String jsonLiteral) {
+  public EventQuery<E> matchEquals(String jsonPath, String jsonLiteral) {
     return match(Json.matcher(jsonPath, "equals", jsonLiteral));
   }
 
   /** Requires the (stringified) body value at {@code jsonPath} to contain {@code text}. */
-  public EventQuery matchContains(String jsonPath, String text) {
+  public EventQuery<E> matchContains(String jsonPath, String text) {
     return match(Json.matcher(jsonPath, "contains", Json.str(text)));
   }
 
   /** Requires the body number at {@code jsonPath} to be within 1e-6 of {@code value}. */
-  public EventQuery matchNear(String jsonPath, double value) {
+  public EventQuery<E> matchNear(String jsonPath, double value) {
     return match(Json.matcher(jsonPath, "near", Double.toString(value)));
   }
 
@@ -80,24 +150,42 @@ public final class EventQuery {
    * EventQuery.request("/payments").where(e -> e.request().headers().containsKey("idempotency-key"));
    * }</pre>
    */
-  public EventQuery where(Predicate<Event> condition) {
+  public EventQuery<E> where(Predicate<? super E> condition) {
+    var query = copy();
     var all = new ArrayList<>(conditions);
     all.add(condition);
-    return new EventQuery(type, path, stubId, stream, afterSeq, matchers, List.copyOf(all));
+    query.conditions = List.copyOf(all);
+    return query;
   }
 
-  private EventQuery match(String matcher) {
+  private EventQuery<E> match(String matcher) {
+    var query = copy();
     var all = new ArrayList<>(matchers);
     all.add(matcher);
-    return new EventQuery(type, path, stubId, stream, afterSeq, List.copyOf(all), conditions);
+    query.matchers = List.copyOf(all);
+    return query;
+  }
+
+  private EventQuery<E> copy() {
+    var query = new EventQuery<>(eventClass, type);
+    query.path = path;
+    query.stubId = stubId;
+    query.stream = stream;
+    query.exchange = exchange;
+    query.status = status;
+    query.afterSeq = afterSeq;
+    query.matchers = matchers;
+    query.conditions = conditions;
+    return query;
   }
 
   long afterSeq() {
     return afterSeq;
   }
 
-  List<Event> filter(List<Event> events) {
-    return events.stream().filter(event -> conditions.stream().allMatch(c -> c.test(event))).toList();
+  List<E> filter(List<Event> events) {
+    return events.stream().map(eventClass::cast).filter(event -> conditions.stream().allMatch(c -> c.test(event)))
+        .toList();
   }
 
   /** The request body of the query endpoint; {@code limit} 0 means no limit. */
@@ -108,13 +196,19 @@ public final class EventQuery {
     if (path != null) json.append(",\"path\":").append(Json.str(path));
     if (stubId != null) json.append(",\"stub\":").append(Json.str(stubId));
     if (stream != null) json.append(",\"stream\":").append(Json.str(stream));
+    if (exchange != null) json.append(",\"exchange\":").append(exchange);
+    if (status != null) json.append(",\"status\":").append(status);
     if (!matchers.isEmpty()) json.append(",\"match\":[").append(String.join(",", matchers)).append(']');
     return json.append('}').toString();
   }
 
   @Override
   public String toString() {
-    return (stream != null ? "message received on " + stream : path == null ? "any event" : "request " + path)
+    return (type == null ? "any event" : type)
+        + (path == null ? "" : " " + path)
+        + (stream == null ? "" : " on " + stream)
+        + (exchange == null ? "" : " of exchange #" + exchange)
+        + (status == null ? "" : " with status " + status)
         + (stubId == null ? "" : " served by " + stubId)
         + (afterSeq == 0 ? "" : " after #" + afterSeq)
         + (matchers.isEmpty() ? "" : " matching " + String.join(", ", matchers))

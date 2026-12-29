@@ -53,22 +53,22 @@ public final class WebSocketConnection {
   }
 
   /** As {@link #awaitMessage(Duration)}, waiting up to 5 seconds. */
-  public RecordedRequest awaitMessage() {
+  public MessageEvent awaitMessage() {
     return awaitMessage(MokksyServer.DEFAULT_AWAIT);
   }
 
   /**
    * The next message the client sent on this connection that this method has not returned yet, waiting for it.
-   * Its {@code body} is the message; read a binary one with {@link RecordedRequest#bodyBytes()}. Messages the
+   * Its {@code body} is the message; read a binary one with {@link Event#bodyBytes()}. Messages the
    * journal dropped to keep within its limits are skipped.
    * Make one call at a time on a connection: overlapping calls return the same message.
    *
    * @throws AssertionError listing the latest events when the timeout passes
    */
-  public RecordedRequest awaitMessage(Duration timeout) {
-    var event = server.awaitEvent(EventQuery.received(id, lastMessage), timeout);
+  public MessageEvent awaitMessage(Duration timeout) {
+    var event = server.awaitEvent(EventQuery.messageReceived().stream(id).after(lastMessage), timeout);
     lastMessage = event.seq();
-    return event.request();
+    return event;
   }
 
   private WebSocketConnection command(String members) {

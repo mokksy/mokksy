@@ -239,6 +239,7 @@ class WebSocketTest {
     var binary = connection.awaitMessage();
     assertThat(binary.bodyBytes()).containsExactly(0, -1);
     assertThat(binary.binary()).isTrue();
+    assertThat(binary.handshake().path()).isEqualTo(binary.path());
     // the handshake request and `open` have no frame
     assertThat(mokksy.events(EventQuery.any())).extracting(Event::binary).containsExactly(null, null, false, true);
     assertThatThrownBy(() -> connection.awaitMessage(Duration.ofMillis(100))).isInstanceOf(AssertionError.class);

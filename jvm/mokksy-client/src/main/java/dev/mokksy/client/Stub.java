@@ -23,6 +23,7 @@ public abstract class Stub<S extends Stub<S>> {
   private final List<String> matchers = new ArrayList<>();
   private final List<String> headers = new ArrayList<>();
   private final List<String> bodyContains = new ArrayList<>();
+  private Boolean recordResponse;
   private boolean once;
   private Duration delay = Duration.ZERO;
   private final List<String> toolCalls = new ArrayList<>();
@@ -100,6 +101,20 @@ public abstract class Stub<S extends Stub<S>> {
   /** Serves a single request, then removes the stub. */
   public S once() {
     this.once = true;
+    return self();
+  }
+
+  /**
+   * Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one; overrides
+   * the server's {@code MOKKSY_JOURNAL_RESPONSES}.
+   *
+   * <pre>{@code
+   * mokksy.stub(HttpStub.Method.GET, "/weather").recordResponse(true).reply("sunny");
+   * mokksy.awaitEvent(EventQuery.response().path("/weather")).body(); // "sunny"
+   * }</pre>
+   */
+  public S recordResponse(boolean recordResponse) {
+    this.recordResponse = recordResponse;
     return self();
   }
 
@@ -181,6 +196,7 @@ public abstract class Stub<S extends Stub<S>> {
     if (!bodyContains.isEmpty()) stub.append(",\"bodyContains\":[").append(String.join(",", bodyContains)).append(']');
     if (!all.isEmpty()) stub.append(",\"match\":[").append(String.join(",", all)).append(']');
     if (once) stub.append(",\"once\":true");
+    if (recordResponse != null) stub.append(",\"recordResponse\":").append(recordResponse);
     if (priority != 0) stub.append(",\"priority\":").append(priority);
     stub.append(",\"respond\":{\"kind\":").append(Json.str(kind));
     if (delay.toMillis() != 0) stub.append(",\"delayMs\":").append(delay.toMillis());
