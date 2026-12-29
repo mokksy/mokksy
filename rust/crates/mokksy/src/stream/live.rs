@@ -4,7 +4,6 @@ use crate::stream::socket::Connection;
 use mokksy_core::plan::Step;
 use mokksy_core::request::ScopeFilter;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
 
@@ -60,18 +59,24 @@ pub(crate) struct Listed {
     pub websocket: bool,
 }
 
+/// The connections whose task has not ended, by id.
+#[derive(Default)]
+struct Connections {
+    open: BTreeMap<String, Open>,
+    /// The scopes of those closed here with their journal kept, which may still record what they did.
+    closing: BTreeMap<String, Option<String>>,
+}
+
 pub(crate) struct Streams {
-    open: Mutex<BTreeMap<String, Open>>,
+    connections: Mutex<Connections>,
     /// Payload bytes of the commands that may wait for one connection.
     max_pending_bytes: usize,
-    /// How many resets there have been, each of which may have cleared a connection's journal.
-    resets: AtomicU64,
 }
 
 impl Streams {
     pub fn new(max_pending_bytes: usize) -> Self {
         let max_pending_bytes = max_pending_bytes.min(Semaphore::MAX_PERMITS);
-        Self { open: Default::default(), max_pending_bytes, resets: AtomicU64::new(0) }
+        Self { connections: Default::default(), max_pending_bytes }
     }
 
     /// Returns the queue the connection plays from, which live commands join, and what resolves when it is closed here.
@@ -90,49 +95,46 @@ impl Streams {
         let count = Arc::new(Semaphore::new(MAX_PENDING_COMMANDS));
         let bytes = Arc::new(Semaphore::new(self.max_pending_bytes));
         let open = Open { path, scope, stub_id, _close_on_drop: close_on_drop, command, count, bytes, socket };
-        self.open.lock().unwrap().insert(id, open);
+        self.connections.lock().unwrap().open.insert(id, open);
         (sender, queued, closed)
     }
 
     /// Removes a stream that ended by itself. `ended` runs under the registry lock, only if the stream was still a
     /// registered WebSocket, so what it records cannot slip past a removal or reset.
     pub fn remove(&self, id: &str, ended: impl FnOnce(&Connection)) {
-        let mut open = self.open.lock().unwrap();
-        if let Some(socket) = open.remove(id).and_then(|o| o.socket) {
+        let mut connections = self.connections.lock().unwrap();
+        connections.closing.remove(id);
+        if let Some(socket) = connections.open.remove(id).and_then(|o| o.socket) {
             ended(&socket);
         }
     }
 
     /// Runs `f` under the registry lock if the stream is still open; `false` if it is not.
     pub fn while_open(&self, id: &str, f: impl FnOnce()) -> bool {
-        let open = self.open.lock().unwrap();
-        let found = open.contains_key(id);
+        let connections = self.connections.lock().unwrap();
+        let found = connections.open.contains_key(id);
         if found {
             f();
         }
         found
     }
 
-    /// To compare in [`Streams::record`]; read it under the lifecycle lock a reset takes.
-    pub fn resets(&self) -> u64 {
-        self.resets.load(Ordering::SeqCst)
-    }
-
-    /// Runs `record`, for something that did happen on a connection, unless a reset may have cleared its journal: the
-    /// connection is still open, or there was no reset since [`Streams::resets`] gave `seen`. `false` if it is closed.
-    pub fn record(&self, id: &str, seen: u64, record: impl FnOnce()) -> bool {
-        let open = self.open.lock().unwrap();
-        let found = open.contains_key(id);
-        if found || self.resets() == seen {
+    /// Runs `record`, for something that did happen on a connection, unless a reset of its scope has cleared its
+    /// journal. `false` if the connection is no longer open.
+    pub fn record(&self, id: &str, record: impl FnOnce()) -> bool {
+        let connections = self.connections.lock().unwrap();
+        let found = connections.open.contains_key(id);
+        if found || connections.closing.contains_key(id) {
             record();
         }
         found
     }
 
-    /// Like [`Streams::close`], before the journal of the admitted scopes is cleared.
+    /// Ends the open streams in the admitted scopes, before their journal is cleared: they record nothing more.
     pub fn reset(&self, scope: ScopeFilter) {
-        self.resets.fetch_add(1, Ordering::SeqCst);
-        self.close(scope);
+        let mut connections = self.connections.lock().unwrap();
+        connections.open.retain(|_, o| !scope.admits(o.scope.as_deref()));
+        connections.closing.retain(|_, closing| !scope.admits(closing.as_deref()));
     }
 
     /// Ends the open streams in the admitted scopes and discards queued commands. Returns the WebSockets among them.
@@ -147,10 +149,13 @@ impl Streams {
 
     fn close_where(&self, ends: impl Fn(&Open) -> bool) -> Vec<Arc<Connection>> {
         let mut sockets = Vec::new();
-        self.open.lock().unwrap().retain(|_, o| {
+        let mut connections = self.connections.lock().unwrap();
+        let Connections { open, closing } = &mut *connections;
+        open.retain(|id, o| {
             let end = ends(o);
             if end {
                 sockets.extend(o.socket.clone());
+                closing.insert(id.clone(), o.scope.clone());
             }
             !end
         });
@@ -160,9 +165,10 @@ impl Streams {
     /// The open streams in opening order, optionally only those of the admitted scopes or one path.
     pub fn list(&self, scope: ScopeFilter, path: Option<&str>) -> Vec<Listed> {
         let mut listed: Vec<_> = self
-            .open
+            .connections
             .lock()
             .unwrap()
+            .open
             .iter()
             .filter(|(_, o)| scope.admits(o.scope.as_deref()))
             .filter(|(_, o)| path.is_none_or(|p| o.path == p))
@@ -180,13 +186,13 @@ impl Streams {
 
     /// Whether a stream the stub `stub_id` opened is still open.
     pub fn holds(&self, stub_id: &str) -> bool {
-        self.open.lock().unwrap().values().any(|o| o.stub_id.as_deref() == Some(stub_id))
+        self.connections.lock().unwrap().open.values().any(|o| o.stub_id.as_deref() == Some(stub_id))
     }
 
     /// Queues a live command, which the writer takes after what is queued before it.
     pub fn send(&self, id: &str, step: Step) -> Result<(), Refused> {
-        let open = self.open.lock().unwrap();
-        let Some(o) = open.get(id) else { return Err(Refused::NotOpen) };
+        let connections = self.connections.lock().unwrap();
+        let Some(o) = connections.open.get(id) else { return Err(Refused::NotOpen) };
         check_step(o.socket.is_some(), &step).map_err(Refused::Invalid)?;
         let full = || {
             let bytes = self.max_pending_bytes;
@@ -217,15 +223,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_happened_on_a_removed_connection_is_recorded_until_a_reset() {
+    fn what_happened_on_a_removed_connection_is_recorded_until_its_scope_is_reset() {
         // [SRV-160, SRV-175]
         let streams = Streams::new(0);
-        let seen = streams.resets();
+        let (id, scope) = ("stream-0", Some("blue".to_owned()));
+        let _open = streams.register::<Command>(id.into(), "/live".into(), scope, Some("stub".into()), None);
         let mut recorded = 0;
-        // removed, as stub removal does, with its journal kept
-        assert!(!streams.record("stream-0", seen, || recorded += 1));
-        streams.reset(ScopeFilter::All);
-        assert!(!streams.record("stream-0", seen, || recorded += 1));
+        // stub removal keeps the journal, and so does the reset of another scope
+        streams.close_stub("stub");
+        streams.reset(ScopeFilter::Only("red"));
+        assert!(!streams.record(id, || recorded += 1));
         assert_eq!(recorded, 1);
+        streams.reset(ScopeFilter::Only("blue"));
+        assert!(!streams.record(id, || recorded += 1));
+        assert_eq!(recorded, 1);
+    }
+
+    #[test]
+    fn an_ended_stream_is_forgotten() {
+        // [SRV-175]
+        let streams = Streams::new(0);
+        let _open = streams.register::<Command>("stream-0".into(), "/live".into(), None, None, None);
+        streams.close(ScopeFilter::All);
+        streams.remove("stream-0", |_| {});
+        assert!(!streams.record("stream-0", || panic!("recorded")));
     }
 }

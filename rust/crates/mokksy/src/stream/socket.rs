@@ -38,8 +38,6 @@ pub(crate) struct Connection {
     /// The handshake, which every event carries.
     request: Arc<Request>,
     stub: Arc<Stub>,
-    /// [`Streams::resets`](crate::stream::live::Streams::resets) as the connection opened.
-    resets: u64,
     phase: Mutex<Phase>,
 }
 
@@ -153,12 +151,10 @@ pub(crate) fn accept(
     request: &Arc<Request>,
     open: Vec<Step>,
 ) -> Response {
-    let resets = s.streams.resets();
     let connection = Arc::new(Connection {
         id: id.clone(),
         request: request.clone(),
         stub: stub.clone(),
-        resets,
         phase: Default::default(),
     });
     let (queue, mut queued, closed) = s.streams.register(
@@ -201,10 +197,10 @@ pub(crate) fn accept(
     let limit = s.max_body_bytes;
     upgrade.max_message_size(limit).max_frame_size(limit).on_upgrade(move |socket| async move {
         let (state, id) = (&registration.state, &connection.id);
-        let open = state.streams.record(id, connection.resets, || connection.opened(&state.engine));
+        let open = state.streams.record(id, || connection.opened(&state.engine));
         if !open {
             // stub removal ended it while upgrading; after a reset, neither is recorded
-            state.streams.record(id, connection.resets, || connection.going_away(&state.engine));
+            state.streams.record(id, || connection.going_away(&state.engine));
         }
         serve(socket, steps, queue, closed, &connection, &registration).await;
     })
@@ -367,7 +363,7 @@ async fn write(
                 if sink.send(message).await.is_err() {
                     return End::Abort;
                 }
-                if !state.streams.record(&connection.id, connection.resets, record) {
+                if !state.streams.record(&connection.id, record) {
                     return going_away();
                 }
             }
@@ -427,13 +423,8 @@ mod tests {
         let recorded = |engine: &Engine| {
             engine.events(ScopeFilter::All, &EventFilter::new(None, None, 0, Vec::new()).unwrap()).entries.len()
         };
-        let connection = Connection {
-            id: "stream-0".into(),
-            request: Default::default(),
-            stub,
-            resets: 0,
-            phase: Default::default(),
-        };
+        let connection =
+            Connection { id: "stream-0".into(), request: Default::default(), stub, phase: Default::default() };
         connection.closed(&engine, None);
         assert_eq!(recorded(&engine), 0);
         connection.opened(&engine);
