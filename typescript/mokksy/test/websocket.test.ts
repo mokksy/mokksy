@@ -150,10 +150,11 @@ test("a connection sends and awaits messages in order", () => scoped(async (mokk
   const binary = await connection.awaitMessage();
   assert.deepEqual(binary.bodyBytes(), new Uint8Array([0, 255]));
   assert.equal(binary.binary, true);
+  assert.equal(binary.handshake?.path, binary.path);
   // the handshake request and `open` have no frame
   assert.deepEqual((await mokksy.events(EventQuery.any())).map((e) => e.binary), [null, null, false, true]);
   await assert.rejects(connection.awaitMessage(100),
-    (e: Error) => e instanceof AssertionError && e.message.includes(`message received on ${connection.id}`));
+    (e: Error) => e instanceof AssertionError && e.message.includes(`received on ${connection.id}`));
 
   await (await connection.send("hi")).sendBytes(bytes("raw"));
   await connection.close(4002, "bye");
