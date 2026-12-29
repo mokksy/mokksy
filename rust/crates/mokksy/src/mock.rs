@@ -62,6 +62,7 @@ pub(crate) async fn handle(State(s): State<Shared>, request: axum::extract::Requ
         Ok(bytes) => req.body = body::read(&s.registry, &content_type, bytes).await,
         // journaled as unmatched, so `verifyNoUnexpectedRequests` sees it
         Err(e) => {
+            let _lifecycle = s.lifecycle.read().await;
             let req = Arc::new(req);
             let exchange = s.engine.record_too_large(&req);
             let hint =

@@ -318,11 +318,31 @@ struct Log {
     /// What was dropped, by request scope.
     dropped: HashMap<Option<String>, Dropped>,
     last_seq: u64,
-    /// The `last_seq` at the latest reset of every scope, and of single ones: a reply to an older request is not
-    /// recorded.
-    // shortcut: one number per scope ever reset on its own; prune them if a long-lived server makes millions of scopes
     reset_all: u64,
-    reset_scopes: HashMap<Option<String>, u64>,
+    pending_replies: HashMap<Option<String>, PendingReplies>,
+}
+
+#[derive(Default)]
+struct PendingReplies {
+    count: usize,
+    reset_at: u64,
+}
+
+/// Keeps the reset position of a scope while an HTTP reply can still record events.
+pub struct PendingReply {
+    log: Arc<RwLock<Log>>,
+    scope: Option<String>,
+}
+
+impl Drop for PendingReply {
+    fn drop(&mut self) {
+        let mut log = self.log.write().unwrap();
+        let pending = log.pending_replies.get_mut(&self.scope).expect("registered pending reply");
+        pending.count -= 1;
+        if pending.count == 0 {
+            log.pending_replies.remove(&self.scope);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -419,13 +439,18 @@ impl EventFilter {
 /// Record of the requests received, matched or not, within [`JournalLimits`].
 #[derive(Default)]
 pub(crate) struct Journal {
-    log: RwLock<Log>,
+    log: Arc<RwLock<Log>>,
     limits: JournalLimits,
 }
 
 impl Journal {
     pub fn new(limits: JournalLimits) -> Self {
         Self { log: Default::default(), limits }
+    }
+
+    pub fn pending_reply(&self, scope: Option<String>) -> PendingReply {
+        self.log.write().unwrap().pending_replies.entry(scope.clone()).or_default().count += 1;
+        PendingReply { log: self.log.clone(), scope }
     }
 
     /// Records an entry and returns its `seq`. Without `exchange`, the entry begins its own.
@@ -453,7 +478,7 @@ impl Journal {
         let mut log = self.log.write().unwrap();
         let log = &mut *log;
         if entry.kind.is_reply() {
-            let reset = log.reset_scopes.get(&entry.request.scope).copied().unwrap_or(0).max(log.reset_all);
+            let reset = log.pending_replies.get(&entry.request.scope).map_or(0, |p| p.reset_at).max(log.reset_all);
             if exchange.is_some_and(|x| x <= reset) {
                 return log.last_seq;
             }
@@ -521,16 +546,16 @@ impl Journal {
         let mut log = self.log.write().unwrap();
         Self::clear_log(&mut log, scope);
         let last = log.last_seq;
-        match scope {
-            ScopeFilter::All => {
-                log.reset_all = last;
-                log.reset_scopes.clear();
-            }
-            ScopeFilter::Default => {
-                log.reset_scopes.insert(None, last);
-            }
-            ScopeFilter::Only(id) => {
-                log.reset_scopes.insert(Some(id.to_owned()), last);
+        if matches!(scope, ScopeFilter::All) {
+            log.reset_all = last;
+        } else {
+            let key = match scope {
+                ScopeFilter::Default => None,
+                ScopeFilter::Only(id) => Some(id.to_owned()),
+                ScopeFilter::All => unreachable!(),
+            };
+            if let Some(pending) = log.pending_replies.get_mut(&key) {
+                pending.reset_at = last;
             }
         }
     }
@@ -624,6 +649,21 @@ mod limit_tests {
 
     fn paths(journal: &Journal) -> Vec<String> {
         journal.requests(ScopeFilter::All).iter().map(|e| e.request.path.clone()).collect()
+    }
+
+    #[test]
+    fn scoped_reset_positions_are_kept_only_for_pending_replies() {
+        // [SRV-183]
+        let journal = journal(100, 1_000_000);
+        let scope = Some("active".to_owned());
+        let first = journal.pending_reply(scope.clone());
+        let second = journal.pending_reply(scope.clone());
+        journal.reset(ScopeFilter::Only("active"));
+        journal.reset(ScopeFilter::Only("unused"));
+        drop(first);
+        assert_eq!(journal.log.read().unwrap().pending_replies.len(), 1);
+        drop(second);
+        assert!(journal.log.read().unwrap().pending_replies.is_empty());
     }
 
     #[test]

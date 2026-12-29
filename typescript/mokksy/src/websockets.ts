@@ -1,5 +1,5 @@
 import { DEFAULT_AWAIT, EventQuery, type Event, type MessageEvent } from "./events.ts";
-import type { JsonValue } from "./journal.ts";
+import type { JsonValue, RecordedRequest } from "./journal.ts";
 import type { StreamScript } from "./streams.ts";
 import { Stub, type Fields, type RegisteredStub, type StubRegistry } from "./stub.ts";
 
@@ -103,13 +103,18 @@ export class WebSocketConnection {
     await this.#command({ action: "abort" });
   }
 
+  /** Returns the next message with the handshake metadata, sharing the cursor with {@link awaitMessageEvent}. */
+  async awaitMessage(timeout = DEFAULT_AWAIT): Promise<RecordedRequest> {
+    return (await this.awaitMessageEvent(timeout)).handshake!;
+  }
+
   /**
    * The next message the client sent on this connection that this method has not returned yet, waiting up to
    * `timeout` milliseconds for it. Read a binary one with `bodyBytes()`. Messages the journal dropped to keep within
    * its limits are skipped. Throws an `AssertionError` listing the latest events when the timeout passes.
    * Make one call at a time on a connection: overlapping calls return the same message.
    */
-  async awaitMessage(timeout = DEFAULT_AWAIT): Promise<MessageEvent> {
+  async awaitMessageEvent(timeout = DEFAULT_AWAIT): Promise<MessageEvent> {
     const event = await this.#admin.awaitEvent(EventQuery.messageReceived().stream(this.id).afterPosition(this.#lastMessage), timeout);
     this.#lastMessage = event.seq;
     return event;

@@ -182,6 +182,8 @@ public sealed class Event permits RequestEvent, ResponseEvent, WebhookReplyEvent
   @Override
   public String toString() {
     var status = status();
-    return "#" + seq + " " + type + " " + data + (status == null ? "" : " " + status);
+    var stream = stream();
+    return "#" + seq + " " + type + " " + data + (status == null ? "" : " " + status)
+        + " exchange=#" + exchange + (stream == null ? "" : " stream=" + stream);
   }
 }

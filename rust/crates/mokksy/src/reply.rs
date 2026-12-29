@@ -2,7 +2,7 @@
 use crate::{body, Shared};
 use axum::body::Bytes;
 use futures_util::FutureExt;
-use mokksy_core::journal::{EventKind, StreamEvent};
+use mokksy_core::journal::{EventKind, PendingReply, StreamEvent};
 use mokksy_core::plan::ByteFrame;
 use mokksy_core::request::{Request, RequestBody};
 use mokksy_core::stub::Stub;
@@ -17,12 +17,21 @@ pub(crate) struct Reply {
     exchange: u64,
     /// Whether bodies and chunks are kept.
     capture: bool,
+    _pending: PendingReply,
 }
 
 impl Reply {
     pub fn new(state: &Shared, request: &Arc<Request>, stub: Option<&Arc<Stub>>, exchange: u64) -> Self {
         let capture = stub.and_then(|s| s.record_response).unwrap_or(state.journal_responses);
-        Self { state: state.clone(), request: request.clone(), stub: stub.cloned(), exchange, capture }
+        let pending = state.engine.pending_reply(request.scope.clone());
+        Self {
+            state: state.clone(),
+            request: request.clone(),
+            stub: stub.cloned(),
+            exchange,
+            capture,
+            _pending: pending,
+        }
     }
 
     /// `seq` of the request's entry.

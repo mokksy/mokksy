@@ -100,7 +100,9 @@ public open class Event internal constructor(
 
     private fun string(key: String): String? = primitive(key)?.contentOrNull
 
-    override fun toString(): String = "#$seq $type $data" + status?.let { " $it" }.orEmpty()
+    override fun toString(): String =
+        "#$seq $type $data" + status?.let { " $it" }.orEmpty() +
+            " exchange=#$exchange" + stream?.let { " stream=$it" }.orEmpty()
 
     internal companion object {
         fun parse(journalJson: String): List<Event> =

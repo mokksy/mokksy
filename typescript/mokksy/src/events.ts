@@ -105,7 +105,8 @@ export class Event {
   toString(): string {
     const { method, path, query } = this.data;
     return `#${this.seq} ${this.type} ${method} ${path}${query ? `?${query}` : ""}`
-      + (this.status === null ? "" : ` ${this.status}`);
+      + (this.status === null ? "" : ` ${this.status}`)
+      + ` exchange=#${this.exchange}` + (this.stream === null ? "" : ` stream=${this.stream}`);
   }
 }
 
