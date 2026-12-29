@@ -327,7 +327,8 @@ export class MokksyClient implements StubAdmin {
     requireDuration(timeout);
     const { events, note } = await this.#poll(query, count, timeout, false);
     if (events.length < count) {
-      const what = count === 1 ? `No event ${query}` : `Found ${events.length} of ${count} events ${query}`;
+      const description = query.toString();
+      const what = count === 1 ? `No event ${description}` : `Found ${events.length} of ${count} events ${description}`;
       const message = `${what} within ${timeout}ms; ${await this.#latestEvents()}${note}`;
       throw new AssertionError({ message, actual: events.length, expected: count, operator: "awaitEvents" });
     }
@@ -339,7 +340,7 @@ export class MokksyClient implements StubAdmin {
     if (!Number.isInteger(times) || times < 0) throw new TypeError(`times must be a non-negative integer, got ${times}`);
     const { events, note } = await this.#queryEvents(query, query.afterSeq, 0);
     if (events.length !== times || note) {
-      const message = `Events ${query}: expected ${times}, found ${events.length}${eventLines(events)}${note}`;
+      const message = `Events ${query.toString()}: expected ${times}, found ${events.length}${eventLines(events)}${note}`;
       throw new AssertionError({ message, actual: events.length, expected: times, operator: "verifyEvents" });
     }
   }
@@ -352,7 +353,7 @@ export class MokksyClient implements StubAdmin {
     requireDuration(during);
     const { events, note } = await this.#poll(query, 1, during, true);
     if (events.length > 0 || note) {
-      const message = `Expected no event ${query}${eventLines(events)}${note}`;
+      const message = `Expected no event ${query.toString()}${eventLines(events)}${note}`;
       throw new AssertionError({ message, actual: events.length, expected: 0, operator: "verifyNoEvents" });
     }
   }
@@ -396,7 +397,7 @@ export class MokksyClient implements StubAdmin {
         ? await this.#queryEvents(next, next.afterSeq, 1)
         : await this.#poll(next, 1, left, false);
       if (events.length === 0) {
-        const message = `No event ${query}${seq === 0 ? "" : ` after #${seq}`}`
+        const message = `No event ${query.toString()}${seq === 0 ? "" : ` after #${seq}`}`
           + `${timeout === 0 ? "" : ` within ${timeout}ms`}; ${await this.#latestEvents()}`
           + (note && `${note}, so the result is unknown`);
         throw new AssertionError({ message, operator });

@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { AssertionError } from "node:assert";
-import { EventQuery, MokksyClient, StreamScript } from "../src/index.ts";
+import { EventQuery, MessageEvent, MokksyClient, StreamScript, WebSocketConnection } from "../src/index.ts";
 
 // the server at MOKKSY_URL, or one started for this file
 let server: MokksyClient;
@@ -219,3 +219,18 @@ test("HTTP only features fail", () => scoped(async (mokksy, path) => {
   await assert.rejects(mokksy.webSocketMessage(path).replyMessages(error), /no WebSocket form/);
   await assert.rejects(mokksy.webSocketMessage(path).replyError(500, "x", "text/plain"), /no HTTP response/);
 }));
+
+test("awaitMessage rejects a stream chunk without a WebSocket handshake", async () => {
+  // [CLIENT-85, CLIENT-89]
+  const chunk = new MessageEvent({
+    type: "chunk", seq: 2, exchange: 1, stream: "http-stream",
+    method: "GET", path: "/events", headers: {}, body: "part", timestampMs: 1,
+  });
+  const connection = new WebSocketConnection({
+    streamCommand: async () => {},
+    awaitEvent: async (query) => query.filter([chunk])[0],
+  }, "websocket");
+  await assert.rejects(connection.awaitMessage(), {
+    message: "The server returned a message without a WebSocket handshake for websocket",
+  });
+});

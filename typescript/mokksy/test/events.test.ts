@@ -45,6 +45,10 @@ test("events are filtered by path, stub, matchers, position and predicate", () =
     ["request", "response", "request", "response"]);
   assert.ok((await seqs(EventQuery.any().after(all[1]))).includes(all[2].seq));
   assert.deepEqual(await seqs(EventQuery.any().where((e) => e.request?.body("/amount") === 20)), [all[1].seq]);
+  const matching = await mokksy.events(EventQuery.request(pay)
+    .where((event) => event.request.body("/amount") === 20)
+    .where((event) => event.body("/note") === undefined));
+  assert.deepEqual(matching.map((event) => event.body()), [{ amount: 20 }]);
 }));
 
 test("awaitEvent and awaitEvents wait for later arrivals and list what came on timeout", () =>

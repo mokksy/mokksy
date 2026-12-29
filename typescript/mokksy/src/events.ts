@@ -19,6 +19,10 @@ export type WireEvent = WireJournalEntry & {
   bodyDropped?: string;
 };
 
+function orNull<T>(value: T | undefined): T | null {
+  return value ?? null;
+}
+
 /**
  * One entry of the server's journal. A typed query, such as {@link EventQuery.response}, returns the matching
  * subtype. A property that does not apply to an event is `null`; a type this client does not know is a plain `Event`.
@@ -81,20 +85,20 @@ export class Event {
     this.scope = this.data.scope;
     this.matchedStub = this.data.matchedStub;
     this.timestampMs = wire.timestampMs;
-    this.stream = wire.stream ?? null;
-    this.status = wire.status ?? null;
-    this.error = wire.error ?? null;
+    this.stream = orNull(wire.stream);
+    this.status = orNull(wire.status);
+    this.error = orNull(wire.error);
     this.binary = this.data.binary;
-    this.code = wire.code ?? null;
-    this.reason = wire.reason ?? null;
-    this.aborted = wire.aborted ?? null;
-    this.eventName = wire.event ?? null;
-    this.bodyDropped = wire.bodyDropped ?? null;
+    this.code = orNull(wire.code);
+    this.reason = orNull(wire.reason);
+    this.aborted = orNull(wire.aborted);
+    this.eventName = orNull(wire.event);
+    this.bodyDropped = orNull(wire.bodyDropped);
   }
 
   /** The body of the request, message, reply or chunk, as {@link RecordedRequest.body}. */
   body(): JsonValue;
-  body(pointer: string): JsonValue | undefined;
+  body(_pointer: string): JsonValue | undefined;
   body(pointer?: string): JsonValue | undefined {
     return pointer === undefined ? this.data.body() : this.data.body(pointer);
   }
@@ -153,7 +157,7 @@ export class ConnectionEvent extends Event {
   get handshake(): RecordedRequest | null { return Object.keys(this.data.headers).length === 0 ? null : this.data; }
 }
 
-const EVENT_TYPES: Record<string, new (wire: WireEvent) => Event> = {
+const EVENT_TYPES: Record<string, typeof Event> = {
   request: RequestEvent, webhook: RequestEvent, response: ResponseEvent, webhookReply: WebhookReplyEvent,
   received: MessageEvent, sent: MessageEvent, chunk: MessageEvent, open: ConnectionEvent, close: ConnectionEvent,
 };
@@ -162,6 +166,8 @@ const EVENT_TYPES: Record<string, new (wire: WireEvent) => Event> = {
 export function toEvent(wire: WireEvent): Event {
   return new (Object.hasOwn(EVENT_TYPES, wire.type) ? EVENT_TYPES[wire.type] : Event)(wire);
 }
+
+type EventPredicate<E extends Event> = (_event: E) => boolean;
 
 type Criteria = {
   type?: string;
@@ -172,7 +178,7 @@ type Criteria = {
   status?: number;
   afterSeq: number;
   match: readonly object[];
-  conditions: readonly ((event: any) => boolean)[];
+  conditions: readonly EventPredicate<Event>[];
 };
 
 /**
@@ -245,8 +251,9 @@ export class EventQuery<E extends Event = Event> {
    * EventQuery.request("/payments").where((event) => "idempotency-key" in event.request.headers);
    * ```
    */
-  where(condition: (event: E) => boolean): EventQuery<E> {
-    return this.#with({ conditions: [...this.#criteria.conditions, condition] });
+  where(condition: EventPredicate<E>): EventQuery<E> {
+    // The server filters by type before filter() applies these predicates.
+    return this.#with({ conditions: [...this.#criteria.conditions, condition as EventPredicate<Event>] });
   }
 
   /** @internal */
@@ -271,7 +278,7 @@ export class EventQuery<E extends Event = Event> {
 
   /** @internal */
   filter(events: Event[]): E[] {
-    // the server filters by type, so these are all E
+    // The server filters by type, so these are all E.
     return (events as E[]).filter((event) => this.#criteria.conditions.every((condition) => condition(event)));
   }
 

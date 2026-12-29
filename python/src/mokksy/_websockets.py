@@ -2,6 +2,7 @@ from base64 import b64encode
 from collections.abc import Mapping
 from typing import NoReturn, Protocol, Self
 
+from mokksy._errors import MokksyError
 from mokksy._events import DEFAULT_AWAIT, Event, EventQuery, MessageEvent, received_query
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
@@ -126,7 +127,8 @@ class WebSocketConnection:
     def await_message(self, timeout: float = DEFAULT_AWAIT) -> RecordedRequest:
         """Returns the next message with the handshake metadata, sharing the cursor with `await_message_event`."""
         message = self.await_message_event(timeout).handshake
-        assert message is not None
+        if message is None:
+            raise MokksyError(f"The server returned a message without a WebSocket handshake for {self.id}")
         return message
 
     def await_message_event(self, timeout: float = DEFAULT_AWAIT) -> MessageEvent:
