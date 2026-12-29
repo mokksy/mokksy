@@ -5,7 +5,9 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { EventQuery, MokksyClient, MokksyServer } from "../src/index.ts";
+import {
+  EventQuery, MokksyClient, MokksyServer, RequestEvent, ResponseEvent, StreamScript,
+} from "../src/index.ts";
 
 let server: MokksyServer;
 
@@ -33,16 +35,16 @@ test("events are filtered by path, stub, matchers, position and predicate", () =
   await post(pay, { amount: 20 });
   await post(ship, {});
 
-  const all = await mokksy.events(EventQuery.any());
+  const all = (await mokksy.events(EventQuery.any())).filter((e) => e instanceof RequestEvent);
   assert.deepEqual(all.map((e) => e.request.path), [pay, pay, ship]);
-  assert.deepEqual(all.map((e) => e.type), ["request", "request", "request"]);
   const seqs = async (query: EventQuery) => (await mokksy.events(query)).map((e) => e.seq);
   assert.deepEqual(await seqs(EventQuery.request(pay).matchEquals("/amount", 20)), [all[1].seq]);
   assert.deepEqual(await seqs(EventQuery.any().matchContains("/note", "first")), [all[0].seq]);
   assert.deepEqual(await seqs(EventQuery.any().matchNear("/amount", 10)), [all[0].seq]);
-  assert.deepEqual(await seqs(EventQuery.any().stub(stub)), [all[0].seq, all[1].seq]);
-  assert.deepEqual(await seqs(EventQuery.any().after(all[1])), [all[2].seq]);
-  assert.deepEqual(await seqs(EventQuery.any().where((e) => e.request.body("/amount") === 20)), [all[1].seq]);
+  assert.deepEqual((await mokksy.events(EventQuery.any().stub(stub))).map((e) => e.type),
+    ["request", "response", "request", "response"]);
+  assert.ok((await seqs(EventQuery.any().after(all[1]))).includes(all[2].seq));
+  assert.deepEqual(await seqs(EventQuery.any().where((e) => e.request?.body("/amount") === 20)), [all[1].seq]);
 }));
 
 test("awaitEvent and awaitEvents wait for later arrivals and list what came on timeout", () =>
@@ -92,7 +94,7 @@ async function fakeServer(stall: boolean, block: (mokksy: MokksyClient) => Promi
     if (request.url?.startsWith("/__mokksy/requests")) return void response.writeHead(200, { "x-mokksy-count": "0" }).end("[]");
     if (stall) return;
     const found = ++queries === 3
-      ? [{ seq: 9, type: "request", method: "POST", path: "/late", headers: {}, receivedAtMs: 1, body: null }]
+      ? [{ seq: 9, exchange: 9, type: "request", method: "POST", path: "/late", headers: {}, timestampMs: 1, body: null }]
       : [];
     request.resume();
     response.writeHead(200, { "mokksy-journal-last-seq": "8", "mokksy-journal-dropped-through": "4" });
@@ -107,6 +109,13 @@ async function fakeServer(stall: boolean, block: (mokksy: MokksyClient) => Promi
     fake.close();
   }
 }
+
+test("an order not found after a drop is unknown", () => fakeServer(false, async (mokksy) => {
+  // [CLIENT-91]
+  const late = EventQuery.request("/late");
+  await assert.rejects(mokksy.awaitOrder([late, late], 500),
+    /No event request \/late after #9[\s\S]*#4 were dropped[\s\S]*result is unknown/);
+}));
 
 test("dropped events fail counts but not waiting", () => fakeServer(false, async (mokksy) => {
   // [CLIENT-80, CLIENT-81]
@@ -153,7 +162,7 @@ test("a slow server cannot stretch a wait past a second after its timeout", asyn
 
 test("a large result does not break a wait", async () => {
   // [CLIENT-80]
-  const entry = { type: "request", method: "POST", path: "/p", headers: {}, receivedAtMs: 1, body: null };
+  const entry = { type: "request", method: "POST", path: "/p", headers: {}, timestampMs: 1, body: null };
   const body = JSON.stringify(Array.from({ length: 150_000 }, (_, i) => ({ ...entry, seq: i + 1 })));
   const large = createServer((request, response) => {
     request.resume();
@@ -178,3 +187,60 @@ test("a query does not share its matcher values", () => {
   codes.push("USD");
   assert.deepEqual(query.toWire(0, 0), { afterSeq: 0, match: [{ path: "/codes", equals: ["EUR"] }] });
 });
+
+test("typed queries return the events of an exchange", () => scoped(async (mokksy, post, pay) => {
+  // [CLIENT-88, CLIENT-89, CLIENT-90, CLIENT-92]
+  await mokksy.register({ path: pay, recordResponse: true,
+    respond: { kind: "raw", status: 202, body: '{"ok":true}', contentType: "application/json" } });
+  await post(pay, { amount: 10 });
+
+  const request = await mokksy.awaitEvent(EventQuery.request(pay));
+  const response = await mokksy.awaitEvent(EventQuery.response().exchange(request).status(202));
+
+  assert.equal(response.status, 202);
+  assert.equal(response.body("/ok"), true);
+  assert.equal(response.exchange, request.seq);
+  assert.equal(response.request, null);
+  assert.deepEqual((await mokksy.events(EventQuery.any().exchange(request))).map((e) => e.constructor),
+    [RequestEvent, ResponseEvent]);
+}));
+
+test("a streamed reply has chunks and an end", () => scoped(async (mokksy, post, pay) => {
+  // [CLIENT-89, CLIENT-90, CLIENT-92]
+  await mokksy.stream(pay).recordResponse(true).replyScript(new StreamScript().chunk("a").abort(10));
+  const sent = post(pay, {}).catch(() => {});
+
+  const close = await mokksy.awaitEvent(EventQuery.connectionClosed().path(pay));
+  const chunk = await mokksy.awaitEvent(EventQuery.streamChunk().stream(close.stream!));
+
+  assert.equal(close.aborted, true);
+  assert.equal(close.handshake, null);
+  assert.equal(chunk.body(), "a");
+  assert.equal(chunk.handshake, null);
+  await sent;
+}));
+
+test("awaitOrder waits for each query in turn", () => scoped(async (mokksy, post, pay, ship) => {
+  // [CLIENT-91]
+  await mokksy.register({ path: pay, respond: { kind: "raw" } });
+  const sent = delay(100).then(() => post(pay, {})).then(() => post(ship, {}));
+
+  const events = await mokksy.awaitOrder(
+    [EventQuery.request(pay), EventQuery.response().path(pay), EventQuery.request(ship)]);
+  await sent;
+
+  assert.deepEqual(events.map((e) => [e.type, e.path]), [["request", pay], ["response", pay], ["request", ship]]);
+  await assert.rejects(mokksy.awaitOrder([EventQuery.request(ship), EventQuery.request(pay)], 100),
+    (e: Error) => e instanceof AssertionError && e.message.includes(`No event request ${pay} after #`));
+}));
+
+test("a webhook reply keeps the webhook as its request", () => scoped(async (mokksy, post, pay, ship) => {
+  // [CLIENT-88, CLIENT-89]
+  await mokksy.register({ path: pay, respond: { kind: "raw" }, then: [{ action: "webhook", url: mokksy.baseUrl + ship }] });
+  await post(pay, {});
+
+  const reply = await mokksy.awaitEvent(EventQuery.webhookReply());
+
+  assert.equal(reply.request.path, reply.path);
+  assert.ok(reply.path.endsWith(ship), reply.path);
+}));

@@ -1,7 +1,7 @@
 import { RegisteredStub, type StubAdmin } from "./stub.ts";
 import { AssertionError } from "node:assert";
 import { describeMisses, RecordedRequest, type WireJournalEntry } from "./journal.ts";
-import { DEFAULT_AWAIT, Event, EventQuery, pause, requireDuration, within } from "./events.ts";
+import { DEFAULT_AWAIT, EventQuery, pause, requireDuration, toEvent, within, type Event, type WireEvent } from "./events.ts";
 import { A2AStub } from "./a2a.ts";
 import { AnthropicMessagesStub, anthropicMessagesWire } from "./anthropic.ts";
 import { ChatStub } from "./chat.ts";
@@ -302,7 +302,7 @@ export class MokksyClient implements StubAdmin {
   }
 
   /** The events the journal still holds that meet the query, oldest first. */
-  async events(query: EventQuery): Promise<Event[]> {
+  async events<E extends Event>(query: EventQuery<E>): Promise<E[]> {
     return (await this.#queryEvents(query, query.afterSeq, 0)).events;
   }
 
@@ -314,7 +314,7 @@ export class MokksyClient implements StubAdmin {
    * event.request.body("/amount");
    * ```
    */
-  async awaitEvent(query: EventQuery, timeout = DEFAULT_AWAIT): Promise<Event> {
+  async awaitEvent<E extends Event>(query: EventQuery<E>, timeout = DEFAULT_AWAIT): Promise<E> {
     return (await this.awaitEvents(query, 1, timeout))[0];
   }
 
@@ -322,7 +322,7 @@ export class MokksyClient implements StubAdmin {
    * The first `count` events that meet the query, oldest first, waiting up to `timeout` milliseconds for them.
    * Throws an `AssertionError` listing the latest events when the timeout passes.
    */
-  async awaitEvents(query: EventQuery, count: number, timeout = DEFAULT_AWAIT): Promise<Event[]> {
+  async awaitEvents<E extends Event>(query: EventQuery<E>, count: number, timeout = DEFAULT_AWAIT): Promise<E[]> {
     if (!Number.isInteger(count) || count < 1) throw new RangeError(`count must be a positive integer, got ${count}`);
     requireDuration(timeout);
     const { events, note } = await this.#poll(query, count, timeout, false);
@@ -358,33 +358,62 @@ export class MokksyClient implements StubAdmin {
   }
 
   /**
-   * Fails unless each query has an event recorded after the one matched by the previous query.
+   * Fails unless each query has an event recorded after the one matched by the previous query. Other events in between
+   * are allowed.
    *
    * ```ts
    * await mokksy.verifyOrder(EventQuery.request("/authorize"), EventQuery.request("/capture"));
    * ```
    */
   async verifyOrder(...queries: EventQuery[]): Promise<void> {
-    let seq = 0;
-    for (const query of queries) {
-      const { events, note } = await this.#queryEvents(query, Math.max(seq, query.afterSeq), 1);
-      if (events.length === 0) {
-        const message = `No event ${query}${seq === 0 ? "" : ` after #${seq}`}; ${await this.#latestEvents()}${note}`;
-        throw new AssertionError({ message, operator: "verifyOrder" });
-      }
-      seq = events[0].seq;
-    }
+    await this.#inOrder(queries, 0, "verifyOrder");
   }
 
-  async #queryEvents(query: EventQuery, after: number, limit: number, signal?: AbortSignal) {
+  /**
+   * As {@link verifyOrder}, waiting for events that have not happened yet and returning the matched ones, one per
+   * query. All queries share the one `timeout`.
+   *
+   * ```ts
+   * const [request, response] = await mokksy.awaitOrder(
+   *   [EventQuery.request("/payments"), EventQuery.response().status(202)]);
+   * ```
+   */
+  async awaitOrder(queries: readonly EventQuery[], timeout = DEFAULT_AWAIT): Promise<Event[]> {
+    requireDuration(timeout);
+    return this.#inOrder(queries, timeout, "awaitOrder");
+  }
+
+  async #inOrder(queries: readonly EventQuery[], timeout: number, operator: string): Promise<Event[]> {
+    const deadline = performance.now() + timeout;
+    const matched: Event[] = [];
+    for (const query of queries) {
+      const seq = matched.at(-1)?.seq ?? 0;
+      const left = Math.max(0, deadline - performance.now());
+      const next = query.afterPosition(Math.max(seq, query.afterSeq));
+      // not waiting: the request has no deadline of an elapsed wait
+      const { events, note } = timeout === 0
+        ? await this.#queryEvents(next, next.afterSeq, 1)
+        : await this.#poll(next, 1, left, false);
+      if (events.length === 0) {
+        const message = `No event ${query}${seq === 0 ? "" : ` after #${seq}`}`
+          + `${timeout === 0 ? "" : ` within ${timeout}ms`}; ${await this.#latestEvents()}`
+          + (note && `${note}, so the result is unknown`);
+        throw new AssertionError({ message, operator });
+      }
+      matched.push(events[0]);
+    }
+    return matched;
+  }
+
+  async #queryEvents<E extends Event>(query: EventQuery<E>, after: number, limit: number, signal?: AbortSignal) {
     const r = await this.#send("POST", "/__mokksy/events/query", query.toWire(after, limit), signal);
     if (!r.ok) throw new Error(`Cannot query events: ${r.status} ${await r.text()}`);
     const lastSeq = Number(r.headers.get("mokksy-journal-last-seq") ?? NaN);
     if (!Number.isInteger(lastSeq)) throw new Error("The server sent no valid mokksy-journal-last-seq header");
     const dropped = r.headers.get("mokksy-journal-dropped-through");
-    const wires = (await r.json()) as ConstructorParameters<typeof Event>[0][];
+    const wires = (await r.json()) as WireEvent[];
     return {
-      events: query.filter(wires.map((wire) => new Event(wire))),
+      events: query.filter(wires.map(toEvent)),
       lastSeq,
       note: dropped ? `\nEvents up to #${dropped} were dropped from the journal` : "",
     };
@@ -394,9 +423,9 @@ export class MokksyClient implements StubAdmin {
    * Queries until `count` events meet the query or `timeout` passed before the last query; with `stopOnDrop`, also
    * until events are dropped.
    */
-  async #poll(query: EventQuery, count: number, timeout: number, stopOnDrop: boolean) {
+  async #poll<E extends Event>(query: EventQuery<E>, count: number, timeout: number, stopOnDrop: boolean) {
     const deadline = performance.now() + timeout;
-    const events: Event[] = [];
+    const events: E[] = [];
     let cursor = query.afterSeq;
     let note = "";
     for (;;) {

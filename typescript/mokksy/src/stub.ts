@@ -97,6 +97,7 @@ export class Stub {
   #match: object[] = [];
   #headers = new Map<string, string>();
   #once = false;
+  #recordResponse?: boolean;
   #delayMs = 0;
   #chunkDelayMs = 0;
   #toolCalls: object[] = [];
@@ -121,6 +122,11 @@ export class Stub {
   delayBetweenChunks(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); this.#chunkDelayMs = ms; return this; }
   /** Serve a single request, then remove the stub. */
   once(): this { this.#once = true; return this; }
+  /**
+   * Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one;
+   * overrides the server's `MOKKSY_JOURNAL_RESPONSES`.
+   */
+  recordResponse(record: boolean): this { this.#recordResponse = record; return this; }
 
   /** Backs `toolCall` of the chat builders. */
   protected addToolCall(name: string, args: JsonObject, id?: string): this {
@@ -153,7 +159,7 @@ export class Stub {
         : { path: this.#path + pathSuffix }),
       ...(Object.keys(headers).length > 0 && { headers }),
       ...(this.#match.length + extraMatch.length > 0 && { match: [...this.#match, ...extraMatch] }),
-      ...(this.#once && { once: true }), ...(priority !== 0 && { priority }),
+      ...(this.#once && { once: true }), ...(this.#recordResponse !== undefined && { recordResponse: this.#recordResponse }), ...(priority !== 0 && { priority }),
       respond: {
         kind,
         ...(this.#delayMs !== 0 && { delayMs: this.#delayMs }),
