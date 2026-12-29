@@ -1,4 +1,5 @@
 //! Wire framing and paced delivery. Providers describe frames; only this module sleeps and streams.
+use crate::stream::live::Command;
 use axum::{body::Body, body::Bytes, response::Response};
 use mokksy_core::plan::{ByteFrame, Framing, Step};
 use std::io;
@@ -84,7 +85,7 @@ pub(crate) fn live(
     framing: Framing,
     content_type: Option<String>,
     status: Option<u16>,
-    mut commands: UnboundedReceiver<Step>,
+    mut commands: UnboundedReceiver<Command>,
     mut closed: oneshot::Receiver<()>,
     initial: Duration,
     on_end: impl Send + 'static,
@@ -100,7 +101,7 @@ pub(crate) fn live(
             let command = tokio::select! {
                 biased;
                 _ = &mut closed => return,
-                command = commands.recv() => command,
+                command = commands.recv() => command.map(|c| c.step),
             };
             match command {
                 Some(Step::Chunk { frame, .. }) => yield Ok::<_, io::Error>(Bytes::from(encode(framing, frame))),
@@ -125,14 +126,14 @@ mod tests {
     #[tokio::test]
     async fn dropping_live_stream_registration_discards_queued_chunks_during_initial_delay() {
         // [SRV-115]
-        let streams = Streams::default();
+        let streams = Streams::new(1024);
         let (_, commands, closed) = streams.register("live".into(), "/live".into(), None, None, None);
         let mut body = live(Framing::Raw, None, None, commands, closed, Duration::from_secs(60), ())
             .into_body()
             .into_data_stream();
 
         let queued = Step::Chunk { delay_ms: 0, frame: (None, b"queued".to_vec()), binary: false };
-        assert_eq!(streams.send("live", queued), Ok(true));
+        assert!(streams.send("live", queued).is_ok());
         assert!(futures_util::poll!(body.next()).is_pending());
         streams.close(ScopeFilter::All);
         assert!(matches!(futures_util::poll!(body.next()), std::task::Poll::Ready(None)));

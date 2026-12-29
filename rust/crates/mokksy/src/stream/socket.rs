@@ -1,6 +1,6 @@
 //! WebSockets held by `websocket` stubs: one task per socket, which plays the `open` steps, answers messages with the
 //! stubs for them, takes live commands and journals what happens.
-use crate::stream::live::Registration;
+use crate::stream::live::{Command, Registration};
 use crate::{body, log, mock, webhook, Shared};
 use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
@@ -38,6 +38,8 @@ pub(crate) struct Connection {
     /// The handshake, which every event carries.
     request: Arc<Request>,
     stub: Arc<Stub>,
+    /// [`Streams::resets`](crate::stream::live::Streams::resets) as the connection opened.
+    resets: u64,
 }
 
 impl Connection {
@@ -57,17 +59,16 @@ impl Connection {
 
 /// What a socket plays, one at a time and in the order queued.
 enum Queued {
-    Command(Step),
+    Command(Command),
     /// The place of a matched message's reply, taken as the message is journaled, so a command sent by a client that
-    /// has seen the event plays after the reply. Dropped unfilled when there is none.
-    // shortcut: a matched stub with no steps leaves an empty place until the writer gets to it; bound these if a
-    // client can flood such a stub during a long script
-    Reply(oneshot::Receiver<(Script, OwnedSemaphorePermit)>),
+    /// has seen the event plays after the reply. It counts against [`MAX_PENDING_REPLIES`] until taken, also when the
+    /// reply has no steps. Dropped unfilled when the reply cannot be made.
+    Reply(OwnedSemaphorePermit, oneshot::Receiver<Script>),
 }
 
-impl From<Step> for Queued {
-    fn from(step: Step) -> Self {
-        Self::Command(step)
+impl From<Command> for Queued {
+    fn from(command: Command) -> Self {
+        Self::Command(command)
     }
 }
 
@@ -128,7 +129,8 @@ pub(crate) fn accept(
     request: &Arc<Request>,
     open: Vec<Step>,
 ) -> Response {
-    let connection = Arc::new(Connection { id: id.clone(), request: request.clone(), stub: stub.clone() });
+    let resets = s.streams.resets();
+    let connection = Arc::new(Connection { id: id.clone(), request: request.clone(), stub: stub.clone(), resets });
     let (queue, mut queued, closed) = s.streams.register(
         id.clone(),
         request.path.clone(),
@@ -150,15 +152,15 @@ pub(crate) fn accept(
             }
             next = loop {
                 match queued.recv().await {
-                    Some(Queued::Command(step)) => break Some(Script {
-                        steps: vec![step],
+                    Some(Queued::Command(command)) => break Some(Script {
+                        steps: vec![command.step],
                         initial: Duration::ZERO,
                         between: Duration::ZERO,
                         stub: stub.clone(),
                     }),
-                    // the permit is dropped here, as the reply no longer waits
-                    Some(Queued::Reply(reply)) => {
-                        if let Ok((script, _)) = reply.await {
+                    // the permit is dropped with this arm, as the reply no longer waits
+                    Some(Queued::Reply(_permit, reply)) => {
+                        if let Ok(script) = reply.await {
                             break Some(script);
                         }
                     }
@@ -187,8 +189,8 @@ async fn serve(
     // shortcut: a live `abort` waits behind the playing script and a write the client never reads; reset and removal do not
     let exchange = async {
         tokio::select! {
-            end = read(&mut messages, state, connection, queue) => end,
             end = write(&mut sink, steps, state, connection) => end,
+            end = read(&mut messages, state, connection, queue) => end,
         }
     };
     // the race also interrupts a delay or a write
@@ -237,16 +239,18 @@ async fn read(
         match messages.next().await {
             Some(Ok(message @ (Message::Text(_) | Message::Binary(_)))) => {
                 let (place, reply) = oneshot::channel();
+                let slot = pending.clone().try_acquire_owned().ok().map(|permit| Queued::Reply(permit, reply));
+                let full = slot.is_none();
                 let binary = matches!(message, Message::Binary(_));
-                let script = match receive(state, connection, message.into_data(), binary, &queue, reply).await {
+                let script = match receive(state, connection, message.into_data(), binary, &queue, slot).await {
                     Some(Ok(script)) => script,
                     Some(Err(end)) => return end,
                     None => continue,
                 };
-                let Ok(permit) = pending.clone().try_acquire_owned() else {
+                if full {
                     return End::Close(Some((TOO_MANY_PENDING, "too many pending replies".into())));
-                };
-                let _ = place.send((script, permit));
+                }
+                let _ = place.send(script);
                 // lets the writer take it before the next message is read
                 yield_now().await;
             }
@@ -267,7 +271,7 @@ async fn receive(
     data: Bytes,
     binary: bool,
     queue: &mpsc::UnboundedSender<Queued>,
-    reply: oneshot::Receiver<(Script, OwnedSemaphorePermit)>,
+    slot: Option<Queued>,
 ) -> Option<Result<Script, End>> {
     let request = message_request(state, connection, data).await;
     // orders matching against reset and stub removal, as for a request
@@ -277,9 +281,9 @@ async fn receive(
     let mut served = None;
     state.streams.while_open(&connection.id, || {
         let found = state.engine.serve_message(&request, connection.id.clone(), binary);
-        if found.is_ok() {
+        if let (true, Some(slot)) = (found.is_ok(), slot) {
             // fails only once the writer is gone, which ends the socket
-            let _ = queue.send(Queued::Reply(reply));
+            let _ = queue.send(slot);
         }
         served = Some(found);
     });
@@ -298,7 +302,7 @@ async fn receive(
             let tie = log::tie_warning(id, tied_with.as_deref());
             log::request(&request, true, &format!("message: matched {id}{tie}"));
             webhook::schedule(state, &stub, &request, mock::millis(&stub.respond, "delayMs"));
-            (!steps.is_empty()).then(|| Ok(Script::of(&stub, steps)))
+            Some(Ok(Script::of(&stub, steps)))
         }
         other => {
             let problem = other.err().unwrap_or_else(|| "its kind returned no reply".into());
@@ -324,11 +328,12 @@ async fn write(
                 // what goes on the wire, which is binary also for a text step that is not UTF-8
                 let binary = matches!(message, Message::Binary(_));
                 let record = || connection.record(&state.engine, &sent, &stub, SocketEvent::Sent { binary });
-                if !state.streams.while_open(&connection.id, record) {
-                    return going_away();
-                }
+                // recorded only once written, so a message that never left is not in the journal
                 if sink.send(message).await.is_err() {
                     return End::Abort;
+                }
+                if !state.streams.record(&connection.id, connection.resets, record) {
+                    return going_away();
                 }
             }
             Step::Close { status, .. } => return End::Close(status),

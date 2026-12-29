@@ -178,9 +178,13 @@ match, so it uses up a `once` stub:
 `data` is sent as a text frame and `dataBase64` as a binary one. `close` (`code` and `reason` optional) and `abort`
 end the connection; without them it stays open for `chunk`, `close` and `abort` commands on
 `POST /__mokksy/streams/{id}/commands` (or a WebSocket on `/__mokksy/streams/{id}/ws`), with the id from
-`x-mokksy-stream-id`; each takes effect after the script that is playing. `respond.headers` go on the `101`, for
+`x-mokksy-stream-id`; each takes effect after the script that is playing. At most
+10000 commands, with payloads of 16 times `MOKKSY_MAX_BODY_BYTES`, wait for one connection (live HTTP streams too); more get
+`429`, or an `error` message on the WebSocket. `respond.headers` go on the `101`, for
 example `sec-websocket-protocol`. The `open`, `sent` and `close` events of a connection are queried with
-`{"stream": "<id>"}`. A message over `MOKKSY_MAX_BODY_BYTES` closes the socket with `1009`; a reset or stub removal
+`{"stream": "<id>"}`. `sent` is recorded once the write succeeds (handed to the socket, not
+necessarily read), so your client may get a message just before the event is visible, and the `received` event of its
+answer may come first: await `sent` instead of querying once. A message over `MOKKSY_MAX_BODY_BYTES` closes the socket with `1009`; a reset or stub removal
 with `1001`.
 
 A `websocketMessage` stub answers messages. Each message is matched like a request: the handshake's method, path,
@@ -193,8 +197,8 @@ headers, query and scope, with the message as body, so matchers, `priority` and 
 ```
 
 HTTP requests never match these stubs. A matched message counts in the stub's `matchCount`; every message is a
-`received` event, and one that no stub matches gets no reply. More than 32 replies waiting closes the socket with
-`1008`.
+`received` event, and one that no stub matches gets no reply. More than 32 replies waiting, ones without steps included, closes the
+socket with `1008`.
 
 The Java, Kotlin, TypeScript and Python clients register these stubs and drive an open socket (Java shown):
 

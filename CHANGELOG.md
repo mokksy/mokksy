@@ -15,7 +15,10 @@
   binary frames, delays, `close` with code and reason, `abort`) and take live commands through `/__mokksy/streams`.
   The connection is journaled as `open`, `received`, `sent` and `close` events, which `events/query` filters by
   `stream`. `received` and `sent` entries say in `binary` whether the frame was text or binary, exposed as `binary`
-  on the events and recorded requests of all four clients.
+  on the events and recorded requests of all four clients. `sent` is recorded once the write succeeds, so await it: a
+  client may get the message a moment before the event is visible, and its answer's `received` may come first.
+- Server: at most 10000 live commands, with payloads of 16 times `MOKKSY_MAX_BODY_BYTES`, wait for one live stream or WebSocket;
+  more are refused (`429`, or an `error` message on `/__mokksy/streams/{id}/ws`).
 - Server: `kind: "websocketMessage"` stubs match each message like a request and play their `steps` in reply; matched
   messages count in the stub's `matchCount`. A reply plays before any live command sent after its message's
   `received` event. More than 32 pending replies close the socket with `1008`.

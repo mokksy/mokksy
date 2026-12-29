@@ -334,7 +334,7 @@ class BodyDropped(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class JournalEntry:
     """
-    One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`, `received`, `sent` or `close`, with the handshake request and the connection id in `stream`; the body of `received` and `sent` is the message.
+    One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`, `received`, `sent` or `close`, with the handshake request and the connection id in `stream`; the body of `received` and `sent` is the message. `sent` is recorded once the write succeeds (handed to the socket, not necessarily read), so a client may get a message just before the event is visible, and the `received` event of its answer may come first; await `sent`.
     """
 
     method: str

@@ -747,3 +747,159 @@ async fn message_events_say_whether_the_frame_was_binary() {
     assert_eq!(s.get("/__mokksy/unmatched?stub=fr").await[0]["binary"], false);
     assert_eq!(s.get("/__mokksy/requests").await[0].get("binary"), None);
 }
+
+#[tokio::test]
+async fn a_message_that_was_never_written_is_not_recorded_as_sent() {
+    // [SRV-160]
+    const SIZE: usize = 16 * 1024 * 1024;
+    let s = server_of(mokksy::app_with_limit(mokksy::default_registry(), 2 * SIZE)).await;
+    s.stub("nr", "/nr", json!({"kind": "websocket", "open": [{"action": "chunk", "data": "x".repeat(SIZE)}]})).await;
+    let (socket, id) = s.connect("/nr").await;
+
+    // the client never reads, so the write cannot finish before the connection is dropped
+    sleep(Duration::from_millis(200)).await;
+    assert_eq!(types(&s.events(json!({"stream": id})).await), ["open"], "nothing is recorded while the write waits");
+    drop(socket);
+
+    s.awaited_events(json!({"stream": id, "type": "close"}), 1).await;
+    assert_eq!(types(&s.events(json!({"stream": id})).await), ["open", "close"]);
+}
+
+/// A connection of either kind whose writer takes its first live command only after `delay_ms`.
+async fn held_stream(s: &Server, kind: &str, delay_ms: u64) -> (String, Held) {
+    let path = format!("/held-{kind}");
+    let mut respond = json!({"kind": kind, "delayMs": delay_ms});
+    if kind == "websocket" {
+        respond["open"] = json!([{"action": "chunk", "data": "open"}]);
+    }
+    s.stub(kind, &path, respond).await;
+    if kind == "websocket" {
+        let (socket, id) = s.connect(&path).await;
+        return (id, Held::Socket(Box::new(socket)));
+    }
+    let response = s.http.get(format!("{}{path}", s.url)).send().await.unwrap();
+    let id = response.headers()["x-mokksy-stream-id"].to_str().unwrap().to_owned();
+    (id, Held::Response(response))
+}
+
+enum Held {
+    Socket(Box<Socket>),
+    Response(reqwest::Response),
+}
+
+#[tokio::test]
+async fn pending_live_commands_are_limited_in_number() {
+    // [SRV-116]
+    let s = server().await;
+    for kind in ["live", "websocket"] {
+        let (id, _held) = held_stream(&s, kind, 60_000).await;
+        let chunk = json!({"action": "chunk", "data": "x"});
+        for i in 0..10_000 {
+            assert_eq!(s.command(&id, chunk.clone()).await, 204, "{kind} command {i}");
+        }
+
+        let refused = s.post(&format!("/__mokksy/streams/{id}/commands"), chunk.clone()).await;
+        assert_eq!(refused.status(), 429, "{kind}");
+        let error: Value = refused.json().await.unwrap();
+        assert!(error["error"].as_str().unwrap().contains("10000 commands"), "{error}");
+        let (mut control, _) = connect_async(s.ws_url(&format!("/__mokksy/streams/{id}/ws"))).await.unwrap();
+        control.send(Message::text(chunk.to_string())).await.unwrap();
+        let reply: Value = serde_json::from_str(message(&mut control).await.to_text().unwrap()).unwrap();
+        assert!(reply["error"].as_str().unwrap().contains("10000 commands"), "{reply}");
+        assert_eq!(s.get(&format!("/__mokksy/streams?path=/held-{kind}")).await[0]["id"], id);
+    }
+}
+
+#[tokio::test]
+async fn pending_live_payloads_are_limited_in_bytes_until_the_writer_takes_them() {
+    // [SRV-116]
+    let s = server_of(mokksy::app_with_limit(mokksy::default_registry(), 4096)).await;
+    for kind in ["live", "websocket"] {
+        let (id, held) = held_stream(&s, kind, 1000).await;
+        // 16 of these fit into 16 times the body limit
+        let chunk = json!({"action": "chunk", "data": "x".repeat(4000)});
+        for i in 0..16 {
+            assert_eq!(s.command(&id, chunk.clone()).await, 204, "{kind} command {i}");
+        }
+        assert_eq!(s.command(&id, chunk.clone()).await, 429, "{kind}");
+
+        match held {
+            Held::Socket(mut socket) => {
+                assert_eq!(message(&mut socket).await.len(), 4);
+                for _ in 0..16 {
+                    assert_eq!(message(&mut socket).await.len(), 4000);
+                }
+                assert_eq!(s.command(&id, chunk).await, 204, "{kind}");
+            }
+            Held::Response(mut response) => {
+                let mut read = 0;
+                while read < 16 * 4000 {
+                    read += response.chunk().await.unwrap().expect("open").len();
+                }
+                assert_eq!(s.command(&id, chunk).await, 204, "{kind}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn commands_to_a_client_that_never_reads_are_refused_once_the_queue_is_full() {
+    // [SRV-116]
+    let s = server_of(mokksy::app_with_limit(mokksy::default_registry(), 64 * 1024)).await;
+    s.stub("stuck", "/stuck", json!({"kind": "websocket"})).await;
+    let (_unread, id) = s.connect("/stuck").await;
+    let chunk = json!({"action": "chunk", "data": "x".repeat(60 * 1024)});
+
+    // far more than the socket buffers and the queue hold together
+    for _ in 0..2000 {
+        match s.command(&id, chunk.clone()).await {
+            204 => {}
+            status => return assert_eq!(status, 429),
+        }
+    }
+    panic!("no command was refused");
+}
+
+#[tokio::test]
+async fn a_close_is_read_while_a_long_script_is_being_written() {
+    // [SRV-174]
+    let s = server().await;
+    let chunks = vec![json!({"action": "chunk", "data": "x"}); 20_000];
+    s.stub("long", "/long", json!({"kind": "websocket", "open": chunks})).await;
+    let (mut socket, _) = s.connect("/long").await;
+    message(&mut socket).await;
+    socket.close(None).await.unwrap();
+
+    let mut received = 1;
+    while let Some(Ok(message)) = next(&mut socket).await {
+        received += usize::from(message.is_text());
+    }
+    assert!(received < 10_000, "the whole script went out before the close was read: {received}");
+}
+
+#[tokio::test]
+async fn replies_without_steps_count_as_pending_until_the_writer_takes_them() {
+    // [SRV-174]
+    let s = server().await;
+    let ack = json!({"kind": "websocketMessage", "steps": []});
+    for (path, delay_ms) in [("/idle", 0), ("/busy", 60_000)] {
+        let open = json!([{"action": "chunk", "data": "ready", "delayMs": delay_ms}]);
+        s.stub(&path[1..], path, json!({"kind": "websocket", "open": open})).await;
+        s.register("", json!({"path": path, "respond": ack})).await;
+    }
+
+    let (mut idle, id) = s.connect("/idle").await;
+    message(&mut idle).await;
+    for _ in 0..200 {
+        idle.send(Message::text("x")).await.unwrap();
+    }
+    s.awaited_events(json!({"stream": id, "type": "received"}), 200).await;
+    assert_eq!(s.command(&id, json!({"action": "chunk", "data": "still open"})).await, 204);
+    assert_eq!(message(&mut idle).await, Message::text("still open"));
+
+    let (mut busy, _) = s.connect("/busy").await;
+    for _ in 0..40 {
+        busy.send(Message::text("x")).await.unwrap();
+    }
+    assert_eq!(closed_with(&mut busy).await, (1008, "too many pending replies".into()));
+}

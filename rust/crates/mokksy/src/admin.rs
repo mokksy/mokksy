@@ -1,6 +1,6 @@
 //! Control API under `/__mokksy/*`: stub management and request journal.
 //! Request and response bodies are the types generated from `mokksy-client/openapi.yaml`, so the wire contract is the spec.
-use crate::stream::live::Listed;
+use crate::stream::live::{Listed, Refused};
 use crate::{registration, Shared};
 use axum::extract::rejection::JsonRejection;
 use axum::{
@@ -171,7 +171,7 @@ async fn reset(State(s): State<Shared>, filter: Filter) -> StatusCode {
     // cleared, so no reply is left in a cleared scope
     s.webhooks.cancel(&s.engine, |request, stub| scope.admits(request) || scope.admits(stub.scope.as_deref()));
     // before the journal is cleared, so a connection that ends by itself leaves no event in a cleared scope
-    s.streams.close(scope);
+    s.streams.reset(scope);
     s.engine.reset(scope);
     StatusCode::NO_CONTENT
 }
@@ -287,10 +287,11 @@ async fn stream_command(
         Ok(Json(c)) => command_of(&c),
         Err(e) => Err(e.body_text()),
     };
-    match command.and_then(|c| s.streams.send(&id, c)) {
-        Ok(true) => StatusCode::NO_CONTENT.into_response(),
-        Ok(false) => StatusCode::NOT_FOUND.into_response(),
-        Err(e) => error(e),
+    match command.map_err(Refused::Invalid).and_then(|c| s.streams.send(&id, c)) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(Refused::NotOpen) => StatusCode::NOT_FOUND.into_response(),
+        Err(Refused::Invalid(e)) => error(e),
+        Err(Refused::Full(e)) => (StatusCode::TOO_MANY_REQUESTS, Json(Error { error: e })).into_response(),
     }
 }
 
@@ -303,10 +304,10 @@ async fn relay(s: Shared, id: String, mut socket: WebSocket) {
     while let Some(Ok(message)) = socket.recv().await {
         let Message::Text(text) = message else { continue };
         let command = serde_json::from_str(&text).map_err(|e| e.to_string()).and_then(|c| command_of(&c));
-        let error = match command.and_then(|c| s.streams.send(&id, c)) {
-            Ok(true) => continue,
-            Ok(false) => "stream is not open".to_owned(),
-            Err(reason) => reason,
+        let error = match command.map_err(Refused::Invalid).and_then(|c| s.streams.send(&id, c)) {
+            Ok(()) => continue,
+            Err(Refused::NotOpen) => "stream is not open".to_owned(),
+            Err(Refused::Invalid(reason) | Refused::Full(reason)) => reason,
         };
         let reply = serde_json::json!({ "error": error });
         if socket.send(Message::Text(reply.to_string().into())).await.is_err() {
