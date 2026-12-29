@@ -78,7 +78,7 @@ class JournalTest {
       s.assertThat(mokksy.baseUrl()).endsWith("/" + request.scope());
       s.assertThat(request.matchedStub()).isEqualTo(stub.id());
       s.assertThat(request.closestStub()).isNull();
-      s.assertThat(request.receivedAtMs()).isPositive();
+      s.assertThat(request.timestampMs()).isPositive();
     });
     assertThat(mokksy.requests()).extracting(RecordedRequest::matchedStub).containsExactly(stub.id());
   }
