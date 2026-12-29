@@ -2,15 +2,42 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- Admin API: journal entries are `Event` variants (`RequestEvent`, `WebhookReplyEvent`, `MessageEvent`,
+  `ConnectionEvent`, `ResponseEvent`, `ChunkEvent`) instead of `JournalEntry`, and `receivedAtMs` is now `timestampMs`. Every entry has `exchange`,
+  the `seq` of the request, handshake or webhook that began it; WebSocket `close` entries have `aborted`.
+- All clients: `RecordedRequest.receivedAtMs` is now `timestampMs` (Python `timestamp_ms`).
+- Rust: `JournalEntry` is now `Event`; `Engine::serve_message` takes the handshake's `exchange`,
+  `SocketEvent` is now `StreamEvent` (`EventKind::Stream`), its `Close` is `{ status, aborted }`,
+  `Engine::record_event` takes an optional stub, the `exchange` and why a body is missing, and `Engine::serve` fails
+  with a `Miss`.
+- All clients: `Event` no longer always has a request: `request` is `null` (Python `None`) except on `request`,
+  `webhook` and `webhookReply` events. `EventQuery` is generic over the events it returns, and `awaitMessage` returns a
+  `MessageEvent` instead of a `RecordedRequest` (`body`, `bodyBytes` and `binary` are unchanged; the handshake is
+  `handshake`).
+- The journal now records a `response` for every reply, so `events` queries without a `type` or `path` return more
+  entries, and `MOKKSY_JOURNAL_MAX_ENTRIES` defaults to 200000.
+  `MOKKSY_JOURNAL_MAX_BYTES` now also counts about 500 bytes per entry, so the default 64 MiB holds some 50000 small
+  requests with their responses.
+
+
 ### Changed
 
-- Server: the request journal is now bounded, by default to 100000 entries and 64 MiB (or 16 times the body limit).
+- Server: the request journal is now bounded, by default to 200000 entries and 64 MiB (or 16 times the body limit).
   The oldest entries are dropped, so `requests()` can be shorter than a stub's match count, which stays exact.
   `verifyNoUnexpectedRequests` fails in every client when unmatched entries were dropped. Match counters are kept
   until the journal is cleared, so a long-lived server should still reset it.
 
 ### Added
 
+- All clients: typed events (`RequestEvent`, `ResponseEvent`, `WebhookReplyEvent`, `MessageEvent`,
+  `ConnectionEvent`), queries for them (`response`, `messageReceived`, `messageSent`, `streamChunk`,
+  `connectionOpened`, `connectionClosed`, `webhook`, `webhookReply`) narrowed by `path`, `stream`, `exchange` and
+  `status`, `awaitOrder` to wait for events in order, and `recordResponse` on stub builders.
+- Server: every reply is journaled as a `response` with its status; a streamed one also records `close`, with
+  `aborted`. `recordResponse` on a stub, or `MOKKSY_JOURNAL_RESPONSES=true`, keeps reply bodies and records each frame
+  as a `chunk`. `events/query` filters by `exchange` and `status`. A reset stops late replies from being recorded.
 - Server: `kind: "websocket"` stubs accept a WebSocket upgrade (`426` otherwise), play their `open` steps (text and
   binary frames, delays, `close` with code and reason, `abort`) and take live commands through `/__mokksy/streams`.
   The connection is journaled as `open`, `received`, `sent` and `close` events, which `events/query` filters by
