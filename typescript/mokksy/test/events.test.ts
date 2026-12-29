@@ -43,7 +43,9 @@ test("events are filtered by path, stub, matchers, position and predicate", () =
   assert.deepEqual(await seqs(EventQuery.any().matchNear("/amount", 10)), [all[0].seq]);
   assert.deepEqual((await mokksy.events(EventQuery.any().stub(stub))).map((e) => e.type),
     ["request", "response", "request", "response"]);
-  assert.ok((await seqs(EventQuery.any().after(all[1]))).includes(all[2].seq));
+  const after = await seqs(EventQuery.any().after(all[1]));
+  assert.ok(after.includes(all[2].seq));
+  assert.ok(after.every((seq) => seq > all[1].seq));
   assert.deepEqual(await seqs(EventQuery.any().where((e) => e.request?.body("/amount") === 20)), [all[1].seq]);
   const matching = await mokksy.events(EventQuery.request(pay)
     .where((event) => event.request.body("/amount") === 20)

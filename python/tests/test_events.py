@@ -58,7 +58,9 @@ def test_events_are_filtered_by_path_stub_matchers_position_and_predicate(
     assert seqs(EventQuery.any().match_contains("/note", "first")) == [first]
     assert seqs(EventQuery.any().match_near("/amount", 10)) == [first]
     assert [e.type for e in mokksy.events(EventQuery.any().stub(stub))] == ["request", "response"] * 2
-    assert third in seqs(EventQuery.any().after(everything[1]))
+    after = seqs(EventQuery.any().after(everything[1]))
+    assert third in after
+    assert all(seq > second for seq in after)
     assert seqs(EventQuery.any().where(lambda e: e.body("/amount") == 20)) == [second]
     with pytest.raises(ValueError):
         EventQuery.any().match_equals("/amount", None)

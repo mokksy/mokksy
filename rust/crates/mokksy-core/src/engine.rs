@@ -75,7 +75,10 @@ impl Engine {
                 miss = closest(all, req, message);
             }
             let id = winner.and_then(|s| s.id.clone());
-            seq = self.journal.record(kind, exchange, req, id, miss.clone(), None);
+            seq = self
+                .journal
+                .record(kind, exchange, req, id, miss.clone(), None)
+                .expect("request and received events are always recorded");
         });
         found
             .map(|found| Found { exchange: exchange.unwrap_or(seq), ..found })
@@ -90,14 +93,15 @@ impl Engine {
 
     /// Journals, as unmatched, a request whose body was over the size limit and was not kept.
     pub fn record_too_large(&self, req: &Arc<Request>) -> u64 {
-        self.journal.record(EventKind::Request, None, req, None, None, Some("tooLarge"))
+        self.journal
+            .record(EventKind::Request, None, req, None, None, Some("tooLarge"))
+            .expect("request events are always recorded")
     }
 
     /// Journals an event that is not a request, such as a reply, a webhook delivery step or a WebSocket message: `req`
     /// holds what the entry shows of a request and body, and `stub` is the stub it belongs to, `None` for the reply to an
-    /// unmatched request. Returns the entry's `seq`; without `exchange`, the entry begins its own. A `response`, `chunk`
-    /// or `close` of an exchange older than the last reset of its scope is not recorded. `body_dropped` says why
-    /// `req` holds no body.
+    /// unmatched request. Returns the entry's `seq`, or `None` when reset suppresses a `response`, `chunk` or `close`.
+    /// Without `exchange`, the entry begins its own. `body_dropped` says why `req` holds no body.
     pub fn record_event(
         &self,
         req: &Arc<Request>,
@@ -105,7 +109,7 @@ impl Engine {
         kind: EventKind,
         exchange: Option<u64>,
         body_dropped: Option<&'static str>,
-    ) -> u64 {
+    ) -> Option<u64> {
         self.journal.record(kind, exchange, req, stub.and_then(|s| s.id.clone()), None, body_dropped)
     }
 
@@ -197,6 +201,22 @@ mod tie_tests {
     use crate::registry::Registry;
     use crate::stub::StubSpec;
     use serde_json::json;
+
+    #[test]
+    fn recording_a_reply_after_reset_does_not_return_another_events_sequence() {
+        // [SRV-183]
+        let engine = Engine::default();
+        let a = Arc::new(Request { path: "/a".into(), scope: Some("one".into()), ..Default::default() });
+        let b = Arc::new(Request { path: "/b".into(), ..Default::default() });
+        let _pending = engine.pending_reply(a.scope.clone());
+        let exchange = engine.serve(&a).err().unwrap().exchange;
+        engine.reset(ScopeFilter::Only("one"));
+        let other = engine.serve(&b).err().unwrap().exchange;
+
+        let response = EventKind::Response { status: 404, stream: None };
+        assert_eq!(engine.record_event(&a, None, response.clone(), Some(exchange), None), None);
+        assert_eq!(engine.record_event(&b, None, response, Some(other), None), Some(other + 1));
+    }
 
     #[test]
     fn a_tie_is_reported_unless_the_winner_is_once() {

@@ -398,6 +398,42 @@ async fn the_environment_turns_on_recording_of_replies() {
         .unwrap();
     assert_eq!(found[0]["body"]["error"], "no matching stub", "{found}");
 
+    let http = reqwest::Client::new();
+    for (path, respond, expected_body) in [
+        ("/buffered", serde_json::json!({"kind": "raw", "body": "buffered"}), "buffered"),
+        (
+            "/streamed",
+            serde_json::json!({"kind": "stream", "framing": "raw", "steps": [{"action": "chunk", "data": "streamed"}]}),
+            "streamed",
+        ),
+    ] {
+        let stub = serde_json::json!({"path": path, "recordResponse": false, "respond": respond});
+        http.post(format!("{url}/__mokksy/stubs")).json(&stub).send().await.unwrap().error_for_status().unwrap();
+        let reply = http.get(format!("{url}{path}")).send().await.unwrap().error_for_status().unwrap();
+        assert_eq!(reply.text().await.unwrap(), expected_body);
+
+        let events: Vec<serde_json::Value> = http
+            .post(format!("{url}/__mokksy/events/query"))
+            .json(&serde_json::json!({"path": path}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let types: Vec<_> = events.iter().map(|event| event["type"].as_str().unwrap()).collect();
+        if path == "/buffered" {
+            assert_eq!(types, ["request", "response"]);
+            assert_eq!(events[1]["bodyDropped"], "notRecorded");
+            assert!(events[1]["body"].is_null());
+        } else {
+            assert_eq!(types, ["request", "response", "close"]);
+            assert_eq!(events[2]["aborted"], false);
+        }
+    }
+
     let out = mokksy().env("MOKKSY_JOURNAL_RESPONSES", "yes").output().unwrap();
     assert!(String::from_utf8_lossy(&out.stderr).contains("MOKKSY_JOURNAL_RESPONSES must be true or false"));
 }

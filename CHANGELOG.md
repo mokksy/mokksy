@@ -8,10 +8,12 @@
   in wire readers and on `RecordedRequest` (Python `timestamp_ms`).
 - **Client events.** `EventQuery` is generic over the event it selects. Only request, webhook, and webhook reply
   events expose `Event.request`. Use `body` or `bodyBytes` for payloads and `handshake` for WebSocket handshake
-  metadata. Use `EventQuery.request` or `requests()` for request-only checks.
-- **Rust extensions.** `JournalEntry` becomes `Event`. `EventKind::Stream` uses `StreamEvent` with
-  `Close { status, aborted }`. Use `Engine::record_event` in place of `record_webhook` and pass the optional
-  stub, exchange, and body omission reason. `Engine::serve` returns a `Miss` on failure, and
+  metadata. `EventQuery.any()` now includes HTTP responses and stream closes, so one request can produce
+  multiple events and affect exact-count checks. Use `EventQuery.request` or `requests()` for request-only checks.
+- **Rust extensions.** `JournalEntry` becomes `Event`. `EventKind::Socket` becomes `EventKind::Stream`, and
+  `SocketEvent` becomes `StreamEvent` with `Close { status, aborted }`. Use `Engine::record_event` in place of
+  `record_webhook` and pass the optional stub, exchange, and body omission reason. It returns `None` for an
+  event suppressed by a reset. `Engine::serve` returns a `Miss` on failure, and
   `Engine::serve_message` takes the handshake's exchange. `command_of` returns a `Step` in place of `Command`.
 
 ### Added

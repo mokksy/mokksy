@@ -66,7 +66,10 @@ class EventsTest {
     assertThat(mokksy.events(EventQuery.any().matchNear("/amount", 10))).extracting(Event::seq).containsExactly(all.get(0).seq());
     assertThat(mokksy.events(EventQuery.any().stub(stub))).extracting(Event::type)
         .containsExactly("request", "response", "request", "response");
-    assertThat(mokksy.events(EventQuery.any().after(all.get(1)))).extracting(Event::seq).containsSequence(all.get(2).seq());
+    assertThat(mokksy.events(EventQuery.any().after(all.get(1))))
+        .extracting(Event::seq)
+        .contains(all.get(2).seq())
+        .allSatisfy(seq -> assertThat(seq).isGreaterThan(all.get(1).seq()));
   }
 
   @Test
