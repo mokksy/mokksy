@@ -351,6 +351,36 @@ class EventsTest {
   }
 
   @Test
+  void theQueriesOfAnOrderShareOneTimeout() throws Exception {
+    // [CLIENT-91]
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/", exchange -> {
+      var body = "[]";
+      if (exchange.getRequestURI().getPath().equals("/__mokksy/events/query")) {
+        try {
+          Thread.sleep(700);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+        body = "[{\"seq\":9,\"exchange\":9,\"type\":\"request\",\"method\":\"POST\",\"path\":\"/p\",\"headers\":{},"
+            + "\"timestampMs\":1,\"body\":null}]";
+        exchange.getResponseHeaders().add("Mokksy-Journal-Last-Seq", "9");
+      }
+      var bytes = body.getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(200, bytes.length);
+      exchange.getResponseBody().write(bytes);
+      exchange.close();
+    });
+    server.start();
+    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+      assertThatThrownBy(() -> client.awaitOrder(SHORT, EventQuery.any(), EventQuery.any()))
+          .isInstanceOf(AssertionError.class);
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
   void anOrderNotFoundAfterADropIsUnknown() throws Exception {
     // [CLIENT-91]
     var server = eventsServer(new AtomicInteger(3), null);

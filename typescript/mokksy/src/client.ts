@@ -388,7 +388,8 @@ export class MokksyClient implements StubAdmin {
     const matched: Event[] = [];
     for (const query of queries) {
       const seq = matched.at(-1)?.seq ?? 0;
-      const left = Math.max(0, deadline - performance.now());
+      // negative once over: the requests of all queries share the one second of grace
+      const left = deadline - performance.now();
       const next = query.afterPosition(Math.max(seq, query.afterSeq));
       // not waiting: the request has no deadline of an elapsed wait
       const { events, note } = timeout === 0
