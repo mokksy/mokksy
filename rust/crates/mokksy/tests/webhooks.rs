@@ -65,7 +65,8 @@ async fn a_webhook_reaches_a_stub_and_records_both_events() {
     Client::new().post(format!("{url}/__scope/one/pay")).send().await.unwrap();
     await_events(&url, json!({"type": "webhookReply"}), 1).await;
 
-    let all = events(&url, json!({})).await;
+    let mut all = events(&url, json!({})).await;
+    all.retain(|e| e["type"] != "response");
     let kinds: Vec<_> = all.iter().map(|e| (e["type"].as_str().unwrap(), e["path"].as_str().unwrap())).collect();
     assert_eq!(kinds, [("request", "/pay"), ("webhook", "/hook"), ("request", "/hook"), ("webhookReply", "/hook")]);
     for event in [&all[1], &all[3]] {
@@ -137,7 +138,7 @@ async fn a_webhook_waits_for_both_delays_even_if_the_client_left() {
 
     let sent = await_events(&url, json!({"type": "webhook"}), 1).await;
     let request = events(&url, json!({"path": "/pay"})).await;
-    let waited = sent[0]["receivedAtMs"].as_u64().unwrap() - request[0]["receivedAtMs"].as_u64().unwrap();
+    let waited = sent[0]["timestampMs"].as_u64().unwrap() - request[0]["timestampMs"].as_u64().unwrap();
     assert!(waited >= 390, "{waited} ms");
 }
 
@@ -212,7 +213,7 @@ async fn a_redirect_is_recorded_not_followed_and_a_refused_connection_is_an_erro
     assert_eq!(reply("/moved")["status"], 302);
     assert!(reply("/none")["error"].is_string(), "{replies:?}");
     assert!(reply("/none").get("status").is_none());
-    assert_eq!(events(&sink, json!({})).await.len(), 1);
+    assert_eq!(events(&sink, json!({"type": "request"})).await.len(), 1);
 }
 
 #[tokio::test]
@@ -235,9 +236,10 @@ async fn removal_and_scope_reset_cancel_pending_webhooks() {
     http.delete(format!("{url}/__mokksy/stubs/removed")).send().await.unwrap();
     http.post(format!("{url}/__mokksy/reset?scope=a")).send().await.unwrap();
 
-    await_events(&sink, json!({}), 2).await;
+    await_events(&sink, json!({"type": "request"}), 2).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let mut received: Vec<_> = events(&sink, json!({})).await.iter().map(|e| e["path"].to_string()).collect();
+    let mut received: Vec<_> =
+        events(&sink, json!({"type": "request"})).await.iter().map(|e| e["path"].to_string()).collect();
     received.sort();
     assert_eq!(received, [r#""/once""#, r#""/shared""#]);
     let mut sent: Vec<_> = events(&url, json!({"type": "webhook"})).await.iter().map(|e| e["scope"].clone()).collect();
@@ -282,11 +284,13 @@ async fn cancelling_a_started_webhook_records_its_reply_where_the_journal_is_kep
         let stub = json!({"id": "pay", "path": "/pay", "respond": {"kind": "raw"}, "then": [to_hung(delay)]});
         register(&url, stub).await;
         http.post(format!("{url}{trigger}")).send().await.unwrap();
-        await_events(&url, json!({}), if delay == 0 { 2 } else { 1 }).await;
+        let sent = if delay == 0 { "webhook" } else { "request" };
+        await_events(&url, json!({"type": sent}), 1).await;
 
         http.request(cancel.0, format!("{url}/__mokksy/{}", cancel.1)).send().await.unwrap();
 
-        let left = events(&url, json!({})).await;
+        let mut left = events(&url, json!({})).await;
+        left.retain(|e| e["type"] != "response");
         let kinds: Vec<_> = left.iter().map(|e| e["type"].as_str().unwrap()).collect();
         assert_eq!(kinds, expected, "{trigger} {} {delay}", cancel.1);
         if let Some(reply) = left.iter().find(|e| e["type"] == "webhookReply") {

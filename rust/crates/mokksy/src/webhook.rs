@@ -28,8 +28,8 @@ pub(crate) struct Pending {
     scope: Option<String>,
     stub: Arc<Stub>,
     task: AbortHandle,
-    /// The request of the recorded `webhook` event, once there is one.
-    started: Option<Arc<Request>>,
+    /// The request and `seq` of the recorded `webhook` event, once there is one.
+    started: Option<(Arc<Request>, u64)>,
 }
 
 /// The client that sends webhooks, where it may send them, and what it has yet to finish.
@@ -93,8 +93,9 @@ impl Webhooks {
             let cancel = chosen(p.scope.as_deref(), &p.stub);
             if cancel {
                 p.task.abort();
-                if let Some(event) = &p.started {
-                    engine.record_event(event, &p.stub, EventKind::WebhookReply(Err("cancelled".into())));
+                if let Some((event, seq)) = &p.started {
+                    let reply = EventKind::WebhookReply(Err("cancelled".into()));
+                    engine.record_event(event, Some(&p.stub), reply, Some(*seq), None);
                 }
             }
             !cancel
@@ -114,7 +115,7 @@ pub(crate) fn schedule(s: &Shared, stub: &Arc<Stub>, req: &Request, after: Durat
         if pending.len() >= MAX_PENDING {
             let reply = Err(format!("not sent: {MAX_PENDING} webhooks are already pending"));
             let (_, event) = outgoing(s, webhook, req.scope.clone());
-            s.engine.record_event(&event, stub, EventKind::WebhookReply(reply));
+            s.engine.record_event(&event, Some(stub), EventKind::WebhookReply(reply), None, None);
             continue;
         }
         let id = s.webhooks.next_id.fetch_add(1, Ordering::Relaxed);
@@ -130,19 +131,19 @@ async fn deliver(s: Shared, id: u64, delay: Duration, stub: Arc<Stub>, step: usi
     sleep(delay).await;
     // built only now, so a waiting webhook holds no copy of its body
     let (request, event) = outgoing(&s, &stub.then[step], scope);
-    {
+    let exchange = {
         // an abort cannot stop code between awaits, so look again once no removal or reset is running
         let _lifecycle = s.lifecycle.read().await;
-        match s.webhooks.pending().get_mut(&id) {
-            Some(pending) => pending.started = Some(event.clone()),
-            None => return,
-        }
-        s.engine.record_event(&event, &stub, EventKind::Webhook);
-    }
+        let mut pending = s.webhooks.pending();
+        let Some(pending) = pending.get_mut(&id) else { return };
+        let seq = s.engine.record_event(&event, Some(&stub), EventKind::Webhook, None, None);
+        pending.started = Some((event.clone(), seq));
+        seq
+    };
     let reply = s.webhooks.client.execute(request).await.map(|r| r.status().as_u16()).map_err(describe);
     let _lifecycle = s.lifecycle.read().await;
     if s.webhooks.pending().remove(&id).is_some() {
-        s.engine.record_event(&event, &stub, EventKind::WebhookReply(reply));
+        s.engine.record_event(&event, Some(&stub), EventKind::WebhookReply(reply), Some(exchange), None);
     }
 }
 

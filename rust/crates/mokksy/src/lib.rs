@@ -6,6 +6,7 @@ mod config;
 mod log;
 mod mock;
 mod registration;
+mod reply;
 mod scope;
 mod stream;
 mod webhook;
@@ -45,6 +46,18 @@ pub const JOURNAL_BYTES_ENV: &str = "MOKKSY_JOURNAL_MAX_BYTES";
 /// Environment variable of the `mokksy` binary that lists, comma-separated, the hosts webhooks may reach besides
 /// loopback; `*` allows all.
 pub const WEBHOOK_HOSTS_ENV: &str = "MOKKSY_WEBHOOK_HOSTS";
+
+/// Environment variable of the `mokksy` binary that records reply bodies and stream chunks: `true` or `false`.
+pub const JOURNAL_RESPONSES_ENV: &str = "MOKKSY_JOURNAL_RESPONSES";
+
+/// Parses [`JOURNAL_RESPONSES_ENV`]; `None` (unset) means `false`.
+pub(crate) fn parse_journal_responses(value: Option<&str>) -> Result<bool, String> {
+    match value.map(str::trim) {
+        None | Some("false") => Ok(false),
+        Some("true") => Ok(true),
+        Some(v) => Err(format!("{JOURNAL_RESPONSES_ENV} must be true or false, got '{v}'")),
+    }
+}
 
 /// Parses [`JOURNAL_ENTRIES_ENV`] and [`JOURNAL_BYTES_ENV`]. An unset byte limit grows with the body limit, so
 /// raising only [`MAX_BODY_ENV`] still starts.
@@ -99,6 +112,8 @@ pub(crate) struct State {
     /// Largest accepted request body, for stubs and mocked requests alike.
     pub max_body_bytes: usize,
     pub webhooks: webhook::Webhooks,
+    /// Whether to journal reply bodies and chunks of stubs that do not say.
+    pub journal_responses: bool,
 }
 pub(crate) type Shared = Arc<State>;
 
@@ -135,12 +150,20 @@ pub fn app_with_journal_limits(
     max_body_bytes: usize,
     journal: JournalLimits,
 ) -> Result<Router, String> {
-    build(registry, max_body_bytes, journal, None, "")
+    build(registry, max_body_bytes, journal, None, Settings::default())
 }
 
 /// Like [`app_with_limit`], with the stubs of a YAML config file already registered.
 pub fn app_with_config(registry: Registry, max_body_bytes: usize, yaml: &str) -> Result<Router, String> {
-    build(registry, max_body_bytes, default_journal_limits(max_body_bytes), Some(yaml), "")
+    let journal = default_journal_limits(max_body_bytes);
+    build(registry, max_body_bytes, journal, Some(yaml), Settings::default())
+}
+
+/// What only the `mokksy` binary configures, from its environment.
+#[derive(Default)]
+pub(crate) struct Settings {
+    pub webhook_hosts: String,
+    pub journal_responses: bool,
 }
 
 fn build(
@@ -148,9 +171,11 @@ fn build(
     max_body_bytes: usize,
     journal: JournalLimits,
     yaml: Option<&str>,
-    webhook_hosts: &str,
+    settings: Settings,
 ) -> Result<Router, String> {
-    let state = new_state(registry, max_body_bytes, check_journal_limits(journal, max_body_bytes)?, webhook_hosts);
+    let journal = check_journal_limits(journal, max_body_bytes)?;
+    let mut state = new_state(registry, max_body_bytes, journal, &settings.webhook_hosts);
+    Arc::get_mut(&mut state).expect("not shared yet").journal_responses = settings.journal_responses;
     if let Some(yaml) = yaml {
         config::load(&state, yaml)?;
     }
@@ -166,6 +191,7 @@ fn new_state(registry: Registry, max_body_bytes: usize, journal: JournalLimits, 
         response_ids: AtomicU64::new(0),
         max_body_bytes,
         webhooks: webhook::Webhooks::new(webhook_hosts),
+        journal_responses: false,
     })
 }
 
@@ -190,8 +216,8 @@ mod tests {
         let limits =
             |entries, bytes, body| parse_journal_limits(entries, bytes, body).map(|l| (l.max_entries, l.max_bytes));
         let mib = 1024 * 1024;
-        assert_eq!(limits(None, None, 2 * mib), Ok((100_000, 64 * mib)));
-        assert_eq!(limits(None, None, 10 * mib), Ok((100_000, 160 * mib)), "grows with the body limit");
+        assert_eq!(limits(None, None, 2 * mib), Ok((200_000, 64 * mib)));
+        assert_eq!(limits(None, None, 10 * mib), Ok((200_000, 160 * mib)), "grows with the body limit");
         assert_eq!(limits(Some("5"), Some("160"), 10), Ok((5, 160)));
         for (entries, bytes) in [(Some("0"), None), (Some("x"), None), (None, Some("0")), (None, Some("159"))] {
             assert!(limits(entries, bytes, 10).is_err(), "{entries:?} {bytes:?}");

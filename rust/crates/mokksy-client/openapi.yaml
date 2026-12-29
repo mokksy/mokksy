@@ -206,11 +206,11 @@ paths:
                 type: integer
           content:
             application/json:
-              example: [{"seq": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}, {"seq": 2, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221100, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6.2-sol"}, "bodyText": "{\"model\":\"gpt-6.2-sol\"}", "closestStub": {"id": "chat", "name": "chat completion", "failed": ["body '/model': equals \"gpt-6-luna\""]}}]
+              example: [{"seq": 1, "exchange": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "timestampMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}, {"seq": 2, "exchange": 2, "type": "request", "method": "POST", "path": "/v1/chat/completions", "timestampMs": 1798449221100, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6.2-sol"}, "bodyText": "{\"model\":\"gpt-6.2-sol\"}", "closestStub": {"id": "chat", "name": "chat completion", "failed": ["body '/model': equals \"gpt-6-luna\""]}}]
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/JournalEntry"
+                  $ref: "#/components/schemas/Event"
         "400":
           $ref: "#/components/responses/BadScope"
     delete:
@@ -258,11 +258,11 @@ paths:
                 type: integer
           content:
             application/json:
-              example: [{"seq": 2, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221100, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6.2-sol"}, "bodyText": "{\"model\":\"gpt-6.2-sol\"}", "closestStub": {"id": "chat", "name": "chat completion", "failed": ["body '/model': equals \"gpt-6-luna\""]}}]
+              example: [{"seq": 2, "exchange": 2, "type": "request", "method": "POST", "path": "/v1/chat/completions", "timestampMs": 1798449221100, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6.2-sol"}, "bodyText": "{\"model\":\"gpt-6.2-sol\"}", "closestStub": {"id": "chat", "name": "chat completion", "failed": ["body '/model': equals \"gpt-6-luna\""]}}]
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/JournalEntry"
+                  $ref: "#/components/schemas/Event"
         "400":
           $ref: "#/components/responses/BadScope"
   /__mokksy/unmatched/messages:
@@ -294,7 +294,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/JournalEntry"
+                  $ref: "#/components/schemas/Event"
         "400":
           $ref: "#/components/responses/BadScope"
   /__mokksy/events/query:
@@ -334,11 +334,11 @@ paths:
                 type: integer
           content:
             application/json:
-              example: [{"seq": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}]
+              example: [{"seq": 1, "exchange": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "timestampMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}]
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/JournalEntry"
+                  $ref: "#/components/schemas/Event"
         "400":
           description: Invalid query or scope filter
           content:
@@ -695,6 +695,10 @@ components:
           type: boolean
           default: false
           description: Serve exactly one request, then remove the stub.
+        recordResponse:
+          type: boolean
+          description: >-
+            Whether to journal the reply's body and stream chunks; unset follows `MOKKSY_JOURNAL_RESPONSES`.
         then:
           type: array
           default: []
@@ -876,7 +880,7 @@ components:
           description: >-
             Only events of this type.
           type: string
-          enum: [request, webhook, webhookReply, open, received, sent, close]
+          enum: [request, response, chunk, webhook, webhookReply, open, received, sent, close]
         path:
           type: string
           description: The exact request path, without the scope prefix.
@@ -885,7 +889,16 @@ components:
           description: The id of the stub that served the request or message, or sent the webhook or reply.
         stream:
           type: string
-          description: Only events of the WebSocket with this id.
+          description: Only events of the WebSocket or streamed reply with this id.
+        exchange:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Only events of the exchange that the entry with this `seq` began.
+        status:
+          type: integer
+          minimum: 0
+          description: Only `response` and `webhookReply` events with this status.
         afterSeq:
           type: integer
           format: int64
@@ -904,27 +917,46 @@ components:
           default: []
           items:
             $ref: "#/components/schemas/Matcher"
-    JournalEntry:
-      example: {"seq": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "receivedAtMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}
+    Event:
+      example: {"seq": 1, "exchange": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "timestampMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}
       description: >-
-        One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to
-        be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`,
-        `received`, `sent` or `close`, with the handshake request and the connection id in `stream`; the body of
-        `received` and `sent` is the message. `sent` is recorded once the write succeeds (handed to the socket, not
-        necessarily read), so a client may get a message just before the event is visible, and the `received` event of
-        its answer may come first; await `sent`.
+        One entry of the journal; `type` says which variant it is. All variants share the fields of `EventBase`.
+      oneOf:
+        - $ref: "#/components/schemas/RequestEvent"
+        - $ref: "#/components/schemas/WebhookReplyEvent"
+        - $ref: "#/components/schemas/MessageEvent"
+        - $ref: "#/components/schemas/ConnectionEvent"
+        - $ref: "#/components/schemas/ResponseEvent"
+        - $ref: "#/components/schemas/ChunkEvent"
+      discriminator:
+        propertyName: type
+        mapping:
+          request: "#/components/schemas/RequestEvent"
+          webhook: "#/components/schemas/RequestEvent"
+          webhookReply: "#/components/schemas/WebhookReplyEvent"
+          received: "#/components/schemas/MessageEvent"
+          sent: "#/components/schemas/MessageEvent"
+          open: "#/components/schemas/ConnectionEvent"
+          close: "#/components/schemas/ConnectionEvent"
+          response: "#/components/schemas/ResponseEvent"
+          chunk: "#/components/schemas/ChunkEvent"
+    EventBase:
       type: object
-      required: [method, path, receivedAtMs, headers, body]
+      required: [seq, exchange, method, path, timestampMs, headers, body]
       properties:
         seq:
           type: integer
           format: int64
           minimum: 0
           description: Grows strictly in the order entries are recorded, for the life of the server.
-        type:
-          type: string
-          description: >
-            What happened: `request`, `webhook`, `webhookReply`, `open`, `received`, `sent` or `close`. `/requests` and `/unmatched` only list requests; with `stub`, also `received` messages.
+        exchange:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            The `seq` of the entry that began the exchange: a `request` and a `webhook` carry their own; WebSocket
+            events carry that of their handshake, a `response`, `chunk` or `close` that of its request, and a
+            `webhookReply` that of its `webhook`.
         method:
           description: >-
             HTTP method.
@@ -933,11 +965,11 @@ components:
           description: >-
             Request path without the scope prefix.
           type: string
-        receivedAtMs:
+        timestampMs:
           type: integer
           format: int64
           minimum: 0
-          description: When the request was received, in milliseconds since the Unix epoch.
+          description: When the entry was recorded, in milliseconds since the Unix epoch.
         headers:
           description: >-
             Request headers.
@@ -959,10 +991,6 @@ components:
         bodyBase64:
           type: string
           description: The exact body, base64-encoded, when it is not UTF-8. Never both `bodyText` and `bodyBase64`.
-        bodyDropped:
-          type: string
-          enum: [tooLarge]
-          description: Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
         matchedStub:
           description: >-
             Id of the stub that served the request or message, or sent the webhook or reply; null or absent when none did.
@@ -973,24 +1001,128 @@ components:
             Scope of the request; null or absent outside a scope.
           type: string
           nullable: true
-        closestStub:
-          $ref: "#/components/schemas/ClosestStub"
-        status:
-          type: integer
-          description: The status a `webhookReply` got back.
-        error:
-          type: string
-          description: Why a `webhookReply` got no status.
-        stream:
-          type: string
-          description: Id of the WebSocket of an `open`, `received`, `sent` or `close` event.
-        code:
-          type: integer
-          description: Close code of a `close` event, if there was one.
-        reason:
-          type: string
-          description: Close reason of a `close` event, if there was one.
-        binary:
-          type: boolean
-          description: >-
-            Whether the frame of a `received` or `sent` event was binary rather than text; absent on other entries.
+    RequestEvent:
+      description: >-
+        `request`, a mock request as the server received it, or `webhook`, the request about to be sent.
+      allOf:
+        - $ref: "#/components/schemas/EventBase"
+        - type: object
+          required: [type]
+          properties:
+            type:
+              type: string
+              enum: [request, webhook]
+            bodyDropped:
+              type: string
+              enum: [tooLarge]
+              description: Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
+            closestStub:
+              $ref: "#/components/schemas/ClosestStub"
+    WebhookReplyEvent:
+      description: >-
+        What a webhook got back: the outgoing request again, with `status` or `error`.
+      allOf:
+        - $ref: "#/components/schemas/EventBase"
+        - type: object
+          required: [type]
+          properties:
+            type:
+              type: string
+              enum: [webhookReply]
+            status:
+              type: integer
+              description: The status the webhook got back.
+            error:
+              type: string
+              description: Why the webhook got no status.
+    MessageEvent:
+      description: >-
+        A WebSocket message, `received` or `sent`, with the handshake request; the body is the message. `sent` is
+        recorded once the write succeeds (handed to the socket, not necessarily read), so a client may get a message
+        just before the event is visible, and the `received` event of its answer may come first; await `sent`.
+      allOf:
+        - $ref: "#/components/schemas/EventBase"
+        - type: object
+          required: [type, stream, binary]
+          properties:
+            type:
+              type: string
+              enum: [received, sent]
+            stream:
+              type: string
+              description: Id of the WebSocket.
+            binary:
+              type: boolean
+              description: Whether the frame was binary rather than text.
+            closestStub:
+              $ref: "#/components/schemas/ClosestStub"
+    ResponseEvent:
+      description: >-
+        The reply handed to the HTTP library, which does not prove the client got it. `headers` is empty and `body` is
+        the reply's, kept only when the stub's `recordResponse` or `MOKKSY_JOURNAL_RESPONSES` asks for it; a streamed
+        reply has a `stream` id and no body of its own.
+      allOf:
+        - $ref: "#/components/schemas/EventBase"
+        - type: object
+          required: [type, status]
+          properties:
+            type:
+              type: string
+              enum: [response]
+            status:
+              type: integer
+              description: The status of the reply.
+            stream:
+              type: string
+              description: Id of a streamed reply.
+            bodyDropped:
+              type: string
+              enum: [notRecorded, tooLarge]
+              description: Why the body of a buffered reply was not kept.
+    ChunkEvent:
+      description: >-
+        One frame of a streamed reply, recorded only when bodies are; `body` is the payload without its framing.
+      allOf:
+        - $ref: "#/components/schemas/EventBase"
+        - type: object
+          required: [type, stream]
+          properties:
+            type:
+              type: string
+              enum: [chunk]
+            stream:
+              type: string
+              description: Id of the streamed reply.
+            event:
+              type: string
+              description: The SSE event name.
+            bodyDropped:
+              type: string
+              enum: [tooLarge]
+              description: Why the payload was not kept.
+    ConnectionEvent:
+      description: >-
+        A WebSocket that opened or closed, with the handshake request, or the end of a streamed HTTP reply (`close`,
+        with empty `headers`).
+      allOf:
+        - $ref: "#/components/schemas/EventBase"
+        - type: object
+          required: [type, stream]
+          properties:
+            type:
+              type: string
+              enum: [open, close]
+            stream:
+              type: string
+              description: Id of the WebSocket or streamed reply.
+            aborted:
+              type: boolean
+              description: >-
+                On `close`: whether the connection ended without a close frame from either side, or the streamed reply
+                did not complete.
+            code:
+              type: integer
+              description: Close code of a `close` event, if there was one.
+            reason:
+              type: string
+              description: Close reason of a `close` event, if there was one.

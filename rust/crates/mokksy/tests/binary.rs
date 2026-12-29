@@ -6,6 +6,7 @@ fn mokksy() -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_mokksy"));
     c.env_remove("MOKKSY_CONFIG").env_remove("MOKKSY_MAX_BODY_BYTES");
     c.env_remove("MOKKSY_JOURNAL_MAX_ENTRIES").env_remove("MOKKSY_JOURNAL_MAX_BYTES");
+    c.env_remove("MOKKSY_JOURNAL_RESPONSES");
     c.env_remove("NO_COLOR").env_remove("FORCE_COLOR").env_remove("MOKKSY_WEBHOOK_HOSTS");
     c
 }
@@ -377,4 +378,26 @@ async fn webhooks_ignore_proxy_settings() {
     .await
     .expect("timed out waiting for the reply");
     assert_eq!(replies[0]["status"], 404, "{replies}");
+}
+
+#[tokio::test]
+async fn the_environment_turns_on_recording_of_replies() {
+    // [SRV-184]
+    let server = Server::start(mokksy().env("MOKKSY_JOURNAL_RESPONSES", "true"));
+    let url = server.url.clone();
+    reqwest::get(format!("{url}/nope")).await.unwrap();
+    let query = serde_json::json!({"type": "response"});
+    let found: serde_json::Value = reqwest::Client::new()
+        .post(format!("{url}/__mokksy/events/query"))
+        .json(&query)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(found[0]["body"]["error"], "no matching stub", "{found}");
+
+    let out = mokksy().env("MOKKSY_JOURNAL_RESPONSES", "yes").output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("MOKKSY_JOURNAL_RESPONSES must be true or false"));
 }

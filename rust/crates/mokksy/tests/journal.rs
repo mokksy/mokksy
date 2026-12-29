@@ -118,7 +118,7 @@ async fn counts_stay_exact_and_dropped_unmatched_requests_are_reported() {
     let matched = http.get(format!("{url}/__mokksy/requests?stub=s")).send().await.unwrap();
     assert_eq!(matched.headers()["x-mokksy-count"], "2");
     assert_eq!(matched.json::<Value>().await.unwrap(), json!([]), "both entries were dropped");
-    assert_eq!(unmatched().await.unwrap().headers()["mokksy-journal-dropped-unmatched"], "3");
+    assert_eq!(unmatched().await.unwrap().headers()["mokksy-journal-dropped-unmatched"], "7", "each with its response");
 }
 
 #[test]
