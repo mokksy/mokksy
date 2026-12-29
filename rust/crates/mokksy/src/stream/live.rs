@@ -4,8 +4,39 @@ use crate::stream::socket::Connection;
 use mokksy_core::plan::Step;
 use mokksy_core::request::ScopeFilter;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
+
+/// How many live commands may wait for one connection's writer.
+const MAX_PENDING_COMMANDS: usize = 10_000;
+/// The payload of those commands may add up to this many times the request body limit.
+pub(crate) const PENDING_BYTES_PER_BODY_LIMIT: usize = 16;
+
+/// A live command waiting for the writer; the room it takes is free again once it is dropped.
+pub(crate) struct Command {
+    pub step: Step,
+    _room: (OwnedSemaphorePermit, OwnedSemaphorePermit),
+}
+
+/// Why a live command was not queued.
+pub(crate) enum Refused {
+    /// The stream is unknown or its client has gone away.
+    NotOpen,
+    /// Its kind has no form for the step.
+    Invalid(String),
+    /// Too much already waits for the writer.
+    Full(String),
+}
+
+/// The bytes of a step that wait in memory.
+fn payload(step: &Step) -> usize {
+    match step {
+        Step::Chunk { frame: (event, data), .. } => event.as_ref().map_or(0, String::len) + data.len(),
+        Step::Close { status, .. } => status.as_ref().map_or(0, |(_, reason)| reason.len()),
+        Step::Abort { .. } => 0,
+    }
+}
 
 struct Open {
     path: String,
@@ -13,7 +44,10 @@ struct Open {
     stub_id: Option<String>,
     _close_on_drop: oneshot::Sender<()>,
     /// Queues a live command; `false` once the connection is gone.
-    command: Box<dyn Fn(Step) -> bool + Send>,
+    command: Box<dyn Fn(Command) -> bool + Send>,
+    /// Room left for waiting commands, by number and by payload bytes.
+    count: Arc<Semaphore>,
+    bytes: Arc<Semaphore>,
     /// Set for a WebSocket, to journal what happens on it.
     socket: Option<Arc<Connection>>,
 }
@@ -26,14 +60,22 @@ pub(crate) struct Listed {
     pub websocket: bool,
 }
 
-#[derive(Default)]
 pub(crate) struct Streams {
     open: Mutex<BTreeMap<String, Open>>,
+    /// Payload bytes of the commands that may wait for one connection.
+    max_pending_bytes: usize,
+    /// How many resets there have been, each of which may have cleared a connection's journal.
+    resets: AtomicU64,
 }
 
 impl Streams {
+    pub fn new(max_pending_bytes: usize) -> Self {
+        let max_pending_bytes = max_pending_bytes.min(Semaphore::MAX_PERMITS);
+        Self { open: Default::default(), max_pending_bytes, resets: AtomicU64::new(0) }
+    }
+
     /// Returns the queue the connection plays from, which live commands join, and what resolves when it is closed here.
-    pub fn register<T: From<Step> + Send + 'static>(
+    pub fn register<T: From<Command> + Send + 'static>(
         &self,
         id: String,
         path: String,
@@ -44,8 +86,10 @@ impl Streams {
         let (sender, queued) = mpsc::unbounded_channel();
         let (close_on_drop, closed) = oneshot::channel();
         let commands = sender.clone();
-        let command = Box::new(move |step: Step| commands.send(step.into()).is_ok());
-        let open = Open { path, scope, stub_id, _close_on_drop: close_on_drop, command, socket };
+        let command = Box::new(move |command: Command| commands.send(command.into()).is_ok());
+        let count = Arc::new(Semaphore::new(MAX_PENDING_COMMANDS));
+        let bytes = Arc::new(Semaphore::new(self.max_pending_bytes));
+        let open = Open { path, scope, stub_id, _close_on_drop: close_on_drop, command, count, bytes, socket };
         self.open.lock().unwrap().insert(id, open);
         (sender, queued, closed)
     }
@@ -67,6 +111,28 @@ impl Streams {
             f();
         }
         found
+    }
+
+    /// To compare in [`Streams::record`]; read it under the lifecycle lock a reset takes.
+    pub fn resets(&self) -> u64 {
+        self.resets.load(Ordering::SeqCst)
+    }
+
+    /// Runs `record`, for something that did happen on a connection, unless a reset may have cleared its journal: the
+    /// connection is still open, or there was no reset since [`Streams::resets`] gave `seen`. `false` if it is closed.
+    pub fn record(&self, id: &str, seen: u64, record: impl FnOnce()) -> bool {
+        let open = self.open.lock().unwrap();
+        let found = open.contains_key(id);
+        if found || self.resets() == seen {
+            record();
+        }
+        found
+    }
+
+    /// Like [`Streams::close`], before the journal of the admitted scopes is cleared.
+    pub fn reset(&self, scope: ScopeFilter) {
+        self.resets.fetch_add(1, Ordering::SeqCst);
+        self.close(scope);
     }
 
     /// Ends the open streams in the admitted scopes and discards queued commands. Returns the WebSockets among them.
@@ -117,12 +183,19 @@ impl Streams {
         self.open.lock().unwrap().values().any(|o| o.stub_id.as_deref() == Some(stub_id))
     }
 
-    /// `Ok(false)` when the stream is unknown or its client has gone away; `Err` when its kind has no form for `step`.
-    pub fn send(&self, id: &str, step: Step) -> Result<bool, String> {
+    /// Queues a live command, which the writer takes after what is queued before it.
+    pub fn send(&self, id: &str, step: Step) -> Result<(), Refused> {
         let open = self.open.lock().unwrap();
-        let Some(o) = open.get(id) else { return Ok(false) };
-        check_step(o.socket.is_some(), &step)?;
-        Ok((o.command)(step))
+        let Some(o) = open.get(id) else { return Err(Refused::NotOpen) };
+        check_step(o.socket.is_some(), &step).map_err(Refused::Invalid)?;
+        let full = || {
+            let bytes = self.max_pending_bytes;
+            Refused::Full(format!("pending commands are limited to {MAX_PENDING_COMMANDS} commands and {bytes} bytes"))
+        };
+        let count = o.count.clone().try_acquire_owned().map_err(|_| full())?;
+        let size = u32::try_from(payload(&step)).map_err(|_| full())?;
+        let bytes = o.bytes.clone().try_acquire_many_owned(size).map_err(|_| full())?;
+        (o.command)(Command { step, _room: (count, bytes) }).then_some(()).ok_or(Refused::NotOpen)
     }
 }
 
@@ -136,5 +209,23 @@ impl Drop for Registration {
     fn drop(&mut self) {
         // still registered only if the connection went away without saying how
         self.state.streams.remove(&self.id, |socket| socket.closed(&self.state.engine, None));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_happened_on_a_removed_connection_is_recorded_until_a_reset() {
+        // [SRV-160, SRV-175]
+        let streams = Streams::new(0);
+        let seen = streams.resets();
+        let mut recorded = 0;
+        // removed, as stub removal does, with its journal kept
+        assert!(!streams.record("stream-0", seen, || recorded += 1));
+        streams.reset(ScopeFilter::All);
+        assert!(!streams.record("stream-0", seen, || recorded += 1));
+        assert_eq!(recorded, 1);
     }
 }

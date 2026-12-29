@@ -10,7 +10,12 @@ import kotlinx.serialization.json.long
 public class Event private constructor(
     /** Position in the journal; grows in the order events are recorded. */
     public val seq: Long,
-    /** What happened; `request` for a received request. */
+    /**
+     * What happened; `request` for a received request.
+     *
+     * A WebSocket `sent` is recorded once the write succeeds, so a client may get the message just before the
+     * event is visible, and the `received` event of its answer may come first: await `sent`, do not query once.
+     */
     public val type: String,
     public val request: RecordedRequest,
 ) {

@@ -37,7 +37,12 @@ public final class Event {
     return seq;
   }
 
-  /** What happened; {@code request} for a received request. */
+  /**
+   * What happened; {@code request} for a received request.
+   *
+   * <p>A WebSocket {@code sent} is recorded once the write succeeds, so a client may get the message just before the
+   * event is visible, and the {@code received} event of its answer may come first: await {@code sent}, do not query once.
+   */
   public String type() {
     return type;
   }

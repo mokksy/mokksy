@@ -161,7 +161,7 @@ fn new_state(registry: Registry, max_body_bytes: usize, journal: JournalLimits, 
     Arc::new(State {
         registry,
         engine: Engine::with_journal_limits(journal),
-        streams: live::Streams::default(),
+        streams: live::Streams::new(max_body_bytes.saturating_mul(live::PENDING_BYTES_PER_BODY_LIMIT)),
         lifecycle: tokio::sync::RwLock::default(),
         response_ids: AtomicU64::new(0),
         max_body_bytes,
