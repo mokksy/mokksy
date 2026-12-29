@@ -12,6 +12,8 @@ import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -43,11 +45,14 @@ class WebSocketTest {
     private final StringBuilder text = new StringBuilder();
     private final ByteArrayOutputStream binary = new ByteArrayOutputStream();
     private WebSocket socket;
+    /** {@link System#nanoTime()} of each text frame. */
+    private final List<Long> arrivals = new CopyOnWriteArrayList<>();
 
     @Override
     public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
       text.append(data);
       if (last) {
+        arrivals.add(System.nanoTime());
         seen.add("text:" + text);
         text.setLength(0);
       }
@@ -121,7 +126,6 @@ class WebSocketTest {
         .onOpen(new StreamScript().chunk("a").chunk("b"))
         .delayBetweenChunks(Duration.ofMillis(200))
         .replyWebSocket();
-    var started = System.nanoTime();
 
     var client = new Client();
     http.newWebSocketBuilder()
@@ -130,7 +134,31 @@ class WebSocketTest {
 
     assertThat(client.next()).isEqualTo("text:a");
     assertThat(client.next()).isEqualTo("text:b");
-    assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(200));
+    // between the frames, not since connecting; less than the delay, as the first may be delivered late
+    assertThat(Duration.ofNanos(client.arrivals.get(1) - client.arrivals.get(0)))
+        .isGreaterThanOrEqualTo(Duration.ofMillis(150));
+  }
+
+  @Test
+  void unexpectedMessagesFailVerification() throws Exception {
+    // [CLIENT-87]
+    mokksy.webSocket(path).replyWebSocket();
+    mokksy.webSocketMessage(path).bodyContains("ping").replyMessages(new StreamScript().chunk("pong"));
+    var client = new Client();
+    client.socket = http.newWebSocketBuilder()
+        .buildAsync(URI.create(mokksy.baseUrl().replaceFirst("^http", "ws") + path), client)
+        .join();
+    var connection = mokksy.awaitWebSocket(path, WAIT);
+    client.send("ping");
+    connection.awaitMessage();
+    mokksy.verifyNoUnexpectedMessages();
+
+    client.send("surprise");
+    connection.awaitMessage();
+
+    assertThatThrownBy(mokksy::verifyNoUnexpectedMessages)
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContainingAll("Unexpected messages", "surprise", "ping");
   }
 
   @Test

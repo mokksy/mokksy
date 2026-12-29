@@ -86,10 +86,16 @@ export class RecordedRequest {
 }
 
 /** One `METHOD path` line per request, each followed by the conditions its closest stub failed. */
+function excerpt(r: RecordedRequest): string {
+  const text = new TextDecoder().decode(r.bodyBytes());
+  return text.length <= 200 ? text : `${text.slice(0, 200)}…`;
+}
+
 export function describeMisses(requests: readonly RecordedRequest[]): string {
   return requests
     .flatMap((r) => [
-      `  ${r.method} ${r.path}${r.query ? `?${r.query}` : ""}`,
+      // a message is told apart by its text, not by the handshake's method and path
+      `  ${r.method} ${r.path}${r.query ? `?${r.query}` : ""}${r.binary === null ? "" : ` ${excerpt(r)}`}`,
       ...(r.closestStub?.failed ?? []).map((f) => `    - ${f}`),
     ])
     .join("\n");

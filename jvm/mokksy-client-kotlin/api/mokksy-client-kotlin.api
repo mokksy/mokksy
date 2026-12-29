@@ -158,6 +158,7 @@ public final class dev/mokksy/kotlin/client/MokksyServer : java/lang/AutoCloseab
 	public final fun unmatchedRequests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyEvents (Ldev/mokksy/kotlin/client/EventQuery;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyNoEvents-8Mi8wO0 (Ldev/mokksy/kotlin/client/EventQuery;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun verifyNoUnexpectedMessages (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyNoUnexpectedRequests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyNoUnmatchedStubs (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyOrder ([Ldev/mokksy/kotlin/client/EventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

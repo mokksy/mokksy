@@ -166,6 +166,7 @@ httpx.get(f"{mokksy.base_url}/ping")
 stub.verify(times=1)
 
 mokksy.verify_no_unexpected_requests()  # no request missed every stub
+mokksy.verify_no_unexpected_messages()  # nor any WebSocket message
 mokksy.verify_no_unmatched_stubs()      # every stub served a request
 for request in mokksy.requests():       # RecordedRequest: method, path, headers, query, body(pointer=None)
     print(request.method, request.path, request.body("/model"))

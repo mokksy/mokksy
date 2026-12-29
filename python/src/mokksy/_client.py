@@ -400,11 +400,20 @@ class MokksyClient:
     def verify_no_unexpected_requests(self) -> None:
         """Raises `AssertionError` listing the requests no stub matched, or if the journal dropped any of them.
 
-        Unmatched WebSocket messages are not counted: use `verify` of the message stub.
+        Unmatched WebSocket messages are not counted: use `verify_no_unexpected_messages`.
         """
         unmatched, note = self.unmatched_with_note()
         if note or unmatched:
             raise AssertionError(f"Unexpected requests:\n{describe_misses(unmatched)}{note}")
+
+    def verify_no_unexpected_messages(self) -> None:
+        """Raises `AssertionError` listing the WebSocket messages no stub matched, or if the journal dropped any.
+
+        >>> mokksy.verify_no_unexpected_messages()  # doctest: +SKIP
+        """
+        unmatched, note = self._journal_page("unmatched/messages", what="messages")
+        if note or unmatched:
+            raise AssertionError(f"Unexpected messages:\n{describe_misses(unmatched)}{note}")
 
     def verify_no_unmatched_stubs(self) -> None:
         """Raises `AssertionError` if a registered stub has not matched any request since the journal was cleared."""
@@ -447,7 +456,7 @@ class MokksyClient:
         return self._journal_page(endpoint, stub_id)[0]
 
     def _journal_page(
-        self, endpoint: str, stub_id: str | None = None, timeout: float | None = None
+        self, endpoint: str, stub_id: str | None = None, timeout: float | None = None, *, what: str = "requests"
     ) -> tuple[list[RecordedRequest], str]:
         """The entries, and a note on the unmatched ones the journal dropped, as the server reports on `/unmatched`."""
         params = {"stub": stub_id} if stub_id is not None else None
@@ -455,7 +464,7 @@ class MokksyClient:
         _require_ok(r, f"Cannot read {endpoint}")
         entries = [RecordedRequest.from_wire(entry) for entry in r.json()]
         dropped = r.headers.get("mokksy-journal-dropped-unmatched")
-        return entries, f"\n{dropped} unmatched requests were dropped from the journal" if dropped else ""
+        return entries, f"\n{dropped} unmatched {what} were dropped from the journal" if dropped else ""
 
     def _send_within(self, request: httpx.Request, timeout: float) -> httpx.Response:
         """Sends `request`, allowing `timeout` seconds in total: httpx applies its own timeout to each read.

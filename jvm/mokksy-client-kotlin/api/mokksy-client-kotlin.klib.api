@@ -507,6 +507,7 @@ final class dev.mokksy.kotlin.client/MokksyServer : kotlin/AutoCloseable { // de
     final suspend fun unmatchedRequests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/MokksyServer.unmatchedRequests|unmatchedRequests(){}[0]
     final suspend fun verifyEvents(dev.mokksy.kotlin.client/EventQuery, kotlin/Int) // dev.mokksy.kotlin.client/MokksyServer.verifyEvents|verifyEvents(dev.mokksy.kotlin.client.EventQuery;kotlin.Int){}[0]
     final suspend fun verifyNoEvents(dev.mokksy.kotlin.client/EventQuery, kotlin.time/Duration) // dev.mokksy.kotlin.client/MokksyServer.verifyNoEvents|verifyNoEvents(dev.mokksy.kotlin.client.EventQuery;kotlin.time.Duration){}[0]
+    final suspend fun verifyNoUnexpectedMessages() // dev.mokksy.kotlin.client/MokksyServer.verifyNoUnexpectedMessages|verifyNoUnexpectedMessages(){}[0]
     final suspend fun verifyNoUnexpectedRequests() // dev.mokksy.kotlin.client/MokksyServer.verifyNoUnexpectedRequests|verifyNoUnexpectedRequests(){}[0]
     final suspend fun verifyNoUnmatchedStubs() // dev.mokksy.kotlin.client/MokksyServer.verifyNoUnmatchedStubs|verifyNoUnmatchedStubs(){}[0]
     final suspend fun verifyOrder(kotlin/Array<out dev.mokksy.kotlin.client/EventQuery>...) // dev.mokksy.kotlin.client/MokksyServer.verifyOrder|verifyOrder(kotlin.Array<out|dev.mokksy.kotlin.client.EventQuery>...){}[0]
