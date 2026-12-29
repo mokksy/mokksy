@@ -150,6 +150,7 @@ class Stub:
         self._headers: dict[str, str] = {}
         self._body_contains: list[str] = []
         self._once = False
+        self._record_response: bool | None = None
         self._delay_ms = 0
         self._chunk_delay_ms = 0
 
@@ -187,6 +188,12 @@ class Stub:
     def once(self) -> Self:
         """Serves a single request, then removes the stub."""
         self._once = True
+        return self
+
+    def record_response(self, record: bool) -> Self:
+        """Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one;
+        overrides the server's `MOKKSY_JOURNAL_RESPONSES`."""
+        self._record_response = record
         return self
 
     def delay(self, seconds: float) -> Self:
@@ -231,6 +238,8 @@ class Stub:
             stub["match"] = match
         if self._once:
             stub["once"] = True
+        if self._record_response is not None:
+            stub["recordResponse"] = self._record_response
         if priority != 0:
             stub["priority"] = priority
         return self._admin.register({**stub, "respond": {**respond, **fields}})

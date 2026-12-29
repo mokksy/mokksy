@@ -94,7 +94,7 @@ def test_journal_entry_fields(mokksy: MokksyClient) -> None:
     assert (entry.method, entry.path, entry.query, entry.matched_stub) == ("POST", "/j", "q=1", stub.id)
     assert entry.scope is not None
     assert entry.headers["x-h"] == "v"
-    assert entry.received_at_ms > 0
+    assert entry.timestamp_ms > 0
     assert entry.closest_stub is None
     assert entry.body("/a/b/0") == 1
 

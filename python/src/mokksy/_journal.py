@@ -4,12 +4,37 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Self
 
-from mokksy._admin_models import ClosestStub, JournalEntry
+from mokksy._admin_models import (
+    ChunkEvent,
+    ClosestStub,
+    ConnectionEvent,
+    EventBase,
+    MessageEvent,
+    RequestEvent,
+    ResponseEvent,
+    WebhookReplyEvent,
+)
 from mokksy._admin_wire import from_wire as _from_wire
 from mokksy._json import JsonValue
 
 _BAD_ESCAPE = re.compile(r"~(?![01])")
 _ARRAY_INDEX = re.compile(r"0|[1-9][0-9]*")
+_MODELS: dict[str, type[EventBase]] = {
+    "request": RequestEvent,
+    "webhook": RequestEvent,
+    "webhookReply": WebhookReplyEvent,
+    "received": MessageEvent,
+    "sent": MessageEvent,
+    "open": ConnectionEvent,
+    "close": ConnectionEvent,
+    "response": ResponseEvent,
+    "chunk": ChunkEvent,
+}
+
+
+def event_from_wire(wire: Mapping[str, object]) -> EventBase:
+    """The journal entry as the generated model of its `type`; an unknown type reads as a request."""
+    return _from_wire(_MODELS.get(str(wire.get("type")), RequestEvent), wire)
 
 
 @dataclass(frozen=True)
@@ -23,7 +48,7 @@ class RecordedRequest:
     scope: str | None
     matched_stub: str | None
     closest_stub: ClosestStub | None
-    received_at_ms: int
+    timestamp_ms: int
     _body: JsonValue = field(default=None, repr=False)
     _body_text: str | None = field(default=None, repr=False)
     _body_base64: str | None = field(default=None, repr=False)
@@ -32,7 +57,7 @@ class RecordedRequest:
 
     @classmethod
     def from_wire(cls, wire: Mapping[str, object]) -> Self:
-        e = _from_wire(JournalEntry, wire)
+        e = event_from_wire(wire)
         return cls(
             method=e.method,
             path=e.path,
@@ -40,12 +65,12 @@ class RecordedRequest:
             query=e.query,
             scope=e.scope,
             matched_stub=e.matched_stub,
-            closest_stub=e.closest_stub,
-            received_at_ms=e.received_at_ms,
+            closest_stub=e.closest_stub if isinstance(e, RequestEvent | MessageEvent) else None,
+            timestamp_ms=e.timestamp_ms,
             _body=e.body,
             _body_text=e.body_text,
             _body_base64=e.body_base64,
-            binary=e.binary,
+            binary=e.binary if isinstance(e, MessageEvent) else None,
         )
 
     def body_bytes(self) -> bytes:
