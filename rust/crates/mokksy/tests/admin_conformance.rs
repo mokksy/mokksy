@@ -16,6 +16,15 @@ fn stub(path: &str) -> types::Stub {
     .unwrap()
 }
 
+/// The request entries of a journal list.
+fn requests(events: Vec<types::Event>) -> Vec<types::RequestEvent> {
+    let request = |event| match event {
+        types::Event::RequestEvent(request) => request,
+        other => panic!("not a request: {other:?}"),
+    };
+    events.into_iter().map(request).collect()
+}
+
 #[tokio::test]
 async fn stub_lifecycle_matches_the_spec() {
     // [SRV-20, SRV-92]
@@ -66,15 +75,15 @@ async fn journal_and_reset_match_the_spec() {
     http.post(format!("{base}/hit")).json(&json!({"model": "m"})).send().await.unwrap();
     http.post(format!("{base}/miss")).json(&json!({})).send().await.unwrap();
 
-    let all = c.list_requests(None, None, None).await.unwrap().into_inner();
+    let all = requests(c.list_requests(None, None, None).await.unwrap().into_inner());
     assert_eq!(all.len(), 2);
     assert!(all.iter().any(|e| e.path == "/hit" && e.matched_stub.is_some()));
-    let unmatched = c.list_unmatched(None, None, None).await.unwrap().into_inner();
+    let unmatched = requests(c.list_unmatched(None, None, None).await.unwrap().into_inner());
     assert_eq!(unmatched.len(), 1);
     assert_eq!(unmatched[0].path, "/miss");
 
     c.reset(None, None).await.unwrap();
-    assert!(c.list_requests(None, None, None).await.unwrap().into_inner().is_empty());
+    assert!(requests(c.list_requests(None, None, None).await.unwrap().into_inner()).is_empty());
 }
 
 #[tokio::test]
@@ -129,7 +138,7 @@ async fn oversized_request_is_a_413_and_is_journaled_as_unmatched() {
     let reply = reqwest::Client::new().post(format!("{url}/big")).body("x".repeat(2048)).send().await.unwrap();
     assert_eq!(reply.status(), 413);
 
-    let unmatched = Client::new(&url).unwrap().list_unmatched(None, None, None).await.unwrap().into_inner();
+    let unmatched = requests(Client::new(&url).unwrap().list_unmatched(None, None, None).await.unwrap().into_inner());
     assert_eq!(unmatched.len(), 1);
     assert_eq!(unmatched[0].path, "/big");
     assert!(unmatched[0].closest_stub.is_none());
@@ -238,10 +247,10 @@ async fn journal_combines_repeated_headers_and_stamps_receive_time() {
         .await
         .unwrap();
 
-    let all = c.list_requests(None, None, None).await.unwrap().into_inner();
+    let all = requests(c.list_requests(None, None, None).await.unwrap().into_inner());
     let e = all.iter().find(|e| e.path == "/tagged").unwrap();
     assert_eq!(e.headers["x-tag"], "a, b");
-    assert!(now() - e.received_at_ms < 60_000);
+    assert!(now() - e.timestamp_ms < 60_000);
 }
 
 #[tokio::test]
@@ -268,7 +277,7 @@ async fn an_unmatched_request_journals_its_closest_stub() {
     reqwest::Client::new().post(format!("{}/a", c.baseurl())).json(&json!({"model": "x"})).send().await.unwrap();
     reqwest::Client::new().get(format!("{}/other", c.baseurl())).send().await.unwrap();
 
-    let all = c.list_requests(None, None, None).await.unwrap().into_inner();
+    let all = requests(c.list_requests(None, None, None).await.unwrap().into_inner());
     let closest = all[0].closest_stub.as_ref().unwrap();
     assert_eq!(closest.id, id);
     assert!(!closest.failed.is_empty());
@@ -286,13 +295,13 @@ async fn unmatched_can_be_narrowed_to_the_closest_stub() {
         http.post(format!("{}{path}", c.baseurl())).json(&json!({"model": "x"})).send().await.unwrap();
     }
     async fn paths(c: &Client, id: &str) -> Vec<String> {
-        let got = c.list_unmatched(None, Some(id), None).await.unwrap().into_inner();
+        let got = requests(c.list_unmatched(None, Some(id), None).await.unwrap().into_inner());
         got.into_iter().map(|e| e.path).collect()
     }
     assert_eq!(paths(&c, &a).await, ["/a"]);
     assert_eq!(paths(&c, &b).await, ["/b", "/b"]);
     assert!(paths(&c, "nope").await.is_empty());
-    assert_eq!(c.list_unmatched(None, None, None).await.unwrap().into_inner().len(), 3);
+    assert_eq!(requests(c.list_unmatched(None, None, None).await.unwrap().into_inner()).len(), 3);
 }
 
 #[tokio::test]
@@ -317,7 +326,7 @@ async fn the_404_body_and_the_journal_name_the_same_closest_stub() {
     c.add_stub(None, None, &stub("/a")).await.unwrap();
     let miss = reqwest::Client::new().post(format!("{}/a", c.baseurl())).json(&json!({"model": "x"}));
     let body: serde_json::Value = miss.send().await.unwrap().json().await.unwrap();
-    let journaled = c.list_unmatched(None, None, None).await.unwrap().into_inner();
+    let journaled = requests(c.list_unmatched(None, None, None).await.unwrap().into_inner());
     let closest = journaled[0].closest_stub.as_ref().unwrap();
     assert_eq!(body["closestStub"]["id"], closest.id.as_str());
     assert_eq!(body["closestStub"]["failed"], json!(closest.failed));
@@ -330,7 +339,7 @@ async fn a_scoped_miss_is_attributed_to_an_unscoped_closest_stub() {
     let id = c.add_stub(None, None, &stub("/a")).await.unwrap().into_inner().id;
     let miss = reqwest::Client::new().post(format!("{}/__scope/s1/a", c.baseurl())).json(&json!({"model": "x"}));
     miss.send().await.unwrap();
-    let found = c.list_unmatched(None, Some(&id), None).await.unwrap().into_inner();
+    let found = requests(c.list_unmatched(None, Some(&id), None).await.unwrap().into_inner());
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].scope.as_deref(), Some("s1"));
 }
@@ -411,7 +420,7 @@ async fn openapi_examples_are_what_the_server_accepts_and_returns() {
     parse::<types::StreamInfo>(&spec, "StreamInfo");
     parse::<types::Error>(&spec, "Error");
     parse::<types::ClosestStub>(&spec, "ClosestStub");
-    parse::<types::JournalEntry>(&spec, "JournalEntry");
+    parse::<types::Event>(&spec, "Event");
 }
 
 #[test]

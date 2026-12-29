@@ -8,7 +8,7 @@ use axum::response::Response;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, Stream, StreamExt};
 use mokksy_core::engine::{Engine, Found};
-use mokksy_core::journal::{EventKind, SocketEvent};
+use mokksy_core::journal::{EventKind, StreamEvent};
 use mokksy_core::plan::{Plan, Step};
 use mokksy_core::request::Request;
 use mokksy_core::stub::Stub;
@@ -37,6 +37,8 @@ pub(crate) struct Connection {
     id: String,
     /// The handshake, which every event carries.
     request: Arc<Request>,
+    /// The `seq` of the handshake, which every event of the connection belongs to.
+    exchange: u64,
     stub: Arc<Stub>,
     phase: Mutex<Phase>,
 }
@@ -51,21 +53,22 @@ enum Phase {
 }
 
 impl Connection {
-    fn record(&self, engine: &Engine, request: &Arc<Request>, stub: &Stub, event: SocketEvent) {
-        engine.record_event(request, stub, EventKind::Socket { stream: self.id.clone(), event });
+    fn record(&self, engine: &Engine, request: &Arc<Request>, stub: &Stub, event: StreamEvent) {
+        let kind = EventKind::Stream { stream: self.id.clone(), event };
+        engine.record_event(request, Some(stub), kind, Some(self.exchange), None);
     }
 
     /// Records `open`, once the upgrade has completed.
     fn opened(&self, engine: &Engine) {
-        self.advance(engine, Phase::Upgrading, Phase::Open, SocketEvent::Open);
+        self.advance(engine, Phase::Upgrading, Phase::Open, StreamEvent::Open);
     }
 
     /// Records `close`, once, and only for a connection that opened.
-    pub fn closed(&self, engine: &Engine, status: Option<(u16, String)>) {
-        self.advance(engine, Phase::Open, Phase::Closed, SocketEvent::Close(status));
+    pub fn closed(&self, engine: &Engine, status: Option<(u16, String)>, aborted: bool) {
+        self.advance(engine, Phase::Open, Phase::Closed, StreamEvent::Close { status, aborted });
     }
 
-    fn advance(&self, engine: &Engine, from: Phase, to: Phase, event: SocketEvent) {
+    fn advance(&self, engine: &Engine, from: Phase, to: Phase, event: StreamEvent) {
         let mut phase = self.phase.lock().unwrap();
         if *phase == from {
             *phase = to;
@@ -75,7 +78,7 @@ impl Connection {
 
     /// Records the close of a socket that stub removal ends.
     pub fn going_away(&self, engine: &Engine) {
-        self.closed(engine, Some((GOING_AWAY, String::new())));
+        self.closed(engine, Some((GOING_AWAY, String::new())), false);
     }
 }
 
@@ -148,12 +151,13 @@ pub(crate) fn accept(
     upgrade: WebSocketUpgrade,
     id: String,
     stub: &Arc<Stub>,
-    request: &Arc<Request>,
+    (request, exchange): (&Arc<Request>, u64),
     open: Vec<Step>,
 ) -> Response {
     let connection = Arc::new(Connection {
         id: id.clone(),
         request: request.clone(),
+        exchange,
         stub: stub.clone(),
         phase: Default::default(),
     });
@@ -236,7 +240,8 @@ async fn serve(
         End::TooBig => Some(too_big()),
         End::Abort => None,
     };
-    state.streams.remove(&connection.id, |c| c.closed(&state.engine, status));
+    let aborted = matches!(end, End::Abort);
+    state.streams.remove(&connection.id, |c| c.closed(&state.engine, status, aborted));
     let _ = timeout(CLOSE_TIMEOUT, async {
         match end {
             End::Close(status) => {
@@ -311,7 +316,7 @@ async fn receive(
     // the stub lock is taken inside; registration takes them the other way round, but never while `_lifecycle` is held
     let mut served = None;
     state.streams.while_open(&connection.id, || {
-        let found = state.engine.serve_message(&request, connection.id.clone(), binary);
+        let found = state.engine.serve_message(&request, connection.id.clone(), binary, connection.exchange);
         if let (true, Some(slot)) = (found.is_ok(), slot) {
             // fails only once the writer is gone, which ends the socket
             let _ = queue.send(slot);
@@ -319,10 +324,10 @@ async fn receive(
         served = Some(found);
     });
     let Some(served) = served else { return Some(Err(going_away())) };
-    let Found { stub, tied_with } = match served {
+    let Found { stub, tied_with, .. } = match served {
         Ok(found) => found,
-        Err(closest) => {
-            let hint = log::closest_hint(closest.as_ref());
+        Err(miss) => {
+            let hint = log::closest_hint(miss.closest.as_ref());
             log::request(&request, false, &format!("message: no matching stub{hint}"));
             return None;
         }
@@ -358,7 +363,7 @@ async fn write(
                 let message = message_of(data, binary);
                 // what goes on the wire, which is binary also for a text step that is not UTF-8
                 let binary = matches!(message, Message::Binary(_));
-                let record = || connection.record(&state.engine, &sent, &stub, SocketEvent::Sent { binary });
+                let record = || connection.record(&state.engine, &sent, &stub, StreamEvent::Sent { binary });
                 // recorded only once written, so a message that never left is not in the journal
                 if sink.send(message).await.is_err() {
                     return End::Abort;
@@ -423,13 +428,18 @@ mod tests {
         let recorded = |engine: &Engine| {
             engine.events(ScopeFilter::All, &EventFilter::new(None, None, 0, Vec::new()).unwrap()).entries.len()
         };
-        let connection =
-            Connection { id: "stream-0".into(), request: Default::default(), stub, phase: Default::default() };
-        connection.closed(&engine, None);
+        let connection = Connection {
+            id: "stream-0".into(),
+            request: Default::default(),
+            exchange: 1,
+            stub,
+            phase: Default::default(),
+        };
+        connection.closed(&engine, None, true);
         assert_eq!(recorded(&engine), 0);
         connection.opened(&engine);
-        connection.closed(&engine, None);
-        connection.closed(&engine, None);
+        connection.closed(&engine, None, true);
+        connection.closed(&engine, None, true);
         assert_eq!(recorded(&engine), 2);
     }
 }

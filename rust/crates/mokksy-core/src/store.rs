@@ -11,6 +11,8 @@ pub struct Found {
     pub stub: Arc<Stub>,
     /// A stub that ranked the same and lost only by being registered later.
     pub tied_with: Option<Arc<Stub>>,
+    /// `seq` of the journal entry of the request or message; set by the engine.
+    pub exchange: u64,
 }
 
 /// Registered stubs. A stub of the request's scope beats a shared one; then the most specific match wins, then the
@@ -105,6 +107,6 @@ impl StubStore {
             // ponytail: O(n) removal of consumed once-stubs; fine until thousands of stubs
             self.stubs.write().unwrap().retain(|x| !Arc::ptr_eq(x, stub));
         }
-        Some(Found { stub: stub.clone(), tied_with })
+        Some(Found { stub: stub.clone(), tied_with, exchange: 0 })
     }
 }

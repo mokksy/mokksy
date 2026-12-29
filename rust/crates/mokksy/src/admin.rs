@@ -13,9 +13,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use mokksy_client::types::{
-    Error, EventQuery, FieldInfo, JournalEntry, KindInfo, StreamInfo, Stub, StubCreated, StubInfo,
-};
+use mokksy_client::types::{Error, EventQuery, FieldInfo, KindInfo, StreamInfo, Stub, StubCreated, StubInfo};
 use mokksy_core::builtin::command_of;
 use mokksy_core::journal::{EventFilter, Events};
 use mokksy_core::registry::{Field, COMMON_FIELDS};
@@ -189,7 +187,7 @@ async fn requests(State(s): State<Shared>, filter: Filter) -> Response {
         }
     };
     let count = [("x-mokksy-count", count.to_string())];
-    (count, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
+    (count, Json(entries)).into_response()
 }
 
 async fn unmatched(State(s): State<Shared>, filter: Filter) -> Response {
@@ -215,9 +213,9 @@ async fn unmatched_messages(State(s): State<Shared>, filter: Filter) -> Response
     unmatched_reply(entries, s.engine.dropped_unmatched_messages(filter.scope()))
 }
 
-fn unmatched_reply(entries: Vec<mokksy_core::journal::JournalEntry>, dropped: u64) -> Response {
+fn unmatched_reply(entries: Vec<mokksy_core::journal::Event>, dropped: u64) -> Response {
     let header = (dropped > 0).then(|| [("mokksy-journal-dropped-unmatched", dropped.to_string())]);
-    (header, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
+    (header, Json(entries)).into_response()
 }
 
 async fn query_events(
@@ -236,11 +234,21 @@ async fn query_events(
             .and_then(serde_json::from_value)
             .map_err(|e| format!("invalid match: {e}"))?;
         let mut filter = EventFilter::new(query.path, query.stub, after, matchers)?;
-        if let Some(kind) = query.type_ {
-            filter = filter.of_kind(kind.to_string());
+        let kind = query.type_.map(|t| t.to_string());
+        if let Some(kind) = &kind {
+            filter = filter.of_kind(kind);
         }
         if let Some(stream) = query.stream {
             filter = filter.on_stream(stream);
+        }
+        if let Some(exchange) = query.exchange {
+            filter = filter.in_exchange(u64::try_from(exchange).map_err(|_| negative("exchange"))?);
+        }
+        if let Some(status) = query.status {
+            if kind.as_deref().is_some_and(|k| k != "response" && k != "webhookReply") {
+                return Err("`status` needs type `response` or `webhookReply`".into());
+            }
+            filter = filter.with_status(u16::try_from(status).map_err(|_| "invalid status".to_owned())?);
         }
         Ok((filter, limit))
     });
@@ -253,11 +261,7 @@ async fn query_events(
     entries.truncate(limit.unwrap_or(usize::MAX));
     let headers = [("x-mokksy-count", count), ("mokksy-journal-last-seq", last_seq.to_string())];
     let dropped = dropped_through.map(|seq| [("mokksy-journal-dropped-through", seq.to_string())]);
-    (headers, dropped, Json(entries.into_iter().map(to_wire).collect::<Vec<_>>())).into_response()
-}
-
-fn to_wire(entry: mokksy_core::journal::JournalEntry) -> JournalEntry {
-    serde_json::to_value(entry).and_then(serde_json::from_value).expect("journal entry matches the spec")
+    (headers, dropped, Json(entries)).into_response()
 }
 
 async fn kinds(State(s): State<Shared>) -> Json<Vec<KindInfo>> {

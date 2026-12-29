@@ -31,7 +31,7 @@ async fn events_come_in_seq_order_with_their_type() {
         post(&http, format!("{url}{path}"), json!({})).await;
     }
 
-    let (status, dropped, events) = query(&http, &url, "", json!({})).await;
+    let (status, dropped, events) = query(&http, &url, "", json!({"type": "request"})).await;
 
     assert_eq!((status, dropped), (200, None));
     assert_eq!(paths(&events), ["/a", "/b", "/a"]);
@@ -50,13 +50,13 @@ async fn every_condition_of_a_query_must_hold() {
     }
 
     let by = |body| query(&http, &url, "", body);
-    let (_, _, all) = by(json!({})).await;
-    assert_eq!(paths(&by(json!({"path": "/b"})).await.2), ["/b"]);
-    assert_eq!(paths(&by(json!({"stub": "s"})).await.2), ["/a", "/a"]);
+    let (_, _, all) = by(json!({"type": "request"})).await;
+    assert_eq!(paths(&by(json!({"type": "request", "path": "/b"})).await.2), ["/b"]);
+    assert_eq!(paths(&by(json!({"type": "request", "stub": "s"})).await.2), ["/a", "/a"]);
     let (_, _, matched) = by(json!({"type": "request", "stub": "s", "match": [{"path": "/n", "equals": 2}]})).await;
     assert_eq!(matched.as_array().unwrap().len(), 1, "{matched}");
     assert_eq!(matched[0]["seq"], all[1]["seq"]);
-    let (_, _, later) = by(json!({"afterSeq": all[1]["seq"]})).await;
+    let (_, _, later) = by(json!({"type": "request", "afterSeq": all[1]["seq"]})).await;
     assert_eq!(paths(&later), ["/b"]);
 }
 
@@ -67,8 +67,8 @@ async fn a_scope_sees_only_its_events_and_clearing_keeps_seq_growing() {
     post(&http, format!("{url}/__scope/one/a"), json!({})).await;
     post(&http, format!("{url}/__scope/two/b"), json!({})).await;
 
-    let (_, _, one) = query(&http, &url, "?scope=one", json!({})).await;
-    let (_, _, two) = query(&http, &url, "?scope=two", json!({})).await;
+    let (_, _, one) = query(&http, &url, "?scope=one", json!({"type": "request"})).await;
+    let (_, _, two) = query(&http, &url, "?scope=two", json!({"type": "request"})).await;
     assert_eq!((paths(&one), paths(&two)), (vec!["/a"], vec!["/b"]));
 
     http.delete(format!("{url}/__mokksy/requests")).send().await.unwrap();
@@ -130,12 +130,12 @@ async fn a_query_gives_a_cursor_and_counts_past_its_limit() {
         post(&http, format!("{url}{path}"), json!({})).await;
     }
 
-    let response = ask(json!({"path": "/a", "limit": 1})).await.unwrap();
+    let response = ask(json!({"type": "request", "path": "/a", "limit": 1})).await.unwrap();
     assert_eq!(header(&response, "x-mokksy-count"), Some("2"));
     let cursor: u64 = header(&response, "mokksy-journal-last-seq").unwrap().parse().unwrap();
     let first: Value = response.json().await.unwrap();
     assert_eq!(paths(&first), ["/a"]);
-    assert_eq!(cursor, first[0]["seq"].as_u64().unwrap() + 2, "the newest entry, matched or not");
+    assert_eq!(cursor, first[0]["seq"].as_u64().unwrap() + 5, "the newest entry, matched or not");
 
     let response = ask(json!({"limit": 0, "afterSeq": cursor})).await.unwrap();
     assert_eq!(header(&response, "x-mokksy-count"), Some("0"));
@@ -171,4 +171,17 @@ async fn an_oversized_query_is_refused() {
     let url = serve(mokksy::app_with_limit(mokksy::default_registry(), 64)).await;
     let (status, _, reply) = query(&reqwest::Client::new(), &url, "", json!({"path": "x".repeat(100)})).await;
     assert_eq!(status, 413, "{reply}");
+}
+
+#[tokio::test]
+async fn an_entry_names_its_time_and_the_exchange_it_belongs_to() {
+    // [SRV-178, SRV-179]
+    let (url, http) = server().await;
+    post(&http, format!("{url}/a"), json!({})).await;
+
+    let (_, _, events) = query(&http, &url, "", json!({})).await;
+
+    assert!(events[0]["timestampMs"].as_u64().unwrap() > 0, "{events}");
+    assert_eq!(events[0]["receivedAtMs"], Value::Null);
+    assert_eq!(events[0]["exchange"], events[0]["seq"]);
 }

@@ -17,7 +17,7 @@ from statistics import median
 
 ROUNDS = 3
 REQUESTS = 60_000
-JOURNALED = 99_000  # just under the default MOKKSY_JOURNAL_MAX_ENTRIES
+JOURNALED = 99_000  # fills the journal: the default byte limit drops the oldest
 BODY = "y" * 1_000_000
 
 

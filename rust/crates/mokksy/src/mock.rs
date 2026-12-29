@@ -1,10 +1,11 @@
 //! Fallback handler: any non-admin request is matched against stubs and answered via the stub's encoder.
+use crate::reply::{Recorder, Reply};
 use crate::scope::split_scope;
 use crate::stream::live::Registration;
 use crate::stream::{socket, wire};
 use crate::{body, log, registration, webhook, Shared, MAX_BODY_ENV};
 use axum::{
-    body::{to_bytes, Body},
+    body::{to_bytes, Body, Bytes},
     extract::{
         ws::{rejection::WebSocketUpgradeRejection, WebSocketUpgrade},
         FromRequestParts, State,
@@ -62,45 +63,67 @@ pub(crate) async fn handle(State(s): State<Shared>, request: axum::extract::Requ
         // journaled as unmatched, so `verifyNoUnexpectedRequests` sees it
         Err(e) => {
             let req = Arc::new(req);
-            s.engine.record_too_large(&req);
+            let exchange = s.engine.record_too_large(&req);
             let hint =
                 format!("cannot read request body: {e}; the limit is {} bytes, set {MAX_BODY_ENV}", s.max_body_bytes);
             log::request(&req, false, &format!("413 {hint}"));
-            return json_response(413, json!({"error": hint}));
+            return recorded(&Reply::new(&s, &req, None, exchange), &req, 413, json!({"error": hint}));
         }
     }
     let req = Arc::new(req);
     let lifecycle = s.lifecycle.read().await;
-    let (stub, tied_with) = match s.engine.serve(&req) {
-        Ok(Found { stub, tied_with }) => (stub, tied_with),
-        Err(closest) => {
+    let Found { stub, tied_with, exchange } = match s.engine.serve(&req) {
+        Ok(found) => found,
+        Err(miss) => {
             let mut reply = json!({"error": "no matching stub", "path": req.path});
-            let hint = log::closest_hint(closest.as_ref());
-            if let Some(closest) = closest {
+            let hint = log::closest_hint(miss.closest.as_ref());
+            if let Some(closest) = miss.closest {
                 reply["closestStub"] = json!(closest);
             }
             log::request(&req, false, &format!("404 no matching stub{hint}"));
-            return json_response(404, reply);
+            return recorded(&Reply::new(&s, &req, None, miss.exchange), &req, 404, reply);
         }
     };
     let name = stub.name.as_deref().map(|n| format!(" '{n}'")).unwrap_or_default();
     let id = stub.id.as_deref().unwrap_or_default();
     let tie = log::tie_warning(id, tied_with.as_deref());
     log::request(&req, true, &format!("matched {id}{name}{tie}"));
-    let mut response = respond(&s, &stub, &req, upgrade, lifecycle).await;
+    let reply = Reply::new(&s, &req, Some(&stub), exchange);
+    let (mut response, unrecorded) = respond(&s, &stub, &req, reply, upgrade, lifecycle).await;
     if let Err(e) = registration::apply_response_headers(&stub.respond, response.headers_mut()) {
-        return json_response(500, json!({"error": e}));
+        response = json_response(500, json!({"error": e}));
+    }
+    if let Some((reply, body)) = unrecorded {
+        let content_type = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
+        let status = response.status().as_u16();
+        if has_no_body(&req, status) {
+            reply.bodiless(status);
+        } else {
+            reply.buffered(status, content_type, &body);
+        }
     }
     response
+}
+
+/// A JSON reply of the server itself, journaled.
+fn recorded(reply: &Reply, req: &Request, status: u16, body: Value) -> Response {
+    let body = Bytes::from(body.to_string());
+    if has_no_body(req, status) {
+        reply.bodiless(status);
+    } else {
+        reply.buffered(status, "application/json", &body);
+    }
+    bytes_response(status, "application/json", body)
 }
 
 async fn respond(
     s: &Shared,
     stub: &Arc<Stub>,
     req: &Arc<Request>,
+    reply: Reply,
     upgrade: Upgrade,
     lifecycle: tokio::sync::RwLockReadGuard<'_, ()>,
-) -> Response {
+) -> (Response, Option<(Reply, Bytes)>) {
     let ms = |k| millis(&stub.respond, k);
     let plan = encode(s, stub, req).and_then(|plan| match plan {
         Plan::Reply { .. } => Err("this stub's kind returned a WebSocket reply to an HTTP request".into()),
@@ -110,43 +133,70 @@ async fn respond(
     if plan.is_ok() {
         webhook::schedule(s, stub, req, ms("delayMs"));
     }
+    let stream_id = || format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
+    let buffered = |reply: Reply, status: u16, content_type: &str, body: Bytes| {
+        (bytes_response(status, content_type, body.clone()), Some((reply, body)))
+    };
+    let failed = |reply: Reply, status: u16, error: &str| {
+        buffered(reply, status, "application/json", json!({"error": error}).to_string().into())
+    };
     match plan {
         Ok(Plan::Body { status, content_type, body }) => {
             drop(lifecycle);
             sleep(ms("delayMs")).await;
             log::response(&body);
-            Response::builder().status(status).header("content-type", content_type).body(Body::from(body)).unwrap()
+            buffered(reply, status, &content_type, body.into())
         }
         Ok(Plan::Script { framing, content_type, steps, status }) => {
-            wire::script(framing, content_type, status, steps, ms("delayMs"), ms("chunkDelayMs"))
+            let recorder = record_stream(reply, stub, req, status.unwrap_or(200), stream_id);
+            let (initial, between) = (ms("delayMs"), ms("chunkDelayMs"));
+            (wire::script(framing, content_type, status, steps, initial, between, recorder), None)
         }
         Ok(Plan::Live { framing, content_type, status }) => {
-            let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
+            let id = stream_id();
             let (_, commands, closed) =
                 s.streams.register(id.clone(), req.path.clone(), req.scope.clone(), stub.id.clone(), None);
-            let response = wire::live(
-                framing,
-                content_type,
-                status,
-                commands,
-                closed,
-                ms("delayMs"),
-                Registration { state: s.clone(), id: id.clone() },
-            );
-            with_stream_id(response, &id)
+            let recorder = record_stream(reply, stub, req, status.unwrap_or(200), || id.clone());
+            let registration = Registration { state: s.clone(), id: id.clone() };
+            let response =
+                wire::live(framing, content_type, status, commands, closed, ms("delayMs"), registration, recorder);
+            (with_stream_id(response, &id), None)
         }
         Ok(Plan::Socket { open }) => {
             let Ok(upgrade) = upgrade else {
-                let mut response = json_response(426, json!({"error": "this stub serves WebSocket upgrades only"}));
+                let (mut response, unrecorded) = failed(reply, 426, "this stub serves WebSocket upgrades only");
                 response.headers_mut().insert(UPGRADE, HeaderValue::from_static("websocket"));
-                return response;
+                return (response, unrecorded);
             };
-            let id = format!("stream-{}", s.response_ids.fetch_add(1, Ordering::Relaxed));
-            with_stream_id(socket::accept(s, upgrade, id.clone(), stub, req, open), &id)
+            let id = stream_id();
+            let response = socket::accept(s, upgrade, id.clone(), stub, (req, reply.exchange()), open);
+            (with_stream_id(response, &id), None)
         }
         Ok(Plan::Reply { .. }) => unreachable!("turned into an error above"),
-        Err(e) => json_response(500, json!({"error": e})),
+        Err(e) => failed(reply, 500, &e),
     }
+}
+
+fn has_no_body(req: &Request, status: u16) -> bool {
+    req.method == "HEAD" || status == 204 || status == 304
+}
+
+/// Records the `response` of a streamed reply, and returns what records its chunks and end, unless it has no body.
+fn record_stream(
+    reply: Reply,
+    stub: &Stub,
+    req: &Request,
+    status: u16,
+    id: impl FnOnce() -> String,
+) -> Option<Recorder> {
+    if has_no_body(req, status) {
+        reply.bodiless(status);
+        return None;
+    }
+    let headers = stub.respond.get("headers").and_then(Value::as_object).into_iter().flatten();
+    let mut lengths = headers.filter(|(name, _)| name.eq_ignore_ascii_case("content-length"));
+    let length = lengths.next().and_then(|(_, value)| value.as_str()?.parse().ok());
+    Some(reply.streamed(status, id(), length))
 }
 
 /// Runs the stub's encoder for `req` and checks that its plan can be carried out.
@@ -167,11 +217,11 @@ fn with_stream_id(mut response: Response, id: &str) -> Response {
 }
 
 fn json_response(status: u16, body: Value) -> Response {
-    Response::builder()
-        .status(status)
-        .header("content-type", "application/json")
-        .body(Body::from(body.to_string()))
-        .unwrap()
+    bytes_response(status, "application/json", body.to_string().into())
+}
+
+fn bytes_response(status: u16, content_type: &str, body: Bytes) -> Response {
+    Response::builder().status(status).header("content-type", content_type).body(Body::from(body)).unwrap()
 }
 
 #[cfg(test)]

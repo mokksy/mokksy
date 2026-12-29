@@ -923,3 +923,22 @@ async fn replies_without_steps_count_as_pending_until_the_writer_takes_them() {
     }
     assert_eq!(closed_with(&mut busy).await, (1008, "too many pending replies".into()));
 }
+
+#[tokio::test]
+async fn a_close_says_whether_the_connection_was_aborted_and_socket_events_share_the_exchange() {
+    // [SRV-178, SRV-182]
+    let s = server().await;
+    s.stub("by-server", "/s", json!({"kind": "websocket", "open": [{"action": "close"}]})).await;
+    s.stub("dropped", "/d", json!({"kind": "websocket", "open": [{"action": "abort"}]})).await;
+
+    for (path, aborted) in [("/s", false), ("/d", true)] {
+        let (mut socket, id) = s.connect(path).await;
+        next(&mut socket).await;
+        let close = s.awaited_events(json!({"stream": id, "type": "close"}), 1).await;
+        assert_eq!(close[0]["aborted"], aborted, "{path}");
+        let handshake = s.events(json!({"path": path, "type": "request"})).await;
+        for event in s.events(json!({"stream": id})).await {
+            assert_eq!(event["exchange"], handshake[0]["seq"], "{event}");
+        }
+    }
+}

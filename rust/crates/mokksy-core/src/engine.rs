@@ -2,7 +2,7 @@
 //! a stub id stays reserved while journal history references it, and a match is journaled
 //! before the stubs lock is released, so ids cannot be reused between matching and recording.
 //! Lock order is always stubs, then journal.
-use crate::journal::{ClosestStub, EventFilter, EventKind, Events, Journal, JournalEntry, JournalLimits, SocketEvent};
+use crate::journal::{ClosestStub, Event, EventFilter, EventKind, Events, Journal, JournalLimits, StreamEvent};
 use crate::matching;
 use crate::request::{Request, ScopeFilter};
 use crate::store::StubStore;
@@ -11,6 +11,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use crate::store::Found;
+
+/// A request or message that no stub served.
+#[derive(Debug)]
+pub struct Miss {
+    /// The stub that came closest, if any met a condition.
+    pub closest: Option<ClosestStub>,
+    /// `seq` of its journal entry.
+    pub exchange: u64,
+}
 
 /// Stubs and journal of one mock server.
 #[derive(Default)]
@@ -39,43 +48,57 @@ impl Engine {
 
     /// Finds the best stub for the HTTP request and journals the outcome. `once` stubs are claimed atomically and
     /// removed. A miss carries the closest stub, which is journaled too.
-    pub fn serve(&self, req: &Arc<Request>) -> Result<Found, Option<ClosestStub>> {
-        self.find(req, false, EventKind::Request)
+    pub fn serve(&self, req: &Arc<Request>) -> Result<Found, Miss> {
+        self.find(req, false, EventKind::Request, None)
     }
 
     /// Like [`Engine::serve`], for a message of the WebSocket `stream`: `req` is the handshake with the message as its
     /// body, matched against the stubs that reply to messages and journaled as `received`; `binary` says which kind of
-    /// frame carried it.
+    /// frame carried it. `exchange` is that of the handshake ([`Found::exchange`]).
     pub fn serve_message(
         &self,
         req: &Arc<Request>,
         stream: String,
         binary: bool,
-    ) -> Result<Found, Option<ClosestStub>> {
-        self.find(req, true, EventKind::Socket { stream, event: SocketEvent::Received { binary } })
+        exchange: u64,
+    ) -> Result<Found, Miss> {
+        self.find(req, true, EventKind::Stream { stream, event: StreamEvent::Received { binary } }, Some(exchange))
     }
 
-    fn find(&self, req: &Arc<Request>, message: bool, kind: EventKind) -> Result<Found, Option<ClosestStub>> {
+    fn find(&self, req: &Arc<Request>, message: bool, kind: EventKind, exchange: Option<u64>) -> Result<Found, Miss> {
         let mut miss = None;
+        let mut seq = 0;
         let found = self.stubs.find(req, message, |winner, all| {
             if winner.is_none() {
                 miss = closest(all, req, message);
             }
             let id = winner.and_then(|s| s.id.clone());
-            self.journal.record(kind, req, id, miss.clone(), None);
+            seq = self.journal.record(kind, exchange, req, id, miss.clone(), None);
         });
-        found.ok_or(miss)
+        found
+            .map(|found| Found { exchange: exchange.unwrap_or(seq), ..found })
+            .ok_or(Miss { closest: miss, exchange: exchange.unwrap_or(seq) })
     }
 
     /// Journals, as unmatched, a request whose body was over the size limit and was not kept.
-    pub fn record_too_large(&self, req: &Arc<Request>) {
-        self.journal.record(EventKind::Request, req, None, None, Some("tooLarge"));
+    pub fn record_too_large(&self, req: &Arc<Request>) -> u64 {
+        self.journal.record(EventKind::Request, None, req, None, None, Some("tooLarge"))
     }
 
-    /// Journals an event that is not a request, such as a webhook delivery step or a WebSocket message: `req` is what
-    /// stub `stub` sends, or the handshake of its connection.
-    pub fn record_event(&self, req: &Arc<Request>, stub: &Stub, kind: EventKind) {
-        self.journal.record(kind, req, stub.id.clone(), None, None);
+    /// Journals an event that is not a request, such as a reply, a webhook delivery step or a WebSocket message: `req`
+    /// holds what the entry shows of a request and body, and `stub` is the stub it belongs to, `None` for the reply to an
+    /// unmatched request. Returns the entry's `seq`; without `exchange`, the entry begins its own. A `response`, `chunk`
+    /// or `close` of an exchange older than the last reset of its scope is not recorded. `body_dropped` says why
+    /// `req` holds no body.
+    pub fn record_event(
+        &self,
+        req: &Arc<Request>,
+        stub: Option<&Stub>,
+        kind: EventKind,
+        exchange: Option<u64>,
+        body_dropped: Option<&'static str>,
+    ) -> u64 {
+        self.journal.record(kind, exchange, req, stub.and_then(|s| s.id.clone()), None, body_dropped)
     }
 
     /// Snapshot of the stubs in the admitted scopes, in registration order.
@@ -108,11 +131,11 @@ impl Engine {
     /// Clears stubs and journal of the admitted scopes.
     pub fn reset(&self, scope: ScopeFilter) {
         self.stubs.clear(scope);
-        self.journal.clear(scope);
+        self.journal.reset(scope);
     }
 
     /// Journal entries of the admitted scopes.
-    pub fn requests(&self, scope: ScopeFilter) -> Vec<JournalEntry> {
+    pub fn requests(&self, scope: ScopeFilter) -> Vec<Event> {
         self.journal.requests(scope)
     }
 
@@ -127,13 +150,13 @@ impl Engine {
     }
 
     /// The unmatched requests and messages of the admitted scopes that came closest to the stub `closest`.
-    pub fn near_misses(&self, closest: &str, scope: ScopeFilter) -> Vec<JournalEntry> {
+    pub fn near_misses(&self, closest: &str, scope: ScopeFilter) -> Vec<Event> {
         self.journal.near_misses(closest, scope)
     }
 
     /// The retained requests and messages a stub served in the admitted scopes, and how many it has served since
     /// they were last cleared.
-    pub fn served_by(&self, id: &str, scope: ScopeFilter) -> (Vec<JournalEntry>, u64) {
+    pub fn served_by(&self, id: &str, scope: ScopeFilter) -> (Vec<Event>, u64) {
         self.journal.served_by(id, scope)
     }
 
@@ -238,7 +261,7 @@ mod tie_tests {
         let near_miss = Arc::new(Request { method: "GET".into(), path: "/x".into(), ..Default::default() });
 
         engine.register(stub()).unwrap();
-        assert_eq!(engine.serve(&near_miss).err().flatten().unwrap().id, "X");
+        assert_eq!(engine.serve(&near_miss).err().and_then(|miss| miss.closest).unwrap().id, "X");
         assert!(engine.remove("X", ScopeFilter::All));
         assert!(engine.register(stub()).is_err(), "journal still names X as closest");
         engine.clear_requests(ScopeFilter::All);

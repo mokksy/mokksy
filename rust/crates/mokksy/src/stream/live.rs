@@ -214,7 +214,7 @@ pub(crate) struct Registration {
 impl Drop for Registration {
     fn drop(&mut self) {
         // still registered only if the connection went away without saying how
-        self.state.streams.remove(&self.id, |socket| socket.closed(&self.state.engine, None));
+        self.state.streams.remove(&self.id, |socket| socket.closed(&self.state.engine, None, true));
     }
 }
 

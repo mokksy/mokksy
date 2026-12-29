@@ -54,6 +54,9 @@ pub struct StubSpec {
     /// Webhooks the transport sends after matching a request.
     #[serde(default)]
     pub then: Vec<WebhookSpec>,
+    /// Whether to journal the reply's body and chunks; unset follows the server.
+    #[serde(default)]
+    pub record_response: Option<bool>,
 }
 
 /// A step of `then`: `{action: "webhook", url, method?, headers?, data?, dataBase64?, delayMs?}`.
@@ -119,6 +122,8 @@ pub struct Stub {
     pub respond: Value,
     pub once: bool,
     pub then: Vec<Webhook>,
+    /// Whether to journal the reply's body and chunks; `None` follows the server.
+    pub record_response: Option<bool>,
     /// Only requests of this scope match; `None` matches requests of every scope.
     pub scope: Option<String>,
     /// Compiled `pathIsRegex` path.
@@ -177,6 +182,7 @@ impl Stub {
             respond: spec.respond,
             once: spec.once,
             then,
+            record_response: spec.record_response,
             scope,
             path_regex,
             cookie_regexes,

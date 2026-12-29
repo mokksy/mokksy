@@ -1,5 +1,8 @@
 //! Command line of the `mokksy` binary, for every binary that serves its own set of providers.
-use crate::{build, parse_journal_limits, parse_max_body_bytes, set_quiet, JournalLimits};
+use crate::{
+    build, parse_journal_limits, parse_journal_responses, parse_max_body_bytes, set_quiet, JournalLimits, Settings,
+    JOURNAL_RESPONSES_ENV,
+};
 use crate::{JOURNAL_BYTES_ENV, JOURNAL_ENTRIES_ENV, MAX_BODY_ENV, WEBHOOK_HOSTS_ENV};
 use mokksy_core::registry::Registry;
 use tokio::net::TcpListener;
@@ -63,8 +66,12 @@ pub async fn run_with(
         eprintln!("{name}: {e}");
         std::process::exit(1);
     });
+    let journal_responses = parse_journal_responses(env(JOURNAL_RESPONSES_ENV).as_deref()).unwrap_or_else(|e| {
+        eprintln!("{name}: {e}");
+        std::process::exit(1);
+    });
     // stubs are loaded before the port is bound, so the first request can already match
-    let app = build_app(name, registry, &args.config, max_body_bytes, journal).unwrap_or_else(|e| {
+    let app = build_app(name, registry, &args.config, max_body_bytes, journal, journal_responses).unwrap_or_else(|e| {
         eprintln!("{name}: {e}");
         std::process::exit(1);
     });
@@ -148,19 +155,21 @@ fn build_app(
     flag: &str,
     max_body_bytes: usize,
     journal: JournalLimits,
+    journal_responses: bool,
 ) -> Result<axum::Router, String> {
     let env = std::env::var("MOKKSY_CONFIG").unwrap_or_default();
     let path = if flag.is_empty() { env.trim() } else { flag };
-    let hosts = std::env::var(WEBHOOK_HOSTS_ENV).unwrap_or_default();
+    let webhook_hosts = std::env::var(WEBHOOK_HOSTS_ENV).unwrap_or_default();
+    let settings = Settings { webhook_hosts, journal_responses };
     if path.is_empty() {
-        return build(registry, max_body_bytes, journal, None, &hosts);
+        return build(registry, max_body_bytes, journal, None, settings);
     }
     if flag.is_empty() && !std::path::Path::new(path).exists() {
         eprintln!("{name}: MOKKSY_CONFIG file '{path}' not found, starting without stubs");
-        return build(registry, max_body_bytes, journal, None, &hosts);
+        return build(registry, max_body_bytes, journal, None, settings);
     }
     let yaml = std::fs::read_to_string(path).map_err(|e| format!("cannot read config file '{path}': {e}"))?;
-    build(registry, max_body_bytes, journal, Some(&yaml), &hosts)
+    build(registry, max_body_bytes, journal, Some(&yaml), settings)
         .map_err(|e| format!("invalid config file '{path}': {e}"))
 }
 
