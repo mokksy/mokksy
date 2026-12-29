@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping
 from contextlib import suppress
 from functools import partial
 from types import TracebackType
-from typing import Self
+from typing import Any, Self
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -265,11 +265,11 @@ class MokksyClient:
         """`unmatched_requests`, with a line on how many the journal dropped, if any."""
         return self._journal_page("unmatched", closest_stub_id, timeout)
 
-    def events(self, query: EventQuery) -> list[Event]:
+    def events[E: Event](self, query: EventQuery[E]) -> list[E]:
         """The events the journal still holds that meet the query, oldest first."""
         return self._query_events(query, query.after_seq, 0)[0]
 
-    def await_event(self, query: EventQuery, timeout: float = DEFAULT_AWAIT) -> Event:
+    def await_event[E: Event](self, query: EventQuery[E], timeout: float = DEFAULT_AWAIT) -> E:
         """The first event that meets the query, waiting up to `timeout` seconds for it.
 
         ```python
@@ -279,7 +279,7 @@ class MokksyClient:
         """
         return self.await_events(query, 1, timeout)[0]
 
-    def await_events(self, query: EventQuery, count: int, timeout: float = DEFAULT_AWAIT) -> list[Event]:
+    def await_events[E: Event](self, query: EventQuery[E], count: int, timeout: float = DEFAULT_AWAIT) -> list[E]:
         """The first `count` events that meet the query, oldest first, waiting up to `timeout` seconds for them.
 
         Raises `AssertionError` listing the latest events when the timeout passes.
@@ -293,7 +293,7 @@ class MokksyClient:
             raise AssertionError(f"{what} within {timeout}s; {self._latest_events()}{note}")
         return events[:count]
 
-    def verify_events(self, query: EventQuery, times: int) -> None:
+    def verify_events(self, query: EventQuery[Any], times: int) -> None:
         """Raises `AssertionError` on another count of events, or if events that could meet the query were dropped."""
         if times < 0:
             raise ValueError(f"times must be non-negative, got {times}")
@@ -301,7 +301,7 @@ class MokksyClient:
         if len(events) != times or note:
             raise AssertionError(f"Events {query}: expected {times}, found {len(events)}{event_lines(events)}{note}")
 
-    def verify_no_events(self, query: EventQuery, during: float) -> None:
+    def verify_no_events(self, query: EventQuery[Any], during: float) -> None:
         """Raises `AssertionError` if an event meets the query, now or within `during` seconds, or if events that
         could meet it were dropped from the journal."""
         to_ms(during)
@@ -309,24 +309,51 @@ class MokksyClient:
         if events or note:
             raise AssertionError(f"Expected no event {query}{event_lines(events)}{note}")
 
-    def verify_order(self, *queries: EventQuery) -> None:
+    def verify_order(self, *queries: EventQuery[Any]) -> None:
         """Raises `AssertionError` unless each query has an event after the one matched by the previous query.
+
+        Other events in between are allowed.
 
         ```python
         mokksy.verify_order(EventQuery.request("/authorize"), EventQuery.request("/capture"))
         ```
         """
-        seq = 0
+        self._in_order(queries, 0)
+
+    def await_order(self, *queries: EventQuery[Any], timeout: float = DEFAULT_AWAIT) -> list[Event]:
+        """As `verify_order`, waiting for events that have not happened yet; all queries share the one `timeout`.
+
+        Returns the matched events, one per query.
+
+        ```python
+        request, response = mokksy.await_order(EventQuery.request("/payments"), EventQuery.response().status(202))
+        ```
+        """
+        to_ms(timeout)  # validates before any request
+        return self._in_order(queries, timeout)
+
+    def _in_order(self, queries: tuple[EventQuery[Any], ...], timeout: float) -> list[Event]:
+        deadline = time.monotonic() + timeout
+        matched: list[Event] = []
         for query in queries:
-            events, _, note = self._query_events(query, max(seq, query.after_seq), 1)
+            seq = matched[-1].seq if matched else 0
+            left = max(0.0, deadline - time.monotonic())
+            next_query = query.after_position(max(seq, query.after_seq))
+            if timeout:
+                events, note = self._poll(next_query, 1, left, stop_on_drop=False)
+            else:  # not waiting: the request has no deadline of an elapsed wait
+                events, _, note = self._query_events(next_query, next_query.after_seq, 1)
             if not events:
                 after = f" after #{seq}" if seq else ""
-                raise AssertionError(f"No event {query}{after}; {self._latest_events()}{note}")
-            seq = events[0].seq
+                within_timeout = f" within {timeout}s" if timeout else ""
+                unknown = f"{note}, so the result is unknown" if note else ""
+                raise AssertionError(f"No event {query}{after}{within_timeout}; {self._latest_events()}{unknown}")
+            matched.append(events[0])
+        return matched
 
-    def _query_events(
-        self, query: EventQuery, after: int, limit: int, timeout: float | None = None
-    ) -> tuple[list[Event], int, str]:
+    def _query_events[E: Event](
+        self, query: EventQuery[E], after: int, limit: int, timeout: float | None = None
+    ) -> tuple[list[E], int, str]:
         """Events, the journal's newest `seq`, and a line on dropped events, empty if none."""
         r = self._send(
             "POST",
@@ -343,11 +370,13 @@ class MokksyClient:
         note = f"\nEvents up to #{dropped} were dropped from the journal" if dropped else ""
         return query.filter([Event.from_wire(e) for e in r.json()]), int(last_seq), note
 
-    def _poll(self, query: EventQuery, count: int, timeout: float, *, stop_on_drop: bool) -> tuple[list[Event], str]:
+    def _poll[E: Event](
+        self, query: EventQuery[E], count: int, timeout: float, *, stop_on_drop: bool
+    ) -> tuple[list[E], str]:
         """Queries until `count` events meet the query or `timeout` passed before the last query; with
         `stop_on_drop`, also until events are dropped."""
         deadline = time.monotonic() + timeout
-        events: list[Event] = []
+        events: list[E] = []
         cursor = query.after_seq
         note = ""
         while True:

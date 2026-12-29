@@ -2,8 +2,7 @@ from base64 import b64encode
 from collections.abc import Mapping
 from typing import NoReturn, Protocol, Self
 
-from mokksy._events import DEFAULT_AWAIT, Event, EventQuery, received_query
-from mokksy._journal import RecordedRequest
+from mokksy._events import DEFAULT_AWAIT, Event, EventQuery, MessageEvent, received_query
 from mokksy._json import JsonValue
 from mokksy._streams import NO_DATA, Absent, StreamScript, close_fields
 from mokksy._stub import RegisteredStub, Stub, StubAdmin
@@ -80,7 +79,7 @@ class WebSocketAdmin(Protocol):
         """Sends a command to the open connection `id`."""
         raise NotImplementedError
 
-    def await_event(self, query: EventQuery, timeout: float = DEFAULT_AWAIT) -> Event:
+    def await_event[E: Event](self, query: EventQuery[E], timeout: float = DEFAULT_AWAIT) -> E:
         """The first event that meets the query."""
         raise NotImplementedError
 
@@ -123,7 +122,7 @@ class WebSocketConnection:
         """Drops the connection without a close frame."""
         self._admin.stream_command(self._id, "abort")
 
-    def await_message(self, timeout: float = DEFAULT_AWAIT) -> RecordedRequest:
+    def await_message(self, timeout: float = DEFAULT_AWAIT) -> MessageEvent:
         """The next message the client sent on this connection that this method has not returned yet, waiting up to
         `timeout` seconds for it.
         Make one call at a time on a connection: overlapping calls return the same message.
@@ -133,4 +132,4 @@ class WebSocketConnection:
         """
         event = self._admin.await_event(received_query(self._id, self._last_message), timeout)
         self._last_message = event.seq
-        return event.request
+        return event

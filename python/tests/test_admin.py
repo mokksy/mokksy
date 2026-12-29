@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from mokksy import FieldInfo, MokksyClient, StubInfo, _admin_models
-from mokksy._admin_models import JournalEntry
+from mokksy._admin_models import RequestEvent
 from mokksy._admin_wire import _camel, from_wire
 
 
@@ -45,18 +45,21 @@ def test_kinds_lists_fields_with_common_ones(mokksy: MokksyClient) -> None:
 def test_from_wire_maps_camel_case_recursively() -> None:
     # [CLIENT-35]
     entry = from_wire(
-        JournalEntry,
+        RequestEvent,
         {
+            "seq": 1,
+            "exchange": 1,
+            "type": "request",
             "method": "GET",
             "path": "/p",
             "headers": {"a": "b"},
-            "receivedAtMs": 7,
+            "timestampMs": 7,
             "body": {"k": 1},
             "matchedStub": "m",
             "closestStub": {"id": "c", "failed": ["x"], "unknown": 1},
         },
     )
-    assert entry.received_at_ms == 7
+    assert entry.timestamp_ms == 7
     assert entry.matched_stub == "m"
     assert entry.closest_stub is not None
     assert entry.closest_stub.failed == ["x"]
@@ -87,6 +90,8 @@ def test_every_field_camel_cases_to_a_spec_property() -> None:
     schemas = yaml.safe_load(spec.read_text())["components"]["schemas"]
     for name, cls in vars(_admin_models).items():
         if isinstance(cls, type) and dataclasses.is_dataclass(cls):
-            props = schemas[name]["properties"]
+            parts = schemas[name].get("allOf", [schemas[name]])
+            resolved = [schemas[p["$ref"].rsplit("/", 1)[1]] if "$ref" in p else p for p in parts]
+            props = {key for part in resolved for key in part["properties"]}
             for f in dataclasses.fields(cls):
                 assert _camel(f.name) in props, f"{name}.{f.name}"

@@ -6,7 +6,15 @@ from mokksy._anthropic import Anthropic, AnthropicMessagesStub
 from mokksy._chat import ChatApi
 from mokksy._client import MokksyClient
 from mokksy._errors import MokksyError
-from mokksy._events import Event, EventQuery
+from mokksy._events import (
+    ConnectionEvent,
+    Event,
+    EventQuery,
+    MessageEvent,
+    RequestEvent,
+    ResponseEvent,
+    WebhookReplyEvent,
+)
 from mokksy._gemini import Gemini, GeminiEmbedStub, GeminiPart, GeminiStub, GeminiUsage
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
@@ -24,6 +32,7 @@ __all__ = [
     "AnthropicMessagesStub",
     "ChatApi",
     "ClosestStub",
+    "ConnectionEvent",
     "EmbeddingsStub",
     "Event",
     "EventQuery",
@@ -39,6 +48,7 @@ __all__ = [
     "KindInfo",
     "LiveStream",
     "McpStub",
+    "MessageEvent",
     "Method",
     "ModerationStub",
     "MokksyClient",
@@ -52,6 +62,8 @@ __all__ = [
     "OpenAIChatStub",
     "RecordedRequest",
     "RegisteredStub",
+    "RequestEvent",
+    "ResponseEvent",
     "ResponsesStub",
     "StreamScript",
     "StreamStub",
@@ -60,4 +72,5 @@ __all__ = [
     "WebSocketConnection",
     "WebSocketMessageStub",
     "WebSocketStub",
+    "WebhookReplyEvent",
 ]

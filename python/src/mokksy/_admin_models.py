@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -279,6 +279,8 @@ class Type(StrEnum):
     """
 
     request = 'request'
+    response = 'response'
+    chunk = 'chunk'
     webhook = 'webhook'
     webhook_reply = 'webhookReply'
     open = 'open'
@@ -307,7 +309,15 @@ class EventQuery:
     """
     stream: str | None = None
     """
-    Only events of the WebSocket with this id.
+    Only events of the WebSocket or streamed reply with this id.
+    """
+    exchange: int | None = None
+    """
+    Only events of the exchange that the entry with this `seq` began.
+    """
+    status: int | None = None
+    """
+    Only `response` and `webhookReply` events with this status.
     """
     after_seq: int | None = None
     """
@@ -323,20 +333,16 @@ class EventQuery:
     """
 
 
-class BodyDropped(StrEnum):
-    """
-    Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
-    """
-
-    too_large = 'tooLarge'
-
-
 @dataclass(frozen=True, kw_only=True)
-class JournalEntry:
+class EventBase:
+    seq: int
     """
-    One mock request as the server received it, or one step of a webhook delivery: `webhook`, the request about to be sent, and `webhookReply`, the same request with `status` or `error`. Or one event of a WebSocket, `open`, `received`, `sent` or `close`, with the handshake request and the connection id in `stream`; the body of `received` and `sent` is the message. `sent` is recorded once the write succeeds (handed to the socket, not necessarily read), so a client may get a message just before the event is visible, and the `received` event of its answer may come first; await `sent`.
+    Grows strictly in the order entries are recorded, for the life of the server.
     """
-
+    exchange: int
+    """
+    The `seq` of the entry that began the exchange: a `request` and a `webhook` carry their own; WebSocket events carry that of their handshake, a `response`, `chunk` or `close` that of its request, and a `webhookReply` that of its `webhook`.
+    """
     method: str
     """
     HTTP method.
@@ -345,9 +351,9 @@ class JournalEntry:
     """
     Request path without the scope prefix.
     """
-    received_at_ms: int
+    timestamp_ms: int
     """
-    When the request was received, in milliseconds since the Unix epoch.
+    When the entry was recorded, in milliseconds since the Unix epoch.
     """
     headers: dict[str, str]
     """
@@ -356,15 +362,6 @@ class JournalEntry:
     body: Any
     """
     The parsed value, including `{}` for an empty URL-encoded form. If parsing fails, the value is the original nonempty UTF-8 text or `null` for an empty or non-UTF-8 body.
-    """
-    seq: int | None = None
-    """
-    Grows strictly in the order entries are recorded, for the life of the server.
-    """
-    type: str | None = None
-    """
-    What happened: `request`, `webhook`, `webhookReply`, `open`, `received`, `sent` or `close`. `/requests` and `/unmatched` only list requests; with `stub`, also `received` messages.
-
     """
     query: str | None = None
     """
@@ -378,10 +375,6 @@ class JournalEntry:
     """
     The exact body, base64-encoded, when it is not UTF-8. Never both `bodyText` and `bodyBase64`.
     """
-    body_dropped: BodyDropped | None = None
-    """
-    Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
-    """
     matched_stub: str | None = None
     """
     Id of the stub that served the request or message, or sent the webhook or reply; null or absent when none did.
@@ -390,18 +383,165 @@ class JournalEntry:
     """
     Scope of the request; null or absent outside a scope.
     """
+
+
+class Type1(StrEnum):
+    request = 'request'
+    webhook = 'webhook'
+
+
+class BodyDropped(StrEnum):
+    """
+    Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
+    """
+
+    too_large = 'tooLarge'
+
+
+@dataclass(frozen=True, kw_only=True)
+class RequestEvent(EventBase):
+    """
+    `request`, a mock request as the server received it, or `webhook`, the request about to be sent.
+    """
+
+    type: Literal['request', 'webhook']
+    body_dropped: BodyDropped | None = None
+    """
+    Why the body was not kept; `tooLarge` for a body over the size limit, answered with `413`.
+    """
     closest_stub: ClosestStub | None = None
+
+
+class Type2(StrEnum):
+    webhook_reply = 'webhookReply'
+
+
+@dataclass(frozen=True, kw_only=True)
+class WebhookReplyEvent(EventBase):
+    """
+    What a webhook got back: the outgoing request again, with `status` or `error`.
+    """
+
+    type: Literal['webhookReply']
     status: int | None = None
     """
-    The status a `webhookReply` got back.
+    The status the webhook got back.
     """
     error: str | None = None
     """
-    Why a `webhookReply` got no status.
+    Why the webhook got no status.
+    """
+
+
+class Type3(StrEnum):
+    received = 'received'
+    sent = 'sent'
+
+
+@dataclass(frozen=True, kw_only=True)
+class MessageEvent(EventBase):
+    """
+    A WebSocket message, `received` or `sent`, with the handshake request; the body is the message. `sent` is recorded once the write succeeds (handed to the socket, not necessarily read), so a client may get a message just before the event is visible, and the `received` event of its answer may come first; await `sent`.
+    """
+
+    type: Literal['received', 'sent']
+    stream: str
+    """
+    Id of the WebSocket.
+    """
+    binary: bool
+    """
+    Whether the frame was binary rather than text.
+    """
+    closest_stub: ClosestStub | None = None
+
+
+class Type4(StrEnum):
+    response = 'response'
+
+
+class BodyDropped1(StrEnum):
+    """
+    Why the body of a buffered reply was not kept.
+    """
+
+    not_recorded = 'notRecorded'
+    too_large = 'tooLarge'
+
+
+@dataclass(frozen=True, kw_only=True)
+class ResponseEvent(EventBase):
+    """
+    The reply handed to the HTTP library, which does not prove the client got it. `headers` is empty and `body` is the reply's, kept only when the stub's `recordResponse` or `MOKKSY_JOURNAL_RESPONSES` asks for it; a streamed reply has a `stream` id and no body of its own.
+    """
+
+    type: Literal['response']
+    status: int
+    """
+    The status of the reply.
     """
     stream: str | None = None
     """
-    Id of the WebSocket of an `open`, `received`, `sent` or `close` event.
+    Id of a streamed reply.
+    """
+    body_dropped: BodyDropped1 | None = None
+    """
+    Why the body of a buffered reply was not kept.
+    """
+
+
+class Type5(StrEnum):
+    chunk = 'chunk'
+
+
+class BodyDropped2(StrEnum):
+    """
+    Why the payload was not kept.
+    """
+
+    too_large = 'tooLarge'
+
+
+@dataclass(frozen=True, kw_only=True)
+class ChunkEvent(EventBase):
+    """
+    One frame of a streamed reply, recorded only when bodies are; `body` is the payload without its framing.
+    """
+
+    type: Literal['chunk']
+    stream: str
+    """
+    Id of the streamed reply.
+    """
+    event: str | None = None
+    """
+    The SSE event name.
+    """
+    body_dropped: BodyDropped2 | None = None
+    """
+    Why the payload was not kept.
+    """
+
+
+class Type6(StrEnum):
+    open = 'open'
+    close = 'close'
+
+
+@dataclass(frozen=True, kw_only=True)
+class ConnectionEvent(EventBase):
+    """
+    A WebSocket that opened or closed, with the handshake request, or the end of a streamed HTTP reply (`close`, with empty `headers`).
+    """
+
+    type: Literal['open', 'close']
+    stream: str
+    """
+    Id of the WebSocket or streamed reply.
+    """
+    aborted: bool | None = None
+    """
+    On `close`: whether the connection ended without a close frame from either side, or the streamed reply did not complete.
     """
     code: int | None = None
     """
@@ -410,10 +550,6 @@ class JournalEntry:
     reason: str | None = None
     """
     Close reason of a `close` event, if there was one.
-    """
-    binary: bool | None = None
-    """
-    Whether the frame of a `received` or `sent` event was binary rather than text; absent on other entries.
     """
 
 
@@ -501,7 +637,17 @@ class Stub:
     """
     Serve exactly one request, then remove the stub.
     """
+    record_response: bool | None = None
+    """
+    Whether to journal the reply's body and stream chunks; unset follows `MOKKSY_JOURNAL_RESPONSES`.
+    """
     then: list[Webhook] | None = None
     """
     Webhooks the server sends for each request the stub serves, whether or not the client waits for the reply.
     """
+
+
+type Event = RequestEvent | WebhookReplyEvent | MessageEvent | ConnectionEvent | ResponseEvent | ChunkEvent
+"""
+One entry of the journal; `type` says which variant it is. All variants share the fields of `EventBase`.
+"""

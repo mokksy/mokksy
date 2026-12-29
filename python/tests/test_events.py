@@ -6,11 +6,20 @@ import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 import httpx
 import pytest
 
-from mokksy import EventQuery, JsonValue, MokksyClient
+from mokksy import (
+    Event,
+    EventQuery,
+    JsonValue,
+    MokksyClient,
+    RequestEvent,
+    ResponseEvent,
+    StreamScript,
+)
 
 
 @pytest.fixture
@@ -38,20 +47,19 @@ def test_events_are_filtered_by_path_stub_matchers_position_and_predicate(
     post(mokksy, pay, {"amount": 20})
     post(mokksy, ship, {})
 
-    everything = mokksy.events(EventQuery.any())
+    everything = [e for e in mokksy.events(EventQuery.any()) if isinstance(e, RequestEvent)]
     first, second, third = (e.seq for e in everything)
     assert [e.request.path for e in everything] == [pay, pay, ship]
-    assert {e.type for e in everything} == {"request"}
 
-    def seqs(query: EventQuery) -> list[int]:
+    def seqs(query: EventQuery[Any]) -> list[int]:
         return [e.seq for e in mokksy.events(query)]
 
     assert seqs(EventQuery.request(pay).match_equals("/amount", 20)) == [second]
     assert seqs(EventQuery.any().match_contains("/note", "first")) == [first]
     assert seqs(EventQuery.any().match_near("/amount", 10)) == [first]
-    assert seqs(EventQuery.any().stub(stub)) == [first, second]
-    assert seqs(EventQuery.any().after(everything[1])) == [third]
-    assert seqs(EventQuery.any().where(lambda e: e.request.body("/amount") == 20)) == [second]
+    assert [e.type for e in mokksy.events(EventQuery.any().stub(stub))] == ["request", "response"] * 2
+    assert third in seqs(EventQuery.any().after(everything[1]))
+    assert seqs(EventQuery.any().where(lambda e: e.body("/amount") == 20)) == [second]
     with pytest.raises(ValueError):
         EventQuery.any().match_equals("/amount", None)
 
@@ -97,6 +105,100 @@ def test_counts_absence_and_order_are_verified(mokksy: MokksyClient, paths: tupl
         mokksy.verify_order(EventQuery.request(ship), EventQuery.request(pay))
 
 
+def test_typed_queries_return_the_events_of_an_exchange(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+    # [CLIENT-88, CLIENT-89, CLIENT-90, CLIENT-92]
+    pay, _ = paths
+    reply: dict[str, JsonValue] = {
+        "kind": "raw",
+        "status": 202,
+        "body": '{"ok":true}',
+        "contentType": "application/json",
+    }
+    mokksy.register({"path": pay, "recordResponse": True, "respond": reply})
+    post(mokksy, pay, {"amount": 10})
+
+    request = mokksy.await_event(EventQuery.request(pay))
+    response = mokksy.await_event(EventQuery.response().exchange(request).status(202))
+
+    assert response.status == 202
+    assert response.body("/ok") is True
+    assert response.exchange == request.seq
+    assert response.request is None
+    assert [type(e) for e in mokksy.events(EventQuery.any().exchange(request))] == [RequestEvent, ResponseEvent]
+
+
+def test_a_webhook_reply_keeps_the_webhook_as_its_request(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+    # [CLIENT-88, CLIENT-89]
+    pay, ship = paths
+    then: list[JsonValue] = [{"action": "webhook", "url": mokksy.base_url + ship}]
+    mokksy.register({"path": pay, "respond": {"kind": "raw"}, "then": then})
+    post(mokksy, pay, {})
+
+    reply = mokksy.await_event(EventQuery.webhook_reply())
+
+    assert reply.request.path == reply.path
+    assert reply.path.endswith(ship)
+
+
+def test_an_event_of_an_unknown_type_is_a_plain_event() -> None:
+    # [CLIENT-89]
+    wire: dict[str, object] = {
+        "seq": 2, "exchange": 1, "type": "later", "method": "GET", "path": "/p", "headers": {},
+        "timestampMs": 1, "body": None, "stream": "s-1", "status": 7,
+    }  # fmt: skip
+
+    event = Event.from_wire(wire)
+
+    assert type(event) is Event
+    assert (event.stream, event.status, event.request) == ("s-1", 7, None)
+
+
+def test_a_streamed_reply_has_chunks_and_an_end(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+    # [CLIENT-89, CLIENT-90, CLIENT-92]
+    pay, _ = paths
+    mokksy.stream(pay).record_response(True).reply_script(StreamScript().chunk("a").abort(delay=0.01))
+    with contextlib.suppress(httpx.HTTPError):
+        post(mokksy, pay, {})
+
+    close = mokksy.await_event(EventQuery.connection_closed().path(pay))
+    assert close.stream is not None
+    chunk = mokksy.await_event(EventQuery.stream_chunk().stream(close.stream))
+
+    assert close.aborted
+    assert close.handshake is None
+    assert chunk.body() == "a"
+    assert chunk.handshake is None
+
+
+def test_await_order_waits_for_each_query_in_turn(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+    # [CLIENT-91]
+    pay, ship = paths
+    mokksy.register({"path": pay, "respond": {"kind": "raw"}})
+
+    def send() -> None:
+        post(mokksy, pay, {})
+        post(mokksy, ship, {})
+
+    later = threading.Timer(0.1, send)
+    later.start()
+    events = mokksy.await_order(EventQuery.request(pay), EventQuery.response().path(pay), EventQuery.request(ship))
+    later.join()
+
+    assert [(e.type, e.path) for e in events] == [("request", pay), ("response", pay), ("request", ship)]
+    with pytest.raises(AssertionError, match=f"No event request {pay} after #"):
+        mokksy.await_order(EventQuery.request(ship), EventQuery.request(pay), timeout=0.1)
+
+
+def test_an_order_not_found_after_a_drop_is_unknown() -> None:
+    # [CLIENT-91]
+    late = EventQuery.request("/late")
+    with fake_server() as client, pytest.raises(AssertionError) as failure:
+        client.await_order(late, late, timeout=0.5)
+    assert "No event request /late after #9" in str(failure.value)
+    assert "#4 were dropped" in str(failure.value)
+    assert "result is unknown" in str(failure.value)
+
+
 def test_await_requests_waits_for_the_stub_to_serve(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
     # [CLIENT-82]
     pay, _ = paths
@@ -130,10 +232,11 @@ def fake_server(stall: float = 0) -> Generator[MokksyClient]:
             late: dict[str, object] = {
                 "seq": 9,
                 "type": "request",
+                "exchange": 1,
                 "method": "POST",
                 "path": "/late",
                 "headers": {},
-                "receivedAtMs": 1,
+                "timestampMs": 1,
                 "body": None,
             }
             self.reply([late] if len(queries) == 3 else [])

@@ -155,7 +155,7 @@ def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyClient, pat
     assert binary.binary is True
     # the handshake request and `open` have no frame
     assert [e.binary for e in mokksy.events(EventQuery.any())] == [None, None, False, True]
-    with pytest.raises(AssertionError, match=f"message received on {connection.id}"):
+    with pytest.raises(AssertionError, match=f"received on {connection.id}"):
         connection.await_message(0.1)
 
     connection.send("hi").send_bytes(b"raw").close(4002, "bye")

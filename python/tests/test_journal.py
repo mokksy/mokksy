@@ -10,7 +10,16 @@ BODY = {"a": [{"b": 1}], "arr": [1, 2], "k/e~y": "v", "": "empty-key"}
 
 
 def request(body: Any = BODY, **extra: Any) -> RecordedRequest:
-    wire: dict[str, Any] = {"method": "POST", "path": "/p", "headers": {}, "receivedAtMs": 1, "body": body}
+    wire: dict[str, Any] = {
+        "seq": 1,
+        "exchange": 1,
+        "type": "request",
+        "method": "POST",
+        "path": "/p",
+        "headers": {},
+        "timestampMs": 1,
+        "body": body,
+    }
     wire.update(extra)
     return RecordedRequest.from_wire(wire)
 
@@ -51,7 +60,7 @@ def test_wire_fields_are_typed() -> None:
         matchedStub="m",
         closestStub={"id": "c", "name": None, "failed": ["header x"]},
     )
-    assert (r.method, r.path, r.query, r.scope, r.matched_stub, r.received_at_ms) == ("POST", "/p", "x=1", "s", "m", 1)
+    assert (r.method, r.path, r.query, r.scope, r.matched_stub, r.timestamp_ms) == ("POST", "/p", "x=1", "s", "m", 1)
     assert r.closest_stub is not None
     assert (r.closest_stub.id, r.closest_stub.failed) == ("c", ["header x"])
     assert request().closest_stub is None
