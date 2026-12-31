@@ -27,5 +27,5 @@ try {
 } finally {
   await client.close();
 }
-server.close();
+await server.close();
 // snips-end: ts_mcp_sdk

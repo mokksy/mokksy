@@ -7,6 +7,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -25,6 +26,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 internal class ScopeTest {
     @Test
@@ -176,8 +178,9 @@ internal class ScopeTest {
                 delayBetweenChunks = ZERO
                 chunks = listOf("hello")
             }
-            chat.initialDelay shouldBe ZERO
-            chat.chunkDelay shouldBe ZERO
+            // the blocks reply from copies
+            chat.initialDelay shouldBe 2.seconds
+            chat.chunkDelay shouldBe 1.seconds
         }
         mokksy.withScope { scope ->
             val chat = scope.openai().chat().delay(5.seconds)
@@ -186,8 +189,7 @@ internal class ScopeTest {
                 text = "hello"
             }
 
-            chat.initialDelay shouldBe ZERO
-            ask(scope) shouldBe "hello"
+            measureTime { ask(scope) shouldBe "hello" } shouldBeLessThan 5.seconds
         }
     }
 

@@ -11,8 +11,8 @@ private const val UNSUPPORTED = "Gemini stubs do not support messageId"
 public suspend infix fun GeminiStub.responds(block: Reply.() -> Unit): RegisteredStub {
     val r = Reply().also { it.delay = initialDelay }.apply(block)
     require(r.messageId == null) { UNSUPPORTED }
-    r.finishReason?.let(::finishReason)
-    return delay(r.delay).replyText(r.text)
+    val stub = r.finishReason?.let(::finishReason) ?: this
+    return stub.delay(r.delay).replyText(r.text)
 }
 
 /**
@@ -28,6 +28,6 @@ public suspend infix fun GeminiStub.respondsStream(block: StreamReply.() -> Unit
         }.apply(block)
     require(r.messageId == null) { UNSUPPORTED }
     val chunks = r.explicitChunks ?: requireNotNull(r.responseFlow) { "chunks or responseFlow" }.toList()
-    r.finishReason?.let(::finishReason)
-    return delay(r.delay).delayBetweenChunks(r.delayBetweenChunks).replyStream(chunks)
+    val stub = r.finishReason?.let(::finishReason) ?: this
+    return stub.delay(r.delay).delayBetweenChunks(r.delayBetweenChunks).replyStream(chunks)
 }

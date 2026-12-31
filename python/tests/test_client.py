@@ -17,13 +17,12 @@ CLOSED_PORT_URL = "http://127.0.0.1:1"
 
 def test_near_matcher_omits_only_default_epsilon() -> None:
     # [CLIENT-28, SRV-51]
-    stub = Stub(Mock(), "POST", "/test")
-    stub.match_near("/a", 1).match_near("/b", 1, 1e-6).match_near("/c", 1, 0)
-    assert stub._match == [
+    stub = Stub(Mock(), "POST", "/test").match_near("/a", 1).match_near("/b", 1, 1e-6).match_near("/c", 1, 0)
+    assert stub._match == (
         {"path": "/a", "near": 1},
         {"path": "/b", "near": 1},
         {"path": "/c", "near": 1, "epsilon": 0},
-    ]
+    )
 
 
 def test_connect_leaves_server_running_on_close(mokksy_server: MokksyClient) -> None:

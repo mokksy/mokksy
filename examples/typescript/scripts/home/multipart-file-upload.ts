@@ -22,5 +22,5 @@ const response = await fetch(`${mokksy.baseUrl}/upload`, {
   method: "POST", body: form,
 });
 console.log(await response.text()); // file-upload-ok
-server.close();
+await server.close();
 // snips-end: ts_home_multipart_file_upload

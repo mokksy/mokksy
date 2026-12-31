@@ -15,19 +15,27 @@ import java.util.stream.IntStream;
  * {@code reply*} that calls {@link #send}. {@code jsonPath} is a JSON pointer extended with {@code *}
  * and {@code [key=value]} filters, {@code **} (the value and all its descendants) and {@code {a,b}} (either key),
  * e.g. {@code /messages/[role=user]/content}.
+ *
+ * <p>Builders are immutable: every method that returns the builder returns a changed copy, so one can be reused.
+ *
+ * <pre>{@code
+ * var chat = mokksy.openai().chat().model("gpt-6-luna");
+ * chat.once().replyError(429, "{}", "application/json");
+ * chat.replyText("Hi"); // not once
+ * }</pre>
  */
-public abstract class Stub<S extends Stub<S>> {
+public abstract class Stub<S extends Stub<S>> implements Cloneable {
   private final MokksyServer server;
   private final String method;
   private final String path;
-  private final List<String> matchers = new ArrayList<>();
-  private final List<String> headers = new ArrayList<>();
-  private final List<String> bodyContains = new ArrayList<>();
+  private List<String> matchers = List.of();
+  private List<String> headers = List.of();
+  private List<String> bodyContains = List.of();
   private Boolean recordResponse;
   private boolean once;
   private Duration delay = Duration.ZERO;
-  private final List<String> toolCalls = new ArrayList<>();
-  final Map<String, String> replyHeaders = new LinkedHashMap<>();
+  private List<String> toolCalls = List.of();
+  Map<String, String> replyHeaders = Map.of();
 
   protected Stub(MokksyServer server, String path) {
     this(server, "POST", path);
@@ -42,6 +50,40 @@ public abstract class Stub<S extends Stub<S>> {
   @SuppressWarnings("unchecked")
   protected final S self() {
     return (S) this;
+  }
+
+  /**
+   * A shallow copy of this builder, of the same class: a builder method changes the copy and returns it. Replace a
+   * collection field of the copy, see {@link #append}; never mutate it.
+   */
+  @SuppressWarnings("unchecked")
+  protected final S copy() {
+    try {
+      return (S) clone();
+    } catch (CloneNotSupportedException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  /** {@code list} followed by {@code item}, as a new list. */
+  protected static List<String> append(List<String> list, String item) {
+    var copy = new ArrayList<>(list);
+    copy.add(item);
+    return copy;
+  }
+
+  final S withReplyHeader(String name, String value) {
+    Stub<S> next = copy();
+    var merged = new LinkedHashMap<>(replyHeaders);
+    merged.put(name, value);
+    next.replyHeaders = merged;
+    return next.self();
+  }
+
+  private S withMatcher(String matcher) {
+    Stub<S> next = copy();
+    next.matchers = append(matchers, matcher);
+    return next.self();
   }
 
   /** Quotes {@code s} as a JSON string literal. */
@@ -64,20 +106,17 @@ public abstract class Stub<S extends Stub<S>> {
 
   /** Requires the value at {@code jsonPath} to equal the given JSON literal (e.g. {@code "\"gpt-6-luna\""}, {@code "0.5"}). */
   public S matchEquals(String jsonPath, String jsonLiteral) {
-    matchers.add(Json.matcher(jsonPath, "equals", jsonLiteral));
-    return self();
+    return withMatcher(Json.matcher(jsonPath, "equals", jsonLiteral));
   }
 
   /** Requires the number at {@code jsonPath} to be within 1e-6 of {@code value} (clients that send 32-bit floats). */
   public S matchNear(String jsonPath, double value) {
-    matchers.add(Json.matcher(jsonPath, "near", Double.toString(value)));
-    return self();
+    return withMatcher(Json.matcher(jsonPath, "near", Double.toString(value)));
   }
 
   /** Requires the (stringified) value at {@code jsonPath} to contain {@code text}. */
   public S matchContains(String jsonPath, String text) {
-    matchers.add(Json.matcher(jsonPath, "contains", Json.str(text)));
-    return self();
+    return withMatcher(Json.matcher(jsonPath, "contains", Json.str(text)));
   }
 
   /**
@@ -88,20 +127,23 @@ public abstract class Stub<S extends Stub<S>> {
    * }</pre>
    */
   public S header(String name, String value) {
-    headers.add(Json.str(name) + ":" + Json.str(value));
-    return self();
+    Stub<S> next = copy();
+    next.headers = append(headers, Json.str(name) + ":" + Json.str(value));
+    return next.self();
   }
 
   /** Requires the raw, unescaped request body text to contain {@code text}; JSON escapes such as {@code \n} are not decoded. */
   public S bodyContains(String text) {
-    bodyContains.add(Json.str(text));
-    return self();
+    Stub<S> next = copy();
+    next.bodyContains = append(bodyContains, Json.str(text));
+    return next.self();
   }
 
   /** Serves a single request, then removes the stub. */
   public S once() {
-    this.once = true;
-    return self();
+    Stub<S> next = copy();
+    next.once = true;
+    return next.self();
   }
 
   /**
@@ -114,13 +156,15 @@ public abstract class Stub<S extends Stub<S>> {
    * }</pre>
    */
   public S recordResponse(boolean recordResponse) {
-    this.recordResponse = recordResponse;
-    return self();
+    Stub<S> next = copy();
+    next.recordResponse = recordResponse;
+    return next.self();
   }
 
   public S delay(Duration delay) {
-    this.delay = delay;
-    return self();
+    Stub<S> next = copy();
+    next.delay = delay;
+    return next.self();
   }
 
   /** Replies with a raw HTTP response (error simulation). */
@@ -155,9 +199,10 @@ public abstract class Stub<S extends Stub<S>> {
 
   /** Backs {@link ChatApi#toolCall(String, String, String)}. */
   protected final S addToolCall(String name, String argumentsJson, String id) {
-    toolCalls.add("{\"name\":" + Json.str(name) + ",\"arguments\":" + argumentsJson
+    Stub<S> next = copy();
+    next.toolCalls = append(toolCalls, "{\"name\":" + Json.str(name) + ",\"arguments\":" + argumentsJson
         + (id == null ? "" : ",\"id\":" + Json.str(id)) + "}");
-    return self();
+    return next.self();
   }
 
   /** {@code ,"toolCalls":[...]}, or nothing without calls. */

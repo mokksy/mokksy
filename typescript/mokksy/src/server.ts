@@ -58,11 +58,27 @@ export class MokksyServer {
     (this.#process.stdout as { unref?: () => void } | null)?.unref?.();
   }
 
-  close(): void {
-    abort(this.#process);
+  /**
+   * Stops the process and resolves once it has exited; `SIGKILL` follows if it is still running after 5 s. The first
+   * kill happens before this returns.
+   */
+  close(): Promise<void> {
+    const child = this.#process;
+    const exited = child.exitCode !== null || child.signalCode !== null
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+        const force = setTimeout(() => child.kill("SIGKILL"), 5_000).unref(); // the child keeps the loop alive, not this
+        child.once("exit", () => {
+          clearTimeout(force);
+          resolve();
+        });
+      });
+    child.ref(); // an unref'ed (shared) server must keep the event loop alive until it has exited
+    abort(child);
+    return exited;
   }
 
-  [Symbol.dispose](): void {
-    this.close();
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.close();
   }
 }

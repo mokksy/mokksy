@@ -19,31 +19,45 @@ import kotlin.time.Duration
  * `reply*` that registers it. A `jsonPath` is a JSON pointer extended with `*`, `[key=value]`,
  * `**`, `{a,b}`
  * filters, e.g. `/messages/[role=user]/content`.
+ *
+ * Builders are immutable: every function that returns the builder returns a changed copy, so one can be reused:
+ *
+ * ```kotlin
+ * val chat = mokksy.openai().chat().model("gpt-6-luna")
+ * chat.once().replyError(429, "{}", "application/json")
+ * chat.replyText("Hi") // not once
+ * ```
  */
 @Suppress("UNCHECKED_CAST", "TooManyFunctions", "AbstractClassCanBeConcreteClass")
 public abstract class Stub<S : Stub<S>> internal constructor(
-    private val server: MokksyServer,
-    private val path: String,
-    private val method: String,
+    internal val server: MokksyServer,
+    internal val path: String,
+    internal val method: String,
 ) {
     internal constructor(server: MokksyServer, path: String) : this(server, path, "POST")
 
-    private val matchers = mutableListOf<JsonObject>()
-    private val headers = mutableMapOf<String, String>()
-    private val bodyContains = mutableListOf<String>()
-    private var once = false
-    private var recordResponse: Boolean? = null
-    internal var initialDelay = Duration.ZERO
+    internal var definition = Definition()
         private set
+
+    internal val initialDelay: Duration get() = definition.delay
+    internal val chunkDelay: Duration get() = definition.chunkDelay
 
     /** Route suffix and match priority of [replyError]; builders whose error shares a route with replies raise them. */
     internal var errorPathSuffix = ""
     internal var errorPriority = 0
     internal var errorMatch: List<JsonObject> = emptyList()
 
-    private val toolCalls = mutableListOf<JsonObject>()
-
     internal fun self(): S = this as S
+
+    /** A new builder of the same class and route, with an empty [definition]. */
+    internal abstract fun newInstance(): Stub<S>
+
+    /** A copy of this builder with a changed [definition]; this one stays as it is. */
+    internal fun derive(change: Definition.() -> Definition): S {
+        val next: Stub<S> = newInstance()
+        next.definition = definition.change()
+        return next.self()
+    }
 
     /** Requires the value at [jsonPath] to equal the given JSON literal, e.g. `"\"gpt-6-luna\""` or `"0.5"`. */
     public fun matchEquals(
@@ -83,22 +97,13 @@ public abstract class Stub<S : Stub<S>> internal constructor(
     public fun header(
         name: String,
         value: String,
-    ): S {
-        headers[name] = value
-        return self()
-    }
+    ): S = derive { copy(headers = headers + (name to value)) }
 
     /** Requires the raw, unescaped request body text to contain [text]; JSON escapes such as `\n` are not decoded. */
-    public fun bodyContains(text: String): S {
-        bodyContains += text
-        return self()
-    }
+    public fun bodyContains(text: String): S = derive { copy(bodyContains = bodyContains + text) }
 
     /** Serves a single request, then removes the stub. */
-    public fun once(): S {
-        once = true
-        return self()
-    }
+    public fun once(): S = derive { copy(once = true) }
 
     /**
      * Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one;
@@ -109,15 +114,9 @@ public abstract class Stub<S : Stub<S>> internal constructor(
      * mokksy.awaitEvent(EventQuery.response().path("/weather")).body() // JsonPrimitive("sunny")
      * ```
      */
-    public fun recordResponse(recordResponse: Boolean): S {
-        this.recordResponse = recordResponse
-        return self()
-    }
+    public fun recordResponse(recordResponse: Boolean): S = derive { copy(recordResponse = recordResponse) }
 
-    public fun delay(delay: Duration): S {
-        initialDelay = delay
-        return self()
-    }
+    public fun delay(delay: Duration): S = derive { copy(delay = delay) }
 
     /** Replies with a raw HTTP response (error simulation). */
     public open suspend fun replyError(
@@ -153,10 +152,7 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         jsonPath: String,
         condition: String,
         value: JsonElement,
-    ): S {
-        matchers += matcher(jsonPath, condition, value)
-        return self()
-    }
+    ): S = derive { copy(matchers = matchers + matcher(jsonPath, condition, value)) }
 
     /** Puts `chunkDelayMs` unless it is zero. */
     internal fun JsonObjectBuilder.putChunkDelay(chunkDelay: Duration) {
@@ -169,21 +165,21 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         arguments: String,
         id: String?,
     ): S {
-        toolCalls +=
+        val call =
             buildJsonObject {
                 put("name", name)
                 put("arguments", Json.parseToJsonElement(arguments))
                 id?.let { put("id", it) }
             }
-        return self()
+        return derive { copy(toolCalls = toolCalls + call) }
     }
 
     internal fun JsonObjectBuilder.putToolCalls() {
-        if (toolCalls.isNotEmpty()) put("toolCalls", JsonArray(toolCalls.toList()))
+        if (definition.toolCalls.isNotEmpty()) put("toolCalls", JsonArray(definition.toolCalls))
     }
 
     internal fun requireToolCalls() {
-        check(toolCalls.isNotEmpty()) { "call toolCall(...) before replyToolCalls()" }
+        check(definition.toolCalls.isNotEmpty()) { "call toolCall(...) before replyToolCalls()" }
     }
 
     internal suspend fun send(
@@ -204,15 +200,17 @@ public abstract class Stub<S : Stub<S>> internal constructor(
                 } else {
                     put("path", path + pathSuffix)
                 }
-                if (headers.isNotEmpty()) {
-                    putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
+                with(definition) {
+                    if (headers.isNotEmpty()) {
+                        putJsonObject("headers") { headers.forEach { (name, value) -> put(name, value) } }
+                    }
+                    if (bodyContains.isNotEmpty()) putJsonArray("bodyContains") { bodyContains.forEach { add(it) } }
+                    if (matchers.isNotEmpty() || extraMatch.isNotEmpty()) {
+                        putJsonArray("match") { (matchers + extraMatch).forEach { add(it) } }
+                    }
+                    if (once) put("once", true)
+                    recordResponse?.let { put("recordResponse", it) }
                 }
-                if (bodyContains.isNotEmpty()) putJsonArray("bodyContains") { bodyContains.forEach { add(it) } }
-                if (matchers.isNotEmpty() || extraMatch.isNotEmpty()) {
-                    putJsonArray("match") { (matchers + extraMatch).forEach { add(it) } }
-                }
-                if (once) put("once", true)
-                recordResponse?.let { put("recordResponse", it) }
                 if (priority != 0) put("priority", priority)
                 putJsonObject("respond") {
                     put("kind", kind)
@@ -223,6 +221,30 @@ public abstract class Stub<S : Stub<S>> internal constructor(
         return server.register(stub.toString())
     }
 }
+
+/** What a builder has collected so far; [chunkDelay] and the reply options apply to some builders only. */
+internal data class Definition(
+    val matchers: List<JsonObject> = emptyList(),
+    val headers: Map<String, String> = emptyMap(),
+    val bodyContains: List<String> = emptyList(),
+    val once: Boolean = false,
+    val recordResponse: Boolean? = null,
+    val delay: Duration = Duration.ZERO,
+    val chunkDelay: Duration = Duration.ZERO,
+    val toolCalls: List<JsonObject> = emptyList(),
+    val finishReason: String? = null,
+    val messageId: String? = null,
+    val modelVersion: String? = null,
+    val parts: List<JsonElement> = emptyList(),
+    val safetyRatings: List<JsonObject> = emptyList(),
+    val usage: JsonObject? = null,
+    val categories: List<JsonObject> = emptyList(),
+    val openSteps: List<JsonObject> = emptyList(),
+    val replyHeaders: Map<String, String> = emptyMap(),
+    val responseId: String? = null,
+    val bareEvents: Boolean = false,
+    val framing: StreamStub.Framing = StreamStub.Framing.SSE,
+)
 
 // `Regex.escape` quotes with `\Q..\E`, which the server's regex syntax lacks
 private val regexMetacharacters = Regex("""[.*+?^${'$'}{}()|\[\]\\]""")

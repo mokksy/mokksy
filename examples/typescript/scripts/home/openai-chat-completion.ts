@@ -19,5 +19,5 @@ const result = await client.chat.completions.create({
   messages: [{ role: "user", content: "Just say 'Hello!'" }],
 });
 console.log(result.choices[0].message.content); // Hello!
-server.close();
+await server.close();
 // snips-end: ts_home_openai_chat_completion

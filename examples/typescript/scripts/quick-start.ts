@@ -14,5 +14,5 @@ await mokksy.register({
 const response = await fetch(`${mokksy.baseUrl}/accounts/42`);
 assert.equal(response.status, 200);
 assert.deepEqual(await response.json(), { id: "42", status: "active" });
-server.close();
+await server.close();
 // snips-end: ts_quickstart

@@ -25,13 +25,11 @@ class WebSocketStub(Stub):
 
     def on_open(self, script: StreamScript) -> Self:
         """What to play once the connection is open; it then stays open unless the script closes or aborts it."""
-        self._open = script.steps()
-        return self
+        return self._copy(_open=script.steps())
 
     def reply_header(self, name: str, value: str) -> Self:
         """Adds a header to the handshake response, such as the subprotocol the client asked for."""
-        self._reply_headers[name] = value
-        return self
+        return self._copy(_reply_headers={**self._reply_headers, name: value})
 
     def reply_web_socket(self) -> RegisteredStub:
         return self._reply("websocket", {"open": self._open})

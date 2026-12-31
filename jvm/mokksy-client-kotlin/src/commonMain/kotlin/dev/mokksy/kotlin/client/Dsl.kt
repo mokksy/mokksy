@@ -41,9 +41,7 @@ public class ErrorReply {
 
 public suspend infix fun ChatStub<*>.responds(block: Reply.() -> Unit): RegisteredStub {
     val r = Reply().also { it.delay = initialDelay }.apply(block)
-    r.finishReason?.let(::finishReason)
-    r.messageId?.let(::messageId)
-    return delay(r.delay).replyText(r.text)
+    return withOptions(r.finishReason, r.messageId).delay(r.delay).replyText(r.text)
 }
 
 public suspend infix fun ChatStub<*>.respondsStream(block: StreamReply.() -> Unit): RegisteredStub {
@@ -52,10 +50,19 @@ public suspend infix fun ChatStub<*>.respondsStream(block: StreamReply.() -> Uni
             it.delay = initialDelay
             it.delayBetweenChunks = chunkDelay
         }.apply(block)
-    r.finishReason?.let(::finishReason)
-    r.messageId?.let(::messageId)
     val chunks = r.responseFlow?.toList() ?: r.chunks
-    return delay(r.delay).delayBetweenChunks(r.delayBetweenChunks).replyStream(chunks)
+    return withOptions(r.finishReason, r.messageId)
+        .delay(r.delay)
+        .delayBetweenChunks(r.delayBetweenChunks)
+        .replyStream(chunks)
+}
+
+private fun ChatStub<*>.withOptions(
+    finishReason: String?,
+    messageId: String?,
+): ChatStub<*> {
+    val finished: ChatStub<*> = finishReason?.let(::finishReason) ?: this
+    return messageId?.let(finished::messageId) ?: finished
 }
 
 public suspend infix fun Stub<*>.respondsError(block: ErrorReply.() -> Unit): RegisteredStub {

@@ -3,11 +3,17 @@ package dev.mokksy.kotlin.client
 import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.json.shouldEqualJson
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import dev.mokksy.kotlin.client.openai.responds
+import dev.mokksy.kotlin.client.openai.responses
+import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.ZERO
 
 /** The stub payloads must equal the minimal ones of `rust/crates/mokksy-client/fixtures`. */
 internal class FixtureTest {
@@ -29,6 +35,12 @@ internal class FixtureTest {
     }
 
     private suspend fun assertPayload(expected: String, call: suspend (MokksyServer) -> Unit) {
+        val sent = sent(call)
+        sent.size shouldBe 1
+        sent.single() shouldEqualJson expected
+    }
+
+    private suspend fun sent(call: suspend (MokksyServer) -> Unit): List<String> {
         val sent = mutableListOf<String>()
         val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         http.createContext("/") { exchange ->
@@ -46,8 +58,117 @@ internal class FixtureTest {
         } finally {
             http.stop(0)
         }
-        sent.size shouldBe 1
-        sent.single() shouldEqualJson expected
+        return sent
+    }
+
+    private suspend fun <S> assertReusable(
+        prefix: S,
+        derive: (S) -> S,
+        reply: suspend (S) -> RegisteredStub,
+    ) {
+        reply(prefix)
+        reply(derive(prefix))
+        reply(prefix)
+    }
+
+    @Test
+    suspend fun `builder methods return copies`() {
+        // [CLIENT-93]
+        val sent =
+            sent { mokksy ->
+                assertReusable(mokksy.openai().chat().model("m"), {
+                    it
+                        .once()
+                        .header("h", "1")
+                        .bodyContains("b")
+                        .userMessageContains("u")
+                        .toolCall("t")
+                        .finishReason("length")
+                        .messageId("id")
+                        .delay(1.milliseconds)
+                        .delayBetweenChunks(1.milliseconds)
+                        .recordResponse(true)
+                }) { it.replyStream(listOf("x")) }
+                assertReusable(mokksy.openai().responses(), {
+                    it.toolCall("t").delayBetweenChunks(1.milliseconds)
+                }) { it.replyStream(listOf("x")) }
+                assertReusable(mokksy.gemini().model("m").toolCall("a"), {
+                    it
+                        .toolCall("b")
+                        .part("""{"text":"p"}""")
+                        .safetyRating("c", "LOW")
+                        .usage(JsonObject(emptyMap()))
+                        .finishReason("MAX_TOKENS")
+                        .modelVersion("v")
+                        .delayBetweenChunks(1.milliseconds)
+                }) { it.replyStream(listOf("x")) }
+                assertReusable(mokksy.openai().moderation().category("a", 1.0), { it.category("b", 1.0) }) {
+                    it.replyFlagged(true)
+                }
+                assertReusable(mokksy.ollama().chat(), {
+                    it.toolCall("t").delayBetweenChunks(1.milliseconds)
+                }) { it.replyStream(listOf("x")) }
+                assertReusable(mokksy.a2a(), {
+                    it.responseId("1").bareEvents().delayBetweenChunks(1.milliseconds)
+                }) { it.replyEvents(emptyList()) }
+                assertReusable(mokksy.stream("/s"), { it.framing(StreamStub.Framing.NDJSON) }) { it.replyLive() }
+                assertReusable(mokksy.webSocket("/w").replyHeader("a", "1"), {
+                    it
+                        .replyHeader("b", "2")
+                        .onOpen(StreamScript().chunk("hi"))
+                        .delayBetweenChunks(1.milliseconds)
+                }) { it.replyWebSocket() }
+                assertReusable(mokksy.webSocketMessage("/w"), { it.delayBetweenChunks(1.milliseconds) }) {
+                    it.replyMessages(StreamScript())
+                }
+                // the DSL builds on a copy too
+                val chat = mokksy.openai().chat()
+                chat.replyText("")
+                chat responds { finishReason = "length" }
+                chat.replyText("")
+            }
+        sent.size shouldBe 30
+        sent.chunked(3).forEach { (before, derived, after) ->
+            derived shouldNotBe before
+            after shouldBe before
+        }
+    }
+
+    @Test
+    suspend fun `a zero delay in a stream block overrides the builder`() {
+        // [KT-31]
+        assertPayload(
+            """
+            {"method":"POST","path":"/v1/chat/completions",
+             "match":[{"path":"/stream","equals":true}],
+             "respond":{"kind":"openai.chat.stream","chunks":["x"]}}
+            """,
+        ) {
+            val chat = it.openai().chat().delay(1.seconds).delayBetweenChunks(1.seconds)
+            chat respondsStream {
+                delay = ZERO
+                delayBetweenChunks = ZERO
+                chunks = listOf("x")
+            }
+        }
+    }
+
+    @Test
+    suspend fun `request spec blocks keep what they set`() {
+        // [CLIENT-93]
+        assertPayload(
+            """
+            {"method":"POST","path":"/v1/responses",
+             "match":[{"path":"/input","contains":"u"},{"path":"/model","equals":"m"},
+                      {"path":"/stream","equalsOrMissing":false}],
+             "respond":{"kind":"openai.responses","text":"x"}}
+            """,
+        ) {
+            it.openai().responses {
+                model = "m"
+                userMessageContains("u")
+            } responds { text = "x" }
+        }
     }
 
     @Test

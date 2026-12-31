@@ -35,41 +35,44 @@ public class ModerationReply {
 @Suppress("SpreadOperator")
 public suspend infix fun ModerationStub.responds(block: ModerationReply.() -> Unit): RegisteredStub {
     val r = ModerationReply().also { it.delay = initialDelay }.apply(block)
-    r.categories.forEach { (n, s, t) -> category(n, s, *t.toTypedArray()) }
-    return delay(r.delay).replyFlagged(r.flagged)
+    val stub = r.categories.fold(this) { stub, (n, s, t) -> stub.category(n, s, *t.toTypedArray()) }
+    return stub.delay(r.delay).replyFlagged(r.flagged)
 }
 
-public class ResponsesSpec internal constructor(internal val stub: ResponsesStub) {
+public class ResponsesSpec internal constructor(internal var stub: ResponsesStub) {
     public var model: String? = null
     public var temperature: Double? = null
     public var topP: Double? = null
     public var maxOutputTokens: Long? = null
 
     // applied once, after the block, so that the last assignment wins
-    internal fun applyProperties() {
-        model?.let(stub::model)
-        temperature?.let(stub::temperature)
-        topP?.let(stub::topP)
-        maxOutputTokens?.let(stub::maxOutputTokens)
+    internal fun applyProperties(): ResponsesStub {
+        model?.let { update { model(it) } }
+        temperature?.let { update { temperature(it) } }
+        topP?.let { update { topP(it) } }
+        maxOutputTokens?.let { update { maxOutputTokens(it) } }
+        return stub
     }
 
-    public fun instructionsContains(text: String): ResponsesStub = stub.instructionsContains(text)
+    private fun update(change: ResponsesStub.() -> ResponsesStub): ResponsesStub = stub.change().also { stub = it }
 
-    public fun systemMessageContains(text: String): ResponsesStub = stub.systemMessageContains(text)
+    public fun instructionsContains(text: String): ResponsesStub = update { instructionsContains(text) }
 
-    public fun userMessageContains(text: String): ResponsesStub = stub.userMessageContains(text)
+    public fun systemMessageContains(text: String): ResponsesStub = update { systemMessageContains(text) }
 
-    public fun containsInputImageWithUrl(url: String): ResponsesStub = stub.inputContains(url)
+    public fun userMessageContains(text: String): ResponsesStub = update { userMessageContains(text) }
 
-    public fun containsInputFileWithNamed(name: String): ResponsesStub = stub.inputContains(name)
+    public fun containsInputImageWithUrl(url: String): ResponsesStub = update { inputContains(url) }
 
-    public fun containsInputFileWithId(id: String): ResponsesStub = stub.inputContains(id)
+    public fun containsInputFileWithNamed(name: String): ResponsesStub = update { inputContains(name) }
+
+    public fun containsInputFileWithId(id: String): ResponsesStub = update { inputContains(id) }
 }
 
 private const val UNSUPPORTED = "Responses stubs support neither finishReason nor messageId"
 
 public fun OpenAi.responses(block: ResponsesSpec.() -> Unit): ResponsesStub =
-    responses().also { ResponsesSpec(it).apply(block).applyProperties() }
+    ResponsesSpec(responses()).apply(block).applyProperties()
 
 public suspend infix fun ResponsesStub.responds(block: Reply.() -> Unit): RegisteredStub {
     val r = Reply().also { it.delay = initialDelay }.apply(block)

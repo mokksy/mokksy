@@ -89,53 +89,64 @@ function requireTimes(times: number): void {
 export const streamIs = (value: boolean, whenMissing: boolean) =>
   whenMissing === value ? { path: "/stream", equalsOrMissing: value } : { path: "/stream", equals: value };
 
-/** A stub under construction, `POST` unless its builder says otherwise; a `reply*` method registers it and returns the {@link RegisteredStub}. */
+/**
+ * A stub under construction, `POST` unless its builder says otherwise; a `reply*` method registers it and returns the
+ * {@link RegisteredStub}. Builders are immutable: every other method returns a changed copy, so one can be reused.
+ */
 export class Stub {
-  #client: StubRegistry;
-  #path: string;
-  #method: string;
-  #match: object[] = [];
-  #headers = new Map<string, string>();
-  #once = false;
-  #recordResponse?: boolean;
-  #delayMs = 0;
-  #chunkDelayMs = 0;
-  #toolCalls: object[] = [];
+  // not `#private`: `copy` carries only ordinary properties
+  private readonly registry: StubRegistry;
+  private readonly requestPath: string;
+  private readonly httpMethod: string;
+  private readonly matches: readonly object[] = [];
+  private readonly headers: Readonly<Record<string, string>> = {};
+  private readonly isOnce: boolean = false;
+  private readonly recording?: boolean;
+  private readonly delayMs: number = 0;
+  private readonly chunkDelayMs: number = 0;
+  private readonly toolCalls: readonly object[] = [];
 
   constructor(client: StubRegistry, path: string, method = "POST") {
-    this.#client = client;
-    this.#path = path;
-    this.#method = method;
+    this.registry = client;
+    this.requestPath = path;
+    this.httpMethod = method;
+  }
+
+  /**
+   * This builder with `changes`, of the same class; the receiver stays as it is. A subclass keeps what its builder
+   * methods set in ordinary properties, not `#private` ones, and replaces them here instead of mutating them.
+   */
+  protected copy(changes: object): this {
+    return Object.assign(Object.create(Object.getPrototypeOf(this)), this, changes);
   }
 
   /** `path` is a JSON pointer into the request body, with `*` and `[key=value]` filters, `**` and `{a,b}`. */
-  matchEquals(path: string, equals: unknown): this { this.#match.push({ path, equals }); return this; }
-  matchContains(path: string, contains: string): this { this.#match.push({ path, contains }); return this; }
+  matchEquals(path: string, equals: unknown): this { return this.addMatch({ path, equals }); }
+  matchContains(path: string, contains: string): this { return this.addMatch({ path, contains }); }
   /** Matches a number within `epsilon` (default `1e-6`) of `near`, tolerating float rounding such as `0.7` sent as an f32. */
   matchNear(path: string, near: number, epsilon?: number): this {
-    this.#match.push({ path, near, ...(epsilon !== undefined && epsilon !== 1e-6 && { epsilon }) });
-    return this;
+    return this.addMatch({ path, near, ...(epsilon !== undefined && epsilon !== 1e-6 && { epsilon }) });
   }
+  private addMatch(matcher: object): this { return this.copy({ matches: [...this.matches, matcher] }); }
   /** Requires a request header with exactly this value; the name is case-insensitive. */
-  header(name: string, value: string): this { this.#headers.set(name, value); return this; }
-  delay(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); this.#delayMs = ms; return this; }
-  delayBetweenChunks(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); this.#chunkDelayMs = ms; return this; }
+  header(name: string, value: string): this { return this.copy({ headers: { ...this.headers, [name]: value } }); }
+  delay(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); return this.copy({ delayMs: ms }); }
+  delayBetweenChunks(ms: number): this { if (!Number.isFinite(ms)) throw new RangeError("delay must be finite"); return this.copy({ chunkDelayMs: ms }); }
   /** Serve a single request, then remove the stub. */
-  once(): this { this.#once = true; return this; }
+  once(): this { return this.copy({ isOnce: true }); }
   /**
    * Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one;
    * overrides the server's `MOKKSY_JOURNAL_RESPONSES`.
    */
-  recordResponse(record: boolean): this { this.#recordResponse = record; return this; }
+  recordResponse(record: boolean): this { return this.copy({ recording: record }); }
 
   /** Backs `toolCall` of the chat builders. */
   protected addToolCall(name: string, args: JsonObject, id?: string): this {
-    this.#toolCalls.push({ name, arguments: args, ...(id !== undefined && { id }) });
-    return this;
+    return this.copy({ toolCalls: [...this.toolCalls, { name, arguments: args, ...(id !== undefined && { id }) }] });
   }
-  protected toolCallFields(): Fields { return this.#toolCalls.length > 0 ? { toolCalls: this.#toolCalls } : {}; }
+  protected toolCallFields(): Fields { return this.toolCalls.length > 0 ? { toolCalls: this.toolCalls } : {}; }
   protected requireToolCalls(): void {
-    if (this.#toolCalls.length === 0) throw new Error("call toolCall(...) before replyToolCalls()");
+    if (this.toolCalls.length === 0) throw new Error("call toolCall(...) before replyToolCalls()");
   }
 
   /** Stream-aware builders raise this: their replies carry a `stream` condition, which would otherwise outrank an error. */
@@ -143,27 +154,26 @@ export class Stub {
 
   replyError(status: number, body: string, contentType = "application/json"): Promise<RegisteredStub> {
     // Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
-    const offsetsStream = this.errorPriority > 0 ? [{ path: "method", equals: this.#method }] : [];
+    const offsetsStream = this.errorPriority > 0 ? [{ path: "method", equals: this.httpMethod }] : [];
     return this.reply("raw", {
       ...(status !== 200 && { status }), body, ...(contentType !== "application/json" && { contentType }),
     }, "", offsetsStream, this.errorPriority);
   }
 
   protected reply(kind: string, fields: Fields, pathSuffix = "", extraMatch: object[] = [], priority = 0): Promise<RegisteredStub> {
-    const headers = Object.fromEntries(this.#headers);
-    return this.#client.register({
-      method: this.#method,
+    return this.registry.register({
+      method: this.httpMethod,
       // A suffix that is a group, such as `:(a|b)`, is a regular expression; the path before it is matched literally.
       ...(pathSuffix.startsWith(":(")
-        ? { path: this.#path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + pathSuffix, pathIsRegex: true }
-        : { path: this.#path + pathSuffix }),
-      ...(Object.keys(headers).length > 0 && { headers }),
-      ...(this.#match.length + extraMatch.length > 0 && { match: [...this.#match, ...extraMatch] }),
-      ...(this.#once && { once: true }), ...(this.#recordResponse !== undefined && { recordResponse: this.#recordResponse }), ...(priority !== 0 && { priority }),
+        ? { path: this.requestPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + pathSuffix, pathIsRegex: true }
+        : { path: this.requestPath + pathSuffix }),
+      ...(Object.keys(this.headers).length > 0 && { headers: this.headers }),
+      ...(this.matches.length + extraMatch.length > 0 && { match: [...this.matches, ...extraMatch] }),
+      ...(this.isOnce && { once: true }), ...(this.recording !== undefined && { recordResponse: this.recording }), ...(priority !== 0 && { priority }),
       respond: {
         kind,
-        ...(this.#delayMs !== 0 && { delayMs: this.#delayMs }),
-        ...(this.#chunkDelayMs !== 0 && { chunkDelayMs: this.#chunkDelayMs }),
+        ...(this.delayMs !== 0 && { delayMs: this.delayMs }),
+        ...(this.chunkDelayMs !== 0 && { chunkDelayMs: this.chunkDelayMs }),
         ...fields,
       },
     });

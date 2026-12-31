@@ -28,42 +28,39 @@ open class MockOpenai(
     @JvmSynthetic
     fun completion(name: String? = null, block: ChatRequestSpec.() -> Unit): ChatStep {
         val stub = server.openai().chat()
-        ChatRequestSpec(stub).apply(block)
-        return ChatStep(stub)
+        return ChatStep(ChatRequestSpec(stub).apply(block).stub)
     }
 
     @Suppress("UNUSED_PARAMETER")
     fun embeddings(name: String? = null, block: EmbedRequestSpec.() -> Unit): EmbedStep {
         val stub = server.openai().embeddings()
-        EmbedRequestSpec(stub).apply(block)
-        return EmbedStep(stub)
+        return EmbedStep(EmbedRequestSpec(stub).apply(block).stub)
     }
 
     @Suppress("UNUSED_PARAMETER")
     fun moderation(name: String? = null, block: ModerationRequestSpec.() -> Unit): ModerationStep {
         val stub = server.openai().moderation()
-        ModerationRequestSpec(stub).apply(block)
-        return ModerationStep(stub)
+        return ModerationStep(ModerationRequestSpec(stub).apply(block).stub)
     }
 }
 
-class ChatRequestSpec(private val stub: OpenaiChatStub) {
+class ChatRequestSpec(internal var stub: OpenaiChatStub) {
     var model: String? = null
-        set(v) { field = v; v?.let(stub::model) }
+        set(v) { field = v; v?.let { stub = stub.model(it) } }
     var temperature: Double? = null
-        set(v) { field = v; v?.let(stub::temperature) }
+        set(v) { field = v; v?.let { stub = stub.temperature(it) } }
     var maxTokens: Long? = null
-        set(v) { field = v; v?.let(stub::maxOutputTokens) }
+        set(v) { field = v; v?.let { stub = stub.maxOutputTokens(it) } }
     var seed: Int? = null
-        set(v) { field = v; v?.let(stub::seed) }
+        set(v) { field = v; v?.let { stub = stub.seed(it) } }
     var topP: Double? = null
-        set(v) { field = v; v?.let(stub::topP) }
+        set(v) { field = v; v?.let { stub = stub.topP(it) } }
 
-    fun userMessageContains(text: String) { stub.userMessageContains(text) }
+    fun userMessageContains(text: String) { stub = stub.userMessageContains(text) }
 
-    fun systemMessageContains(text: String) { stub.systemMessageContains(text) }
+    fun systemMessageContains(text: String) { stub = stub.systemMessageContains(text) }
 
-    fun requestBodyContains(text: String) { stub.bodyContains(text) }
+    fun requestBodyContains(text: String) { stub = stub.bodyContains(text) }
 
     fun model(v: String) { model = v }
 
@@ -76,7 +73,7 @@ class ChatRequestSpec(private val stub: OpenaiChatStub) {
         val ok = listOf(true, false).filter { predicate(ChatCompletionRequest(stream = it)) }
         val stream = ok.singleOrNull()
             ?: error("predicate does not constrain exactly one stream value; the shim cannot enforce it")
-        stub.matchEquals("/stream", stream.toString())
+        stub = stub.matchEquals("/stream", stream.toString())
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -146,16 +143,16 @@ class ChatStep(private val stub: OpenaiChatStub) {
     }
 }
 
-class EmbedRequestSpec(private val stub: EmbeddingsStub) {
+class EmbedRequestSpec(internal var stub: EmbeddingsStub) {
     var model: String? = null
-        set(v) { field = v; v?.let(stub::model) }
+        set(v) { field = v; v?.let { stub = stub.model(it) } }
     var user: String? = null
 
-    fun inputContains(text: String) { stub.inputContains(text) }
+    fun inputContains(text: String) { stub = stub.inputContains(text) }
 
-    fun stringInput(text: String) { stub.inputContains(text) }
+    fun stringInput(text: String) { stub = stub.inputContains(text) }
 
-    fun stringListInput(values: List<String>) { values.forEach(stub::inputContains) }
+    fun stringListInput(values: List<String>) { values.forEach(::inputContains) }
 }
 
 class EmbedReply {
@@ -180,11 +177,11 @@ class EmbedStep(private val stub: EmbeddingsStub) {
     }
 }
 
-class ModerationRequestSpec(private val stub: ModerationStub) {
+class ModerationRequestSpec(internal var stub: ModerationStub) {
     var model: String? = null
-        set(v) { field = v; v?.let(stub::model) }
+        set(v) { field = v; v?.let { stub = stub.model(it) } }
 
-    fun inputContains(text: String) { stub.inputContains(text) }
+    fun inputContains(text: String) { stub = stub.inputContains(text) }
 }
 
 class ModerationReply {
@@ -200,8 +197,10 @@ class ModerationReply {
 class ModerationStep(private val stub: ModerationStub) {
     infix fun responds(block: ModerationReply.() -> Unit) {
         val r = ModerationReply().apply(block)
-        r.categories.forEach { (n, s, t) -> stub.category(n, s, *t.map { it.value }.toTypedArray()) }
-        stub.delay(r.delay.java()).replyFlagged(r.flagged)
+        val categorized = r.categories.fold(stub) { flagged, (n, s, t) ->
+            flagged.category(n, s, *t.map { it.value }.toTypedArray())
+        }
+        categorized.delay(r.delay.java()).replyFlagged(r.flagged)
     }
 
     @Suppress("UNUSED_PARAMETER")

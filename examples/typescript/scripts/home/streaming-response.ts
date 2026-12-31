@@ -17,5 +17,5 @@ const response = await fetch(`${mokksy.baseUrl}/stream`);
 for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
   process.stdout.write(chunk); // Hello World
 }
-server.close();
+await server.close();
 // snips-end: ts_home_streaming_response

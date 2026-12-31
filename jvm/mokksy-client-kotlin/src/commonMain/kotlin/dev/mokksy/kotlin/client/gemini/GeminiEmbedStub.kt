@@ -24,6 +24,8 @@ public class GeminiEmbedStub internal constructor(
     server: MokksyServer,
     path: String,
 ) : Stub<GeminiEmbedStub>(server, path) {
+    override fun newInstance(): Stub<GeminiEmbedStub> = GeminiEmbedStub(server, path)
+
     init {
         errorPathSuffix = ROUTES
         errorPriority = 1

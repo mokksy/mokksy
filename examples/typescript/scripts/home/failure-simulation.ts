@@ -18,5 +18,5 @@ const response = await fetch(`${mokksy.baseUrl}/payments`, {
   method: "POST",
 });
 console.log(response.status, response.headers.get("retry-after")); // 429 30
-server.close();
+await server.close();
 // snips-end: ts_home_failure_simulation

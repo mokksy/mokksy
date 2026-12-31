@@ -30,8 +30,7 @@ public final class HttpStub extends Stub<HttpStub> {
    * }</pre>
    */
   public HttpStub replyHeader(String name, String value) {
-    replyHeaders.put(name, value);
-    return this;
+    return withReplyHeader(name, value);
   }
 
   /** Registers an {@code application/json} response with a status that permits a body. */

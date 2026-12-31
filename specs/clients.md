@@ -5,7 +5,7 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 ## Start and connect
 
 - **CLIENT-10** MUST — `connect(url)` checks health with a 5 s timeout and throws `IllegalStateException` when the check fails.
-- **CLIENT-11** MUST — `close()` stops a server this client started and leaves a connected remote server running.
+- **CLIENT-11** MUST — `close()` stops a server this client started and leaves a connected remote server running. TypeScript `close()` and `[Symbol.asyncDispose]` are asynchronous and resolve once that process has exited, killing it forcibly if it does not stop within 5 s.
 - **CLIENT-13** MUST — Java, Kotlin/JVM, TypeScript and Python local launchers honor `MOKKSY_BIN` before their default executable lookup. An explicit binary argument takes precedence. An unusable selected override fails the launch. Apply JAVA-11 on the JVM.
 
 ## Integration-test fixtures
@@ -18,6 +18,7 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 
 - **CLIENT-26** MUST — Offer `stub(method, path)` for GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. Support a 200 text reply, a status-only reply, and a body reply with a content type and optional headers (SRV-72, SRV-73). Body replies require a status that permits content.
 - **CLIENT-21** MUST — Expose `header`, `bodyContains`, `once` and `delay` on HTTP, stream and provider builders. `matchEquals` takes a JSON literal, `matchContains` searches selected scalar leaves and `matchNear` compares numbers.
+- **CLIENT-93** MUST — Stub builders are immutable: every method that returns a builder returns a copy of the same class with the change and leaves the receiver unchanged, and no `reply*` method changes its builder. A Kotlin request-spec block returns the builder holding everything set in it.
 - **CLIENT-22** MUST — `register(json)` submits raw stub JSON for server validation, including deliberately malformed payloads. Return a `RegisteredStub` on success, as `agentCard` does, or throw `IllegalStateException` with the server's response on rejection.
 - **CLIENT-23** MUST — `replyError` replies with the given status, body and content type.
 
@@ -40,7 +41,7 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 ## Scopes
 
 - **CLIENT-50** MUST — `scope()` returns a client whose `baseUrl()` and admin calls are limited to a new, unique scope (SRV-100, SRV-103).
-- **CLIENT-51** MUST — Closing a scope removes its stubs and requests and leaves the server running.
+- **CLIENT-51** MUST — Closing a scope removes its stubs and requests and leaves the server running. TypeScript closes a scope with `close()` or `await using`; closing it again has no effect.
 
 ## Scripted and live streams
 

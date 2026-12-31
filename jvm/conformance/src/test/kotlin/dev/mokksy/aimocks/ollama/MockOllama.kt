@@ -24,11 +24,11 @@ open class MockOllama(
 ) : ShimServer(port, verbose) {
     @Suppress("UNUSED_PARAMETER")
     fun chat(name: String? = null, block: OllamaRequestSpec.() -> Unit): OllamaStep =
-        OllamaStep(server.ollama().chat().also { OllamaRequestSpec(it).apply(block) })
+        OllamaStep(OllamaRequestSpec(server.ollama().chat()).apply(block).stub)
 
     @Suppress("UNUSED_PARAMETER")
     fun generate(name: String? = null, block: OllamaRequestSpec.() -> Unit): OllamaStep =
-        OllamaStep(server.ollama().generate().also { OllamaRequestSpec(it).apply(block) })
+        OllamaStep(OllamaRequestSpec(server.ollama().generate()).apply(block).stub)
 
     @Suppress("UNUSED_PARAMETER")
     fun embed(name: String? = null, block: OllamaEmbedRequestSpec.() -> Unit): OllamaEmbedStep =
@@ -38,28 +38,28 @@ open class MockOllama(
 /** Reduced legacy typed request, as seen by shimmed predicates. */
 data class OllamaChatRequest(val stream: Boolean = false)
 
-class OllamaRequestSpec(private val stub: OllamaStub<*>) {
+class OllamaRequestSpec(internal var stub: OllamaStub<*>) {
     var model: String? = null
-        set(v) { field = v; v?.let(stub::model) }
+        set(v) { field = v; v?.let { stub = stub.model(it) } }
     var seed: Int? = null
-        set(v) { field = v; v?.let(stub::seed) }
+        set(v) { field = v; v?.let { stub = stub.seed(it) } }
     var temperature: Double? = null
-        set(v) { field = v; v?.let(stub::temperature) }
+        set(v) { field = v; v?.let { stub = stub.temperature(it) } }
     var topP: Double? = null
-        set(v) { field = v; v?.let(stub::topP) }
+        set(v) { field = v; v?.let { stub = stub.topP(it) } }
     var topK: Long? = null
-        set(v) { field = v; v?.let { stub.topK(it.toInt()) } }
+        set(v) { field = v; v?.let { stub = stub.topK(it.toInt()) } }
     var maxTokens: Long? = null
-        set(v) { field = v; v?.let { stub.maxOutputTokens(it) } }
+        set(v) { field = v; v?.let { stub = stub.maxOutputTokens(it) } }
     var stream: Boolean? = null
-        set(v) { field = v; v?.let(stub::stream) }
+        set(v) { field = v; v?.let { stub = stub.stream(it) } }
     var template: String? = null
 
     fun seed(v: Int) { seed = v }
 
     fun stream(v: Boolean) { stream = v }
 
-    fun requestBodyContains(text: String) { stub.bodyContains(text) }
+    fun requestBodyContains(text: String) { stub = stub.bodyContains(text) }
 
     /** Typed predicates cannot cross the process boundary; only the `stream` flag is inferred, by probing. */
     fun requestMatchesPredicate(predicate: (OllamaChatRequest) -> Boolean) {
@@ -68,31 +68,33 @@ class OllamaRequestSpec(private val stub: OllamaStub<*>) {
     }
 
     fun userMessageContains(text: String) {
-        when (stub) {
-            is OllamaChatStub -> stub.userMessageContains(text)
-            is OllamaGenerateStub -> stub.promptContains(text)
+        stub = when (val current = stub) {
+            is OllamaChatStub -> current.userMessageContains(text)
+            is OllamaGenerateStub -> current.promptContains(text)
+            else -> current
         }
     }
 
     fun systemMessageContains(text: String) {
-        when (stub) {
-            is OllamaChatStub -> stub.systemMessageContains(text)
-            is OllamaGenerateStub -> stub.systemContains(text)
+        stub = when (val current = stub) {
+            is OllamaChatStub -> current.systemMessageContains(text)
+            is OllamaGenerateStub -> current.systemContains(text)
+            else -> current
         }
     }
 }
 
-class OllamaEmbedRequestSpec(internal val stub: OllamaEmbedStub) {
+class OllamaEmbedRequestSpec(internal var stub: OllamaEmbedStub) {
     var model: String? = null
-        set(v) { field = v; v?.let(stub::model) }
+        set(v) { field = v; v?.let { stub = stub.model(it) } }
     var truncate: Boolean? = null
     var options: Map<String, String>? = null
     var keepAlive: String? = null
     internal val inputs = mutableListOf<String>()
     var stringInput: String? = null
-        set(v) { field = v; v?.let { inputs += it; stub.inputContains(it) } }
+        set(v) { field = v; v?.let { inputs += it; stub = stub.inputContains(it) } }
     var stringListInput: List<String>? = null
-        set(v) { field = v; v?.forEach { inputs += it; stub.inputContains(it) } }
+        set(v) { field = v; v?.forEach { inputs += it; stub = stub.inputContains(it) } }
 }
 
 class OllamaReply {
@@ -130,11 +132,15 @@ class OllamaStreamReply {
 class OllamaStep(private val stub: OllamaStub<*>) {
     infix fun responds(block: OllamaReply.() -> Unit) {
         val r = OllamaReply().apply(block)
-        r.tools?.forEach {
-            require(stub is OllamaChatStub) { "tool calls are chat-only" }
-            stub.toolCall(it.getValue("name").toString(), it["arguments"].toJson().toString(), it["id"]?.toString())
+        val withTools = r.tools.orEmpty().fold(stub) { current, call ->
+            require(current is OllamaChatStub) { "tool calls are chat-only" }
+            current.toolCall(
+                call.getValue("name").toString(),
+                call["arguments"].toJson().toString(),
+                call["id"]?.toString(),
+            )
         }
-        stub.delay(r.delay.java()).replyText(r.assistantContent.ifEmpty { r.responseContent })
+        withTools.delay(r.delay.java()).replyText(r.assistantContent.ifEmpty { r.responseContent })
     }
 
     infix fun respondsStream(block: OllamaStreamReply.() -> Unit) {

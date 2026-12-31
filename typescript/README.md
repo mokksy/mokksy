@@ -13,7 +13,7 @@ const mokksy = new MokksyClient(server.baseUrl);
 
 await mokksy.openaiChat().userMessageContains("hello").replyText("Hi there");
 // point the OpenAI SDK at `${mokksy.baseUrl}/v1`
-server.close();
+await server.close();
 ```
 
 To make the model ask for a tool:
@@ -70,7 +70,7 @@ await scope.reset();
 For an explicit remote connection, use `await MokksyClient.connect(url)`. For tests that can run locally or remotely,
 use `await MokksyClient.open()`. It connects to `MOKKSY_URL` when set and otherwise starts a local process
 using `MOKKSY_BIN` or the executable on `PATH`. Pass `{ url, binary }` to override those settings individually.
-Call `mokksy.close()` to stop a process that `open()` started.
+Call `await mokksy.close()` to stop a process that `open()` started.
 
 Run the tests and examples from the repository root with `make ts-test` (Node 22.18+; Rust toolchain).
 

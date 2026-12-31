@@ -67,14 +67,13 @@ class ModerationStub(InputStub):
 
     def __init__(self, admin: StubAdmin, path: str) -> None:
         super().__init__(admin, path)
-        self._categories: list[JsonValue] = []
+        self._categories: tuple[JsonValue, ...] = ()
 
     def category(self, name: str, score: float, input_types: Sequence[str] | None = None) -> Self:
         category: dict[str, JsonValue] = {"name": name, "score": score}
         if input_types is not None:
             category["inputTypes"] = [*input_types]
-        self._categories.append(category)
-        return self
+        return self._copy(_categories=(*self._categories, category))
 
     def reply_flagged(self, flagged: bool) -> RegisteredStub:
         return self._reply(

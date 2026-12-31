@@ -2,6 +2,7 @@ package dev.mokksy.kotlin.client.anthropic
 
 import dev.mokksy.kotlin.client.ChatStub
 import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.Stub
 
 /** Anthropic endpoints; obtain with [MokksyServer.anthropic]. */
 public class Anthropic internal constructor(
@@ -21,6 +22,8 @@ public class AnthropicMessagesStub internal constructor(
         "/system",
         "/max_tokens",
     ) {
+    override fun newInstance(): Stub<AnthropicMessagesStub> = AnthropicMessagesStub(server)
+
     /** A tool result in the history contains `text`. */
     override fun toolResultContains(text: String): AnthropicMessagesStub =
         matchContains("/messages/*/content/[type=tool_result]/content", text)

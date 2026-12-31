@@ -7,7 +7,6 @@ import dev.mokksy.client.Stub;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.ArrayList;
 import java.util.Map;
 
 /**
@@ -19,8 +18,8 @@ public final class GeminiStub extends Stub<GeminiStub> implements ChatApi<Gemini
   private String modelVersion;
   private Duration chunkDelay = Duration.ZERO;
   private final boolean byModel;
-  private final List<String> parts = new ArrayList<>();
-  private final List<String> safetyRatings = new ArrayList<>();
+  private List<String> parts = List.of();
+  private List<String> safetyRatings = List.of();
   private String usage;
 
   GeminiStub(MokksyServer server, String path) {
@@ -58,20 +57,41 @@ public final class GeminiStub extends Stub<GeminiStub> implements ChatApi<Gemini
   }
 
   /** {@code usageMetadata} fields that replace the computed counts, e.g. {@code usage("{\"thoughtsTokenCount\":12}")}. */
-  public GeminiStub usage(String usageJson) { this.usage = usageJson; return this; }
+  public GeminiStub usage(String usageJson) {
+    var next = copy();
+    next.usage = usageJson;
+    return next;
+  }
 
   /** Adds a {@code SafetyRating} to the candidate, or to {@code promptFeedback} of a blocked prompt. */
   public GeminiStub safetyRating(String category, String probability) {
-    safetyRatings.add("{\"category\":" + json(category) + ",\"probability\":" + json(probability) + "}");
-    return this;
+    var next = copy();
+    next.safetyRatings = append(safetyRatings, "{\"category\":" + json(category) + ",\"probability\":" + json(probability) + "}");
+    return next;
   }
 
   /** Adds a raw {@code Part} object, sent before the text, e.g. {@code inlineData} or a {@code thoughtSignature}. */
-  public GeminiStub part(String partJson) { parts.add(partJson); return this; }
+  public GeminiStub part(String partJson) {
+    var next = copy();
+    next.parts = append(parts, partJson);
+    return next;
+  }
 
-  public GeminiStub finishReason(String v) { this.finishReason = v; return this; }
-  public GeminiStub modelVersion(String v) { this.modelVersion = v; return this; }
-  public GeminiStub delayBetweenChunks(Duration v) { this.chunkDelay = v; return this; }
+  public GeminiStub finishReason(String v) {
+    var next = copy();
+    next.finishReason = v;
+    return next;
+  }
+  public GeminiStub modelVersion(String v) {
+    var next = copy();
+    next.modelVersion = v;
+    return next;
+  }
+  public GeminiStub delayBetweenChunks(Duration v) {
+    var next = copy();
+    next.chunkDelay = v;
+    return next;
+  }
 
   @Override
   public GeminiStub toolCall(String name, String argumentsJson, String id) { return addToolCall(name, argumentsJson, id); }

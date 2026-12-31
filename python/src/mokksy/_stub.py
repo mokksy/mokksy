@@ -1,3 +1,4 @@
+import copy
 import json
 import re
 import time
@@ -137,7 +138,10 @@ def stream_is(value: bool, when_missing: bool) -> JsonValue:
 
 
 class Stub:
-    """A stub under construction; a `reply*` method registers it and returns the [RegisteredStub]."""
+    """A stub under construction; a `reply*` method registers it and returns the [RegisteredStub].
+
+    Builders are immutable: every other method returns a changed copy, so one can be reused.
+    """
 
     _error_priority = 0
     """Stream-aware builders raise this: their replies carry a `stream` condition, which would outrank an error."""
@@ -146,13 +150,22 @@ class Stub:
         self._admin = admin
         self._method = method
         self._path = path
-        self._match: list[JsonValue] = []
+        self._match: tuple[JsonValue, ...] = ()
         self._headers: dict[str, str] = {}
-        self._body_contains: list[str] = []
+        self._body_contains: tuple[str, ...] = ()
         self._once = False
         self._record_response: bool | None = None
         self._delay_ms = 0
         self._chunk_delay_ms = 0
+
+    def _copy(self, **changes: object) -> Self:
+        """This builder with `changes`, of the same class. The copy is shallow: replace a collection, never mutate it."""
+        stub = copy.copy(self)
+        stub.__dict__.update(changes)
+        return stub
+
+    def _add_match(self, matcher: JsonValue) -> Self:
+        return self._copy(_match=(*self._match, matcher))
 
     def match_equals(self, path: str, value: JsonValue) -> Self:
         """Matches the JSON value at `path`, a JSON pointer into the request body with `*` and `[key=value]` filters, `**` and `{a,b}`.
@@ -161,48 +174,39 @@ class Stub:
         """
         if value is None:
             raise ValueError("match_equals cannot match JSON null: the server reads `equals: null` as absent")
-        self._match.append({"path": path, "equals": value})
-        return self
+        return self._add_match({"path": path, "equals": value})
 
     def match_contains(self, path: str, text: str) -> Self:
-        self._match.append({"path": path, "contains": text})
-        return self
+        return self._add_match({"path": path, "contains": text})
 
     def match_near(self, path: str, value: float, epsilon: float | None = None) -> Self:
         """Matches a number within `epsilon` (server default `1e-6`) of `value`."""
         matcher: dict[str, JsonValue] = {"path": path, "near": value}
         if epsilon is not None and epsilon != 1e-6:
             matcher["epsilon"] = epsilon
-        self._match.append(matcher)
-        return self
+        return self._add_match(matcher)
 
     def header(self, name: str, value: str) -> Self:
         """Requires a request header with exactly this value; the name is case-insensitive."""
-        self._headers[name] = value
-        return self
+        return self._copy(_headers={**self._headers, name: value})
 
     def body_contains(self, text: str) -> Self:
-        self._body_contains.append(text)
-        return self
+        return self._copy(_body_contains=(*self._body_contains, text))
 
     def once(self) -> Self:
         """Serves a single request, then removes the stub."""
-        self._once = True
-        return self
+        return self._copy(_once=True)
 
     def record_response(self, record: bool) -> Self:
         """Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one;
         overrides the server's `MOKKSY_JOURNAL_RESPONSES`."""
-        self._record_response = record
-        return self
+        return self._copy(_record_response=record)
 
     def delay(self, seconds: float) -> Self:
-        self._delay_ms = to_ms(seconds)
-        return self
+        return self._copy(_delay_ms=to_ms(seconds))
 
     def delay_between_chunks(self, seconds: float) -> Self:
-        self._chunk_delay_ms = to_ms(seconds)
-        return self
+        return self._copy(_chunk_delay_ms=to_ms(seconds))
 
     def reply_error(self, status: int, body: str, content_type: str = "application/json") -> RegisteredStub:
         # Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.

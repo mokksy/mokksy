@@ -20,30 +20,29 @@ open class MockAnthropic(
     @JvmSynthetic
     fun messages(name: String? = null, block: AnthropicRequestSpec.() -> Unit): AnthropicStep {
         val stub = server.anthropic().messages()
-        AnthropicRequestSpec(stub).apply(block)
-        return AnthropicStep(stub)
+        return AnthropicStep(AnthropicRequestSpec(stub).apply(block).stub)
     }
 }
 
-class AnthropicRequestSpec(private val stub: AnthropicMessagesStub) {
+class AnthropicRequestSpec(internal var stub: AnthropicMessagesStub) {
     var model: String? = null
-        set(v) { field = v; v?.let(stub::model) }
+        set(v) { field = v; v?.let { stub = stub.model(it) } }
     var temperature: Double? = null
-        set(v) { field = v; v?.let(stub::temperature) }
+        set(v) { field = v; v?.let { stub = stub.temperature(it) } }
     var maxTokens: Long? = null
-        set(v) { field = v; v?.let(stub::maxOutputTokens) }
+        set(v) { field = v; v?.let { stub = stub.maxOutputTokens(it) } }
     var topP: Double? = null
-        set(v) { field = v; v?.let(stub::topP) }
+        set(v) { field = v; v?.let { stub = stub.topP(it) } }
     var topK: Long? = null
-        set(v) { field = v; v?.let(stub::topK) }
+        set(v) { field = v; v?.let { stub = stub.topK(it) } }
     var userId: String? = null
-        set(v) { field = v; v?.let(stub::userId) }
+        set(v) { field = v; v?.let { stub = stub.userId(it) } }
 
-    fun userMessageContains(text: String) { stub.userMessageContains(text) }
+    fun userMessageContains(text: String) { stub = stub.userMessageContains(text) }
 
-    fun systemMessageContains(text: String) { stub.systemMessageContains(text) }
+    fun systemMessageContains(text: String) { stub = stub.systemMessageContains(text) }
 
-    fun requestBodyContains(text: String) { stub.bodyContains(text) }
+    fun requestBodyContains(text: String) { stub = stub.bodyContains(text) }
 }
 
 class AnthropicReply {
@@ -83,16 +82,16 @@ class AnthropicStep(private val stub: AnthropicMessagesStub) {
     @JvmSynthetic
     infix fun responds(block: AnthropicReply.() -> Unit) {
         val r = AnthropicReply().apply(block)
-        r.messageId?.let(stub::messageId)
-        stub.finishReason(r.stopReason).delay(r.delay.java()).replyText(r.assistantContent)
+        val named = r.messageId?.let(stub::messageId) ?: stub
+        named.finishReason(r.stopReason).delay(r.delay.java()).replyText(r.assistantContent)
     }
 
     infix fun respondsStream(block: AnthropicStreamReply.() -> Unit) {
         val r = AnthropicStreamReply().apply(block)
-        r.messageId?.let(stub::messageId)
+        val named = r.messageId?.let(stub::messageId) ?: stub
         val chunks =
             r.responseChunks ?: requireNotNull(r.responseFlow) { "responseChunks or responseFlow" }.collectBlocking()
-        stub.finishReason(r.stopReason)
+        named.finishReason(r.stopReason)
             .delay(r.delay.java())
             .delayBetweenChunks(r.delayBetweenChunks.java())
             .replyStream(chunks)

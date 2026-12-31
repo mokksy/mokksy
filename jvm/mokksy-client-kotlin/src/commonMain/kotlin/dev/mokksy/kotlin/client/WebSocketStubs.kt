@@ -22,13 +22,10 @@ public class WebSocketStub internal constructor(
     server: MokksyServer,
     path: String,
 ) : Stub<WebSocketStub>(server, path, "GET") {
-    private var open = StreamScript()
-    private var chunkDelay = Duration.ZERO
+    override fun newInstance(): Stub<WebSocketStub> = WebSocketStub(server, path)
 
     /** What to play once the connection is open; it then stays open unless the script closes or aborts it. */
-    public fun onOpen(script: StreamScript): WebSocketStub = apply { open = script }
-
-    private val replyHeaders = mutableMapOf<String, String>()
+    public fun onOpen(script: StreamScript): WebSocketStub = derive { copy(openSteps = script.steps.toList()) }
 
     /**
      * Adds a header to the handshake response, such as the subprotocol the client asked for.
@@ -40,23 +37,23 @@ public class WebSocketStub internal constructor(
     public fun replyHeader(
         name: String,
         value: String,
-    ): WebSocketStub = apply { replyHeaders[name] = value }
+    ): WebSocketStub = derive { copy(replyHeaders = replyHeaders + (name to value)) }
 
     /** Waits this long between the `open` steps. */
-    public fun delayBetweenChunks(value: Duration): WebSocketStub = apply { chunkDelay = value }
+    public fun delayBetweenChunks(value: Duration): WebSocketStub = derive { copy(chunkDelay = value) }
 
     public suspend fun replyWebSocket(): RegisteredStub =
         send("websocket") {
-            put("open", JsonArray(open.steps))
+            put("open", JsonArray(definition.openSteps))
             putChunkDelay(chunkDelay)
-            putHeaders(replyHeaders)
+            putHeaders(definition.replyHeaders)
         }
 
     override suspend fun replyError(
         status: Int,
         body: String,
         contentType: String,
-    ): RegisteredStub = raw(status, body, contentType, replyHeaders)
+    ): RegisteredStub = raw(status, body, contentType, definition.replyHeaders)
 }
 
 /**
@@ -72,10 +69,11 @@ public class WebSocketMessageStub internal constructor(
     server: MokksyServer,
     path: String,
 ) : Stub<WebSocketMessageStub>(server, path, "GET") {
-    private var chunkDelay = Duration.ZERO
+    override fun newInstance(): Stub<WebSocketMessageStub> = WebSocketMessageStub(server, path)
 
     /** Waits this long between the `steps`. */
-    public fun delayBetweenChunks(value: Duration): WebSocketMessageStub = apply { chunkDelay = value }
+    public fun delayBetweenChunks(value: Duration): WebSocketMessageStub =
+        derive { copy(chunkDelay = value) }
 
     public suspend fun replyMessages(script: StreamScript): RegisteredStub =
         send("websocketMessage") {

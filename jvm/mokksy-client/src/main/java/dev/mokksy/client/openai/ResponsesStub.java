@@ -50,7 +50,11 @@ public final class ResponsesStub extends Stub<ResponsesStub> implements ChatApi<
         List.of(ANY_POST));
   }
 
-  public ResponsesStub delayBetweenChunks(Duration v) { this.chunkDelay = v; return this; }
+  public ResponsesStub delayBetweenChunks(Duration v) {
+    var next = copy();
+    next.chunkDelay = v;
+    return next;
+  }
 
   /**
    * Adds a {@code function_call} output item to the reply; {@code argumentsJson} is a JSON object and

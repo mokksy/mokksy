@@ -13,23 +13,23 @@ import { Stub, type Fields, type RegisteredStub, type StubRegistry } from "./stu
  * ```
  */
 export class WebSocketStub extends Stub {
-  #open: object[] = [];
-  #replyHeaders: Record<string, string> = {};
+  private readonly openSteps: readonly object[] = [];
+  private readonly replyHeaders: Readonly<Record<string, string>> = {};
 
   constructor(registry: StubRegistry, path: string) {
     super(registry, path, "GET");
   }
 
   /** What to play once the connection is open; it then stays open unless the script closes or aborts it. */
-  onOpen(script: StreamScript): this { this.#open = script.steps(); return this; }
+  onOpen(script: StreamScript): this { return this.copy({ openSteps: script.steps() }); }
 
   /** Adds a header to the handshake response, such as the subprotocol the client asked for. */
-  replyHeader(name: string, value: string): this { this.#replyHeaders[name] = value; return this; }
+  replyHeader(name: string, value: string): this { return this.copy({ replyHeaders: { ...this.replyHeaders, [name]: value } }); }
 
-  replyWebSocket(): Promise<RegisteredStub> { return this.reply("websocket", { open: this.#open }); }
+  replyWebSocket(): Promise<RegisteredStub> { return this.reply("websocket", { open: this.openSteps }); }
 
   protected override reply(kind: string, fields: Fields, pathSuffix?: string, extraMatch?: object[], priority?: number) {
-    const headers = Object.keys(this.#replyHeaders).length > 0 ? { headers: { ...this.#replyHeaders } } : {};
+    const headers = Object.keys(this.replyHeaders).length > 0 ? { headers: this.replyHeaders } : {};
     return super.reply(kind, { ...fields, ...headers }, pathSuffix, extraMatch, priority);
   }
 }

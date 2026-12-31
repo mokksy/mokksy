@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +27,13 @@ class FixtureTest {
   }
 
   private static void assertPayload(String expectedJson, Consumer<MokksyServer> call) throws Exception {
+    var sent = sent(call);
+    assertThat(sent).hasSize(1);
+    var expected = JsonParser.parseString(expectedJson);
+    assertThat(JsonParser.parseString(sent.get(0))).isEqualTo(expected);
+  }
+
+  private static List<String> sent(Consumer<MokksyServer> call) throws Exception {
     var sent = new ArrayList<String>();
     var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     http.createContext("/", exchange -> {
@@ -42,9 +51,13 @@ class FixtureTest {
     } finally {
       http.stop(0);
     }
-    assertThat(sent).hasSize(1);
-    var expected = JsonParser.parseString(expectedJson);
-    assertThat(JsonParser.parseString(sent.get(0))).isEqualTo(expected);
+    return sent;
+  }
+
+  private static <S> void assertReusable(S prefix, UnaryOperator<S> derive, Function<S, RegisteredStub> reply) {
+    reply.apply(prefix);
+    reply.apply(derive.apply(prefix));
+    reply.apply(prefix);
   }
 
   @Test
@@ -55,6 +68,41 @@ class FixtureTest {
     assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"respond\":{\"kind\":\"live\",\"framing\":\"raw\"}}", m -> m.stream("/s").framing(StreamStub.Framing.RAW).replyLive());
     assertPayload("{\"method\":\"POST\",\"path\":\"/v1/moderations\",\"respond\":{\"kind\":\"openai.moderation\",\"categories\":[]}}", m -> m.openai().moderation().replyFlagged(false));
     assertPayload("{\"method\":\"POST\",\"path\":\"/v1/moderations\",\"respond\":{\"kind\":\"openai.moderation\",\"flagged\":true,\"categories\":[]}}", m -> m.openai().moderation().replyFlagged(true));
+  }
+
+  @Test
+  void builderMethodsReturnCopies() throws Exception {
+    // [CLIENT-93]
+    var sent = sent(mokksy -> {
+      assertReusable(mokksy.openai().chat().model("m"),
+          p -> p.once().header("h", "1").bodyContains("b").userMessageContains("u").toolCall("t").finishReason("length")
+              .messageId("id").delay(Duration.ofMillis(1)).delayBetweenChunks(Duration.ofMillis(1)).recordResponse(true),
+          p -> p.replyStream(List.of("x")));
+      assertReusable(mokksy.openai().responses(),
+          p -> p.toolCall("t").delayBetweenChunks(Duration.ofMillis(1)), p -> p.replyStream(List.of("x")));
+      assertReusable(mokksy.gemini().model("m").toolCall("a"),
+          p -> p.toolCall("b").part("{\"text\":\"p\"}").safetyRating("c", "LOW").usage("{}").finishReason("MAX_TOKENS")
+              .modelVersion("v").delayBetweenChunks(Duration.ofMillis(1)),
+          p -> p.replyStream(List.of("x")));
+      assertReusable(mokksy.openai().moderation().category("a", 1), p -> p.category("b", 1), p -> p.replyFlagged(true));
+      assertReusable(mokksy.ollama().chat(), p -> p.toolCall("t").delayBetweenChunks(Duration.ofMillis(1)),
+          p -> p.replyStream(List.of("x")));
+      assertReusable(mokksy.a2a(),
+          p -> p.responseId("1").bareEvents().delayBetweenChunks(Duration.ofMillis(1)), p -> p.replyEvents(List.of()));
+      assertReusable(mokksy.stream("/s"), p -> p.framing(StreamStub.Framing.NDJSON), StreamStub::replyLive);
+      assertReusable(mokksy.stub(HttpStub.Method.GET, "/h").replyHeader("a", "1"), p -> p.replyHeader("b", "2"),
+          p -> p.reply("ok"));
+      assertReusable(mokksy.webSocket("/w").replyHeader("a", "1"),
+          p -> p.replyHeader("b", "2").onOpen(new StreamScript().chunk("hi")).delayBetweenChunks(Duration.ofMillis(1)),
+          WebSocketStub::replyWebSocket);
+      assertReusable(mokksy.webSocketMessage("/w"), p -> p.delayBetweenChunks(Duration.ofMillis(1)),
+          p -> p.replyMessages(new StreamScript()));
+    });
+    assertThat(sent).hasSize(30);
+    for (int i = 0; i < sent.size(); i += 3) {
+      assertThat(sent.get(i + 1)).isNotEqualTo(sent.get(i));
+      assertThat(sent.get(i + 2)).isEqualTo(sent.get(i));
+    }
   }
 
   @Test

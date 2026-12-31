@@ -14,8 +14,7 @@ class A2AStub(JsonRpcStub):
 
     def response_id(self, id: str | int) -> Self:
         """Pins the response `id`; by default the request id is echoed."""
-        self._id = {"id": id}
-        return self
+        return self._copy(_id={"id": id})
 
     def reply_result(self, result: JsonValue) -> RegisteredStub:
         return self._reply("a2a.result", {"result": result, **self._id})
