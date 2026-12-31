@@ -437,7 +437,7 @@ paths:
 components:
   responses:
     BadScope:
-      description: Empty `scope`, `scope` combined with `unscoped=true`, or a malformed scope filter
+      description: Empty `scope`, `scope` combined with `unscoped=true`, a malformed scope filter or an unknown query parameter
       content:
         application/json:
           schema:
@@ -797,7 +797,7 @@ components:
       type: object
       description: >
         `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject
-        unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200).
+        unknown fields and fields of the wrong type. `raw`, `stream` and `live` accept `status` (default 200).
         `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the
         messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its
         `steps` in reply.
@@ -806,7 +806,7 @@ components:
       properties:
         kind:
           description: >-
-            Name of the encoder that builds the reply, for example `raw`, `sse` or `openai.chat`.
+            Name of the encoder that builds the reply, for example `raw`, `stream` or `openai.chat`.
           type: string
         delayMs:
           description: >-

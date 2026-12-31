@@ -20,8 +20,8 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         (json!({"kind": "openai.chat", "text": "x", "finish_reason": "length"}), "unknown field `finish_reason`"),
         (json!({"kind": "openai.chat", "text": "x", "finishReason": 5}), "`finishReason` must be a string"),
         (json!({"kind": "openai.chat"}), "needs `text` or `toolCalls`"),
-        (json!({"kind": "sse", "frames": ["a"]}), "an sse frame must be an object"),
-        (json!({"kind": "sse", "frames": [{"dta": "a"}]}), "unknown field `dta`"),
+        (json!({"kind": "stream", "steps": ["a"]}), "a stream step must be an object"),
+        (json!({"kind": "stream", "steps": [{"action": "send", "dta": "a"}]}), "unknown field `dta`"),
         (json!({"kind": "stream", "steps": [{"action": "send", "data": "a", "delayMs": "5"}]}), "`delayMs` must be"),
         // [SRV-83]
         (json!({"kind": "openai.moderation", "categories": [{"name": "violense"}]}), "unknown moderation category"),
@@ -31,7 +31,10 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         // [SRV-86]
         (json!({"kind": "ollama.embed", "embeddings": [["a"]]}), "must be an array of numbers"),
         // [SRV-29]
-        (json!({"kind": "sse", "frames": [{"event": "a\nb", "data": "x"}]}), "`event` must not contain a line break"),
+        (
+            json!({"kind": "stream", "steps": [{"action": "send", "data": "x", "event": "a\nb"}]}),
+            "`event` must not contain a line break",
+        ),
         (
             json!({"kind": "stream", "steps": [{"action": "send", "data": "x", "event": "a\rb"}]}),
             "`event` must not contain a line break",

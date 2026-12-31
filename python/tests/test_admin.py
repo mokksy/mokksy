@@ -35,7 +35,7 @@ def test_get_stub_returns_stub_or_none_when_gone(mokksy: MokksyScope) -> None:
 def test_kinds_lists_fields_with_common_ones(mokksy: MokksyScope) -> None:
     # [SRV-132]
     kinds = {k.kind: k for k in mokksy.kinds()}
-    assert {"raw", "sse"} <= kinds.keys()
+    assert {"raw", "stream"} <= kinds.keys()
     assert "delayMs" in {f.name for f in kinds["raw"].fields}
     finish = FieldInfo(name="finishReason", type="string", default="STOP")
     assert finish in kinds["gemini.generate"].fields

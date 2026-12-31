@@ -16,6 +16,16 @@ const sampling = {
   temperature: "/options/temperature", topP: "/options/top_p", maxOutputTokens: "/options/num_predict",
 };
 
+function topK(v: number) {
+  requireInteger(v, "topK");
+  return ["/options/top_k", v] as const;
+}
+
+function seed(v: number) {
+  requireInteger(v, "seed");
+  return ["/options/seed", v] as const;
+}
+
 /** Ollama `/api/chat`: a buffered reply answers `stream: false`; `replyStream` answers `stream: true` or omitted. */
 export class OllamaChatStub
   extends ChatStub<OllamaChatReply, OllamaTextOptions, OllamaTextOptions & StreamOptions, OllamaError>
@@ -30,14 +40,8 @@ export class OllamaChatStub
 
   constructor(registry: StubRegistry) { super(registry, "/api/chat"); }
 
-  topK(v: number) {
-    requireInteger(v, "topK");
-    return this.only("/options/top_k", v);
-  }
-  seed(v: number) {
-    requireInteger(v, "seed");
-    return this.only("/options/seed", v);
-  }
+  topK(v: number) { return this.only(...topK(v)); }
+  seed(v: number) { return this.only(...seed(v)); }
   /** The history holds a result of the tool `name`. */
   toolResult(name: string) { return this.body("/messages/[role=tool]/tool_name", name); }
 }
@@ -52,14 +56,8 @@ export class OllamaGenerateStub
 
   constructor(registry: StubRegistry) { super(registry, "/api/generate"); }
 
-  topK(v: number) {
-    requireInteger(v, "topK");
-    return this.only("/options/top_k", v);
-  }
-  seed(v: number) {
-    requireInteger(v, "seed");
-    return this.only("/options/seed", v);
-  }
+  topK(v: number) { return this.only(...topK(v)); }
+  seed(v: number) { return this.only(...seed(v)); }
   promptContains(text: string) { return this.body("/prompt", Match.contains(text)); }
   systemContains(text: string) { return this.body("/system", Match.contains(text)); }
 }

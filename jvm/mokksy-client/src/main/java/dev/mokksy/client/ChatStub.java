@@ -77,8 +77,7 @@ public abstract class ChatStub<S extends ChatStub<S, R, T, E>, R extends ToolCal
 
     /** Sets the reply text, once. */
     public Reply text(String value) {
-      if (has("text")) throw new IllegalStateException("The reply already has a text");
-      return set("text", Objects.requireNonNull(value));
+      return textOnce(value);
     }
   }
 
