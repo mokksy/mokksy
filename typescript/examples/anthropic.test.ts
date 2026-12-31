@@ -12,7 +12,7 @@ test("message text, stop reason, output tokens and model echo", async (mokksy) =
   // [SRV-84]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).userMessageContains("say hello").replyText("Hello there world");
+  await mokksy.anthropic.messages().model(model).userMessageContains("say hello").replyText("Hello there world");
 
   const message = await anthropic.messages.create({
     model, max_tokens: 100, messages: [{ role: "user", content: "Please say hello" }],
@@ -33,7 +33,7 @@ test("system prompt, temperature and max tokens matchers accept the SDK request"
   // [SRV-84]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).systemMessageContains("pirate").temperature(0.5).maxOutputTokens(77)
+  await mokksy.anthropic.messages().model(model).systemMessageContains("pirate").temperature(0.5).maxOutputTokens(77)
     .replyText("Arr!");
 
   const message = await anthropic.messages.create({
@@ -54,7 +54,7 @@ test("custom finish reason becomes stop_reason", async (mokksy) => {
   // [SRV-84]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).finishReason("max_tokens").replyText("cut o");
+  await mokksy.anthropic.messages().model(model).replyText("cut o", { finishReason: "max_tokens" });
 
   const message = await anthropic.messages.create({ model, max_tokens: 100, messages: userHi });
 
@@ -65,7 +65,7 @@ test("tool call", async (mokksy) => {
   // [SRV-84, SRV-85, CLIENT-24]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).toolCall("get_weather", weather, "call-1").replyToolCalls();
+  await mokksy.anthropic.messages().model(model).reply({ toolCall: { name: "get_weather", arguments: weather, id: "call-1" } });
 
   const message = await anthropic.messages.create({ model, max_tokens: 100, messages: userHi });
 
@@ -82,7 +82,7 @@ test("streams text deltas and final usage", async (mokksy) => {
   // [SRV-84, SRV-130]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
+  await mokksy.anthropic.messages().model(model).replyStream(["1", "2", "3"], { chunkDelayMs: 5 });
 
   const stream = anthropic.messages.stream({ model, max_tokens: 100, messages: userHi });
   const deltas: string[] = [];
@@ -99,7 +99,7 @@ test("streams text then a tool call", async (mokksy) => {
   // [SRV-84, SRV-85]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).toolCall("get_weather", weather).replyStream(["Let me ", "check"]);
+  await mokksy.anthropic.messages().model(model).replyStream(["Let me ", "check"], { toolCall: { name: "get_weather", arguments: weather } });
 
   const message = await anthropic.messages.stream({ model, max_tokens: 100, messages: userHi }).finalMessage();
 
@@ -114,8 +114,8 @@ test("streams two tool calls the SDK assembles from input_json_delta", async (mo
   // [SRV-84, SRV-85]
   const anthropic = anthropicAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.anthropicMessages().model(model).toolCall("get_weather", weather).toolCall("get_time", { zone: "EET" })
-    .replyStream([]);
+  await mokksy.anthropic.messages().model(model)
+    .replyStream([], { toolCall: [{ name: "get_weather", arguments: weather }, { name: "get_time", arguments: { zone: "EET" } }] });
 
   const message = await anthropic.messages.stream({ model, max_tokens: 100, messages: userHi }).finalMessage();
 
@@ -136,12 +136,12 @@ for (const [status, type, error] of [
     // [SRV-73, CLIENT-23]
     const anthropic = anthropicAt(mokksy.baseUrl);
     const model = newModel();
-    await mokksy.anthropicMessages().model(model)
-      .replyError(status, JSON.stringify({ type: "error", error: { type, message: "nope" } }));
+    await mokksy.anthropic.messages().model(model)
+      .replyError(status, { type, message: "nope" });
 
     await assert.rejects(
       anthropic.messages.create({ model, max_tokens: 100, messages: userHi }),
-      (e) => e instanceof error && e.status === status && e.error?.error?.type === type,
+      (e: any) => e instanceof error && e.status === status && (e.error as any)?.error?.type === type,
     );
   });
 }
@@ -149,25 +149,20 @@ for (const [status, type, error] of [
 test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", async (mokksy) => {
   // [SRV-70]
   const model = newModel();
-  const s = mokksy.scope();
-  try {
-    await s.anthropicMessages().model(model).delay(300).replyText("too late");
+  await mokksy.anthropic.messages().model(model).replyText("too late", { delayMs: 300 });
 
-    await assert.rejects(
-      anthropicAt(s.baseUrl, 50).messages.create({ model, max_tokens: 100, messages: userHi }),
-      Anthropic.APIConnectionTimeoutError,
-    );
-  } finally {
-    await s.reset();
-  }
+  await assert.rejects(
+    anthropicAt(mokksy.baseUrl, 50).messages.create({ model, max_tokens: 100, messages: userHi }),
+    Anthropic.APIConnectionTimeoutError,
+  );
 });
 
 test("matches a tool result in the history", async (mokksy) => {
   // [CLIENT-67]
   const anthropic = new Anthropic({ baseURL: mokksy.baseUrl, apiKey: "test-key", maxRetries: 0 });
   const model = `claude-${crypto.randomUUID()}`;
-  await mokksy.anthropicMessages().model(model).replyText("no result");
-  await mokksy.anthropicMessages().model(model).toolResultContains("sunny").replyText("It is sunny.");
+  await mokksy.anthropic.messages().model(model).replyText("no result");
+  await mokksy.anthropic.messages().model(model).toolResultContains("sunny").replyText("It is sunny.");
 
   const ask = async (messages: Anthropic.MessageParam[]) => {
     const message = await anthropic.messages.create({ model, max_tokens: 64, messages });

@@ -1,10 +1,10 @@
 // snips-start: ts_clients_first
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 
-await mokksy.openaiChat().model("gpt-6-luna").userMessageContains("hello").replyText("Hi there");
+await mokksy.openai.chat().model("gpt-6-luna").userMessageContains("hello").replyText("Hi there");
 
 // Point the OpenAI SDK at `${mokksy.baseUrl}/v1` and run your code.
 

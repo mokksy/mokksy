@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { ApiError, FinishReason, GoogleGenAI } from "@google/genai";
 import { OAuth2Client } from "google-auth-library";
 import { test } from "./mokksy.ts";
+import type { MokksyScope } from "@mokksy/mokksy";
 
 const geminiAt = (baseUrl: string, timeout?: number) =>
   // explicit v1 (the SDK default) so a GOOGLE_GENAI_API_VERSION override cannot move requests off the v1 stubs
@@ -13,7 +14,7 @@ test("generateContent text, finish reason and matching", async (mokksy) => {
   // [GEMINI-3, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).temperature(0.5).topP(0.25).topK(40).seed(42).maxOutputTokens(100)
+  await mokksy.gemini.generateContent().model(model).temperature(0.5).topP(0.25).topK(40).seed(42).maxOutputTokens(100)
     .systemMessageContains("pirate").userMessageContains("hello").replyText("Hello!");
 
   const response = await gemini.models.generateContent({
@@ -30,7 +31,7 @@ test("a custom finish reason surfaces as the SDK enum", async (mokksy) => {
   // [GEMINI-3, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).finishReason("MAX_TOKENS").replyText("Cut o");
+  await mokksy.gemini.generateContent().model(model).replyText("Cut o", { finishReason: "MAX_TOKENS" });
 
   const response = await gemini.models.generateContent({ model, contents: "hi" });
 
@@ -41,7 +42,7 @@ test("streams text across chunks, then an empty chunk with the finish reason", a
   // [GEMINI-3, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
+  await mokksy.gemini.generateContent().model(model).replyStream(["1", "2", "3"], { chunkDelayMs: 5 });
 
   const texts: string[] = [];
   const finishes: (string | undefined)[] = [];
@@ -58,7 +59,7 @@ test("usageMetadata counts request and reply words", async (mokksy) => {
   // [SRV-130, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).replyText("Hello there world");
+  await mokksy.gemini.generateContent().model(model).replyText("Hello there world");
 
   const response = await gemini.models.generateContent({ model, contents: "say hello now" });
 
@@ -72,7 +73,7 @@ test("generateContent returns a function call", async (mokksy) => {
   // [GEMINI-4, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).toolCall("get_weather", weather).replyToolCalls();
+  await mokksy.gemini.generateContent().model(model).reply({ toolCall: { name: "get_weather", arguments: weather } });
 
   const response = await gemini.models.generateContent({ model, contents: "weather?" });
 
@@ -85,7 +86,7 @@ test("a stream sends the function call in its final chunk", async (mokksy) => {
   // [GEMINI-4, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).toolCall("get_weather", weather).replyStream(["Checking"]);
+  await mokksy.gemini.generateContent().model(model).replyStream(["Checking"], { toolCall: { name: "get_weather", arguments: weather } });
 
   const calls: unknown[] = [];
   const texts: (string | undefined)[] = [];
@@ -105,7 +106,7 @@ test("chat sends the latest user message", async (mokksy) => {
   // [GEMINI-3, GEMINI-1]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.gemini(model).userMessageContains("second").replyText("2nd");
+  await mokksy.gemini.generateContent().model(model).userMessageContains("second").replyText("2nd");
   const chat = gemini.chats.create({ model, history: [{ role: "user", parts: [{ text: "first" }] }, { role: "model", parts: [{ text: "1st" }] }] });
 
   const response = await chat.sendMessage({ message: "second" });
@@ -118,7 +119,7 @@ for (const [status, code] of [[400, "INVALID_ARGUMENT"], [429, "RESOURCE_EXHAUST
     // [SRV-73, GEMINI-1, CLIENT-23]
     const gemini = geminiAt(mokksy.baseUrl);
     const model = newModel();
-    await mokksy.gemini(model).replyError(status, JSON.stringify({ error: { code: status, message: "nope", status: code } }));
+    await mokksy.gemini.generateContent().model(model).replyError(status, { message: "nope", type: code });
 
     await assert.rejects(
       gemini.models.generateContent({ model, contents: "hi" }),
@@ -130,20 +131,17 @@ for (const [status, code] of [[400, "INVALID_ARGUMENT"], [429, "RESOURCE_EXHAUST
 test("a reply slower than the SDK timeout aborts with AbortError", async (mokksy) => {
   // [SRV-70, GEMINI-1]
   const model = newModel();
-  const s = mokksy.scope();
-  try {
-    await s.gemini(model).delay(300).replyText("too late");
+  await mokksy.gemini.generateContent().model(model).replyText("too late", { delayMs: 300 });
 
-    await assert.rejects(geminiAt(s.baseUrl, 50).models.generateContent({ model, contents: "hi" }), { name: "AbortError" });
-  } finally {
-    await s.reset();
-  }
+  await assert.rejects(geminiAt(mokksy.baseUrl, 50).models.generateContent({ model, contents: "hi" }), { name: "AbortError" });
 });
 
 const project = "test-project";
 const location = "us-central1";
 const dummyAuth = () =>
   new OAuth2Client({ credentials: { access_token: "dummy", expiry_date: Date.now() + 3_600_000 } });
+const on = (mokksy: MokksyScope, vertex: { project: string; location: string } | undefined) =>
+  vertex ? mokksy.gemini.vertex(vertex.project, vertex.location) : mokksy.gemini;
 const variants = [
   { name: "Developer API", vertex: undefined, at: (url: string) => geminiAt(url) },
   {
@@ -152,7 +150,8 @@ const variants = [
     at: (url: string) =>
       new GoogleGenAI({
         vertexai: true, project, location, apiVersion: "v1beta1", httpOptions: { baseUrl: url },
-        googleAuthOptions: { authClient: dummyAuth() },
+        // `@google/genai` may bring its own copy of google-auth-library, whose types differ
+        googleAuthOptions: { authClient: dummyAuth() as never },
       }),
   },
 ];
@@ -164,8 +163,8 @@ for (const { name, vertex, at } of variants) {
   test(`${name}: a function result selects the follow-up reply`, async (mokksy) => {
     // [GEMINI-10, GEMINI-1, GEMINI-2]
     const model = newModel();
-    await mokksy.gemini(model, undefined, vertex).toolCall("get_weather", weather).replyToolCalls();
-    await mokksy.gemini(model, undefined, vertex)
+    await on(mokksy, vertex).generateContent().model(model).reply({ toolCall: { name: "get_weather", arguments: weather } });
+    await on(mokksy, vertex).generateContent().model(model)
       .toolResult("get_weather").toolResultContains("sunny").replyText("It is sunny.");
     const chat = at(mokksy.baseUrl).chats.create({ model });
 
@@ -181,12 +180,13 @@ for (const { name, vertex, at } of variants) {
   test(`${name}: structured output, usage, safety and raw parts`, async (mokksy) => {
     // [GEMINI-10, GEMINI-6, GEMINI-8, GEMINI-2]
     const model = newModel();
-    await mokksy.gemini(model, undefined, vertex)
-      .matchEquals("/generationConfig/responseMimeType", "application/json")
-      .usage({ cachedContentTokenCount: 2, thoughtsTokenCount: 12 })
-      .finishReason("SAFETY").safetyRating("HARM_CATEGORY_HARASSMENT", "HIGH")
-      .part({ inlineData: { mimeType: "image/png", data: "AA==" }, thoughtSignature: "c2ln" })
-      .replyText('{"city":"Tallinn"}');
+    await on(mokksy, vertex).generateContent().model(model)
+      .body("/generationConfig/responseMimeType", "application/json")
+      .replyText('{"city":"Tallinn"}', {
+        usage: { cachedContentTokenCount: 2, thoughtsTokenCount: 12 }, finishReason: "SAFETY",
+        safetyRating: { category: "HARM_CATEGORY_HARASSMENT", probability: "HIGH" },
+        part: { inlineData: { mimeType: "image/png", data: "AA==" }, thoughtSignature: "c2ln" },
+      });
 
     const response = await at(mokksy.baseUrl).models.generateContent({
       model, contents: "say hello now", config: { responseMimeType: "application/json" },
@@ -205,8 +205,8 @@ for (const { name, vertex, at } of variants) {
   test(`${name}: a blocked prompt has no candidates, buffered and streamed`, async (mokksy) => {
     // [GEMINI-10, GEMINI-7, GEMINI-2]
     const model = newModel();
-    await mokksy.gemini(model, undefined, vertex).replyBlocked("SAFETY");
-    await mokksy.gemini(model, undefined, vertex).replyBlockedStream("PROHIBITED_CONTENT");
+    await on(mokksy, vertex).generateContent().model(model).reply({ blockReason: "SAFETY" });
+    await on(mokksy, vertex).generateContent().model(model).replyStream([], { blockReason: "PROHIBITED_CONTENT" });
     const gemini = at(mokksy.baseUrl);
 
     const response = await gemini.models.generateContent({ model, contents: "hi" });
@@ -223,7 +223,7 @@ for (const { name, vertex, at } of variants) {
   test(`${name}: countTokens`, async (mokksy) => {
     // [GEMINI-10, GEMINI-2]
     const model = newModel();
-    await mokksy.gemini(model, undefined, vertex).replyTokenCount(1234);
+    await on(mokksy, vertex).countTokens().model(model).reply(1234);
 
     const response = await at(mokksy.baseUrl).models.countTokens({ model, contents: "hi" });
 
@@ -236,7 +236,7 @@ for (const { name, vertex, at } of variants) {
       const model = embedModel();
       const vectors = inputs.map((_, i) => [i, 0.5]);
       const [first, ...rest] = vectors;
-      await mokksy.geminiEmbed(model, undefined, vertex)
+      await on(mokksy, vertex).embedContent().model(model)
         .taskType("RETRIEVAL_QUERY").outputDimensionality(2).inputContains("first")
         .replyEmbeddings(first, ...rest);
 
@@ -253,9 +253,9 @@ for (const { name, vertex, at } of variants) {
   test(`${name}: an embed error beats a reply with the same filters`, async (mokksy) => {
     // [GEMINI-11, GEMINI-2]
     const model = embedModel();
-    const stub = () => mokksy.geminiEmbed(model, undefined, vertex).taskType("RETRIEVAL_QUERY");
+    const stub = () => on(mokksy, vertex).embedContent().model(model).taskType("RETRIEVAL_QUERY");
     await stub().replyEmbeddings([1]);
-    await stub().replyError(400, JSON.stringify({ error: { code: 400, message: "nope", status: "INVALID_ARGUMENT" } }));
+    await stub().replyError(400, { message: "nope" });
 
     await assert.rejects(
       at(mokksy.baseUrl).models.embedContent({ model, contents: ["hi"], config: { taskType: "RETRIEVAL_QUERY" } }),
@@ -267,7 +267,7 @@ for (const { name, vertex, at } of variants) {
 test("one embed stub answers every route with the same conditions", async (mokksy) => {
   // [GEMINI-11, GEMINI-9]
   const model = embedModel();
-  await mokksy.geminiEmbed(model).taskType("RETRIEVAL_QUERY").inputContains("hi").replyEmbeddings([1]);
+  await mokksy.gemini.embedContent().model(model).taskType("RETRIEVAL_QUERY").inputContains("hi").replyEmbeddings([1]);
   const post = async (action: string, body: object) =>
     (await fetch(`${mokksy.baseUrl}/v1/models/${model}:${action}`, { method: "POST", body: JSON.stringify(body),
       headers: { "content-type": "application/json" } })).json();
@@ -283,7 +283,7 @@ test("Vertex AI: a text-embedding model calls predict", async (mokksy) => {
   // [GEMINI-11, GEMINI-9, GEMINI-2]
   const { vertex, at } = variants[1];
   const model = `text-embedding-005-${crypto.randomUUID()}`;
-  await mokksy.geminiEmbed(model, undefined, vertex).taskType("RETRIEVAL_QUERY").outputDimensionality(2)
+  await on(mokksy, vertex).embedContent().model(model).taskType("RETRIEVAL_QUERY").outputDimensionality(2)
     .replyEmbeddings([0, 0.5], [1, 0.5]);
 
   const response = await at(mokksy.baseUrl).models.embedContent({
@@ -298,8 +298,8 @@ test("toolCall replies with a function call, and replyError also fails a stream"
   const gemini = geminiAt(mokksy.baseUrl);
   const caller = `gemini-${crypto.randomUUID()}`;
   const broken = `gemini-${crypto.randomUUID()}`;
-  await mokksy.gemini(caller).toolCall("get_weather", weather, "call-1").replyToolCalls();
-  await mokksy.gemini(broken).replyError(400, JSON.stringify({ error: { code: 400, message: "bad" } }));
+  await mokksy.gemini.generateContent().model(caller).reply({ toolCall: { name: "get_weather", arguments: weather, id: "call-1" } });
+  await mokksy.gemini.generateContent().model(broken).replyError(400, { message: "bad" });
 
   const reply = await gemini.models.generateContent({ model: caller, contents: "hi" });
 
@@ -313,8 +313,8 @@ test("embed inputContains reads the input text, not the request metadata", async
   // [GEMINI-11]
   const gemini = geminiAt(mokksy.baseUrl);
   const model = embedModel();
-  await mokksy.geminiEmbed(model).replyEmbeddings([0]);
-  await mokksy.geminiEmbed(model).inputContains("user").replyEmbeddings([1]);
+  await mokksy.gemini.embedContent().model(model).replyEmbeddings([0]);
+  await mokksy.gemini.embedContent().model(model).inputContains("user").replyEmbeddings([1]);
   const embed = (text: string) =>
     gemini.models.embedContent({ model, contents: [{ role: "user", parts: [{ text }] }] });
 

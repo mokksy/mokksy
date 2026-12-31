@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import OpenAI from "openai";
-import { test } from "./mokksy.ts";
+import { server, test } from "./mokksy.ts";
 
 const openaiAt = (baseUrl: string, timeout?: number) =>
   new OpenAI({ baseURL: `${baseUrl}/v1`, apiKey: "test-key", maxRetries: 0, timeout });
@@ -12,7 +12,7 @@ test("chat completion text and finish reason", async (mokksy) => {
   // [SRV-80]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiChat().model(model).userMessageContains("say hello").replyText("Hello!");
+  await mokksy.openai.chat().model(model).userMessageContains("say hello").replyText("Hello!");
 
   const completion = await openai.chat.completions.create({
     model, messages: [{ role: "user", content: "Please say hello" }],
@@ -27,7 +27,7 @@ test("chat completion tool call", async (mokksy) => {
   // [SRV-80, SRV-85, CLIENT-24]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiChat().model(model).toolCall("get_weather", weather, "call-1").replyToolCalls();
+  await mokksy.openai.chat().model(model).reply({ toolCall: { name: "get_weather", arguments: weather, id: "call-1" } });
 
   const { message, finish_reason } = (await openai.chat.completions.create({ model, messages: userHi })).choices[0];
 
@@ -44,7 +44,7 @@ test("streams text and a usage chunk", async (mokksy) => {
   // [SRV-80, SRV-81, SRV-130]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiChat().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
+  await mokksy.openai.chat().model(model).replyStream(["1", "2", "3"], { chunkDelayMs: 5 });
 
   const { data: stream, response } = await openai.chat.completions.create({
     model, messages: userHi, stream: true, stream_options: { include_usage: true },
@@ -65,8 +65,8 @@ test("streams two tool calls the SDK assembles from deltas", async (mokksy) => {
   // [SRV-80, SRV-85]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiChat().model(model).toolCall("get_weather", weather).toolCall("get_time", { zone: "EET" })
-    .replyStream([]);
+  await mokksy.openai.chat().model(model)
+    .replyStream([], { toolCall: [{ name: "get_weather", arguments: weather }, { name: "get_time", arguments: { zone: "EET" } }] });
 
   const completion = await openai.chat.completions.stream({ model, messages: userHi }).finalChatCompletion();
 
@@ -87,7 +87,7 @@ for (const [status, type, error] of [
     // [SRV-73, CLIENT-23]
     const openai = openaiAt(mokksy.baseUrl);
     const model = newModel();
-    await mokksy.openaiChat().model(model).replyError(status, JSON.stringify({ error: { message: "nope", type } }));
+    await mokksy.openai.chat().model(model).replyError(status, { message: "nope", type });
 
     await assert.rejects(
       openai.chat.completions.create({ model, messages: userHi }),
@@ -101,10 +101,10 @@ test("a 200 reply may carry wrong data, such as malformed tool call arguments", 
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
   const call = { id: "call-1", type: "function", function: { name: "get_weather", arguments: '{"city":' } };
-  await mokksy.openaiChat().model(model).replyError(200, JSON.stringify({
+  await mokksy.post("/v1/chat/completions").body("/model", model).replyJson({
     id: "c", object: "chat.completion", created: 0, model,
     choices: [{ index: 0, finish_reason: "tool_calls", message: { role: "assistant", content: null, tool_calls: [call] } }],
-  }));
+  });
 
   const completion = await openai.chat.completions.create({ model, messages: userHi });
 
@@ -117,24 +117,19 @@ test("a 200 reply may carry wrong data, such as malformed tool call arguments", 
 test("a reply slower than the SDK timeout raises APIConnectionTimeoutError", async (mokksy) => {
   // [SRV-70]
   const model = newModel();
-  const s = mokksy.scope();
-  try {
-    await s.openaiChat().model(model).delay(300).replyText("too late");
+  await mokksy.openai.chat().model(model).replyText("too late", { delayMs: 300 });
 
-    await assert.rejects(
-      openaiAt(s.baseUrl, 50).chat.completions.create({ model, messages: userHi }),
-      OpenAI.APIConnectionTimeoutError,
-    );
-  } finally {
-    await s.reset();
-  }
+  await assert.rejects(
+    openaiAt(mokksy.baseUrl, 50).chat.completions.create({ model, messages: userHi }),
+    OpenAI.APIConnectionTimeoutError,
+  );
 });
 
 test("embeddings (SDK default base64)", async (mokksy) => {
   // [SRV-82]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiEmbeddings().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
+  await mokksy.openai.embeddings().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
 
   const result = await openai.embeddings.create({ model, input: ["quick fox", "lazy fox"] });
 
@@ -145,7 +140,7 @@ test("embeddings as floats", async (mokksy) => {
   // [SRV-82]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiEmbeddings().model(model).replyEmbeddings([0.25, 0.5]);
+  await mokksy.openai.embeddings().model(model).replyEmbeddings([0.25, 0.5]);
 
   const result = await openai.embeddings.create({ model, input: "fox", encoding_format: "float" });
 
@@ -156,8 +151,8 @@ test("rejects invalid embedding vectors at registration", async (mokksy) => {
   // [SRV-82]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await assert.rejects(mokksy.openaiEmbeddings().model(model).replyEmbeddings([NaN]), /finite f32/);
-  await assert.rejects(mokksy.openaiEmbeddings().model(model).replyEmbeddings([1e100]), /finite f32/);
+  await assert.rejects(mokksy.openai.embeddings().model(model).replyEmbeddings([NaN]), /finite f32/);
+  await assert.rejects(mokksy.openai.embeddings().model(model).replyEmbeddings([1e100]), /finite f32/);
   await assert.rejects(mokksy.register({
     method: "POST", path: "/v1/embeddings",
     reply: { kind: "openai.embeddings", embeddings: [1] },
@@ -168,7 +163,8 @@ test("moderation", async (mokksy) => {
   // [SRV-82]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiModeration().model(model).category("violence", 0.9, ["text", "image"]).replyFlagged(true);
+  await mokksy.openai.moderations().model(model)
+    .reply({ flagged: true, category: { name: "violence", score: 0.9, inputTypes: ["text", "image"] } });
 
   const [result] = (await openai.moderations.create({ model, input: "some text" })).results;
 
@@ -182,7 +178,7 @@ test("responses", async (mokksy) => {
   // [SRV-82, SRV-130]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiResponses().model(model).instructionsContains("pirate").inputContains("hello").replyText("Arr!");
+  await mokksy.openai.responses().model(model).instructionsContains("pirate").inputContains("hello").replyText("Arr!");
 
   const response = await openai.responses.create({ model, instructions: "Talk like a pirate", input: "hello" });
 
@@ -195,8 +191,8 @@ test("responses stream and buffered stubs coexist for the same model", async (mo
   // [SRV-79]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiResponses().model(model).inputContains("hello").replyText("Hello!");
-  await mokksy.openaiResponses().model(model).replyStream(["Ar", "r!"]);
+  await mokksy.openai.responses().model(model).inputContains("hello").replyText("Hello!");
+  await mokksy.openai.responses().model(model).replyStream(["Ar", "r!"]);
 
   for (const stream of [undefined, false] as const) {
     const response = await openai.responses.create({ model, input: "hello", stream });
@@ -216,8 +212,9 @@ test("responses tool calls, buffered and streamed", async (mokksy) => {
   // [SRV-79, SRV-85, CLIENT-24]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiResponses().model(model).toolCall("get_weather", weather, "call-1").replyToolCalls();
-  await mokksy.openaiResponses().model(model).toolCall("get_weather", weather, "call-1").replyStream(["Checking"]);
+  const toolCall = { name: "get_weather", arguments: weather, id: "call-1" };
+  await mokksy.openai.responses().model(model).reply({ toolCall });
+  await mokksy.openai.responses().model(model).replyStream(["Checking"], { toolCall });
 
   const buffered = await openai.responses.create({ model, input: "weather?" });
   const streamed = await openai.responses.stream({ model, input: "weather?" }).finalResponse();
@@ -233,12 +230,12 @@ test("responses tool calls, buffered and streamed", async (mokksy) => {
   }
 });
 
-test("scopes keep identical stubs apart", async (mokksy) => {
+test("scopes keep identical stubs apart", async () => {
   // [CLIENT-50, SRV-101, CLIENT-31]
   const model = newModel();
-  const [a, b] = [mokksy.scope(), mokksy.scope()];
-  const stubA = await a.openaiChat().model(model).header("authorization", "Bearer test-key").replyText("A");
-  await b.openaiChat().model(model).replyText("B");
+  const [a, b] = [server.scope(), server.scope()];
+  const stubA = await a.openai.chat().model(model).header("authorization", "Bearer test-key").replyText("A");
+  await b.openai.chat().model(model).replyText("B");
   const ask = async (scope: typeof a) =>
     (await openaiAt(scope.baseUrl).chat.completions.create({ model, messages: userHi })).choices[0].message.content;
 
@@ -255,10 +252,10 @@ test("matches a tool result in chat and responses history", async (mokksy) => {
   // [CLIENT-67]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await mokksy.openaiChat().model(model).replyText("no result");
-  await mokksy.openaiChat().model(model).toolResultContains("sunny").replyText("It is sunny.");
-  await mokksy.openaiResponses().model(model).replyText("no result");
-  await mokksy.openaiResponses().model(model).toolResultContains("sunny").replyText("It is sunny.");
+  await mokksy.openai.chat().model(model).replyText("no result");
+  await mokksy.openai.chat().model(model).toolResultContains("sunny").replyText("It is sunny.");
+  await mokksy.openai.responses().model(model).replyText("no result");
+  await mokksy.openai.responses().model(model).toolResultContains("sunny").replyText("It is sunny.");
 
   const plain = await openai.chat.completions.create({ model, messages: [{ role: "user", content: "sunny?" }] });
   const chat = await openai.chat.completions.create({

@@ -1,30 +1,36 @@
-import { RegisteredStub, type StubAdmin } from "./stub.ts";
+import { RegisteredStub, unfinished, type StubAdmin } from "./stub.ts";
 import { AssertionError } from "node:assert";
 import { describeMisses, RecordedRequest, type WireJournalEntry } from "./journal.ts";
 import { DEFAULT_AWAIT, EventQuery, pause, requireDuration, toEvent, within, type Event, type WireEvent } from "./events.ts";
 import { A2AStub } from "./a2a.ts";
-import { AnthropicMessagesStub, anthropicMessagesWire } from "./anthropic.ts";
-import { ChatStub } from "./chat.ts";
-import { GeminiEmbedStub, geminiPath, GeminiStub, type GeminiVertex } from "./gemini.ts";
+import { anthropic } from "./anthropic.ts";
+import { Gemini } from "./gemini.ts";
+import { HttpStub } from "./http.ts";
 import { McpStub } from "./mcp.ts";
-import { OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub } from "./ollama.ts";
-import { EmbeddingsStub, ModerationStub, OpenAIChatStub, openaiChatWire, ResponsesStub } from "./openai.ts";
+import { ollama } from "./ollama.ts";
+import { openai } from "./openai.ts";
 import { MokksyServer } from "./server.ts";
 import { LiveStream, StreamStub } from "./streams.ts";
-import { WebSocketConnection, WebSocketMessageStub, WebSocketStub } from "./websockets.ts";
+import { WebSocketConnection, WebSocketStub } from "./websockets.ts";
 import type { JsonValue } from "./journal.ts";
 
-/** `MokksyClient` or a subclass with the same constructor; its factories return instances of the class they are called on. */
-export interface ClientClass<T extends MokksyClient> {
+/** `Mokksy` or a subclass with the same constructor; its factories return instances of the class they are called on. */
+export interface ClientClass<T extends Mokksy> {
   new (baseUrl: string, scope?: string): T;
   defaultBinary(): string | undefined;
 }
 
 /**
+ * A view of a server with stubs and a request journal of its own, from `scope()`; a `Mokksy` can be used wherever one
+ * is expected.
+ */
+export type MokksyScope = Omit<Mokksy, "scope">;
+
+/**
  * Registers stubs and reads the request journal of a running `mokksy`. A subclass may add builders for the kinds of
  * its own server; it must keep this constructor.
  */
-export class MokksyClient implements StubAdmin {
+export class Mokksy implements StubAdmin {
   /** Where to point the SDK under test. */
   readonly baseUrl: string;
   #root: string;
@@ -39,14 +45,16 @@ export class MokksyClient implements StubAdmin {
     while (end > 0 && baseUrl[end - 1] === "/") end--; // linear, unlike /\/+$/ (CodeQL js/polynomial-redos)
     this.#root = baseUrl.slice(0, end);
     this.#scope = scope;
+    if (scope) unfinished.set(this, new Map());
     this.baseUrl = scope ? `${this.#root}/__scope/${scope}` : this.#root;
   }
 
   /**
    * A private view of the same server: its stubs answer only requests sent to its `baseUrl`, and its request
-   * log, verifications and `reset` cover only those. `close` it when done.
+   * log, verifications and `reset` cover only those. `close` it when done: it fails if a stub builder of this scope
+   * was neither extended nor answered.
    */
-  scope(): this {
+  scope(): Omit<this, "scope"> {
     const scope = crypto.randomUUID();
     const client = new (this.constructor as new (baseUrl: string, scope: string) => this)(this.#root, scope);
     if (client.#root !== this.#root || client.#scope !== scope || client.baseUrl !== `${this.#root}/__scope/${scope}`) {
@@ -59,11 +67,11 @@ export class MokksyClient implements StubAdmin {
   static defaultBinary(): string | undefined { return undefined; }
 
   /** Like the constructor, but fails right away if nothing is listening. */
-  static connect<T extends MokksyClient>(this: ClientClass<T>, baseUrl: string): Promise<T> {
-    return MokksyClient.#connect(this, baseUrl);
+  static connect<T extends Mokksy>(this: ClientClass<T>, baseUrl: string): Promise<T> {
+    return Mokksy.#connect(this, baseUrl);
   }
 
-  static async #connect<T extends MokksyClient>(type: ClientClass<T>, baseUrl: string): Promise<T> {
+  static async #connect<T extends Mokksy>(type: ClientClass<T>, baseUrl: string): Promise<T> {
     const client = new type(baseUrl);
     const health = await fetch(`${client.baseUrl}/__mokksy/health`, { signal: AbortSignal.timeout(5000) })
       .catch((cause) => {
@@ -73,16 +81,13 @@ export class MokksyClient implements StubAdmin {
     return client;
   }
 
-  /** Connects to the configured URL, or starts a local server. Explicit settings override the environment. */
-  static open<T extends MokksyClient>(this: ClientClass<T>, options: { url?: string; binary?: string } = {}): Promise<T> {
-    return MokksyClient.#open(this, options);
+  /** Starts a local server: the `binary` given, `MOKKSY_BIN`, `defaultBinary()`, the bundled one or `mokksy` on `PATH`. */
+  static start<T extends Mokksy>(this: ClientClass<T>, options: { binary?: string } = {}): Promise<T> {
+    return Mokksy.#start(this, options.binary);
   }
 
-  static async #open<T extends MokksyClient>(type: ClientClass<T>, options: { url?: string; binary?: string }): Promise<T> {
-    // [CLIENT-12]
-    const url = options.url ?? process.env.MOKKSY_URL;
-    if (url !== undefined) return MokksyClient.#connect(type, url);
-    const server = await MokksyServer.start(options.binary ?? process.env.MOKKSY_BIN ?? type.defaultBinary());
+  static async #start<T extends Mokksy>(type: ClientClass<T>, binary?: string): Promise<T> {
+    const server = await MokksyServer.start(binary ?? process.env.MOKKSY_BIN ?? type.defaultBinary());
     try {
       const client = new type(server.baseUrl);
       client.#ownedServer = server;
@@ -93,38 +98,49 @@ export class MokksyClient implements StubAdmin {
     }
   }
 
-  static #shared = new Map<ClientClass<MokksyClient>, Promise<MokksyClient>>();
-  static #sharedOwners = new Map<ClientClass<MokksyClient>, MokksyClient>();
+  /** Connects to the configured URL, or starts a local server. Explicit settings override the environment. */
+  static open<T extends Mokksy>(this: ClientClass<T>, options: { url?: string; binary?: string } = {}): Promise<T> {
+    return Mokksy.#open(this, options);
+  }
+
+  static async #open<T extends Mokksy>(type: ClientClass<T>, options: { url?: string; binary?: string }): Promise<T> {
+    // [CLIENT-12]
+    const url = options.url ?? process.env.MOKKSY_URL;
+    return url !== undefined ? Mokksy.#connect(type, url) : Mokksy.#start(type, options.binary);
+  }
+
+  static #shared = new Map<ClientClass<Mokksy>, Promise<Mokksy>>();
+  static #sharedOwners = new Map<ClientClass<Mokksy>, Mokksy>();
   static #exitHook = false;
 
   /**
    * The one server of this process and class, started by `open` on first use and shared by every caller. It stops on
    * `stopShared()` or when the process exits. The returned client's `close()` leaves the server running.
    */
-  static async shared<T extends MokksyClient>(this: ClientClass<T>, options: { url?: string; binary?: string } = {}): Promise<T> {
-    let shared = MokksyClient.#shared.get(this);
+  static async shared<T extends Mokksy>(this: ClientClass<T>, options: { url?: string; binary?: string } = {}): Promise<T> {
+    let shared = Mokksy.#shared.get(this);
     if (shared === undefined) {
       // Reserve the shared startup before invoking subclass code.
-      const starting: Promise<MokksyClient> = Promise.resolve().then(() => MokksyClient.#open(this, options)).then(
+      const starting: Promise<Mokksy> = Promise.resolve().then(() => Mokksy.#open(this, options)).then(
         (owner) => {
           owner.#ownedServer?.unref();
           return owner;
         },
         (error) => {
-          if (MokksyClient.#shared.get(this) === starting) MokksyClient.#shared.delete(this);
+          if (Mokksy.#shared.get(this) === starting) Mokksy.#shared.delete(this);
           throw error;
         },
       );
       shared = starting;
-      MokksyClient.#shared.set(this, starting);
-      if (!MokksyClient.#exitHook) {
-        MokksyClient.#exitHook = true;
+      Mokksy.#shared.set(this, starting);
+      if (!Mokksy.#exitHook) {
+        Mokksy.#exitHook = true;
         // sync: only a kill can run in an exit handler
-        process.once("exit", () => MokksyClient.#sharedOwners.forEach((owner) => void owner.#closeOwnedServer()));
+        process.once("exit", () => Mokksy.#sharedOwners.forEach((owner) => void owner.#closeOwnedServer()));
       }
       starting.then(
         (owner) => {
-          if (MokksyClient.#shared.get(this) === starting) MokksyClient.#sharedOwners.set(this, owner);
+          if (Mokksy.#shared.get(this) === starting) Mokksy.#sharedOwners.set(this, owner);
         },
         () => undefined,
       );
@@ -134,10 +150,10 @@ export class MokksyClient implements StubAdmin {
 
   /** Stops the server of this class's `shared()`, if it was started; the next `shared()` starts a new one. */
   static async stopShared(): Promise<void> {
-    const type = typeof this === "function" ? this : MokksyClient;
-    const owner = MokksyClient.#shared.get(type);
-    MokksyClient.#shared.delete(type);
-    MokksyClient.#sharedOwners.delete(type);
+    const type = typeof this === "function" ? this : Mokksy;
+    const owner = Mokksy.#shared.get(type);
+    Mokksy.#shared.delete(type);
+    Mokksy.#sharedOwners.delete(type);
     const client = await owner?.catch(() => undefined);
     await (client && client.#closeOwnedServer());
   }
@@ -146,12 +162,18 @@ export class MokksyClient implements StubAdmin {
    * On a scope, removes its stubs and requests. On a client returned by `open`, stops the server it started and
    * resolves once that process has exited, killing it forcibly after 5 s. Does nothing on a connected or shared client. `await using` calls it.
    * Closing again does nothing, so stubs registered through an already closed scope are not removed; use `reset`.
+   * A scope with an unfinished stub builder is reset first, then this rejects, naming where the builder was created.
    */
   async close(): Promise<void> {
     if (this.#closed) return;
     if (this.#scope) await this.reset();
     else await this.#closeOwnedServer();
     this.#closed = true;
+    const open = unfinished.get(this);
+    if (open?.size) {
+      const lines = [...open.values()].map((created) => `\n  ${callSite(created)}`);
+      throw new Error(`Unfinished stub: a builder was neither extended nor answered, created${lines.join("")}`);
+    }
   }
 
   // kills before its first await, as the process exit hook needs
@@ -163,37 +185,23 @@ export class MokksyClient implements StubAdmin {
     return this.close();
   }
 
-  openaiChat(): OpenAIChatStub {
-    return new OpenAIChatStub(this, "/v1/chat/completions", openaiChatWire);
-  }
+  /** OpenAI stubs: `openai.chat()`, `responses()`, `embeddings()` and `moderations()`. */
+  get openai() { return openai(this); }
+  /** Anthropic stubs: `anthropic.messages()`. */
+  get anthropic() { return anthropic(this); }
+  /** Ollama stubs: `ollama.chat()`, `generate()` and `embed()`. */
+  get ollama() { return ollama(this); }
+  /** Gemini stubs: `gemini.generateContent()`, `embedContent()`, `countTokens()` and `vertex(project, location)`. */
+  get gemini(): Gemini { return new Gemini(this); }
 
-  openaiResponses(): ResponsesStub { return new ResponsesStub(this, "/v1/responses"); }
-  openaiEmbeddings(): EmbeddingsStub { return new EmbeddingsStub(this, "/v1/embeddings"); }
-  openaiModeration(): ModerationStub { return new ModerationStub(this, "/v1/moderations"); }
-
-  anthropicMessages(): AnthropicMessagesStub {
-    return new AnthropicMessagesStub(this, "/v1/messages", anthropicMessagesWire);
-  }
-
-  /** Ollama `/api/chat`: `replyText` answers `stream: false` (the SDK default); `replyStream` answers `stream: true` or omitted. */
-  ollamaChat(): OllamaChatStub { return new OllamaChatStub(this, "/api/chat", "ollama.chat"); }
-  /** Ollama `/api/generate`. */
-  ollamaGenerate(): OllamaGenerateStub { return new OllamaGenerateStub(this, "/api/generate", "ollama.generate"); }
-  /** Ollama `/api/embed`. */
-  ollamaEmbed(): OllamaEmbedStub { return new OllamaEmbedStub(this, "/api/embed"); }
-
-  /**
-   * Gemini stubs for `model`: the Developer API, or Vertex AI when `vertex` is given.
-   * `apiVersion` is the SDK's, `v1` by default, or `v1beta1` on Vertex AI.
-   */
-  gemini(model: string, apiVersion?: string, vertex?: GeminiVertex): GeminiStub {
-    return new GeminiStub(this, geminiPath(model, apiVersion, vertex), model);
-  }
-
-  /** Gemini embedding stubs; the arguments are those of `gemini`. */
-  geminiEmbed(model: string, apiVersion?: string, vertex?: GeminiVertex): GeminiEmbedStub {
-    return new GeminiEmbedStub(this, geminiPath(model, apiVersion, vertex));
-  }
+  /** HTTP stubs: the verb and the exact path, without the query string. */
+  get(path: string): HttpStub { return new HttpStub(this, path, "GET"); }
+  post(path: string): HttpStub { return new HttpStub(this, path, "POST"); }
+  put(path: string): HttpStub { return new HttpStub(this, path, "PUT"); }
+  patch(path: string): HttpStub { return new HttpStub(this, path, "PATCH"); }
+  delete(path: string): HttpStub { return new HttpStub(this, path, "DELETE"); }
+  head(path: string): HttpStub { return new HttpStub(this, path, "HEAD"); }
+  options(path: string): HttpStub { return new HttpStub(this, path, "OPTIONS"); }
 
   /** MCP stubs (stateless JSON-RPC; the request `id` is echoed). */
   mcp(path = "/mcp"): McpStub {
@@ -203,11 +211,12 @@ export class MokksyClient implements StubAdmin {
   /** A streaming stub for any POST endpoint. */
   stream(path: string): StreamStub { return new StreamStub(this, path); }
 
-  /** A WebSocket endpoint, e.g. `webSocket("/realtime").onOpen(script).replyWebSocket()`. */
+  /**
+   * A WebSocket endpoint: `webSocket(path).onOpen().reply(script)` and `webSocket(path).onMessage().reply(script)`.
+   *
+   * @experimental
+   */
   webSocket(path: string): WebSocketStub { return new WebSocketStub(this, path); }
-
-  /** A reply to the messages of WebSockets on `path`, e.g. `webSocketMessage(path).replyMessages(script)`. */
-  webSocketMessage(path: string): WebSocketMessageStub { return new WebSocketMessageStub(this, path); }
 
   /** Waits up to `timeout` milliseconds for a client to open a live stream on `path`. */
   async awaitLiveStream(path: string, timeout: number): Promise<LiveStream> {
@@ -549,6 +558,14 @@ export class MokksyClient implements StubAdmin {
       signal,
     });
   }
+}
+
+const LIBRARY = new URL(".", import.meta.url).href;
+
+/** The first frame of the stack outside this library: where the test created the builder. */
+function callSite({ stack = "" }: Error): string {
+  const frames = stack.split("\n").filter((line) => /^\s+at /.test(line));
+  return (frames.find((line) => !line.includes(LIBRARY) && !line.includes("node:")) ?? frames[0] ?? "at unknown").trim();
 }
 
 function eventLines(events: readonly Event[]): string {

@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "once": true,
+  "priority": 1,
+  "match": [
+    {"path": "/model", "equals": "gpt-4o"},
+    {"path": "/messages/[role=user]/content", "contains": "Tallinn"},
+    {"path": "method", "equals": "POST"}
+  ],
+  "reply": {"kind": "openai.error", "status": 429, "message": "Slow down", "headers": {"retry-after": "1"}}
+}

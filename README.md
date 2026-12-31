@@ -94,16 +94,15 @@ MokksyServer.start().use { mokksy -> // JVM; in common code, MokksyServer.connec
 **TypeScript**
 
 ```ts
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy } from "@mokksy/mokksy";
 
-const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
-await mokksy.openaiChat()
+const mokksy = await Mokksy.start();
+await mokksy.openai.chat()
   .model("gpt-6-luna")
   .userMessageContains("hello")
   .replyText("Hi there");
-// point the OpenAI SDK at server.baseUrl + "/v1"
-await server.close();
+// point the OpenAI SDK at mokksy.baseUrl + "/v1"
+await mokksy.close();
 ```
 
 **Python**

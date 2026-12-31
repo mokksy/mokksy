@@ -1,13 +1,13 @@
-import type { MokksyClient } from "@mokksy/mokksy";
+import type { MokksyScope } from "@mokksy/mokksy";
 import assert from "node:assert/strict";
-import { ClientFactory } from "@a2a-js/sdk/client";
+import { ClientFactory, type Client } from "@a2a-js/sdk/client";
 import { Role, TaskState } from "@a2a-js/sdk";
 import { TaskNotFoundError } from "@a2a-js/sdk/errors";
 import { test } from "./mokksy.ts";
 
 // The SDK rejects a reply or event whose JSON-RPC id differs from its request's, so a parsed result proves the id echo.
 // Stubs are immutable on a shared server, so each test serves its own agent card and endpoint.
-async function connect(mokksy: MokksyClient, binding = "JSONRPC", capabilities = {}) {
+async function connect(mokksy: MokksyScope, binding = "JSONRPC", capabilities = {}) {
   const prefix = `/a2a-${crypto.randomUUID()}`;
   await mokksy.agentCard({
     name: "Joker", description: "tells jokes", version: "1.0.0",
@@ -19,7 +19,7 @@ async function connect(mokksy: MokksyClient, binding = "JSONRPC", capabilities =
 }
 
 // SDK inputs use ts-proto oneofs; stubs are the wire's proto-JSON.
-const userHi = { message: { messageId: "m-1", role: Role.ROLE_USER, parts: [{ content: { $case: "text" as const, value: "hi" } }] } };
+const userHi = { message: { messageId: "m-1", role: Role.ROLE_USER, parts: [{ content: { $case: "text" as const, value: "hi" } }] } } as Parameters<Client["sendMessage"]>[0];
 const statusUpdate = (state: string) => ({ statusUpdate: { taskId: "t-1", contextId: "c-1", status: { state } } });
 const streamEvents = [
   { task: { id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_SUBMITTED" } } },
@@ -63,13 +63,13 @@ test("sendMessage returns a completed task with an artifact", async (mokksy) => 
 test("getTask and cancelTask return the stubbed task", async (mokksy) => {
   // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
-  await a2a().method("GetTask").matchEquals("/params/id", "t-1")
+  await a2a().method("GetTask").body("/params/id", "t-1")
     .replyResult({ id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_WORKING" } });
-  await a2a().method("CancelTask").matchEquals("/params/id", "t-1")
+  await a2a().method("CancelTask").body("/params/id", "t-1")
     .replyResult({ id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_CANCELED" } });
 
-  const working = await client.getTask({ id: "t-1" });
-  const canceled = await client.cancelTask({ id: "t-1" });
+  const working = await client.getTask({ id: "t-1" } as Parameters<Client["getTask"]>[0]);
+  const canceled = await client.cancelTask({ id: "t-1" } as Parameters<Client["cancelTask"]>[0]);
 
   assert.equal(working.id, "t-1");
   assert.equal(working.status?.state, TaskState.TASK_STATE_WORKING);
@@ -106,10 +106,10 @@ test("sendMessageStream yields the events, then rejects with the stream error", 
   const { client, a2a } = await connect(mokksy);
   await a2a().method("SendStreamingMessage").replyEventsThenError(streamEvents.slice(0, 2), -32001, "Task vanished");
 
-  const events = [];
+  const events: { payload?: { $case: string } }[] = [];
   await assert.rejects(
     async () => { for await (const event of client.sendMessageStream(userHi)) events.push(event); },
-    (e) => e.cause instanceof TaskNotFoundError && e.cause.message.includes("Task vanished"),
+    (e: any) => e.cause instanceof TaskNotFoundError && e.cause.message.includes("Task vanished"),
   );
   assert.deepEqual(events.map((e) => e.payload?.$case), ["task", "statusUpdate"]);
 });
@@ -120,7 +120,7 @@ test("a JSON-RPC error rejects with TaskNotFoundError", async (mokksy) => {
   await a2a().method("GetTask").replyRpcError(-32001, "Task not found");
 
   await assert.rejects(
-    client.getTask({ id: "missing" }),
+    client.getTask({ id: "missing" } as Parameters<Client["getTask"]>[0]),
     (e) => e instanceof TaskNotFoundError && e.message.includes("Task not found"),
   );
 });
@@ -129,8 +129,8 @@ test("a push notification config is created and read back", async (mokksy) => {
   // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   const config = { taskId: "t-1", id: "cfg-1", url: "https://example.com/hook", token: "secret" };
-  await a2a().method("CreateTaskPushNotificationConfig").matchEquals("/params/taskId", "t-1").replyResult(config);
-  await a2a().method("GetTaskPushNotificationConfig").matchEquals("/params/id", "cfg-1").replyResult(config);
+  await a2a().method("CreateTaskPushNotificationConfig").body("/params/taskId", "t-1").replyResult(config);
+  await a2a().method("GetTaskPushNotificationConfig").body("/params/id", "cfg-1").replyResult(config);
 
   const created = await client.createTaskPushNotificationConfig({ ...config, tenant: "", authentication: undefined });
   const fetched = await client.getTaskPushNotificationConfig({ taskId: "t-1", id: "cfg-1", tenant: "" });
@@ -142,7 +142,7 @@ test("a push notification config is created and read back", async (mokksy) => {
 test("resubscribeTask streams the stubbed task events", async (mokksy) => {
   // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
-  await a2a().method("SubscribeToTask").matchEquals("/params/id", "t-1").replyEvents(streamEvents);
+  await a2a().method("SubscribeToTask").body("/params/id", "t-1").replyEvents(streamEvents);
 
   const events = [];
   for await (const event of client.resubscribeTask({ tenant: "", id: "t-1" })) events.push(event);
@@ -156,7 +156,7 @@ test("resubscribeTask streams the stubbed task events", async (mokksy) => {
 test("listTasks returns the stubbed page", async (mokksy) => {
   // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
-  await a2a().method("ListTasks").matchEquals("/params/contextId", "c-1").replyResult({
+  await a2a().method("ListTasks").body("/params/contextId", "c-1").replyResult({
     tasks: [
       { id: "t-1", contextId: "c-1", status: { state: "TASK_STATE_WORKING" } },
       { id: "t-2", contextId: "c-1", status: { state: "TASK_STATE_COMPLETED" } },
@@ -178,10 +178,10 @@ test("a push notification config is listed, then deleted", async (mokksy) => {
   // [SRV-88, CLIENT-20]
   const { client, a2a } = await connect(mokksy);
   const config = { taskId: "t-1", id: "cfg-1", url: "https://example.com/hook", token: "secret" };
-  await a2a().method("ListTaskPushNotificationConfigs").matchEquals("/params/taskId", "t-1")
+  await a2a().method("ListTaskPushNotificationConfigs").body("/params/taskId", "t-1")
     .replyResult({ configs: [config], nextPageToken: "" });
   const deleteStub = await a2a().method("DeleteTaskPushNotificationConfig")
-    .matchEquals("/params/taskId", "t-1").matchEquals("/params/id", "cfg-1").replyResult({});
+    .body("/params/taskId", "t-1").body("/params/id", "cfg-1").replyResult({});
 
   const listed = await client.listTaskPushNotificationConfig({ tenant: "", taskId: "t-1", pageSize: 0, pageToken: "" });
   await client.deleteTaskPushNotificationConfig({ tenant: "", taskId: "t-1", id: "cfg-1" });

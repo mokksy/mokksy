@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "match": [
+    {"path": "/model", "equals": "gpt-4o"},
+    {"path": "/messages/[role=user]/content", "contains": "weather"},
+    {"path": "/stream", "equalsOrMissing": false}
+  ],
+  "reply": {"kind": "openai.chat", "toolCalls": [{"name": "get_weather", "arguments": {"city": "Tallinn"}}]}
+}

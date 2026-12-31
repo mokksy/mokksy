@@ -10,7 +10,7 @@ test("chat text", async (mokksy) => {
   // [SRV-86, SRV-130]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaChat().model(model).userMessageContains("say hello").replyText("Hello there!");
+  await mokksy.ollama.chat().model(model).userMessageContains("say hello").replyText("Hello there!");
 
   const response = await ollama.chat({
     model, messages: [{ role: "user", content: "Please say hello" }], stream: false,
@@ -27,7 +27,7 @@ test("chat streams NDJSON ending in done", async (mokksy) => {
   // [SRV-86]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaChat().model(model).delayBetweenChunks(5).replyStream(["1", "2", "3"]);
+  await mokksy.ollama.chat().model(model).replyStream(["1", "2", "3"], { chunkDelayMs: 5 });
 
   const parts = [];
   for await (const part of await ollama.chat({ model, messages: userHi, stream: true })) parts.push(part);
@@ -41,9 +41,9 @@ test("overlapping stubs serve their own stream modes", async (mokksy) => {
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
   const options = { temperature: 0.5 };
-  await mokksy.ollamaChat().model(model).userMessageContains("hi").temperature(options.temperature)
+  await mokksy.ollama.chat().model(model).userMessageContains("hi").temperature(options.temperature)
     .replyStream(["par", "ts"]);
-  await mokksy.ollamaChat().model(model).replyText("whole");
+  await mokksy.ollama.chat().model(model).replyText("whole");
 
   const whole = await ollama.chat({ model, messages: userHi, stream: false, options });
   let streamed = "";
@@ -68,7 +68,7 @@ test("chat native tool call", async (mokksy) => {
   // [SRV-86, CLIENT-24]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaChat().model(model).toolCall("get_weather", weather).replyToolCalls();
+  await mokksy.ollama.chat().model(model).reply({ toolCall: { name: "get_weather", arguments: weather } });
 
   const { message } = await ollama.chat({ model, messages: userHi, stream: false });
 
@@ -81,7 +81,7 @@ test("chat streamed tool call arrives before the final line", async (mokksy) => 
   // [SRV-86]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaChat().model(model).toolCall("get_weather", weather).replyStream([]);
+  await mokksy.ollama.chat().model(model).replyStream([], { toolCall: { name: "get_weather", arguments: weather } });
 
   const parts = [];
   for await (const part of await ollama.chat({ model, messages: userHi, stream: true })) parts.push(part);
@@ -97,7 +97,7 @@ test("generate text", async (mokksy) => {
   // [SRV-86]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaGenerate().model(model).promptContains("sky").replyText("Blue");
+  await mokksy.ollama.generate().model(model).promptContains("sky").replyText("Blue");
 
   const response = await ollama.generate({ model, prompt: "Why is the sky blue?", stream: false });
 
@@ -109,7 +109,7 @@ test("generate streams NDJSON ending in done", async (mokksy) => {
   // [SRV-86]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaGenerate().model(model).delayBetweenChunks(5).replyStream(["a", "b"]);
+  await mokksy.ollama.generate().model(model).replyStream(["a", "b"], { chunkDelayMs: 5 });
 
   const parts = [];
   for await (const part of await ollama.generate({ model, prompt: "x", stream: true })) parts.push(part);
@@ -122,7 +122,7 @@ test("embed", async (mokksy) => {
   // [SRV-86]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaEmbed().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
+  await mokksy.ollama.embed().model(model).inputContains("fox").replyEmbeddings([0.25, 0.5], [0.75, 1]);
 
   const result = await ollama.embed({ model, input: ["quick fox", "lazy fox"] });
 
@@ -134,7 +134,7 @@ for (const status of [404, 500]) {
     // [SRV-73, CLIENT-23]
     const ollama = new Ollama({ host: mokksy.baseUrl });
     const model = newModel();
-    await mokksy.ollamaChat().model(model).replyError(status, '{"error":"model not found"}');
+    await mokksy.ollama.chat().model(model).replyError(status, { message: "model not found" });
 
     await assert.rejects(ollama.chat({ model, messages: userHi, stream: false }),
       { name: "ResponseError", status_code: status, message: "model not found" });
@@ -144,28 +144,23 @@ for (const status of [404, 500]) {
 test("a reply slower than the client timeout raises TimeoutError", async (mokksy) => {
   // [SRV-70]
   const model = newModel();
-  const s = mokksy.scope();
-  try {
-    await s.ollamaChat().model(model).delay(300).replyText("too late");
-    const impatient = new Ollama({
-      host: s.baseUrl,
-      fetch: (u, init) => fetch(u, {
-        ...init, signal: AbortSignal.any([init?.signal, AbortSignal.timeout(100)].filter(Boolean) as AbortSignal[]),
-      }),
-    });
+  await mokksy.ollama.chat().model(model).replyText("too late", { delayMs: 300 });
+  const impatient = new Ollama({
+    host: mokksy.baseUrl,
+    fetch: (u, init) => fetch(u, {
+      ...init, signal: AbortSignal.any([init?.signal, AbortSignal.timeout(100)].filter(Boolean) as AbortSignal[]),
+    }),
+  });
 
-    await assert.rejects(impatient.chat({ model, messages: userHi, stream: false }), { name: "TimeoutError" });
-  } finally {
-    await s.reset();
-  }
+  await assert.rejects(impatient.chat({ model, messages: userHi, stream: false }), { name: "TimeoutError" });
 });
 
 test("matches a tool result by name and content", async (mokksy) => {
   // [CLIENT-67]
   const ollama = new Ollama({ host: mokksy.baseUrl });
   const model = newModel();
-  await mokksy.ollamaChat().model(model).replyText("no result");
-  await mokksy.ollamaChat().model(model).toolResult("get_weather").toolResultContains("sunny").replyText("It is sunny.");
+  await mokksy.ollama.chat().model(model).replyText("no result");
+  await mokksy.ollama.chat().model(model).toolResult("get_weather").toolResultContains("sunny").replyText("It is sunny.");
 
   const ask = async (tool_name: string) => (await ollama.chat({
     model, stream: false, messages: [...userHi, { role: "tool", tool_name, content: "sunny" }],

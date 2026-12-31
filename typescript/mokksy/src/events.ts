@@ -1,5 +1,6 @@
 import { AssertionError } from "node:assert";
 import { RecordedRequest, type JsonValue, type WireJournalEntry } from "./journal.ts";
+import { matcher, type Match } from "./match.ts";
 
 /** How long, in milliseconds, a waiting check without an explicit timeout waits. */
 export const DEFAULT_AWAIT = 5_000;
@@ -74,7 +75,7 @@ export class Event {
   readonly bodyDropped: string | null;
   protected readonly data: RecordedRequest;
 
-  /** @internal Built by {@link MokksyClient} from the server's answer. */
+  /** @internal Built by {@link Mokksy} from the server's answer. */
   constructor(wire: WireEvent) {
     this.data = new RecordedRequest(wire);
     this.seq = wire.seq;
@@ -186,7 +187,7 @@ type Criteria = {
  * `E` is the type of the events the query returns.
  *
  * ```ts
- * const paid = EventQuery.request("/payments").matchEquals("/status", "paid");
+ * const paid = EventQuery.request("/payments").body("/status", "paid");
  * await mokksy.awaitEvent(paid);
  * ```
  */
@@ -236,12 +237,8 @@ export class EventQuery<E extends Event = Event> {
   after(event: Event): EventQuery<E> { return this.afterPosition(event.seq); }
   /** @internal */
   afterPosition(seq: number): EventQuery<E> { return this.#with({ afterSeq: seq }); }
-  /** Requires the body value at `path`, a JSON pointer as on a stub, to equal `equals`. */
-  matchEquals(path: string, equals: unknown): EventQuery<E> { return this.#match({ path, equals }); }
-  /** Requires the (stringified) body value at `path` to contain `contains`. */
-  matchContains(path: string, contains: string): EventQuery<E> { return this.#match({ path, contains }); }
-  /** Requires the body number at `path` to be within 1e-6 of `near`. */
-  matchNear(path: string, near: number): EventQuery<E> { return this.#match({ path, near }); }
+  /** Requires the value at `pointer` of the request to equal a plain value or meet a {@link Match}, as on a stub. */
+  body(pointer: string, expected: JsonValue | Match): EventQuery<E> { return this.#match(matcher(pointer, expected)); }
 
   /**
    * Requires the event to pass `condition`, for what the matchers cannot express. It runs in the test process, so the
@@ -295,15 +292,12 @@ export class EventQuery<E extends Event = Event> {
       + (conditions.length === 0 ? "" : " with a custom condition");
   }
 
-  #match(matcher: object): EventQuery<E> {
-    // a copy, as it will be sent: the caller may change its value later
-    return this.#with({ match: [...this.#criteria.match, JSON.parse(JSON.stringify(matcher)) as object] });
-  }
+  #match(matcher: object): EventQuery<E> { return this.#with({ match: [...this.#criteria.match, matcher] }); }
   #with(change: Partial<Criteria>): EventQuery<E> { return new EventQuery<E>({ ...this.#criteria, ...change }); }
 }
 
-export function requireDuration(ms: number): void {
-  if (!Number.isFinite(ms) || ms < 0) throw new RangeError("timeout must be a non-negative finite number");
+export function requireDuration(ms: number, name = "timeout"): void {
+  if (!Number.isFinite(ms) || ms < 0) throw new RangeError(`${name} must be a non-negative finite number`);
 }
 
 /**

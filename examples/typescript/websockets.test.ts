@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { MokksyClient, MokksyServer, StreamScript } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer, StreamScript, type MokksyScope } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const root = new MokksyClient(server.baseUrl);
-let mokksy: MokksyClient;
+const root = new Mokksy(server.baseUrl);
+let mokksy: MokksyScope;
 
 beforeEach(() => {
   mokksy = root.scope();
@@ -36,26 +36,24 @@ async function connect(path: string) {
 test("reply", async () => {
   // [CLIENT-84, CLIENT-87]
 // snips-start: ts_websocket_reply
-await mokksy.webSocket("/chat")
-  .onOpen(new StreamScript().chunk({ type: "ready" }))
-  .replyWebSocket();
-const pings = await mokksy.webSocketMessage("/chat")
-  .matchEquals("/type", "ping")
-  .replyMessages(new StreamScript().chunk({ type: "pong" }));
+await mokksy.webSocket("/chat").onOpen().reply(new StreamScript().send({ type: "ready" }));
+const pings = await mokksy.webSocket("/chat").onMessage()
+  .body("/type", "ping")
+  .reply(new StreamScript().send({ type: "pong" }));
 
 const socket = await connect("/chat"); // your code
 assert.equal(await socket.next(), '{"type":"ready"}');
 socket.send('{"type":"ping"}');
 assert.equal(await socket.next(), '{"type":"pong"}');
 
-await pings.verify({ times: 1 });
+await pings.verify(1);
 await mokksy.verifyNoUnexpectedMessages();
 // snips-end: ts_websocket_reply
 });
 
 test("drive", async () => {
   // [CLIENT-85]
-await mokksy.webSocket("/feed").replyWebSocket();
+await mokksy.webSocket("/feed").onOpen().reply(new StreamScript());
 const socket = await connect("/feed");
 socket.send('{"type":"subscribe","topic":"prices"}');
 

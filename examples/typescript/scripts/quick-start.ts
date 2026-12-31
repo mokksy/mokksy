@@ -1,9 +1,9 @@
 // snips-start: ts_quickstart
 import assert from "node:assert/strict";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 
 await mokksy.register({
   method: "GET",

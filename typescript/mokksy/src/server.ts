@@ -18,7 +18,7 @@ function abort(child: ChildProcess): void {
   child.stdout?.destroy();
 }
 
-/** A local `mokksy` process. Use `MokksyClient` to register stubs on it. */
+/** A local `mokksy` process. Use `Mokksy` to register stubs on it. */
 export class MokksyServer {
   readonly baseUrl: string;
   #process: ChildProcess;

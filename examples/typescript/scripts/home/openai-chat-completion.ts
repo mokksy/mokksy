@@ -1,11 +1,11 @@
 // snips-start: ts_home_openai_chat_completion
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 import OpenAI from "openai";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 
-await mokksy.openaiChat()
+await mokksy.openai.chat()
   .model("gpt-6-luna")
   .userMessageContains("say 'Hello!'")
   .replyText("Hello!");

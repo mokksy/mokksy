@@ -39,7 +39,7 @@ export class RecordedRequest {
   #bodyText: string | null;
   #bodyBase64: string | null;
 
-  /** @internal Built by {@link MokksyClient} from the server's answer. */
+  /** @internal Built by {@link Mokksy} from the server's answer. */
   constructor(wire: WireJournalEntry) {
     this.method = wire.method;
     this.path = wire.path;

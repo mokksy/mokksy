@@ -10,7 +10,7 @@ npm init -y >/dev/null
 npm install --offline --silent --no-audit --no-fund ./*.tgz
 node --input-type=module -e "
 import('@mokksy/mokksy').then((m) => {
-  if (!m.MokksyServer || !m.MokksyClient || !m.GeminiStub || m.geminiPath('m') !== '/v1/models/m') process.exit(1);
+  if (!m.MokksyServer || !m.Mokksy || !m.Gemini || !m.Match) process.exit(1);
   console.log('ok: ' + Object.keys(m).join(', '));
 })"
 platform=$(node -p '({linux:"linux",darwin:"macos",win32:"windows"})[process.platform] + "-" + ({x64:"x86_64",arm64:"aarch64"})[process.arch]')
@@ -33,15 +33,14 @@ fi
 # the shipped declarations must typecheck for a consumer
 ln -s "$pkg/../node_modules/@types" node_modules/@types
 cat > a.ts <<'TS'
-import { geminiPath, GeminiStub, MokksyClient, MokksyServer, type GeminiVertex } from "@mokksy/mokksy";
+import { Gemini, GeminiStub, Mokksy, MokksyServer } from "@mokksy/mokksy";
 export const s: typeof MokksyServer = MokksyServer;
-class Special extends GeminiStub { special() { return this.matchEquals("/special", "x"); } }
-class Client extends MokksyClient {
-  override gemini(model: string, apiVersion?: string, vertex?: GeminiVertex): Special {
-    return new Special(this, geminiPath(model, apiVersion, vertex), model);
-  }
+class Special extends GeminiStub { special() { return this.body("/special", "x"); } }
+class SpecialGemini extends Gemini {
+  override generateContent(apiVersion?: string): Special { return new Special(this.registry, this.models(apiVersion)); }
 }
-// the subclass type survives the inherited fluent calls
-export const stub: Special = new Client("http://localhost", "id").gemini("m").temperature(0.5).special();
+class Client extends Mokksy { override get gemini(): SpecialGemini { return new SpecialGemini(this); } }
+// the subclass type survives the inherited fluent calls, also in a scope
+export const stub: Special = new Client("http://localhost").scope().gemini.generateContent().temperature(0.5).special();
 TS
 "$pkg/../node_modules/.bin/tsc" --noEmit --module nodenext --moduleResolution nodenext --target esnext --strict --skipLibCheck false a.ts

@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/orders",
+  "name": "urgent order",
+  "priority": 2,
+  "headers": {"x-tenant": "t-1"},
+  "query": {"dryRun": "true"},
+  "bodyContains": ["urgent"],
+  "match": [
+    {"path": "/customerId", "equals": 123},
+    {"path": "/note", "contains": "urgent"},
+    {"path": "/reference", "matches": "ord-[0-9]+"},
+    {"path": "/total", "near": 9.99},
+    {"path": "/rate", "near": 0.5, "epsilon": 0.01}
+  ],
+  "reply": {"kind": "raw", "status": 204}
+}

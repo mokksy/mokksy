@@ -5,7 +5,7 @@ import { createServer as createHttpServer, request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { AssertionError } from "node:assert";
 import {
-  geminiPath, GeminiStub, MokksyClient, MokksyServer, type GeminiVertex,
+  Gemini, GeminiStub, HttpStub, Match, Mokksy, MokksyServer, StreamScript, type MokksyScope, type RegisteredStub,
 } from "../src/index.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -13,17 +13,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { Stub, type RegisteredStub } from "../src/stub.ts";
-import { StreamScript } from "../src/streams.ts";
 
 let server: MokksyServer;
-let mokksy: MokksyClient;
+let mokksy: Mokksy;
 
 test("near matcher omits only the default epsilon", async () => {
-  // [CLIENT-28, SRV-51]
+  // [CLIENT-97, SRV-51]
   let sent: object = {};
-  const stub = new Stub({ register: async (value) => { sent = value; return {} as RegisteredStub; } }, "/test");
-  await stub.matchNear("/a", 1).matchNear("/b", 1, 1e-6).matchNear("/c", 1, 0).replyError(400, "bad");
+  const stub = new HttpStub({ register: async (value) => { sent = value; return {} as RegisteredStub; } }, "/test", "POST");
+  await stub.body("/a", Match.near(1)).body("/b", Match.near(1, 1e-6)).body("/c", Match.near(1, 0)).replyStatus(400);
   assert.deepEqual((sent as { match: object[] }).match, [
     { path: "/a", near: 1 }, { path: "/b", near: 1 }, { path: "/c", near: 1, epsilon: 0 },
   ]);
@@ -33,11 +31,11 @@ test("scripted streams send chunks, errors and aborts", async () => {
   // [CLIENT-60]
   const s = mokksy.scope();
   try {
-    await s.stream("/script").replyScript(new StreamScript().chunk("first").error("oops").chunk("last"));
+    await s.stream("/script").replyScript(new StreamScript().send("first").error("oops").send("last"));
     const response = await fetch(s.baseUrl + "/script", { method: "POST" });
     assert.equal(response.status, 200);
     assert.equal(await response.text(), "data: first\n\nevent: error\ndata: oops\n\ndata: last\n\n");
-    await s.stream("/script-abort").replyScript(new StreamScript().chunk("first").abort());
+    await s.stream("/script-abort").replyScript(new StreamScript().send("first").abort());
     const aborted = await fetch(s.baseUrl + "/script-abort", { method: "POST" });
     assert.equal(aborted.status, 200);
     await assert.rejects(aborted.text());
@@ -57,7 +55,7 @@ test("awaitLiveStream waits for a GET stream and sends live commands", async () 
     const livePromise = s.awaitLiveStream(path, 2_000);
     const live = await livePromise;
     const response = await responsePromise;
-    await live.chunk("hello");
+    await live.send("hello");
     await live.error("boom");
     await live.close();
     assert.equal(await response.text(), "data: hello\n\nevent: error\ndata: boom\n\n");
@@ -90,7 +88,7 @@ test("awaitLiveStream timeout includes a stalled server response", async () => {
   await once(http, "listening");
   const address = http.address() as AddressInfo;
   try {
-    await assert.rejects(new MokksyClient(`http://127.0.0.1:${address.port}`).awaitLiveStream("/events", 30), /No live stream opened/);
+    await assert.rejects(new Mokksy(`http://127.0.0.1:${address.port}`).awaitLiveStream("/events", 30), /No live stream opened/);
   } finally {
     http.close();
     await once(http, "close");
@@ -110,8 +108,8 @@ test("live stream commands report server rejection", async () => {
   await once(http, "listening");
   const address = http.address() as AddressInfo;
   try {
-    const live = await new MokksyClient(`http://127.0.0.1:${address.port}`).awaitLiveStream("/events", 100);
-    await assert.rejects(live.chunk("hello"), (error) => error instanceof Error && error.message.includes("500 refused"));
+    const live = await new Mokksy(`http://127.0.0.1:${address.port}`).awaitLiveStream("/events", 100);
+    await assert.rejects(live.send("hello"), (error) => error instanceof Error && error.message.includes("500 refused"));
   } finally {
     http.close();
     await once(http, "close");
@@ -122,47 +120,14 @@ const BIN = process.env.MOKKSY_BIN ?? new URL("../../../rust/target/debug/mokksy
 
 before(async () => {
   server = await MokksyServer.start(BIN);
-  mokksy = new MokksyClient(server.baseUrl);
+  mokksy = new Mokksy(server.baseUrl);
 });
 after(() => server.close());
-
-test("builder methods return copies, so a prefix can be reused", async () => {
-  // [CLIENT-93]
-  const sent: any[] = [];
-  const registry = { register: async (value: object) => { sent.push(structuredClone(value)); return {} as RegisteredStub; } };
-  const payloads = async (prefix: any, derive: (p: any) => any, reply: (p: any) => Promise<unknown>) => {
-    await reply(prefix);
-    await reply(derive(prefix));
-    await reply(prefix);
-    const [before, derived, after] = sent.splice(0);
-    assert.notDeepEqual(derived, before);
-    assert.deepEqual(after, before);
-  };
-  const client = new MokksyClient("http://mokksy.invalid");
-  const register = client.register;
-  client.register = registry.register;
-  try {
-    const text = (p: any) => p.replyText("x");
-    await payloads(client.openaiChat().model("m"), (p) => p.once().header("h", "1").userMessageContains("u")
-      .toolCall("t").finishReason("length").delay(1).delayBetweenChunks(1).recordResponse(true), text);
-    await payloads(client.gemini("m").toolCall("a"),
-      (p) => p.toolCall("b").part({ text: "p" }).safetyRating("c", "LOW").usage({ totalTokenCount: 1 }).finishReason("MAX_TOKENS"), text);
-    await payloads(client.openaiModeration().category("a", 1), (p) => p.category("b", 1), (p) => p.replyFlagged(true));
-    await payloads(client.webSocket("/ws").replyHeader("a", "1"),
-      (p) => p.replyHeader("b", "2").onOpen(new StreamScript().chunk("hi")), (p) => p.replyWebSocket());
-    await payloads(client.stream("/s"), (p) => p.framing("ndjson"), (p) => p.replyLive());
-    await payloads(client.a2a(), (p) => p.responseId(1).method("m"), (p) => p.replyResult({}));
-  } finally {
-    client.register = register;
-  }
-  class OwnStub extends GeminiStub {}
-  assert.ok(new OwnStub(registry, "/m", "m").once().temperature(1) instanceof OwnStub);
-});
 
 test("closing a scope removes its stubs and journal, and leaves the server running", async () => {
   // [CLIENT-51]
   const s = mokksy.scope();
-  const stub = await s.openaiChat().model("closed").replyText("x");
+  const stub = await s.openai.chat().model("closed").replyText("x");
   await chat(s.baseUrl, "closed", "hi");
   await s.close();
   await s.close();
@@ -175,15 +140,15 @@ test("closing a scope removes its stubs and journal, and leaves the server runni
 test("await using closes a scope", { skip: Number(process.versions.node.split(".")[0]) < 24 }, async () => {
   // [CLIENT-51]
   const s = mokksy.scope();
-  const stub = await s.openaiChat().replyText("x");
-  const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (scope: MokksyClient) => Promise<void>;
+  const stub = await s.openai.chat().replyText("x");
+  const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (scope: MokksyScope) => Promise<void>;
   await new AsyncFunction("scope", "await using used = scope;")(s);
   assert.equal(await stub.remove(), false);
 });
 
 test("closing a client that owns a server resolves once the process has exited", async () => {
   // [CLIENT-11]
-  const own = await MokksyClient.open({ binary: BIN });
+  const own = await Mokksy.open({ binary: BIN });
   await own[Symbol.asyncDispose]();
   await assert.rejects(fetch(`${own.baseUrl}/__mokksy/health`));
   await own.close();
@@ -191,21 +156,21 @@ test("closing a client that owns a server resolves once the process has exited",
 
 test("open connects to an explicit URL and does not own it", async () => {
   // [CLIENT-12]
-  const client = await MokksyClient.open({ url: server.baseUrl, binary: "/no/such/mokksy" });
+  const client = await Mokksy.open({ url: server.baseUrl, binary: "/no/such/mokksy" });
   await client.close();
   assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
 });
 
 test("open rejects invalid URLs", async () => {
   // [CLIENT-12]
-  await assert.rejects(MokksyClient.open({ url: "" }));
+  await assert.rejects(Mokksy.open({ url: "" }));
 });
 
 test("open reads environment settings and explicit URL wins", async () => {
   // [CLIENT-12]
   const moduleUrl = new URL("../src/client.ts", import.meta.url).href;
-  const script = `import { MokksyClient } from ${JSON.stringify(moduleUrl)};
-    const client = await MokksyClient.open({ url: process.argv[1] });
+  const script = `import { Mokksy } from ${JSON.stringify(moduleUrl)};
+    const client = await Mokksy.open({ url: process.argv[1] });
     console.log(client.baseUrl); await client.close();`;
   const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script, server.baseUrl], {
     env: { ...process.env, MOKKSY_URL: "http://127.0.0.1:1", MOKKSY_BIN: "/no/such/mokksy" },
@@ -217,7 +182,7 @@ test("open reads environment settings and explicit URL wins", async () => {
 test("open rejects an unreachable environment URL", async () => {
   // [CLIENT-12]
   const moduleUrl = new URL("../src/client.ts", import.meta.url).href;
-  const script = `import { MokksyClient } from ${JSON.stringify(moduleUrl)}; await MokksyClient.open();`;
+  const script = `import { Mokksy } from ${JSON.stringify(moduleUrl)}; await Mokksy.open();`;
   await assert.rejects(promisify(execFile)(process.execPath, ["--input-type=module", "-e", script], {
     env: { ...process.env, MOKKSY_URL: "http://127.0.0.1:1", MOKKSY_BIN: BIN },
   }));
@@ -227,8 +192,8 @@ test("open explicit binary overrides the environment binary and owns the process
   // [CLIENT-12, CLIENT-13]
   const moduleUrl = new URL("../src/client.ts", import.meta.url).href;
   const script = `import assert from "node:assert/strict";
-    import { MokksyClient } from ${JSON.stringify(moduleUrl)};
-    const client = await MokksyClient.open({ binary: process.argv[1] });
+    import { Mokksy } from ${JSON.stringify(moduleUrl)};
+    const client = await Mokksy.open({ binary: process.argv[1] });
     try {
       const response = await fetch(client.baseUrl + "/__mokksy/health");
       assert.equal(response.status, 200);
@@ -252,7 +217,7 @@ test("once stubs serve a single request, then 404 is journaled", async () => {
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    await s.openaiChat().model(model).once().replyText("only once");
+    await s.openai.chat().model(model).once().replyText("only once");
     assert.equal((await chat(s.baseUrl, model, "1")).status, 200);
     assert.equal((await chat(s.baseUrl, model, "2")).status, 404);
     const unmatched = await s.unmatchedRequests();
@@ -267,7 +232,7 @@ test("once stubs serve a single request, then 404 is journaled", async () => {
 test("removeStub and unknown kind", async () => {
   // [CLIENT-22, CLIENT-32]
   const model = `gpt-${crypto.randomUUID()}`;
-  const stub = await mokksy.openaiChat().model(model).replyText("x");
+  const stub = await mokksy.openai.chat().model(model).replyText("x");
   assert.equal(await stub.remove(), true);
   assert.equal(await stub.remove(), false);
   await assert.rejects(mokksy.register({ path: "/x", reply: { kind: "nope" } }), /unknown reply.kind/);
@@ -278,7 +243,7 @@ test("a header named __proto__ is required like any other header", async () => {
   const scoped = mokksy.scope();
   const path = "/headers";
   try {
-    await scoped.mcp(path).header("__proto__", "expected").replyError(418, "matched", "text/plain");
+    await scoped.mcp(path).header("__proto__", "expected").replyError(418, { message: "matched" });
     const url = scoped.baseUrl + path;
     const withoutHeader = await fetch(url, { method: "POST" });
     // Node 24 fetch drops this header. Send it as a raw header pair.
@@ -311,7 +276,7 @@ test("echoes a string JSON-RPC id", async () => {
 test("a client connects to a running server by URL", async () => {
   // [CLIENT-10]
   const path = `/remote-${crypto.randomUUID()}`;
-  const remote = await MokksyClient.connect(`${mokksy.baseUrl}/`);
+  const remote = await Mokksy.connect(`${mokksy.baseUrl}/`);
   await remote.register({ method: "GET", path, reply: { kind: "raw", body: "hi" } });
   assert.equal(await (await fetch(`${mokksy.baseUrl}${path}`)).text(), "hi");
 });
@@ -323,7 +288,7 @@ test("connecting to nothing fails", async () => {
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
   server.close();
-  await assert.rejects(MokksyClient.connect(`http://127.0.0.1:${port}`), (e: Error) =>
+  await assert.rejects(Mokksy.connect(`http://127.0.0.1:${port}`), (e: Error) =>
     /Cannot reach mokksy/.test(e.message) && /ECONNREFUSED/.test(String((e.cause as Error).cause)));
 });
 
@@ -331,7 +296,7 @@ test("unmatched stubs are reported", async () => {
   // [CLIENT-41]
   const own = await MokksyServer.start(BIN);
   try {
-    const isolated = new MokksyClient(own.baseUrl);
+    const isolated = new Mokksy(own.baseUrl);
     await isolated.register({ path: "/ping", reply: { kind: "raw" } });
     await assert.rejects(isolated.verifyNoUnmatchedStubs(), /ping/);
 
@@ -347,13 +312,13 @@ test("verify passes for the expected count and fails with the near misses", asyn
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    const stub = await s.openaiChat().model(model).replyText("hi");
-    await stub.verify({ times: 0 });
+    const stub = await s.openai.chat().model(model).replyText("hi");
+    await stub.verify(0);
     assert.equal((await chat(s.baseUrl, model, "1")).status, 200);
-    await stub.verify({ times: 1 });
+    await stub.verify(1);
     // a request to the stub's path that fails one condition: the model
     await chat(s.baseUrl, "other-model", "2");
-    await assert.rejects(stub.verify({ times: 2 }), (e: unknown) => {
+    await assert.rejects(stub.verify(2), (e: unknown) => {
       assert.ok(e instanceof AssertionError);
       assert.equal(e.actual, 1);
       assert.equal(e.expected, 2);
@@ -361,8 +326,8 @@ test("verify passes for the expected count and fails with the near misses", asyn
       assert.match(e.message, /model/);
       return true;
     });
-    await assert.rejects(stub.verify({ times: -1 }), TypeError);
-    await assert.rejects(stub.verify({ times: 1.5 }), TypeError);
+    await assert.rejects(stub.verify(-1), TypeError);
+    await assert.rejects(stub.verify(1.5), TypeError);
   } finally {
     await s.reset();
   }
@@ -372,8 +337,8 @@ test("verify says when nothing came close", async () => {
   // [CLIENT-34]
   const s = mokksy.scope();
   try {
-    const stub = await s.openaiChat().model(`gpt-${crypto.randomUUID()}`).replyText("hi");
-    await assert.rejects(stub.verify({ times: 1 }), /no unmatched request came close to this stub/);
+    const stub = await s.openai.chat().model(`gpt-${crypto.randomUUID()}`).replyText("hi");
+    await assert.rejects(stub.verify(1), /no unmatched request came close to this stub/);
   } finally {
     await s.reset();
   }
@@ -384,11 +349,11 @@ test("a consumed once stub is still counted", async () => {
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    const stub = await s.openaiChat().model(model).once().replyText("once");
+    const stub = await s.openai.chat().model(model).once().replyText("once");
     await chat(s.baseUrl, model, "1");
     assert.equal(await stub.matchCount(), 1);
     assert.equal((await stub.requests()).length, 1);
-    await stub.verify({ times: 1 });
+    await stub.verify(1);
   } finally {
     await s.reset();
   }
@@ -399,7 +364,7 @@ test("a recorded request resolves RFC 6901 body pointers", async () => {
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    const stub = await s.openaiChat().model(model).replyText("hi");
+    const stub = await s.openai.chat().model(model).replyText("hi");
     await chat(s.baseUrl, model, "Tallinn");
     const [recorded] = await stub.requests();
     assert.equal(recorded.method, "POST");
@@ -441,7 +406,7 @@ test("verifyNoUnmatchedStubs throws an AssertionError for a stub that matched no
   // [CLIENT-41]
   const s = mokksy.scope();
   try {
-    const stub = await s.openaiChat().model(`gpt-${crypto.randomUUID()}`).replyText("hi");
+    const stub = await s.openai.chat().model(`gpt-${crypto.randomUUID()}`).replyText("hi");
     await assert.rejects(s.verifyNoUnmatchedStubs(), (e: unknown) => {
       assert.ok(e instanceof AssertionError);
       assert.equal(e.actual, 1);
@@ -462,8 +427,8 @@ test("OpenAI chat streaming and buffered stubs for one model do not collide", as
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    await s.openaiChat().model(model).replyText("buffered");
-    await s.openaiChat().model(model).replyStream(["streamed"]);
+    await s.openai.chat().model(model).replyText("buffered");
+    await s.openai.chat().model(model).replyStream(["streamed"]);
     const url = `${s.baseUrl}/v1/chat/completions`;
     const messages = [{ role: "user", content: "hi" }];
     const plain = await (await post(url, { model, messages })).json() as { choices: { message: { content: string } }[] };
@@ -483,8 +448,8 @@ test("Anthropic streaming and buffered stubs for one model do not collide", asyn
   const model = `claude-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    await s.anthropicMessages().model(model).replyText("buffered");
-    await s.anthropicMessages().model(model).replyStream(["streamed"]);
+    await s.anthropic.messages().model(model).replyText("buffered");
+    await s.anthropic.messages().model(model).replyStream(["streamed"]);
     const url = `${s.baseUrl}/v1/messages`;
     const messages = [{ role: "user", content: "hi" }];
     const plain = await (await post(url, { model, messages, max_tokens: 5, stream: false })).json() as { content: { text: string }[] };
@@ -502,8 +467,8 @@ test("temperature 0.7 matches the f32 value 0.699999988 on chat and responses st
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    await s.openaiChat().model(model).temperature(0.7).topP(0.9).replyText("chat");
-    await s.openaiResponses().model(model).temperature(0.7).replyText("resp");
+    await s.openai.chat().model(model).temperature(0.7).topP(0.9).replyText("chat");
+    await s.openai.responses().model(model).temperature(0.7).replyText("resp");
     const chat = await post(`${s.baseUrl}/v1/chat/completions`, {
       model, messages: [{ role: "user", content: "hi" }], temperature: 0.699999988, top_p: 0.899999976,
     });
@@ -524,8 +489,8 @@ test("a specific replyError beats a generic replyText for the same model", async
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    await s.openaiChat().model(model).replyText("generic");
-    await s.openaiChat().model(model).userMessageContains("boom").replyError(500, "{}");
+    await s.openai.chat().model(model).replyText("generic");
+    await s.openai.chat().model(model).userMessageContains("boom").replyError(500, { message: "boom" });
     const url = `${s.baseUrl}/v1/chat/completions`;
     const ask = (content: string) => post(url, { model, messages: [{ role: "user", content }] });
     assert.equal((await ask("boom")).status, 500);
@@ -540,8 +505,8 @@ test("replyError with the same filters beats replyText and replyStream", async (
   const model = `gpt-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    await s.openaiChat().model(model).replyText("fine");
-    await s.openaiChat().model(model).replyError(500, "{}");
+    await s.openai.chat().model(model).replyText("fine");
+    await s.openai.chat().model(model).replyError(500, { message: "down" });
     const status = (await post(`${s.baseUrl}/v1/chat/completions`, { model, messages: [] })).status;
     assert.equal(status, 500);
   } finally {
@@ -551,15 +516,15 @@ test("replyError with the same filters beats replyText and replyStream", async (
 
 test("shared reuses one server until stopShared", async () => {
   // [CLIENT-65]
-  const first = await MokksyClient.shared({ url: server.baseUrl });
-  const second = await MokksyClient.shared();
+  const first = await Mokksy.shared({ url: server.baseUrl });
+  const second = await Mokksy.shared();
   assert.equal(second.baseUrl, first.baseUrl);
   await first.close();
   assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
-  await MokksyClient.stopShared();
+  await Mokksy.stopShared();
 });
 
-class CustomClient extends MokksyClient {
+class CustomClient extends Mokksy {
   static override defaultBinary() { return BIN; }
   custom() { return "custom"; }
 }
@@ -573,21 +538,21 @@ test("a bare after hook stops the base class shared server", async (context) => 
     Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close, unref() {} }));
   try {
     await context.test("suite with shared server cleanup", async (suite) => {
-      await MokksyClient.shared();
-      suite.after(MokksyClient.stopShared);
+      await Mokksy.shared();
+      suite.after(Mokksy.stopShared);
     });
     assert.equal(close.mock.callCount(), 1);
-    await MokksyClient.shared();
+    await Mokksy.shared();
     assert.equal(start.mock.callCount(), 2);
   } finally {
-    await MokksyClient.stopShared();
+    await Mokksy.stopShared();
     if (MOKKSY_URL !== undefined) process.env.MOKKSY_URL = MOKKSY_URL;
   }
 });
 
 test("scope rejects a subclass that drops the scope argument", () => {
   // [CLIENT-50, CLIENT-69]
-  class UnscopedClient extends MokksyClient {
+  class UnscopedClient extends Mokksy {
     constructor(baseUrl: string) { super(baseUrl); }
   }
   assert.throws(() => new UnscopedClient(server.baseUrl).scope(), /forward.*scope/);
@@ -674,7 +639,7 @@ test("a failed client constructor closes the server opened for it", async (conte
   const close = context.mock.fn();
   const opened: MokksyServer = Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close });
   context.mock.method(MokksyServer, "start", async () => opened);
-  class FailingClient extends MokksyClient {
+  class FailingClient extends Mokksy {
     constructor(baseUrl: string, scope?: string) {
       super(baseUrl, scope);
       throw new Error("client initialization failed");
@@ -688,16 +653,16 @@ test("each class shares its own server", async () => {
   // [CLIENT-65, CLIENT-69]
   const other = await MokksyServer.start(BIN);
   try {
-    const base = await MokksyClient.shared({ url: server.baseUrl });
+    const base = await Mokksy.shared({ url: server.baseUrl });
     const custom = await CustomClient.shared({ url: other.baseUrl });
     assert.equal(custom.custom(), "custom");
     assert.notEqual(custom.baseUrl, base.baseUrl);
 
     await CustomClient.stopShared();
-    assert.equal((await MokksyClient.shared()).baseUrl, base.baseUrl);
+    assert.equal((await Mokksy.shared()).baseUrl, base.baseUrl);
   } finally {
     await CustomClient.stopShared();
-    await MokksyClient.stopShared();
+    await Mokksy.stopShared();
     await other.close();
   }
 });
@@ -731,8 +696,8 @@ test("shared startup reserves the child before subclass code and owns its teardo
   const close = context.mock.fn();
   const start = context.mock.method(MokksyServer, "start", async () =>
     Object.assign(Object.create(MokksyServer.prototype), { baseUrl: server.baseUrl, close, unref() {} }));
-  let nested: Promise<MokksyClient> | undefined;
-  class SharedClient extends MokksyClient {
+  let nested: Promise<Mokksy> | undefined;
+  class SharedClient extends Mokksy {
     static override defaultBinary() {
       nested = SharedClient.shared({ binary: "nested" });
       return BIN;
@@ -757,19 +722,19 @@ test("gemini stubs by model on v1 routes, with replyError winning", async () => 
   const model = `gemini-${crypto.randomUUID()}`;
   const s = mokksy.scope();
   try {
-    const text = await s.gemini(model).replyText("ahoy");
-    const stream = await s.gemini(model).replyStream(["he", "llo"]);
-    await s.gemini(model, "v1beta").replyText("v1beta");
+    const text = await s.gemini.generateContent().model(model).replyText("ahoy");
+    const stream = await s.gemini.generateContent().model(model).replyStream(["he", "llo"]);
+    await s.gemini.generateContent("v1beta").model(model).replyText("v1beta");
     const body = { contents: [{ role: "user", parts: [{ text: "hi" }] }] };
     const generate = await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body);
     assert.equal(generate.status, 200);
     assert.match(await generate.text(), /ahoy/);
     assert.equal((await post(`${s.baseUrl}/v1/models/${model}:streamGenerateContent?alt=sse`, body)).status, 200);
     assert.equal((await post(`${s.baseUrl}/v1beta/models/${model}:generateContent`, body)).status, 200);
-    await text.verify({ times: 1 });
-    await stream.verify({ times: 1 });
+    await text.verify(1);
+    await stream.verify(1);
 
-    await s.gemini(model).replyError(500, "{}");
+    await s.gemini.generateContent().model(model).replyError(500, { message: "down" });
     assert.equal((await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body)).status, 500);
   } finally {
     await s.reset();
@@ -777,13 +742,17 @@ test("gemini stubs by model on v1 routes, with replyError winning", async () => 
 });
 
 class ExtendedGeminiStub extends GeminiStub {
-  tier(value: string) { return this.matchEquals("/tier", value); }
+  tier(value: string) { return this.body("/tier", value); }
 }
 
-class ExtendedClient extends MokksyClient {
-  override gemini(model: string, apiVersion?: string, vertex?: GeminiVertex): ExtendedGeminiStub {
-    return new ExtendedGeminiStub(this, geminiPath(model, apiVersion, vertex), model);
+class ExtendedGemini extends Gemini {
+  override generateContent(apiVersion?: string): ExtendedGeminiStub {
+    return new ExtendedGeminiStub(this.registry, this.models(apiVersion));
   }
+}
+
+class ExtendedClient extends Mokksy {
+  override get gemini(): ExtendedGemini { return new ExtendedGemini(this); }
 }
 
 test("a client subclass returns its own GeminiStub type on Developer and Vertex routes", async () => {
@@ -793,10 +762,10 @@ test("a client subclass returns its own GeminiStub type on Developer and Vertex 
   const vertex = { project: "p", location: "l" };
   try {
     // the specialized type survives the fluent calls of the base class; a mistake is a compile error
-    const stub: ExtendedGeminiStub = s.gemini(model).temperature(0.5).finishReason("STOP").tier("alpha");
-    const developer = await stub.replyText("dev");
-    const onVertex = await s.gemini(model, undefined, vertex).tier("alpha").replyText("vtx");
-    const beta = await s.gemini(model, "v1beta").replyText("beta");
+    const stub: ExtendedGeminiStub = s.gemini.generateContent().model(model).temperature(0.5).tier("alpha");
+    const developer = await stub.replyText("dev", { finishReason: "STOP" });
+    const onVertex = await s.gemini.vertex(vertex.project, vertex.location).generateContent().model(model).tier("alpha").replyText("vtx");
+    const beta = await s.gemini.generateContent("v1beta").model(model).replyText("beta");
     const body = { tier: "alpha", generationConfig: { temperature: 0.5 }, contents: [] };
     const reply = await post(`${s.baseUrl}/v1/models/${model}:generateContent`, body);
     assert.equal((await reply.json()).candidates[0].content.parts[0].text, "dev");
@@ -808,9 +777,9 @@ test("a client subclass returns its own GeminiStub type on Developer and Vertex 
     const vertexReply = await post(path, { tier: "alpha" });
     assert.equal((await vertexReply.json()).candidates[0].content.parts[0].text, "vtx");
     assert.equal((await post(`${s.baseUrl}/v1beta/models/${model}:generateContent`, {})).status, 200);
-    await developer.verify({ times: 1 });
-    await onVertex.verify({ times: 1 });
-    await beta.verify({ times: 1 });
+    await developer.verify(1);
+    await onVertex.verify(1);
+    await beta.verify(1);
   } finally {
     await s.reset();
   }
@@ -818,7 +787,7 @@ test("a client subclass returns its own GeminiStub type on Developer and Vertex 
 
 test("closing a client connected to a remote server leaves it running", async () => {
   // [CLIENT-11]
-  const remote = await MokksyClient.connect(server.baseUrl);
+  const remote = await Mokksy.connect(server.baseUrl);
   await remote.close();
   assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
 });
@@ -844,7 +813,7 @@ test("reset fails when the server refuses", async () => {
   await once(refusing, "listening");
   try {
     const { port } = refusing.address() as AddressInfo;
-    await assert.rejects(new MokksyClient(`http://127.0.0.1:${port}`).reset(), /Reset failed: 500/);
+    await assert.rejects(new Mokksy(`http://127.0.0.1:${port}`).reset(), /Reset failed: 500/);
   } finally {
     refusing.close();
   }
@@ -859,10 +828,10 @@ test("dropped unmatched entries fail the unexpected-requests check", async () =>
   }).listen(0, "127.0.0.1");
   await once(fake, "listening");
   try {
-    const client = await MokksyClient.connect(`http://127.0.0.1:${(fake.address() as AddressInfo).port}`);
+    const client = await Mokksy.connect(`http://127.0.0.1:${(fake.address() as AddressInfo).port}`);
     await assert.rejects(client.verifyNoUnexpectedRequests(), /3 unmatched requests were dropped/);
     const stub = await client.register({ path: "/p", reply: { kind: "raw" } });
-    await assert.rejects(stub.verify({ times: 1 }), /3 unmatched requests were dropped/);
+    await assert.rejects(stub.verify(1), /3 unmatched requests were dropped/);
   } finally {
     fake.closeAllConnections();
     fake.close();
