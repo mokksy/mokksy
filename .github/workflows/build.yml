@@ -74,6 +74,7 @@ jobs:
   jvm:
     needs: [ rust-verify, rust-binary ]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,6 +109,9 @@ jobs:
 
       - name: Build with Gradle and smoke test the packaged binary
         run: |
+          # a JUnit timeout cannot end a hang outside a test: show where the test JVMs stand before the job times out
+          (sleep 600 >/dev/null; jps -l | awk '/GradleWorkerMain/ {print $1}' | xargs -rn1 jstack -l) &
+          trap 'kill $!' EXIT
           make jvm-build jar-smoke \
             MOKKSY_BIN="$GITHUB_WORKSPACE/jvm/mokksy-server/binaries/$PLATFORM/mokksy" \
             GRADLE_ARGS="-Dorg.gradle.maven.repo.local=$GITHUB_WORKSPACE/jvm/.m2-local"

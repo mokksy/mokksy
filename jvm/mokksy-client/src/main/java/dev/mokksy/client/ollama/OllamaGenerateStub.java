@@ -16,7 +16,12 @@ public final class OllamaGenerateStub
   OllamaGenerateStub(MokksyClient server) {
     super(server, "/api/generate", "ollama.generate",
         new SamplingPaths("/options/temperature", "/options/top_p", "/options/num_predict"),
-        true, Reply::new, StreamReply::new, UNTYPED);
+        Reply::new, StreamReply::new, UNTYPED);
+  }
+
+  @Override
+  protected boolean streamsByDefault() {
+    return true;
   }
 
   @Override

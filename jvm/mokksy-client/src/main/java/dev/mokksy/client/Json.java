@@ -17,6 +17,12 @@ final class Json {
     return GSON.toJson(Objects.requireNonNull(s));
   }
 
+  /** The text of a member; empty if it is missing or null. */
+  static String text(JsonObject object, String name) {
+    var value = object.get(name);
+    return value == null || value.isJsonNull() ? "" : value.getAsString();
+  }
+
   /** The milliseconds of a duration the server can take. */
   static long millis(Duration value, String name) {
     Objects.requireNonNull(value, name);

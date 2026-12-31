@@ -12,7 +12,7 @@ public final class OpenaiChatStub
         new SamplingPaths("/temperature", "/top_p", "/max_completion_tokens"),
         new MessagePaths("/messages/[role=user]/content", "/messages/[role=system]/content",
             "/messages/[role=tool]/content"),
-        false, REPLY, STREAM_REPLY, TYPED);
+        REPLY, STREAM_REPLY, TYPED);
   }
 
   public OpenaiChatStub seed(long value) {

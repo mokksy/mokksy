@@ -258,21 +258,30 @@ class Stub:
         *,
         delay: float = 0,
         chunk_delay: float | None = None,
-        path: str | None = None,
-        path_is_regex: bool = False,
+        route: tuple[str, bool] | None = None,
         match: Sequence[JsonValue] = (),
         priority: int = 0,
     ) -> RegisteredStub:
-        """Registers the stub with a reply of `kind`; every `reply*` method ends here."""
+        """Registers the stub with a reply of `kind`; every `reply*` method ends here.
+        `route` replaces the builder's path: the path, and whether it is a regular expression."""
         reply: dict[str, JsonValue] = {"kind": kind, **self._reply_fields(fields)}
         if (delay_ms := to_ms(delay)) > 0:
             reply["delayMs"] = delay_ms
         if chunk_delay is not None and (chunk_delay_ms := to_ms(chunk_delay)) > 0:
             reply["chunkDelayMs"] = chunk_delay_ms
-        priority = priority if self._priority is None else self._priority
+        stub = {**self._conditions(route or (self._path, False), match, priority), "reply": reply}
+        json.dumps(stub, allow_nan=False)  # a rejected reply leaves the stub unfinished
+        self._finish()
+        return self._admin.register(stub)
+
+    def _conditions(
+        self, route: tuple[str, bool], match: Sequence[JsonValue], default_priority: int
+    ) -> dict[str, JsonValue]:
+        """The stub without its reply. Fields at their OpenAPI default are left out (SRV-144, CLIENT-66)."""
+        path, path_is_regex = route
+        priority = default_priority if self._priority is None else self._priority
         conditions = [*self._matches, *match]
-        # Fields at their OpenAPI default are left out (SRV-144, CLIENT-66).
-        stub: dict[str, JsonValue] = {"method": self._method, "path": path or self._path}
+        stub: dict[str, JsonValue] = {"method": self._method, "path": path}
         if path_is_regex:
             stub["pathIsRegex"] = True
         if self._headers:
@@ -287,11 +296,7 @@ class Stub:
             stub["once"] = True
         if priority != 0:
             stub["priority"] = priority
-        stub |= given(name=self._name, recordResponse=self._record_response)
-        stub["reply"] = reply
-        json.dumps(stub, allow_nan=False)  # a rejected reply leaves the stub unfinished
-        self._finish()
-        return self._admin.register(stub)
+        return stub | given(name=self._name, recordResponse=self._record_response)
 
     def _answer_error(
         self,
@@ -300,8 +305,7 @@ class Stub:
         fields: Mapping[str, JsonValue],
         *,
         delay: float,
-        path: str | None = None,
-        path_is_regex: bool = False,
+        route: tuple[str, bool] | None = None,
         offset: bool = False,
     ) -> RegisteredStub:
         """As [_answer], for `reply_error`: priority 1 wins against an equally specific reply. Where the replies carry a
@@ -312,8 +316,7 @@ class Stub:
             kind,
             {"status": status, **fields},
             delay=delay,
-            path=path,
-            path_is_regex=path_is_regex,
+            route=route,
             match=match,
             priority=1,
         )

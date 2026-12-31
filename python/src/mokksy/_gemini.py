@@ -167,7 +167,7 @@ class GeminiStub(_GeminiModel, ChatStub):
         require_content(text=text, tool_call=tool_call, part=part, block_reason=block_reason)
         _require_unblocked(block_reason, text=text, tool_call=tool_call, part=part)
         fields = given(text=text, blockReason=block_reason, finishReason=finish_reason, messageId=message_id)
-        return self._content(False, fields, tool_call, part, usage, safety_rating, delay=delay)
+        return self._content(False, fields | _extras(tool_call, part, usage, safety_rating), delay=delay)
 
     def reply_text(
         self,
@@ -244,35 +244,39 @@ class GeminiStub(_GeminiModel, ChatStub):
             finishReason=finish_reason,
             messageId=message_id,
         )
-        return self._content(True, fields, tool_call, part, usage, safety_rating, delay=delay, chunk_delay=chunk_delay)
+        fields |= _extras(tool_call, part, usage, safety_rating)
+        return self._content(True, fields, delay=delay, chunk_delay=chunk_delay)
 
     def _content(
-        self,
-        stream: bool,
-        fields: dict[str, JsonValue],
-        tool_call: ToolCalls | None,
-        part: GeminiParts | None,
-        usage: GeminiUsage | None,
-        safety_rating: SafetyRatings | None,
-        *,
-        delay: float,
-        chunk_delay: float | None = None,
+        self, stream: bool, fields: dict[str, JsonValue], *, delay: float, chunk_delay: float | None = None
     ) -> RegisteredStub:
-        counts = cast("dict[str, int]", dict(usage or {}))
-        for name, count in counts.items():
-            require_count(count, name)
-        parts = many(part, Mapping, "part")
-        ratings = many(safety_rating, SafetyRating, "safety_rating")
-        fields |= given(
-            model=self._model_name,
-            toolCalls=tool_calls_of(tool_call),
-            parts=None if parts is None else [dict(p) for p in parts],
-            safetyRatings=None if ratings is None else [asdict(r) for r in ratings],
-            usage=cast("JsonValue", counts) if usage is not None else None,
+        return self._answer(
+            f"{self._kind}.stream" if stream else self._kind,
+            given(**fields, model=self._model_name),
+            delay=delay,
+            chunk_delay=chunk_delay,
+            route=self._route("streamGenerateContent" if stream else "generateContent"),
         )
-        path, regex = self._route("streamGenerateContent" if stream else "generateContent")
-        kind = f"{self._kind}.stream" if stream else self._kind
-        return self._answer(kind, fields, delay=delay, chunk_delay=chunk_delay, path=path, path_is_regex=regex)
+
+
+def _extras(
+    tool_call: ToolCalls | None,
+    part: GeminiParts | None,
+    usage: GeminiUsage | None,
+    safety_rating: SafetyRatings | None,
+) -> dict[str, JsonValue]:
+    """The fields a whole and a streamed reply share."""
+    counts = cast("dict[str, int]", dict(usage or {}))
+    for name, count in counts.items():
+        require_count(count, name)
+    parts = many(part, Mapping, "part")
+    ratings = many(safety_rating, SafetyRating, "safety_rating")
+    return given(
+        toolCalls=tool_calls_of(tool_call),
+        parts=None if parts is None else [dict(p) for p in parts],
+        safetyRatings=None if ratings is None else [asdict(r) for r in ratings],
+        usage=cast("JsonValue", counts) if usage is not None else None,
+    )
 
 
 def _require_unblocked(block_reason: str | None, **content: object) -> None:
@@ -299,9 +303,8 @@ class GeminiEmbedStub(_GeminiModel):
 
     def reply_embeddings(self, first: Sequence[float], *rest: Sequence[float], delay: float = 0) -> RegisteredStub:
         """One vector per input, in order."""
-        path, regex = self._route("")
         fields: dict[str, JsonValue] = {"embeddings": vectors_of((first, *rest))}
-        return self._answer("gemini.embed", fields, delay=delay, path=path, path_is_regex=regex)
+        return self._answer("gemini.embed", fields, delay=delay, route=self._route(""))
 
 
 class GeminiCountTokensStub(_GeminiModel):
@@ -314,8 +317,7 @@ class GeminiCountTokensStub(_GeminiModel):
         if cached is not None:
             require_count(cached, "cached")
         body = json.dumps(given(totalTokens=total_tokens, cachedContentTokenCount=cached), separators=(",", ":"))
-        path, regex = self._route("countTokens")
-        return self._answer("raw", {"body": body}, delay=delay, path=path, path_is_regex=regex)
+        return self._answer("raw", {"body": body}, delay=delay, route=self._route("countTokens"))
 
 
 class Gemini:

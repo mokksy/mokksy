@@ -106,12 +106,16 @@ public final class HttpStub extends PlainStub<HttpStub> {
   private RegisteredStub raw(JsonObject fields) {
     if (fields.has("status")) {
       var status = fields.get("status").getAsInt();
-      if (status < 200 || status > 599) throw new IllegalArgumentException("Expected a final HTTP status");
-      if (fields.has("body") && (status == 204 || status == 205 || status == 304)) {
-        throw new IllegalArgumentException("Status does not permit a response body: " + status);
-      }
+      requireStatus(status, fields.has("body"));
       if (status == 200) fields.remove("status");
     }
     return answer("raw", fields, Route.SAME);
+  }
+
+  private static void requireStatus(int status, boolean hasBody) {
+    if (status < 200 || status > 599) throw new IllegalArgumentException("Expected a final HTTP status");
+    if (hasBody && (status == 204 || status == 205 || status == 304)) {
+      throw new IllegalArgumentException("Status does not permit a response body: " + status);
+    }
   }
 }
