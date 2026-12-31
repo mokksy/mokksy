@@ -19,7 +19,7 @@ class ServerLogTest {
     var original = System.err;
     var captured = new ByteArrayOutputStream();
     System.setErr(new PrintStream(captured, true));
-    try (var server = MokksyServer.start()) {
+    try (var server = Mokksy.start()) {
       var request = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/logged?key=secret"))
           .header("X-Token", "hdr-secret")
           .POST(HttpRequest.BodyPublishers.ofString("the body"))

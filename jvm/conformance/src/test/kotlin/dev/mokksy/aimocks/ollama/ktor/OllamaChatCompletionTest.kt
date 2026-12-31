@@ -20,6 +20,26 @@ import kotlin.time.Duration.Companion.milliseconds
 
 internal class OllamaChatCompletionTest : AbstractOllamaKtorTest() {
     @Test
+    suspend fun `Should call a tool without arguments`() {
+        val userMessage = "What time is it? $seedValue"
+        mockOllama.chat {
+            model = modelName
+            requestBodyContains(userMessage)
+            stream(false)
+        } responds {
+            toolCalls(listOf(mapOf("name" to "get_time")))
+        }
+
+        val response =
+            client.post("${mockOllama.baseUrl()}/api/chat") {
+                contentType(ContentType.Application.Json)
+                setBody(ChatRequest(model = modelName, messages = listOf(Message("user", userMessage)), stream = false))
+            }
+
+        response.body<ChatResponse>().message.toolCalls?.single()?.function?.name shouldBe "get_time"
+    }
+
+    @Test
     suspend fun `Should respond to Chat Completion`() {
         val userMessage = "Hello, $seedValue!?"
         val assistantMessage = "Hello, how can I help you today? $seedValue!"

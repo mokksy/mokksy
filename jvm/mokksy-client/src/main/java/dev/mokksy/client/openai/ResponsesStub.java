@@ -1,12 +1,11 @@
 package dev.mokksy.client.openai;
 
-import dev.mokksy.client.ChatApi;
-import dev.mokksy.client.MokksyServer;
-import dev.mokksy.client.RegisteredStub;
-import dev.mokksy.client.Stub;
+import dev.mokksy.client.ChatStub;
+import dev.mokksy.client.MokksyClient;
+import dev.mokksy.client.ProviderStub.ErrorOptions;
+import dev.mokksy.client.ToolCallReply;
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 
 /**
  * OpenAI Responses API stubs ({@code POST /v1/responses}); input items are matched by substring.
@@ -15,76 +14,43 @@ import java.util.Map;
  * mokksy.openai().responses().model("gpt-6-luna").userMessageContains("hi").replyText("Hello");
  * }</pre>
  */
-public final class ResponsesStub extends Stub<ResponsesStub> implements ChatApi<ResponsesStub> {
-  private static final String NOT_STREAMING = "{\"path\":\"/stream\",\"equalsOrMissing\":false}";
-  private static final String STREAMING = "{\"path\":\"/stream\",\"equals\":true}";
-
-  private Duration chunkDelay = Duration.ZERO;
-
-  ResponsesStub(MokksyServer server) {
-    super(server, "/v1/responses");
+public final class ResponsesStub
+    extends ChatStub<ResponsesStub, ResponsesStub.Reply, ResponsesStub.StreamReply, ErrorOptions> {
+  ResponsesStub(MokksyClient server) {
+    super(server, "/v1/responses", "openai.responses",
+        new SamplingPaths("/temperature", "/top_p", "/max_output_tokens"),
+        new MessagePaths("/input", "/instructions", "/input/[type=function_call_output]/output"),
+        false, Reply::new, StreamReply::new, TYPED);
   }
 
-  public ResponsesStub model(String v) { return matchEquals("/model", json(v)); }
-  public ResponsesStub temperature(double v) { return matchNear("/temperature", v); }
-  public ResponsesStub topP(double v) { return matchNear("/top_p", v); }
-  @Override
-  public ResponsesStub maxOutputTokens(long v) { return matchEquals("/max_output_tokens", String.valueOf(v)); }
-  public ResponsesStub instructionsContains(String text) { return matchContains("/instructions", text); }
-  /** Same as {@link #instructionsContains}. */
-  @Override
-  public ResponsesStub systemMessageContains(String text) { return instructionsContains(text); }
-  @Override
-  public ResponsesStub userMessageContains(String text) { return inputContains(text); }
-
-  /** Any string inside {@code input} (text, image URL, file id or file name) must contain {@code text}. */
-  public ResponsesStub inputContains(String text) { return matchContains("/input", text); }
-
-  /** A tool result in the history contains {@code text}. */
-  public ResponsesStub toolResultContains(String text) { return matchContains("/input/[type=function_call_output]/output", text); }
-
-  /** Priority 1 wins against an equally specific reply. */
-  @Override
-  public RegisteredStub replyError(int status, String body, String contentType) {
-    return send("raw", rawFields(status, body, contentType, Map.of()), "", 1,
-        List.of(ANY_POST));
+  /** Same as {@link #systemMessageContains}. */
+  public ResponsesStub instructionsContains(String text) {
+    return systemMessageContains(text);
   }
 
-  public ResponsesStub delayBetweenChunks(Duration v) {
-    var next = copy();
-    next.chunkDelay = v;
-    return next;
+  /** Any string inside {@code input} (text, image URL, file id or file name); same as {@link #userMessageContains}. */
+  public ResponsesStub inputContains(String text) {
+    return userMessageContains(text);
   }
 
-  /**
-   * Adds a {@code function_call} output item to the reply; {@code argumentsJson} is a JSON object and
-   * {@code id}, which may be null, becomes the {@code call_id}.
-   *
-   * <pre>{@code
-   * mokksy.openai().responses().userMessageContains("weather")
-   *     .toolCall("get_weather", "{\"city\":\"Tallinn\"}")
-   *     .replyToolCalls();
-   * }</pre>
-   */
-  @Override
-  public ResponsesStub toolCall(String name, String argumentsJson, String id) {
-    return addToolCall(name, argumentsJson, id);
+  /** A whole Responses reply; a tool call becomes a {@code function_call} output item. */
+  public static final class Reply extends ToolCallReply<Reply> {
+    private Reply() {}
+
+    /** Sets the output text, once. */
+    public Reply text(String value) {
+      if (has("text")) throw new IllegalStateException("The reply already has a text");
+      return set("text", Objects.requireNonNull(value));
+    }
   }
 
-  /** Answers requests with {@code stream} false or omitted. */
-  public RegisteredStub replyText(String text) {
-    return send("openai.responses", "\"text\":" + json(text) + toolCallsField(), "", 0, List.of(NOT_STREAMING));
-  }
+  /** Options of a streamed Responses reply. */
+  public static final class StreamReply extends ToolCallReply<StreamReply> {
+    private StreamReply() {}
 
-  @Override
-  public RegisteredStub replyToolCalls() {
-    requireToolCalls();
-    return send("openai.responses", toolCallsField().substring(1), "", 0, List.of(NOT_STREAMING));
-  }
-
-  /** Server-sent events, one {@code response.output_text.delta} per chunk; answers only {@code stream: true}. */
-  public RegisteredStub replyStream(List<String> chunks) {
-    return send("openai.responses.stream",
-        "\"chunks\":" + json(chunks) + toolCallsField() + chunkDelayField(chunkDelay), "", 0, List.of(STREAMING));
+    /** Sets the delay between chunks. */
+    public StreamReply chunkDelay(Duration value) {
+      return millis("chunkDelayMs", value);
+    }
   }
 }

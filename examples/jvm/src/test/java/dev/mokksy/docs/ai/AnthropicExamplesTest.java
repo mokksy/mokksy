@@ -4,7 +4,8 @@ import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.models.messages.MessageCreateParams;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AnthropicExamplesTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
 
     @AfterEach
     void afterEach() {
@@ -57,14 +58,12 @@ System.out.println(message.content().get(0).asText().text()); // Hello!
 // snips-start: java_anthropic_stream
 mokksy.anthropic().messages()
     .userMessageContains("count")
-    .delayBetweenChunks(Duration.ofMillis(50))
-    .replyStream(List.of("One", ", two", ", three"));
+    .replyStream(List.of("One", ", two", ", three"), r -> r.chunkDelay(Duration.ofMillis(50)));
 // snips-end: java_anthropic_stream
 
 // snips-start: java_anthropic_errors
-mokksy.anthropic().messages().userMessageContains("boom").replyError(529,
-    "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
-    "application/json");
+mokksy.anthropic().messages().userMessageContains("boom")
+    .replyError(529, "Overloaded", e -> e.type("overloaded_error"));
 // snips-end: java_anthropic_errors
     }
 

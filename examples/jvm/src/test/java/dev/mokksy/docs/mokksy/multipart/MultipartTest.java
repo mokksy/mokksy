@@ -1,10 +1,12 @@
 package dev.mokksy.docs.mokksy.multipart;
 
+import dev.mokksy.client.Match;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -13,7 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class MultipartTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @AfterEach
@@ -25,12 +27,12 @@ class MultipartTest {
     void upload() throws Exception {
         // [SRV-52]
 // snips-start: multipart_upload
-mokksy.stub(HttpStub.Method.POST, "/upload")
-    .matchEquals("/description", "\"Mokksy upload\"")
-    .matchEquals("/avatar/filename", "\"photo.bin\"")
-    .matchEquals("/avatar/contentType", "\"application/octet-stream\"")
-    .matchEquals("/avatar/text", "\"expected\"")
-    .reply("file-upload-ok");
+mokksy.post("/upload")
+    .body("/description", "Mokksy upload")
+    .body("/avatar/filename", "photo.bin")
+    .body("/avatar/contentType", "application/octet-stream")
+    .body("/avatar/text", "expected")
+    .replyText("file-upload-ok");
 // snips-end: multipart_upload
 
 var response = httpClient.send(
@@ -46,10 +48,10 @@ assertThat(response.body()).isEqualTo("file-upload-ok");
     void encoding() throws Exception {
         // [SRV-52, SRV-138]
 // snips-start: multipart_encoding
-mokksy.stub(HttpStub.Method.POST, "/multipart-only")
-    .matchContains("header:content-type", "multipart/form-data")
-    .matchEquals("/key", "\"value\"")
-    .reply("multipart-only-ok");
+mokksy.post("/multipart-only")
+    .body("header:content-type", Match.contains("multipart/form-data"))
+    .body("/key", "value")
+    .replyText("multipart-only-ok");
 // snips-end: multipart_encoding
 
 var response = httpClient.send(
@@ -65,12 +67,12 @@ assertThat(response.body()).isEqualTo("multipart-only-ok");
     void mixed() throws Exception {
         // [SRV-52, SRV-138]
 // snips-start: multipart_mixed
-mokksy.stub(HttpStub.Method.POST, "/multipart-mixed")
-    .matchContains("header:content-type", "multipart/mixed")
-    .matchEquals("/metadata/contentType", "\"application/json\"")
-    .matchContains("/metadata/text", "Ktor logo")
-    .matchEquals("/image/contentType", "\"image/png\"")
-    .reply("multipart-mixed-ok");
+mokksy.post("/multipart-mixed")
+    .body("header:content-type", Match.contains("multipart/mixed"))
+    .body("/metadata/contentType", "application/json")
+    .body("/metadata/text", Match.contains("Ktor logo"))
+    .body("/image/contentType", "image/png")
+    .replyText("multipart-mixed-ok");
 // snips-end: multipart_mixed
 
 var response = httpClient.send(

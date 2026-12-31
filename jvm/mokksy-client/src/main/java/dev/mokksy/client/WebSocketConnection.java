@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.util.Base64;
 
 /**
- * One open WebSocket of the server, returned by {@link MokksyServer#awaitWebSocket}. Every method acts on this
+ * One open WebSocket of the server, returned by {@link MokksyClient#awaitWebSocket}. Every method acts on this
  * connection only and throws {@link IllegalStateException} when the server rejects it, such as after it closed.
  *
  * <pre>{@code
@@ -14,11 +14,11 @@ import java.util.Base64;
  * }</pre>
  */
 public final class WebSocketConnection {
-  private final MokksyServer server;
+  private final MokksyClient server;
   private final String id;
   private long lastMessage;
 
-  WebSocketConnection(MokksyServer server, String id) {
+  WebSocketConnection(MokksyClient server, String id) {
     this.server = server;
     this.id = id;
   }
@@ -27,9 +27,9 @@ public final class WebSocketConnection {
     return id;
   }
 
-  /** Sends a text frame. */
-  public WebSocketConnection send(String text) {
-    return command("\"action\":\"send\",\"data\":" + Json.str(text));
+  /** Sends a text frame; anything but a string goes as compact JSON. */
+  public WebSocketConnection send(Object data) {
+    return command("\"action\":\"send\",\"data\":" + Json.GSON.toJson(data));
   }
 
   /** Sends a binary frame. */
@@ -54,12 +54,12 @@ public final class WebSocketConnection {
 
   /** As {@link #awaitMessage(Duration)}, waiting up to 5 seconds. */
   public RecordedRequest awaitMessage() {
-    return awaitMessage(MokksyServer.DEFAULT_AWAIT);
+    return awaitMessage(MokksyClient.DEFAULT_AWAIT);
   }
 
   /** As {@link #awaitMessageEvent(Duration)}, waiting up to 5 seconds. */
   public MessageEvent awaitMessageEvent() {
-    return awaitMessageEvent(MokksyServer.DEFAULT_AWAIT);
+    return awaitMessageEvent(MokksyClient.DEFAULT_AWAIT);
   }
 
   /** Returns the next message with the handshake metadata, using the same cursor as {@link #awaitMessageEvent}. */

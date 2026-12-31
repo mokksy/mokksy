@@ -2,7 +2,8 @@ package dev.mokksy.docs.mokksy.websockets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import dev.mokksy.client.StreamScript;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class WebSocketsTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @AfterEach
@@ -55,11 +56,10 @@ class WebSocketsTest {
         // [CLIENT-84, CLIENT-87]
 // snips-start: websockets_reply
 mokksy.webSocket("/chat")
-    .onOpen(new StreamScript().chunk("{\"type\":\"ready\"}"))
-    .replyWebSocket();
-var pings = mokksy.webSocketMessage("/chat")
-    .matchEquals("/type", "\"ping\"")
-    .replyMessages(new StreamScript().chunk("{\"type\":\"pong\"}"));
+    .onOpen().reply(new StreamScript().send("{\"type\":\"ready\"}"));
+var pings = mokksy.webSocket("/chat").onMessage()
+    .body("/type", "ping")
+    .reply(new StreamScript().send("{\"type\":\"pong\"}"));
 
 var socket = new Socket("/chat"); // your code
 assertThat(socket.next()).isEqualTo("{\"type\":\"ready\"}");
@@ -74,7 +74,7 @@ mokksy.verifyNoUnexpectedMessages();
     @Test
     void drive() throws Exception {
         // [CLIENT-85]
-mokksy.webSocket("/feed").replyWebSocket();
+mokksy.webSocket("/feed").onOpen().reply(new StreamScript());
 var socket = new Socket("/feed");
 socket.send("{\"type\":\"subscribe\",\"topic\":\"prices\"}");
 

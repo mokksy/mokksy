@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import dev.mokksy.client.StreamScript;
 import dev.mokksy.client.StreamStub;
 import java.net.URI;
@@ -16,7 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class StreamingTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @AfterEach
@@ -29,8 +30,8 @@ class StreamingTest {
         // [CLIENT-60, SRV-75]
 // snips-start: streaming_sse
 mokksy.stream("/sse").replyScript(new StreamScript()
-    .chunk("One", Duration.ofMillis(200))
-    .chunk("Two", Duration.ofMillis(50)));
+    .send("One", Duration.ofMillis(200))
+    .send("Two", Duration.ofMillis(50)));
 
 var response = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/sse"))
@@ -58,7 +59,7 @@ var pending = httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString()
 
 // the stream stays open until the test closes it
 var live = mokksy.awaitLiveStream("/sse-ll", Duration.ofSeconds(5));
-live.chunk("heartbeat");
+live.send("heartbeat");
 live.close();
 
 assertThat(pending.join().body()).contains("data: heartbeat");
@@ -72,8 +73,8 @@ assertThat(pending.join().body()).contains("data: heartbeat");
 mokksy.stream("/download")
     .framing(StreamStub.Framing.RAW)
     .replyScript(new StreamScript()
-        .chunk("part-1\n")
-        .chunk("part-2\n", Duration.ofMillis(50)));
+        .send("part-1\n")
+        .send("part-2\n", Duration.ofMillis(50)));
 
 var response = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/download"))

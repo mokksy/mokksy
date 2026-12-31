@@ -4,8 +4,8 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * A stub on the server, returned by every {@code reply*} method, {@link MokksyServer#register(String)} and
- * {@link MokksyServer#agentCard(String)}.
+ * A stub on the server, returned by every {@code reply*} method, {@link MokksyClient#register(String)} and
+ * {@link MokksyClient#agentCard(String)}.
  *
  * <pre>{@code
  * var weather = mokksy.openai().chat().userMessageContains("weather").replyText("Sunny");
@@ -15,11 +15,11 @@ import java.util.List;
  * }</pre>
  */
 public final class RegisteredStub {
-  private final MokksyServer server;
+  private final MokksyClient server;
   private final String id;
   private final String name;
 
-  RegisteredStub(MokksyServer server, String id, String name) {
+  RegisteredStub(MokksyClient server, String id, String name) {
     this.server = server;
     this.id = id;
     this.name = name;
@@ -61,6 +61,18 @@ public final class RegisteredStub {
     if (actual != times) throw mismatch(actual, times, null);
   }
 
+  /** Checks that this stub served at least {@code times} requests. */
+  public void verifyAtLeast(int times) {
+    if (times < 0) throw new IllegalArgumentException("times must be non-negative, got " + times);
+    var actual = matchCount();
+    if (actual < times) throw mismatch(actual, times, null, true);
+  }
+
+  /** Checks that this stub has not served a request. */
+  public void verifyNever() {
+    verify(0);
+  }
+
   /**
    * Waits up to 5 seconds until this stub has served at least {@code times} requests.
    *
@@ -68,7 +80,7 @@ public final class RegisteredStub {
    * @throws AssertionError like {@link #verify(int)} when the timeout passes
    */
   public void awaitRequests(int times) {
-    awaitRequests(times, MokksyServer.DEFAULT_AWAIT);
+    awaitRequests(times, MokksyClient.DEFAULT_AWAIT);
   }
 
   /**
@@ -83,33 +95,38 @@ public final class RegisteredStub {
    */
   public void awaitRequests(int times, Duration timeout) {
     if (times < 0) throw new IllegalArgumentException("times must be non-negative, got " + times);
-    MokksyServer.requireNotNegative(timeout);
+    MokksyClient.requireNotNegative(timeout);
     var deadline = System.nanoTime() + timeout.toNanos();
     while (true) {
       var sentAt = System.nanoTime();
-      var reply = server.requestsOf(id, MokksyServer.within(deadline - sentAt));
+      var reply = server.requestsOf(id, MokksyClient.within(deadline - sentAt));
       var actual = Integer.parseInt(reply.headers().firstValue("x-mokksy-count").orElseThrow());
       if (actual >= times) return;
-      if (sentAt - deadline >= 0) throw mismatch(actual, times, MokksyServer.within(0));
-      MokksyServer.pause(deadline);
+      if (sentAt - deadline >= 0) throw mismatch(actual, times, MokksyClient.within(0));
+      MokksyClient.pause(deadline);
     }
   }
 
   private AssertionError mismatch(int actual, int times, Duration timeout) {
+    return mismatch(actual, times, timeout, false);
+  }
+
+  private AssertionError mismatch(int actual, int times, Duration timeout, boolean atLeast) {
     String near;
     try {
       var r = server.nearMisses(id, timeout);
       var misses = RecordedRequest.describeMisses(RecordedRequest.listOf(r.body()));
       near = (misses.isEmpty()
           ? "no unmatched request came close to this stub"
-          : "Unmatched requests that came closest:\n" + misses) + MokksyServer.droppedNote(r);
+          : "Unmatched requests that came closest:\n" + misses) + MokksyClient.droppedNote(r);
     } catch (AssertionError | RuntimeException e) {
       if (timeout == null) throw e;
       // after a wait, a failed lookup must not hide the failed count
       near = "the unmatched requests could not be listed";
     }
     var who = name == null ? id : id + " (" + name + ")";
-    return new AssertionError("Stub " + who + " served " + actual + " request(s), expected " + times + "; " + near);
+    return new AssertionError("Stub " + who + " served " + actual + " request(s), expected "
+        + (atLeast ? "at least " : "") + times + "; " + near);
   }
 
   /** Removes the stub; {@code false} if it is already gone, for example a consumed {@code once()} stub. */

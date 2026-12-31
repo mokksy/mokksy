@@ -70,7 +70,7 @@ Start Mokksy, stub a reply, and point the provider SDK at the server URL:
 **Java**
 
 ```java
-try (var mokksy = MokksyServer.start()) {
+try (var mokksy = Mokksy.start()) {
     mokksy.openai().chat()
         .model("gpt-6-luna")
         .userMessageContains("hello")
@@ -208,11 +208,10 @@ The Java, Kotlin, TypeScript and Python clients register these stubs and drive a
 
 ```java
 mokksy.webSocket("/realtime")
-    .onOpen(new StreamScript().chunk("{\"type\":\"session.created\"}"))
-    .replyWebSocket();
-var reply = mokksy.webSocketMessage("/realtime")
-    .matchEquals("/type", "\"response.create\"")
-    .replyMessages(new StreamScript().chunk("{\"type\":\"response.done\"}"));
+    .onOpen().reply(new StreamScript().send("{\"type\":\"session.created\"}"));
+var reply = mokksy.webSocket("/realtime").onMessage()
+    .body("/type", "response.create")
+    .reply(new StreamScript().send("{\"type\":\"response.done\"}"));
 // ...the code under test connects and sends a message...
 var connection = mokksy.awaitWebSocket("/realtime", Duration.ofSeconds(5));
 connection.awaitMessage().body("/type"); // "response.create"; binary() is false for a text frame

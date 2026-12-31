@@ -14,17 +14,18 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class JavaClientTest {
-  MokksyServer mokksy;
+  MokksyClient mokksy;
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
   }
 
   @AfterEach
@@ -42,7 +43,7 @@ class JavaClientTest {
     var model = "gpt-" + UUID.randomUUID();
     mokksy.openai().chat().model(model).userMessageContains("sync").replyText("Hello");
     mokksy.openai().chat().model(model).userMessageContains("stream")
-        .delayBetweenChunks(Duration.ofMillis(5)).replyStream(List.of("a", "b", "c"));
+        .replyStream(List.of("a", "b", "c"), r -> r.chunkDelay(Duration.ofMillis(5)));
     var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl() + "/v1").build();
 
     var sync = client.chat().completions().create(params(model, "sync"));
@@ -59,8 +60,8 @@ class JavaClientTest {
   void respondsWithToolCallsOnTheResponsesApi() {
     // [CLIENT-24, SRV-79]
     var model = "gpt-" + UUID.randomUUID();
-    mokksy.openai().responses().model(model).toolCall("get_weather", "{\"city\":\"Tallinn\"}").replyToolCalls();
-    mokksy.openai().responses().model(model).delayBetweenChunks(Duration.ofMillis(5)).replyStream(List.of("a", "b"));
+    mokksy.openai().responses().model(model).reply(r -> r.toolCall("get_weather", Map.of("city", "Tallinn")));
+    mokksy.openai().responses().model(model).replyStream(List.of("a", "b"), r -> r.chunkDelay(Duration.ofMillis(5)));
     var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl() + "/v1").build();
     var params = ResponseCreateParams.builder().model(model).input("hi").build();
 
@@ -78,7 +79,7 @@ class JavaClientTest {
   void unmatchedStubIsReported() throws Exception {
     // [CLIENT-41]
     // own server: the check covers every stub registered on it
-    try (var isolated = MokksyServer.start()) {
+    try (var isolated = Mokksy.start()) {
       isolated.register("{\"path\":\"/ping\",\"reply\":{\"kind\":\"raw\"}}");
       assertThatThrownBy(isolated::verifyNoUnmatchedStubs)
           .isInstanceOf(AssertionError.class)
@@ -95,7 +96,7 @@ class JavaClientTest {
   void unmatchedRequestIsJournaledUntilReset() throws Exception {
     // [CLIENT-40, CLIENT-42, CLIENT-35]
     // own server: reset() and the check cover everything registered on it
-    try (var isolated = MokksyServer.start()) {
+    try (var isolated = Mokksy.start()) {
       var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(isolated.baseUrl() + "/v1").maxRetries(0).build();
       var model = "nobody-registered-" + UUID.randomUUID();
       assertThatThrownBy(() -> client.chat().completions().create(params(model, "x")))

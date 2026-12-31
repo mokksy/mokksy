@@ -1,41 +1,31 @@
 package dev.mokksy.client;
 
-import java.time.Duration;
+import java.util.function.Consumer;
 
 /**
- * Answers WebSocket messages: the matchers see the handshake's path and headers, with the message as body.
+ * Answers WebSocket messages: the matchers see the handshake's path and headers, with the message as body. A message
+ * has no HTTP response, so to refuse one script a {@code close}. Messaging is experimental.
  *
  * <pre>{@code
- * mokksy.webSocketMessage("/realtime")
- *     .matchEquals("/type", "\\"ping\\"")
- *     .replyMessages(new StreamScript().chunk("{\\"type\\":\\"pong\\"}"));
+ * mokksy.webSocket("/realtime").onMessage()
+ *     .body("/type", "ping")
+ *     .reply(new StreamScript().send("{\\"type\\":\\"pong\\"}"));
  * }</pre>
  */
 public final class WebSocketMessageStub extends Stub<WebSocketMessageStub> {
-  private Duration chunkDelay = Duration.ZERO;
-
-  WebSocketMessageStub(MokksyServer server, String path) {
+  WebSocketMessageStub(MokksyClient server, String path) {
     super(server, "GET", path);
   }
 
-  /** Waits this long between the {@code steps}. */
-  public WebSocketMessageStub delayBetweenChunks(Duration delay) {
-    var next = copy();
-    next.chunkDelay = delay;
-    return next;
+  /** Registers the script that answers a matching message. */
+  public RegisteredStub reply(EndedScript script) {
+    return reply(script, options -> {});
   }
 
-  public RegisteredStub replyMessages(StreamScript script) {
-    return send("websocketMessage", "\"steps\":" + script.stepsJson() + chunkDelayField(chunkDelay));
-  }
-
-  /**
-   * A message has no HTTP response: script a {@code close} with a code instead.
-   *
-   * @throws UnsupportedOperationException always
-   */
-  @Override
-  public RegisteredStub replyError(int status, String body, String contentType) {
-    throw new UnsupportedOperationException("A WebSocket message has no HTTP response; script a close instead");
+  /** As {@link #reply(EndedScript)}, with options. */
+  public RegisteredStub reply(EndedScript script, Consumer<? super ReplyOptions> configure) {
+    var fields = options(configure);
+    script.addTo(fields, "steps");
+    return answer("websocketMessage", fields, Route.SAME);
   }
 }

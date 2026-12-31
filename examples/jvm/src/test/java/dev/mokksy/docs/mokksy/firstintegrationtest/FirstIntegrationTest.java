@@ -1,7 +1,8 @@
 package dev.mokksy.docs.mokksy.firstintegrationtest;
 
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyClient;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -24,12 +25,12 @@ record RiskClient(String baseUrl) {
     }
 }
 
-try (var mokksy = MokksyServer.start()) {
+try (var mokksy = Mokksy.start()) {
     var body = "{\"decision\":\"review\"}";
-    var stub = mokksy.stub(HttpStub.Method.POST, "/risk/check")
-        .matchEquals("/customerId", "123")
-        .matchEquals("/amount", "2500")
-        .reply(new HttpStub.BodyStatus(202), body, "application/json");
+    var stub = mokksy.post("/risk/check")
+        .body("/customerId", 123)
+        .body("/amount", 2500)
+        .reply(r -> r.status(202).body(body));
 
     var response = new RiskClient(mokksy.baseUrl()).check(123, 2500);
 

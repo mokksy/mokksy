@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One entry of the server's journal, as returned by {@link MokksyServer#events(EventQuery)}. A typed query, such as
+ * One entry of the server's journal, as returned by {@link MokksyClient#events(EventQuery)}. A typed query, such as
  * {@link EventQuery#response()}, returns the matching subtype. An accessor that does not apply to an event gives
  * {@code null}; a type this client does not know is a plain {@code Event}.
  *

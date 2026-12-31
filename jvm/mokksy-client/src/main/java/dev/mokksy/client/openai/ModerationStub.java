@@ -1,31 +1,49 @@
 package dev.mokksy.client.openai;
 
-import dev.mokksy.client.MokksyServer;
+import com.google.gson.JsonArray;
+import dev.mokksy.client.ModelInputStub;
+import dev.mokksy.client.MokksyClient;
+import dev.mokksy.client.ProviderStub.ErrorOptions;
 import dev.mokksy.client.RegisteredStub;
-import dev.mokksy.client.Stub;
-
+import dev.mokksy.client.ReplyFields;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /** OpenAI {@code /v1/moderations} stubs. */
-public final class ModerationStub extends Stub<ModerationStub> {
-  private List<String> categories = List.of();
-
-  ModerationStub(MokksyServer server) {
-    super(server, "/v1/moderations");
+public final class ModerationStub extends ModelInputStub<ModerationStub, ErrorOptions> {
+  ModerationStub(MokksyClient server) {
+    super(server, "/v1/moderations", "openai", TYPED);
   }
 
-  public ModerationStub model(String v) { return matchEquals("/model", json(v)); }
-  public ModerationStub inputContains(String text) { return matchContains("/input", text); }
+  /** A moderation result; the categories given are reported, the rest are not. */
+  public static final class Reply extends ReplyFields<Reply> {
+    private Reply() {}
 
-  /** Marks a category as triggered with the given score and applied input types (e.g. "text", "image"). */
-  public ModerationStub category(String name, double score, String... inputTypes) {
-    var types = json(List.of(inputTypes));
-    var next = copy();
-    next.categories = append(categories, "{\"name\":" + json(name) + ",\"score\":" + score + ",\"inputTypes\":" + types + "}");
-    return next;
+    /** Sets whether the input is flagged. */
+    public Reply flagged(boolean value) {
+      return set("flagged", value);
+    }
+
+    /** Adds a category with its score and the input types it applies to. */
+    public Reply category(String name, double score, String... inputTypes) {
+      if (!Double.isFinite(score)) throw new IllegalArgumentException("score must be finite");
+      var category = new LinkedHashMap<String, Object>(Map.of("name", Objects.requireNonNull(name), "score", score));
+      if (inputTypes.length > 0) category.put("inputTypes", List.of(inputTypes));
+      return add("categories", category);
+    }
   }
 
-  public RegisteredStub replyFlagged(boolean flagged) {
-    return send("openai.moderation", (flagged ? "\"flagged\":true," : "") + "\"categories\":[" + String.join(",", categories) + "]");
+  /** Registers the moderation result. */
+  public RegisteredStub reply(Consumer<? super Reply> configure) {
+    var fields = configured(new Reply(), configure);
+    if (!fields.has("flagged") && !fields.has("categories")) {
+      throw new IllegalArgumentException("Reply needs a flag or category");
+    }
+    if (fields.has("flagged") && !fields.get("flagged").getAsBoolean()) fields.remove("flagged");
+    if (!fields.has("categories")) fields.add("categories", new JsonArray());
+    return answer("openai.moderation", fields, Route.SAME);
   }
 }

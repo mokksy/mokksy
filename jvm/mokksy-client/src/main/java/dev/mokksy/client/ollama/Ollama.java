@@ -1,12 +1,13 @@
 package dev.mokksy.client.ollama;
 
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.MokksyClient;
 
-/** Ollama endpoints; obtain with {@link MokksyServer#ollama()}. */
+/** Ollama endpoints; obtain with {@link MokksyClient#ollama()}. */
 public final class Ollama {
-  private final MokksyServer server;
+  private final MokksyClient server;
 
-  public Ollama(MokksyServer server) {
+  /** Use {@link MokksyClient#ollama()}. */
+  public Ollama(MokksyClient server) {
     this.server = server;
   }
 

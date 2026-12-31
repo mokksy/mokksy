@@ -18,12 +18,12 @@ import org.junit.jupiter.api.Test;
 class BuildersTest {
   static final HttpClient http = HttpClient.newHttpClient();
 
-  MokksyServer mokksy;
+  MokksyClient mokksy;
   String model;
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
     model = "model-" + UUID.randomUUID();
   }
 
@@ -66,7 +66,7 @@ class BuildersTest {
   @Test
   void openaiModerationReachesTheSdk() {
     // [CLIENT-27, SRV-82]
-    mokksy.openai().moderation().model(model).inputContains("fight").category("violence", 0.9, "text").replyFlagged(true);
+    mokksy.openai().moderations().model(model).inputContains("fight").reply(r -> r.flagged(true).category("violence", 0.9, "text"));
 
     var client = openai();
     try {

@@ -17,8 +17,8 @@ class RemoteServerTest {
   @Test
   void openUsesExplicitUrlAndLeavesServerRunning() throws Exception {
     // [CLIENT-12]
-    try (var server = MokksyServer.start()) {
-      try (var remote = MokksyServer.open(server.baseUrl(), "/no/such/mokksy")) {
+    try (var server = Mokksy.start()) {
+      try (var remote = Mokksy.open(server.baseUrl(), "/no/such/mokksy")) {
         assertThat(remote.baseUrl()).isEqualTo(server.baseUrl());
       }
       assertThat(HttpClient.newHttpClient().send(
@@ -30,8 +30,8 @@ class RemoteServerTest {
   @Test
   void sharedViewsUseOneServerAndClosingOneLeavesItRunning() throws Exception {
     // [CLIENT-65]
-    var first = MokksyServer.shared();
-    var second = MokksyServer.shared();
+    var first = Mokksy.shared();
+    var second = Mokksy.shared();
     assertThat(second.baseUrl()).isEqualTo(first.baseUrl());
     first.close();
     assertThat(HttpClient.newHttpClient().send(
@@ -43,14 +43,14 @@ class RemoteServerTest {
   @ValueSource(strings = {"", "localhost:8080", "/relative", "ftp://host", "http://", "http:///x", "http://:8080", "http:// bad"})
   void openRejectsInvalidUrl(String url) {
     // [CLIENT-12]
-    assertThatThrownBy(() -> MokksyServer.open(url, null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> Mokksy.open(url, null)).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void aConnectedClientRegistersStubsAndLeavesTheServerRunning() throws Exception {
     // [CLIENT-11]
-    try (var server = MokksyServer.start()) {
-      try (var remote = MokksyServer.connect(server.baseUrl() + "/")) {
+    try (var server = Mokksy.start()) {
+      try (var remote = Mokksy.connect(server.baseUrl() + "/")) {
         remote.register("{\"method\":\"GET\",\"path\":\"/remote\",\"reply\":{\"kind\":\"raw\",\"body\":\"hi\"}}");
       }
 
@@ -70,7 +70,7 @@ class RemoteServerTest {
     }
     var url = "http://127.0.0.1:" + port;
 
-    assertThatThrownBy(() -> MokksyServer.connect(url))
+    assertThatThrownBy(() -> Mokksy.connect(url))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("Cannot reach mokksy at " + url);
   }

@@ -1,19 +1,12 @@
 package dev.mokksy.client.ollama;
 
-import dev.mokksy.client.MokksyServer;
-import dev.mokksy.client.RegisteredStub;
-import dev.mokksy.client.Stub;
+import dev.mokksy.client.EmbedStub;
+import dev.mokksy.client.MokksyClient;
+import dev.mokksy.client.ProviderStub.OllamaError;
 
 /** Ollama {@code /api/embed} stub. */
-public final class OllamaEmbedStub extends Stub<OllamaEmbedStub> {
-  OllamaEmbedStub(MokksyServer server) {
-    super(server, "/api/embed");
-  }
-
-  public OllamaEmbedStub model(String v) { return matchEquals("/model", json(v)); }
-  public OllamaEmbedStub inputContains(String text) { return matchContains("/input", text); }
-
-  public RegisteredStub replyEmbeddings(float[]... vectors) {
-    return send("ollama.embed", "\"embeddings\":" + json(vectors));
+public final class OllamaEmbedStub extends EmbedStub<OllamaEmbedStub, OllamaError> {
+  OllamaEmbedStub(MokksyClient server) {
+    super(server, "/api/embed", "ollama", "embed", UNTYPED);
   }
 }

@@ -17,8 +17,8 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * A request in the server's journal, as returned by {@link MokksyServer#requests()},
- * {@link MokksyServer#unmatchedRequests()} and {@link RegisteredStub#requests()}.
+ * A request in the server's journal, as returned by {@link MokksyClient#requests()},
+ * {@link MokksyClient#unmatchedRequests()} and {@link RegisteredStub#requests()}.
  *
  * <pre>{@code
  * var request = weather.requests().get(0);

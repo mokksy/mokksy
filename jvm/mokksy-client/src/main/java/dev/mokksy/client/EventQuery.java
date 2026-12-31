@@ -8,7 +8,7 @@ import java.util.function.Predicate;
  * Which events of the journal to look at; every condition must hold. Queries are immutable.
  *
  * <pre>{@code
- * var paid = EventQuery.request("/payments").matchEquals("/status", "\"paid\"");
+ * var paid = EventQuery.request("/payments").body("/status", "paid");
  * mokksy.awaitEvent(paid, Duration.ofSeconds(5));
  * }</pre>
  *
@@ -127,19 +127,9 @@ public final class EventQuery<E extends Event> {
     return query;
   }
 
-  /** Requires the body value at {@code jsonPath} to equal the given JSON literal, as on a stub. */
-  public EventQuery<E> matchEquals(String jsonPath, String jsonLiteral) {
-    return match(Json.matcher(jsonPath, "equals", jsonLiteral));
-  }
-
-  /** Requires the (stringified) body value at {@code jsonPath} to contain {@code text}. */
-  public EventQuery<E> matchContains(String jsonPath, String text) {
-    return match(Json.matcher(jsonPath, "contains", Json.str(text)));
-  }
-
-  /** Requires the body number at {@code jsonPath} to be within 1e-6 of {@code value}. */
-  public EventQuery<E> matchNear(String jsonPath, double value) {
-    return match(Json.matcher(jsonPath, "near", Double.toString(value)));
+  /** Matches a native JSON value or a {@link Match} condition in the event body. */
+  public EventQuery<E> body(String pointer, Object value) {
+    return match(Json.GSON.toJson(Match.matcher(pointer, value)));
   }
 
   /**

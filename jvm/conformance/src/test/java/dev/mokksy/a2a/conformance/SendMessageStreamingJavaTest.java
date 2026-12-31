@@ -10,8 +10,9 @@ import dev.mokksy.a2a.models.Part;
 import dev.mokksy.a2a.models.Role;
 import dev.mokksy.a2a.models.SendMessageParams;
 import dev.mokksy.a2a.models.StreamResponse;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -24,11 +25,11 @@ import org.junit.jupiter.api.Test;
 
 /** A2A 1.0.0 SendStreamingMessage consumed from Java through the client's `java.util.concurrent.Flow` adapter. */
 class SendMessageStreamingJavaTest {
-  static MokksyServer mokksy;
+  static Mokksy mokksy;
 
   @BeforeAll
   static void start() {
-    mokksy = MokksyServer.start();
+    mokksy = Mokksy.start();
   }
 
   @AfterAll
@@ -36,13 +37,18 @@ class SendMessageStreamingJavaTest {
     mokksy.close();
   }
 
+  private static Map<String, Object> statusUpdate(String state) {
+    return Map.of("statusUpdate", Map.of("taskId", "t1", "contextId", "c1", "status", Map.of("state", state)));
+  }
+
   @Test
   void deliversEveryStubbedEventInOrder() throws Exception {
     var path = "/a2a-" + UUID.randomUUID();
     mokksy.a2a(path).method("SendStreamingMessage").replyEvents(List.of(
-        "{\"statusUpdate\":{\"taskId\":\"t1\",\"contextId\":\"c1\",\"status\":{\"state\":\"TASK_STATE_WORKING\"}}}",
-        "{\"artifactUpdate\":{\"taskId\":\"t1\",\"contextId\":\"c1\",\"artifact\":{\"artifactId\":\"a1\",\"parts\":[{\"text\":\"This is a joke\"}]},\"lastChunk\":true}}",
-        "{\"statusUpdate\":{\"taskId\":\"t1\",\"contextId\":\"c1\",\"status\":{\"state\":\"TASK_STATE_COMPLETED\"}}}"));
+        statusUpdate("TASK_STATE_WORKING"),
+        Map.of("artifactUpdate", Map.of("taskId", "t1", "contextId", "c1", "lastChunk", true,
+            "artifact", Map.of("artifactId", "a1", "parts", List.of(Map.of("text", "This is a joke"))))),
+        statusUpdate("TASK_STATE_COMPLETED")));
     A2AClient client = A2AClientFactory.create(mokksy.baseUrl() + path);
     var params = new SendMessageParams(
         new Message("m1", Role.USER, List.of(Part.Companion.text("Tell me a joke")), null, null, null, null, null),

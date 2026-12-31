@@ -1,17 +1,21 @@
 package dev.mokksy.client.openai;
 
 import dev.mokksy.client.ChatStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.MokksyClient;
+import dev.mokksy.client.ProviderStub.ErrorOptions;
 
 /** OpenAI {@code /v1/chat/completions} stub. */
-public final class OpenaiChatStub extends ChatStub<OpenaiChatStub> {
-  OpenaiChatStub(MokksyServer server) {
-    super(server, "/v1/chat/completions", "openai.chat", "finishReason", "/messages/[role=system]/content",
-        "/max_completion_tokens");
+public final class OpenaiChatStub
+    extends ChatStub<OpenaiChatStub, ChatStub.Reply, ChatStub.StreamReply, ErrorOptions> {
+  OpenaiChatStub(MokksyClient server) {
+    super(server, "/v1/chat/completions", "openai.chat",
+        new SamplingPaths("/temperature", "/top_p", "/max_completion_tokens"),
+        new MessagePaths("/messages/[role=user]/content", "/messages/[role=system]/content",
+            "/messages/[role=tool]/content"),
+        false, REPLY, STREAM_REPLY, TYPED);
   }
 
-  /** A tool result in the history contains {@code text}. */
-  public OpenaiChatStub toolResultContains(String text) { return matchContains("/messages/[role=tool]/content", text); }
-
-  public OpenaiChatStub seed(int v) { return matchEquals("/seed", String.valueOf(v)); }
+  public OpenaiChatStub seed(long value) {
+    return body("/seed", value);
+  }
 }
