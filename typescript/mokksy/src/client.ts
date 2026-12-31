@@ -11,6 +11,7 @@ import { ollama } from "./ollama.ts";
 import { openai } from "./openai.ts";
 import { MokksyServer } from "./server.ts";
 import { LiveStream, StreamStub } from "./streams.ts";
+import { defined, finiteJson, requireCount, type ReplyOptions } from "./reply.ts";
 import { WebSocketConnection, WebSocketStub } from "./websockets.ts";
 import type { JsonValue } from "./journal.ts";
 
@@ -288,10 +289,14 @@ export class Mokksy implements StubAdmin {
   }
 
   /** Serves the agent card at `<prefix>/.well-known/agent-card.json`. */
-  agentCard(card: object, prefix = ""): Promise<RegisteredStub> {
+  async agentCard(card: object, prefix = "", { delayMs = 0 }: ReplyOptions = {}): Promise<RegisteredStub> {
+    if (typeof card !== "object" || card === null || Array.isArray(card)) {
+      throw new TypeError("agentCard takes a native object, not JSON text");
+    }
+    requireCount(delayMs, "delayMs");
     return this.register({
       method: "GET", path: `${prefix}/.well-known/agent-card.json`,
-      reply: { kind: "raw", body: JSON.stringify(card) },
+      reply: defined({ kind: "raw", delayMs: delayMs || undefined, body: finiteJson(card) }),
     });
   }
 
@@ -353,7 +358,7 @@ export class Mokksy implements StubAdmin {
   }
 
   /** Fails on another count of events, or if events that could meet the query were dropped from the journal. */
-  async verifyEvents(query: EventQuery, { times }: { times: number }): Promise<void> {
+  async verifyEvents(query: EventQuery, times: number): Promise<void> {
     if (!Number.isInteger(times) || times < 0) throw new TypeError(`times must be a non-negative integer, got ${times}`);
     const { events, note } = await this.#queryEvents(query, query.afterSeq, 0);
     if (events.length !== times || note) {
@@ -554,7 +559,7 @@ export class Mokksy implements StubAdmin {
     return fetch(url, {
       method,
       headers: { "content-type": "application/json" },
-      body: body && JSON.stringify(body),
+      body: body && finiteJson(body),
       signal,
     });
   }

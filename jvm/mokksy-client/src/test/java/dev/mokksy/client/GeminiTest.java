@@ -191,7 +191,7 @@ class GeminiTest {
 
   @Test
   void blocksPromptsInBothReplyTypes() {
-    // [GEMINI-10, GEMINI-7]
+    // [GEMINI-10, GEMINI-7, CLIENT-120]
     var model = "gemini-" + UUID.randomUUID();
     mokksy.gemini().generateContent().model(model).reply(r -> r.blockReason("SAFETY"));
     mokksy.gemini().generateContent().model(model).replyStream(List.of(), r -> r.blockReason("SAFETY"));

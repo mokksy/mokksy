@@ -1,5 +1,5 @@
 import { PlainStub } from "./http.ts";
-import type { ReplyOptions, StreamOptions } from "./reply.ts";
+import { requireInteger, type ReplyOptions, type StreamOptions } from "./reply.ts";
 
 export type A2AOptions = ReplyOptions & {
   /** Pins the response `id`; by default the request id is echoed. */
@@ -11,10 +11,11 @@ const withId = ({ responseId, ...options }: A2AStreamOptions = {}) => ({ ...opti
 
 /** A2A 1.0.0 (https://a2a-protocol.org/latest/specification/): JSON-RPC replies and HTTP+JSON stream events. */
 export class A2AStub extends PlainStub {
-  method(v: string) { return this.body("/method", v); }
+  method(v: string) { return this.only("/method", v); }
 
   replyResult(result: unknown, options?: A2AOptions) { return this.answer("a2a.result", { ...withId(options), result }); }
-  replyRpcError(code: number, message: string, options?: A2AOptions) {
+  async replyRpcError(code: number, message: string, options?: A2AOptions) {
+    requireInteger(code, "code");
     return this.answer("a2a.error", { ...withId(options), code, message });
   }
   /** Streams one JSON-RPC result per SSE event. */
@@ -22,7 +23,8 @@ export class A2AStub extends PlainStub {
     return this.answer("a2a.stream", { ...withId(options), events });
   }
   /** Streams the events, then a JSON-RPC error that ends the stream. */
-  replyEventsThenError(events: unknown[], code: number, message: string, options?: A2AStreamOptions) {
+  async replyEventsThenError(events: unknown[], code: number, message: string, options?: A2AStreamOptions) {
+    requireInteger(code, "code");
     return this.answer("a2a.stream", { ...withId(options), events, error: { code, message } });
   }
   /** Streams unwrapped events for the HTTP+JSON binding. */

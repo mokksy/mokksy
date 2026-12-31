@@ -1,0 +1,5 @@
+{
+  "method": "POST",
+  "path": "/v1/moderations",
+  "reply": {"kind": "openai.moderation", "flagged": true, "categories": [{"name": "violence", "score": 0.5}]}
+}

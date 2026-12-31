@@ -249,7 +249,7 @@ def test_a_scripted_stream_waits_between_its_steps(mokksy: MokksyScope) -> None:
 
 
 def test_a_tool_call_reply_with_no_text(mokksy: MokksyScope) -> None:
-    # [PY-51, CLIENT-101, CLIENT-24]
+    # [PY-51, CLIENT-101, CLIENT-24, CLIENT-120]
     mokksy.openai.chat().reply(tool_call=ToolCall("get_weather"))
 
     message = post(mokksy, "/v1/chat/completions", {"messages": []}).json()["choices"][0]["message"]

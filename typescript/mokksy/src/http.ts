@@ -44,6 +44,9 @@ export class HttpStub extends PlainStub {
   }
 
   private async raw({ status, ...fields }: { status?: number; [field: string]: unknown }): Promise<RegisteredStub> {
+    if (status !== undefined && !(Number.isInteger(status) && status >= 200 && status <= 599)) {
+      throw new RangeError(`a status is from 200 to 599, got ${status}`);
+    }
     if (fields.body !== undefined && [204, 205, 304].includes(status!)) throw new Error(`Status ${status} cannot have a body`);
     return this.answer("raw", defined({ status: status === 200 ? undefined : status, ...fields }));
   }

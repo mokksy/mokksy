@@ -75,8 +75,8 @@ test("counts, absence and order are verified", () => scoped(async (mokksy, post,
   await post(pay, { n: 1 });
   await post(ship, {});
 
-  await mokksy.verifyEvents(EventQuery.request(pay), { times: 1 });
-  await assert.rejects(mokksy.verifyEvents(EventQuery.request(pay), { times: 2 }), /expected 2, found 1/);
+  await mokksy.verifyEvents(EventQuery.request(pay), 1);
+  await assert.rejects(mokksy.verifyEvents(EventQuery.request(pay), 2), /expected 2, found 1/);
   await mokksy.verifyNoEvents(EventQuery.request(pay).where(() => false), 100);
   await assert.rejects(mokksy.verifyNoEvents(EventQuery.request(pay), 100), AssertionError);
   await mokksy.verifyOrder(EventQuery.request(pay), EventQuery.request(ship));
@@ -127,7 +127,7 @@ test("dropped events fail counts but not waiting", () => fakeServer(false, async
   // [CLIENT-80, CLIENT-81]
   assert.equal((await mokksy.awaitEvent(EventQuery.any())).seq, 9);
   await assert.rejects(mokksy.verifyNoEvents(EventQuery.any(), 100), /#4 were dropped/);
-  await assert.rejects(mokksy.verifyEvents(EventQuery.any(), { times: 0 }), /#4 were dropped/);
+  await assert.rejects(mokksy.verifyEvents(EventQuery.any(), 0), /#4 were dropped/);
 }));
 
 test("a stalled server fails a wait instead of hanging it", () => fakeServer(true, async (mokksy) => {

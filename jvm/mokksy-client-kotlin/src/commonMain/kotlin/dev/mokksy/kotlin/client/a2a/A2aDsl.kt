@@ -171,8 +171,8 @@ public class AgentCardStep internal constructor(
 ) {
     public suspend infix fun reply(block: CardReply.() -> Unit): RegisteredStub {
         val card = CardReply().apply(block)
-        val json = json.encodeToString(requireNotNull(card.card) { "card is required" })
-        return client.agentCard(prefix, json) { delay = card.delay }
+        val result = requireNotNull(card.card) { "card is required" }.toJsonObject(AgentCard.serializer())
+        return client.agentCard(prefix, result) { delay = card.delay }
     }
 }
 

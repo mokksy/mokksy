@@ -296,8 +296,10 @@ public abstract class dev/mokksy/kotlin/client/MokksyClient : java/lang/AutoClos
 	public final fun a2a (Ljava/lang/String;)Ldev/mokksy/kotlin/client/a2a/A2AStub;
 	public final fun a2a (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/a2a/A2AStub;
 	public final fun a2a (Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/a2a/A2AStub;
-	public final fun agentCard (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun agentCard (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun agentCard (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun agentCard (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun agentCard (Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun agentCard (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitEvent (Ldev/mokksy/kotlin/client/EventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitEvent-8Mi8wO0 (Ldev/mokksy/kotlin/client/EventQuery;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitEvents (Ldev/mokksy/kotlin/client/EventQuery;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;

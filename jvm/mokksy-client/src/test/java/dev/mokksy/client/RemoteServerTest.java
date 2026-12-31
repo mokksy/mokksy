@@ -16,7 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RemoteServerTest {
   @Test
   void openUsesExplicitUrlAndLeavesServerRunning() throws Exception {
-    // [CLIENT-12]
+    // [CLIENT-12, CLIENT-94]
     try (var server = Mokksy.start()) {
       try (var remote = Mokksy.open(server.baseUrl(), "/no/such/mokksy")) {
         assertThat(remote.baseUrl()).isEqualTo(server.baseUrl());
@@ -29,7 +29,7 @@ class RemoteServerTest {
 
   @Test
   void sharedViewsUseOneServerAndClosingOneLeavesItRunning() throws Exception {
-    // [CLIENT-65]
+    // [CLIENT-65, CLIENT-94]
     var first = Mokksy.shared();
     var second = Mokksy.shared();
     assertThat(second.baseUrl()).isEqualTo(first.baseUrl());

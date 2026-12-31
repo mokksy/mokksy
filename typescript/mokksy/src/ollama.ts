@@ -1,7 +1,7 @@
 import { ChatStub, EmbedStub, GenerationStub, type ChatApi } from "./chat.ts";
 import { Match } from "./match.ts";
 import {
-  type AtLeastOne, type FinishReason, type ProviderError, type ReplyOptions, type StreamOptions, type ToolCalls,
+  requireInteger, type AtLeastOne, type FinishReason, type ProviderError, type ReplyOptions, type StreamOptions, type ToolCalls,
 } from "./reply.ts";
 import type { StubRegistry } from "./stub.ts";
 
@@ -30,8 +30,14 @@ export class OllamaChatStub
 
   constructor(registry: StubRegistry) { super(registry, "/api/chat"); }
 
-  topK(v: number) { return this.body("/options/top_k", v); }
-  seed(v: number) { return this.body("/options/seed", v); }
+  topK(v: number) {
+    requireInteger(v, "topK");
+    return this.only("/options/top_k", v);
+  }
+  seed(v: number) {
+    requireInteger(v, "seed");
+    return this.only("/options/seed", v);
+  }
   /** The history holds a result of the tool `name`. */
   toolResult(name: string) { return this.body("/messages/[role=tool]/tool_name", name); }
 }
@@ -46,8 +52,14 @@ export class OllamaGenerateStub
 
   constructor(registry: StubRegistry) { super(registry, "/api/generate"); }
 
-  topK(v: number) { return this.body("/options/top_k", v); }
-  seed(v: number) { return this.body("/options/seed", v); }
+  topK(v: number) {
+    requireInteger(v, "topK");
+    return this.only("/options/top_k", v);
+  }
+  seed(v: number) {
+    requireInteger(v, "seed");
+    return this.only("/options/seed", v);
+  }
   promptContains(text: string) { return this.body("/prompt", Match.contains(text)); }
   systemContains(text: string) { return this.body("/system", Match.contains(text)); }
 }

@@ -8,7 +8,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import cast
 
-from mokksy._duration import to_ms
+from mokksy._duration import require_duration
 from mokksy._json import JsonValue
 
 
@@ -105,7 +105,7 @@ def retry_after_headers(retry_after: float | None) -> dict[str, JsonValue] | Non
     """The `retry-after` header, in whole seconds rounded up."""
     if retry_after is None:
         return None
-    to_ms(retry_after)  # rejects what is not a duration
+    require_duration(retry_after)  # rejects what is not a duration
     return {"retry-after": str(math.ceil(Decimal(str(retry_after))))}
 
 

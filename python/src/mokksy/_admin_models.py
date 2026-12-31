@@ -627,7 +627,7 @@ class Stub:
     """
     priority: int | None = None
     """
-    Breaks ties between equally specific stubs; higher wins.
+    Breaks ties between equally specific stubs; higher wins. At an equal priority too, a `once` stub wins a full tie against one that is not `once`.
     """
     match: list[Match] | None = None
     """
@@ -635,7 +635,7 @@ class Stub:
     """
     once: bool | None = None
     """
-    Serve exactly one request, then remove the stub.
+    Serve exactly one request, then remove the stub. Wins a full tie against a stub that is not `once`.
     """
     record_response: bool | None = None
     """

@@ -45,7 +45,7 @@ public final class GeminiCountTokensStub extends GeminiModelStub<GeminiCountToke
 
   private RegisteredStub send(JsonObject body, Consumer<? super ReplyOptions> configure) {
     var fields = options(configure);
-    fields.add("body", body);
+    fields.addProperty("body", body.toString());
     return answer("raw", fields, modelRoute());
   }
 }

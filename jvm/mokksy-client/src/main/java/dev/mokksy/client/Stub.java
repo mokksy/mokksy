@@ -30,6 +30,8 @@ public abstract class Stub<S extends Stub<S>> implements Cloneable {
   private final String method;
   private final String path;
   private List<JsonObject> matchers = List.of();
+  /** The condition each single-valued matcher added, by pointer. */
+  private Map<String, JsonObject> shortcuts = Map.of();
   private Map<String, String> headers = Map.of();
   private Map<String, String> query = Map.of();
   private Integer priority;
@@ -77,6 +79,7 @@ public abstract class Stub<S extends Stub<S>> implements Cloneable {
   /** Moves what this builder matches to {@code target}, a builder of another kind. */
   final void moveTo(Stub<?> target) {
     target.matchers = matchers;
+    target.shortcuts = shortcuts;
     target.headers = headers;
     target.query = query;
     target.priority = priority;
@@ -106,6 +109,21 @@ public abstract class Stub<S extends Stub<S>> implements Cloneable {
   public S body(String pointer, Object value) {
     Stub<S> next = copy();
     next.matchers = append(matchers, Match.matcher(pointer, value));
+    return next.self();
+  }
+
+  /** As {@link #body}, replacing what an earlier call for this pointer added; backs {@code model} and the like. */
+  protected final S only(String pointer, Object value) {
+    Stub<S> next = copy();
+    var condition = Match.matcher(pointer, value);
+    var previous = shortcuts.get(pointer);
+    var list = new ArrayList<>(matchers);
+    if (previous == null) list.add(condition);
+    else list.replaceAll(m -> m == previous ? condition : m);
+    var index = new LinkedHashMap<>(shortcuts);
+    index.put(pointer, condition);
+    next.matchers = list;
+    next.shortcuts = index;
     return next.self();
   }
 

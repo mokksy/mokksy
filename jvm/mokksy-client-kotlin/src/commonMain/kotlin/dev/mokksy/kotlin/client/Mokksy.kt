@@ -35,6 +35,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -217,19 +219,33 @@ public sealed class MokksyClient(
         block: RequestSpec.() -> Unit,
     ): StreamStub = stream(path)(block)
 
+    /**
+     * Serves the agent card at `/.well-known/agent-card.json`. The card is a native value that becomes a JSON object,
+     * such as a `Map` or a `JsonObject`, not JSON text.
+     */
+    public suspend fun agentCard(card: Any): RegisteredStub = agentCard("", card) {}
+
+    /** As [agentCard], with options such as the delay. */
+    public suspend fun agentCard(
+        card: Any,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub = agentCard("", card, block)
+
     /** Serves the agent card at `<prefix>/.well-known/agent-card.json`. */
     public suspend fun agentCard(
         prefix: String,
-        cardJson: String,
-    ): RegisteredStub = agentCard(prefix, cardJson) {}
+        card: Any,
+    ): RegisteredStub = agentCard(prefix, card) {}
 
     /** As [agentCard], with options such as the delay. */
     public suspend fun agentCard(
         prefix: String,
-        cardJson: String,
+        card: Any,
         block: ReplyOptions.() -> Unit,
     ): RegisteredStub {
         val options = ReplyOptions().apply(block)
+        val json = jsonOf(card)
+        require(json is JsonObject) { "agentCard takes a native object such as a Map, not JSON text or $json" }
         return register(
             buildJsonObject {
                 put("method", "GET")
@@ -237,7 +253,7 @@ public sealed class MokksyClient(
                 putJsonObject("reply") {
                     put("kind", "raw")
                     putMillis("delayMs", options.delay)
-                    put("body", cardJson)
+                    put("body", json.toString())
                 }
             }.toString(),
         )
@@ -279,6 +295,7 @@ public sealed class MokksyClient(
         webSocket: Boolean,
         what: String,
     ): String {
+        require(!timeout.isNegative()) { "timeout must not be negative, got $timeout" }
         var claimed: String? = null
         var delivered = false
         try {
@@ -306,7 +323,10 @@ public sealed class MokksyClient(
     ): String {
         val query = "/__mokksy/streams?path=${path.encodeURLParameter()}"
         while (true) {
-            val open = Json.parseToJsonElement(send(HttpMethod.Get, query).bodyAsText()).jsonArray
+            val response = send(HttpMethod.Get, query)
+            val body = response.bodyAsText()
+            check(response.status == HttpStatusCode.OK) { "Cannot list streams: ${response.status.value} $body" }
+            val open = Json.parseToJsonElement(body).jsonArray
             // only a WebSocket is listed with a kind
             for (stream in open.map { it.jsonObject }) {
                 if (("kind" in stream) != webSocket) continue
@@ -648,9 +668,19 @@ public sealed class MokksyClient(
     public suspend fun verifyNoUnmatchedStubs() {
         val response = send(HttpMethod.Get, "/__mokksy/stubs")
         val stubs = response.bodyAsText()
-        if (response.status != HttpStatusCode.OK || "\"matchCount\":0" in stubs) {
-            throw AssertionError("Unmatched stubs: $stubs")
-        }
+        check(response.status == HttpStatusCode.OK) { "Cannot list stubs: ${response.status.value} $stubs" }
+        val unmatched =
+            Json.parseToJsonElement(stubs).jsonArray.map { it.jsonObject }.filter {
+                it.getValue("matchCount").jsonPrimitive.long == 0L
+            }
+        if (unmatched.isEmpty()) return
+        val lines =
+            unmatched.joinToString("") { stub ->
+                fun text(key: String) = (stub[key] as? JsonPrimitive)?.contentOrNull
+                val name = text("name")?.let { " ($it)" }.orEmpty()
+                "\n  " + "${text("id")}$name ${text("method").orEmpty()} ${text("path").orEmpty()}".trimEnd()
+            }
+        throw AssertionError("Stubs that matched no request:$lines")
     }
 
     internal suspend fun countRequestsOf(stubId: String): Int =

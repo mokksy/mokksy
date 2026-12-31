@@ -181,13 +181,18 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
   }
 
   private String awaitStream(String path, Duration timeout, boolean webSocket, String what) {
+    requireNotNegative(timeout);
     var deadline = System.nanoTime() + timeout.toNanos();
     var query = "/__mokksy/streams?path=" + URLEncoder.encode(path, StandardCharsets.UTF_8);
     long remaining;
     while ((remaining = deadline - System.nanoTime()) > 0) {
       var pending = http.sendAsync(request("GET", query, null, null), HttpResponse.BodyHandlers.ofString());
       try {
-        for (var element : JsonParser.parseString(pending.get(remaining, TimeUnit.NANOSECONDS).body()).getAsJsonArray()) {
+        var response = pending.get(remaining, TimeUnit.NANOSECONDS);
+        if (response.statusCode() != 200) {
+          throw new IllegalStateException("Cannot list streams: " + response.statusCode() + " " + response.body());
+        }
+        for (var element : JsonParser.parseString(response.body()).getAsJsonArray()) {
           var open = element.getAsJsonObject();
           // only a WebSocket is listed with a kind
           var id = open.get("id").getAsString();
@@ -460,21 +465,29 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
     return new A2AStub(this, path);
   }
 
-  /** Serves the agent card at {@code /.well-known/agent-card.json}. */
-  public RegisteredStub agentCard(String cardJson) {
-    return agentCard("", cardJson);
+  /**
+   * Serves the agent card at {@code /.well-known/agent-card.json}. The card is a native value that becomes a JSON
+   * object, such as a {@code Map}, not JSON text.
+   */
+  public RegisteredStub agentCard(Object card) {
+    return agentCard("", card);
   }
 
   /** Serves the agent card at {@code <prefix>/.well-known/agent-card.json}. */
-  public RegisteredStub agentCard(String prefix, String cardJson) {
-    return agentCard(prefix, cardJson, Duration.ZERO);
+  public RegisteredStub agentCard(String prefix, Object card) {
+    return agentCard(prefix, card, Duration.ZERO);
   }
 
-  /** Like {@link #agentCard(String, String)}, answering after {@code delay}. */
-  public RegisteredStub agentCard(String prefix, String cardJson, Duration delay) {
+  /** Like {@link #agentCard(String, Object)}, answering after {@code delay}. */
+  public RegisteredStub agentCard(String prefix, Object card, Duration delay) {
+    var json = Json.GSON.toJsonTree(card);
+    if (!json.isJsonObject()) {
+      throw new IllegalArgumentException("agentCard takes a native object such as a Map, not JSON text or " + json);
+    }
+    var millis = Json.millis(delay, "delay");
     return register("{\"method\":\"GET\",\"path\":" + Json.str(prefix + "/.well-known/agent-card.json")
-        + ",\"reply\":{\"kind\":\"raw\"" + (Json.millis(delay, "delay") != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
-        + ",\"body\":" + Json.str(cardJson) + "}}");
+        + ",\"reply\":{\"kind\":\"raw\"" + (millis != 0 ? ",\"delayMs\":" + millis : "")
+        + ",\"body\":" + Json.str(Json.GSON.toJson(json)) + "}}");
   }
 
   /** MCP stubs on the default {@code /mcp} endpoint. */
@@ -550,9 +563,17 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
   /** Fails if a registered stub has not matched any request since the journal was last cleared. */
   public void verifyNoUnmatchedStubs() {
     var r = send("GET", "/__mokksy/stubs", null);
-    if (r.statusCode() != 200 || r.body().contains("\"matchCount\":0")) {
-      throw new AssertionError("Unmatched stubs: " + r.body());
+    if (r.statusCode() != 200) throw new IllegalStateException("Cannot list stubs: " + r.statusCode() + " " + r.body());
+    var unmatched = new StringBuilder();
+    for (var element : JsonParser.parseString(r.body()).getAsJsonArray()) {
+      var stub = element.getAsJsonObject();
+      if (stub.get("matchCount").getAsLong() != 0) continue;
+      var name = stub.has("name") && !stub.get("name").isJsonNull() ? " (" + stub.get("name").getAsString() + ")" : "";
+      var method = stub.has("method") && !stub.get("method").isJsonNull() ? stub.get("method").getAsString() : "";
+      var path = stub.has("path") && !stub.get("path").isJsonNull() ? stub.get("path").getAsString() : "";
+      unmatched.append("\n  " + (stub.get("id").getAsString() + name + " " + method + " " + path).stripTrailing());
     }
+    if (!unmatched.isEmpty()) throw new AssertionError("Stubs that matched no request:" + unmatched);
   }
 
   /** The requests one stub served: how many, and their journal entries as a JSON array. */
@@ -612,13 +633,13 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
     if (scope == null) {
       server.close();
     } else if (!closed) {
-      closed = true;
       reset();
+      closed = true;
       synchronized (unfinished) {
         if (!unfinished.isEmpty()) {
           var sites = unfinished.values().stream().sorted().collect(Collectors.joining("\n  "));
           unfinished.clear();
-          throw new IllegalStateException("Unfinished stub builder created at:\n  " + sites);
+          throw new IllegalStateException("Unfinished stub: a builder was neither extended nor answered, created\n  " + sites);
         }
       }
     }

@@ -115,7 +115,7 @@ class JavaClientTest {
   void agentCardDelayAppliesToTheReply() throws Exception {
     // [CLIENT-25]
     var prefix = "/card-" + UUID.randomUUID();
-    mokksy.agentCard(prefix, "{}", Duration.ofMillis(200));
+    mokksy.agentCard(prefix, Map.of(), Duration.ofMillis(200));
     var request = HttpRequest.newBuilder(
         URI.create(mokksy.baseUrl() + prefix + "/.well-known/agent-card.json")).build();
 

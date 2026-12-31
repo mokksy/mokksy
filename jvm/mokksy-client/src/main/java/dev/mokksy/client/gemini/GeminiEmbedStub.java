@@ -24,9 +24,9 @@ public final class GeminiEmbedStub extends GeminiModelStub<GeminiEmbedStub> {
   }
 
   /** E.g. {@code RETRIEVAL_QUERY}. */
-  public GeminiEmbedStub taskType(String value) { return body("/**/{taskType,task_type}", value); }
+  public GeminiEmbedStub taskType(String value) { return only("/**/{taskType,task_type}", value); }
 
-  public GeminiEmbedStub outputDimensionality(int value) { return body("/**/outputDimensionality", value); }
+  public GeminiEmbedStub outputDimensionality(int value) { return only("/**/outputDimensionality", value); }
 
   /** Some input contains {@code text}. */
   public GeminiEmbedStub inputContains(String text) {

@@ -50,7 +50,7 @@ const accepted = await mokksy.register({ ...hook, reply: { kind: "raw", status: 
 await shipOrderWithRetry(`${mokksy.baseUrl}/hooks/orders`); // your code
 
 await accepted.awaitRequests(1);
-await mokksy.verifyEvents(EventQuery.request("/hooks/orders"), { times: 2 });
+await mokksy.verifyEvents(EventQuery.request("/hooks/orders"), 2);
 // snips-end: ts_retry
 });
 

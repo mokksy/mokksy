@@ -1,4 +1,5 @@
 import { ChatStub, type ChatApi } from "./chat.ts";
+import { requireInteger } from "./reply.ts";
 import type { StubRegistry } from "./stub.ts";
 
 /** Anthropic messages; unlike other {@link ChatStub}s it can match `top_k`. */
@@ -13,7 +14,12 @@ export class AnthropicMessagesStub extends ChatStub implements ChatApi {
 
   constructor(registry: StubRegistry) { super(registry, "/v1/messages"); }
 
-  topK(v: number) { return this.body("/top_k", v); }
+  topK(v: number) {
+    requireInteger(v, "topK");
+    return this.only("/top_k", v);
+  }
+  /** Matches `metadata.user_id`. */
+  userId(v: string) { return this.only("/metadata/user_id", v); }
 }
 
 /** The Anthropic endpoints, `mokksy.anthropic`. */

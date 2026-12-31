@@ -2,7 +2,7 @@ import { AssertionError } from "node:assert";
 import { DEFAULT_AWAIT, pause, requireDuration, within } from "./events.ts";
 import { describeMisses, type JsonValue, type RecordedRequest } from "./journal.ts";
 import { matcher, type Match } from "./match.ts";
-import { defined, requireCount, requireErrorStatus } from "./reply.ts";
+import { defined, finiteJson, requireCount, requireErrorStatus } from "./reply.ts";
 
 /** What a registered stub needs from the client: the journal of its own requests, and removal. */
 export interface StubAdmin {
@@ -126,6 +126,8 @@ export class Stub {
   protected readonly path: string;
   private readonly httpMethod: string;
   private readonly matches: readonly object[] = [];
+  /** The condition each single-valued matcher added, by pointer. */
+  private readonly shortcuts: Readonly<Record<string, object>> = {};
   private readonly headers: Readonly<Record<string, string>> = {};
   private readonly queryParams: Readonly<Record<string, string>> = {};
   private readonly bodyTexts: readonly string[] = [];
@@ -160,6 +162,14 @@ export class Stub {
   body(pointer: string, expected: JsonValue | Match): this {
     return this.copy({ matches: [...this.matches, matcher(pointer, expected)] });
   }
+  /** As {@link body}, replacing what an earlier call for this pointer added; backs `model` and the like. */
+  protected only(pointer: string, expected: JsonValue | Match): this {
+    const condition = matcher(pointer, expected);
+    const matches: object[] = [...this.matches];
+    const at = matches.indexOf(this.shortcuts[pointer]);
+    matches.splice(at < 0 ? matches.length : at, at < 0 ? 0 : 1, condition);
+    return this.copy({ matches, shortcuts: { ...this.shortcuts, [pointer]: condition } });
+  }
   /** Requires the raw request body to contain `text`. */
   bodyContains(text: string): this { return this.copy({ bodyTexts: [...this.bodyTexts, text] }); }
   /** Requires a request header with exactly this value; the name is case-insensitive. */
@@ -188,9 +198,7 @@ export class Stub {
     const match = [...this.matches, ...(route.match ?? [])];
     const priority = this.priorityValue ?? route.priority ?? 0;
     if (!Number.isInteger(priority)) throw new RangeError(`priority must be an integer, got ${priority}`);
-    // a rejected reply leaves the stub unfinished
-    unfinished.get(this.registry)?.delete(this);
-    return this.registry.register({
+    const stub = {
       method: this.httpMethod,
       path: route.path ?? this.path,
       ...(route.pathIsRegex && { pathIsRegex: true }),
@@ -202,7 +210,10 @@ export class Stub {
       ...(priority !== 0 && { priority }),
       ...defined({ name: this.stubName, recordResponse: this.recording }),
       reply,
-    });
+    };
+    finiteJson(stub); // a rejected reply leaves the stub unfinished
+    unfinished.get(this.registry)?.delete(this);
+    return this.registry.register(stub);
   }
 
   /**

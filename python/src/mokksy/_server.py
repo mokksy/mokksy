@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import IO
 from urllib.parse import urlsplit
 
-from mokksy._duration import to_ms
+from mokksy._duration import require_duration
 from mokksy._errors import MokksyError
 
 _LISTENING = "MOKKSY_LISTENING "
@@ -28,7 +28,7 @@ def require_http_url(url: str) -> None:
 
 def launch(binary: str | os.PathLike[str] | None, timeout: float) -> tuple[str, Callable[[], None]]:
     """Launches `mokksy` on an ephemeral port; returns its URL and how to stop it."""
-    to_ms(timeout)  # same validation as durations: TypeError / ValueError before anything is launched
+    require_duration(timeout)  # same validation as durations: TypeError / ValueError before anything is launched
     exe = _resolve_binary(binary)
     try:
         proc = subprocess.Popen(

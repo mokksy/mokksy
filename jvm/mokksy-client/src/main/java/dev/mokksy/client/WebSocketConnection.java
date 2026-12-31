@@ -44,7 +44,7 @@ public final class WebSocketConnection {
 
   /** Sends a close frame with a code and reason. */
   public void close(int code, String reason) {
-    command("\"action\":\"close\",\"code\":" + code + ",\"reason\":" + Json.str(reason));
+    command("\"action\":\"close\",\"code\":" + code + (reason == null ? "" : ",\"reason\":" + Json.str(reason)));
   }
 
   /** Drops the connection without a close frame. */

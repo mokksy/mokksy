@@ -40,20 +40,20 @@ public abstract class GenerationStub<S extends GenerationStub<S, R, T, E>, R ext
 
   /** Matches the requested model. */
   public S model(String value) {
-    return body("/model", value);
+    return only("/model", value);
   }
 
   public S temperature(double value) {
-    return body(paths.temperature(), Match.near(value));
+    return only(paths.temperature(), Match.near(value));
   }
 
   public S topP(double value) {
-    return body(paths.topP(), Match.near(value));
+    return only(paths.topP(), Match.near(value));
   }
 
   /** The output token limit, whatever the provider calls it, e.g. {@code max_completion_tokens} or {@code num_predict}. */
   public S maxOutputTokens(long value) {
-    return body(paths.maxOutputTokens(), value);
+    return only(paths.maxOutputTokens(), value);
   }
 
   /** Configures a whole reply, for example {@code reply(r -> r.toolCall("get_weather"))}. */

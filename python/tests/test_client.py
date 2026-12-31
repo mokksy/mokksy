@@ -94,7 +94,7 @@ def test_empty_env_url_counts_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_open_launches_with_explicit_binary_and_owns_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    # [CLIENT-12, PY-24, PY-25]
+    # [CLIENT-12, PY-24, PY-25, CLIENT-94]
     good = _resolve_binary(None)
     monkeypatch.setenv("MOKKSY_BIN", "/no/such/mokksy")
     monkeypatch.delenv("MOKKSY_URL", raising=False)

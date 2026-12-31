@@ -1,9 +1,8 @@
 // snips-start: ts_quickstart
 import assert from "node:assert/strict";
-import { Mokksy, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy } from "@mokksy/mokksy";
 
-const server = await MokksyServer.start();
-const mokksy = new Mokksy(server.baseUrl);
+const mokksy = await Mokksy.start();
 
 await mokksy.register({
   method: "GET",
@@ -14,5 +13,5 @@ await mokksy.register({
 const response = await fetch(`${mokksy.baseUrl}/accounts/42`);
 assert.equal(response.status, 200);
 assert.deepEqual(await response.json(), { id: "42", status: "active" });
-await server.close();
+await mokksy.close();
 // snips-end: ts_quickstart

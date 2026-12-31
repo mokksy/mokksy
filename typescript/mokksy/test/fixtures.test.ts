@@ -39,6 +39,12 @@ const builders: Record<string, (m: Mokksy) => Promise<unknown>> = {
     .body("/rate", Match.near(0.5, 0.01)).replyStatus(204),
   "stream-script": (m) => m.stream("/events").replyScript(new StreamScript({ chunkDelayMs: 5 })
     .send("Hel").send({ delta: "lo" }, { delayMs: 10, event: "delta" }).error("upstream failed").abort()),
+  "gemini-count-tokens": (m) => m.gemini.countTokens().model("gemini-2.0-flash").reply(42, 7),
+  "websocket-message": (m) =>
+    m.webSocket("/realtime").onMessage().body("/type", "ping").reply(new StreamScript().send({ type: "pong" })),
+  "live-stream": (m) => m.stream("/live").framing("ndjson").replyLive(),
+  "openai-embeddings": (m) => m.openai.embeddings().model("text-embedding-3-small").replyEmbeddings([0.5, 0.25]),
+  "openai-moderation": (m) => m.openai.moderations().reply({ flagged: true, category: { name: "violence", score: 0.5 } }),
 };
 
 for (const [name, build] of Object.entries(builders)) {
@@ -273,4 +279,69 @@ test("what a subclass sets through copy stays with the copy", async () => {
   await prefix.tag("b").header("h", "1").replyTags();
   await prefix.replyTags();
   assert.deepEqual(registered.map((stub) => stub.reply.body), [["a", "b"], ["a"]]);
+});
+
+test("single-valued shortcuts replace the earlier one; contains and body() add", async () => {
+  // [CLIENT-68, CLIENT-93]
+  const { registered, client } = fakeClient();
+  await client.openai.chat().body("/model", "raw").model("a").temperature(0.1).topP(0.2).maxOutputTokens(1).seed(1)
+    .userMessageContains("x").model("b").temperature(0.3).topP(0.4).maxOutputTokens(2).seed(2).userMessageContains("y")
+    .replyText("ok");
+  await client.anthropic.messages().topK(1).userId("u1").topK(2).userId("u2").replyText("ok");
+  await client.ollama.generate().topK(1).seed(1).topK(2).seed(2).replyText("ok");
+  await client.gemini.embedContent().taskType("A").outputDimensionality(1).taskType("B").outputDimensionality(2)
+    .replyEmbeddings([1]);
+  await client.mcp().method("a").toolName("t").resourceUri("r").method("b").promptName("p").resourceUri("s")
+    .replyResult(1);
+  await client.a2a().method("a").method("b").replyResult(1);
+
+  const values = registered.map((s) => s.match.filter((m: any) => m.path !== "/stream")
+    .map((m: any) => m.equals ?? m.near ?? m.contains));
+  assert.deepEqual(values,
+    [["raw", "b", 0.3, 0.4, 2, 2, "x", "y"], [2, "u2"], [2, 2], ["B", 2], ["b", "p", "s"], ["b"]]);
+  assert.equal(registered[1].match[1].path, "/metadata/user_id");
+});
+
+test("reply data JSON cannot hold and out-of-range numbers fail before any request", async () => {
+  // [CLIENT-109, CLIENT-26, GEMINI-10]
+  const { registered, client } = fakeClient();
+  const chat = client.openai.chat();
+  const bad = [
+    () => client.openai.embeddings().replyEmbeddings([NaN]),
+    () => client.openai.moderations().reply({ category: { name: "violence", score: NaN } }),
+    () => client.mcp().replyResult({ x: Infinity }),
+    () => chat.reply({ toolCall: { name: "t", arguments: { n: NaN } } }),
+    () => client.stream("/s").replyScript(new StreamScript().send({ x: NaN })),
+    () => client.a2a().replyResult({ x: NaN }),
+    () => client.a2a().replyEvents([NaN]),
+    () => client.agentCard({ x: NaN }),
+    () => client.get("/x").replyStatus(99),
+    () => client.get("/x").replyStatus(600),
+    () => client.get("/x").reply({ status: 150 }),
+    () => client.get("/x").reply({ status: 200.5 }),
+    async () => chat.seed(1.5),
+    async () => chat.maxOutputTokens(1.5),
+    async () => client.ollama.chat().topK(1.5),
+    async () => client.ollama.generate().seed(1.5),
+    async () => client.anthropic.messages().topK(1.5),
+    async () => client.gemini.generateContent().seed(1.5),
+    async () => client.gemini.embedContent().outputDimensionality(1.5),
+    async () => new StreamScript().close({ code: 1.5 }),
+    async () => client.mcp().replyRpcError(1.5, "m"),
+    async () => client.a2a().replyRpcError(1.5, "m"),
+    async () => client.a2a().replyEventsThenError([], 1.5, "m"),
+    () => client.gemini.generateContent().replyText("x", { usage: { promptTokenCount: -1 } }),
+    () => client.gemini.generateContent().replyStream(["x"], { usage: { totalTokenCount: 1.5 } }),
+  ];
+  for (const [i, call] of bad.entries()) await assert.rejects(async () => call(), RangeError, `case ${i}`);
+  assert.equal(registered.length, 0);
+});
+
+test("the agent card is a native object, with an optional delay", async () => {
+  // [CLIENT-25, CLIENT-102]
+  const { registered, client } = fakeClient();
+  await client.agentCard({ name: "a" }, "/p", { delayMs: 5 });
+  await assert.rejects(async () => client.agentCard('{"name":"a"}' as unknown as object), /native/);
+  assert.deepEqual(registered, [{ method: "GET", path: "/p/.well-known/agent-card.json",
+    reply: { kind: "raw", delayMs: 5, body: '{"name":"a"}' } }]);
 });

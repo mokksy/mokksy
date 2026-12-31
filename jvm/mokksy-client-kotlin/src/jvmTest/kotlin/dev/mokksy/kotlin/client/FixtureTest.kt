@@ -2,6 +2,7 @@ package dev.mokksy.kotlin.client
 
 import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.json.shouldEqualJson
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
@@ -304,10 +305,119 @@ internal class FixtureTest {
             setOf(
                 "openai-chat-text", "openai-chat-stream", "openai-chat-once-error", "openai-chat-tool-call",
                 "anthropic-text", "mcp-tool-text", "a2a-result", "ollama-chat-stream", "gemini-generate-text",
-                "http-get-raw", "http-post-json", "http-body-matchers", "stream-script",
+                "http-get-raw", "http-post-json", "http-body-matchers", "stream-script", "gemini-count-tokens",
+                "websocket-message", "live-stream", "openai-embeddings", "openai-moderation",
             )
         Files.list(fixtures).use { files ->
             files.map { it.fileName.toString().removeSuffix(".json") }.toList().toSet() shouldBe covered
+        }
+    }
+
+    @Test
+    suspend fun `gemini count tokens`() {
+        // [CLIENT-66, GEMINI-10, CLIENT-117]
+        assertSends("gemini-count-tokens") {
+            it.gemini.countTokens { model = "gemini-2.0-flash" }.reply(42, 7)
+        }
+    }
+
+    @Test
+    suspend fun `websocket message`() {
+        // [CLIENT-66, CLIENT-114]
+        assertSends("websocket-message") {
+            it
+                .webSocket("/realtime")
+                .onMessage()
+                .invoke { body("/type", "ping") }
+                .reply(StreamScript().send(mapOf("type" to "pong")))
+        }
+    }
+
+    @Test
+    suspend fun `live stream`() {
+        // [CLIENT-66, CLIENT-100]
+        assertSends("live-stream") { it.stream("/live").framing(StreamStub.Framing.NDJSON).replyLive() }
+    }
+
+    @Test
+    suspend fun `openai embeddings`() {
+        // [CLIENT-66, CLIENT-100]
+        assertSends("openai-embeddings") {
+            it.openai.embeddings { model = "text-embedding-3-small" }.replyEmbeddings(floatArrayOf(0.5f, 0.25f))
+        }
+    }
+
+    @Test
+    suspend fun `openai moderation`() {
+        // [CLIENT-66, CLIENT-117]
+        assertSends("openai-moderation") {
+            it.openai.moderations() reply {
+                flagged = true
+                category("violence", 0.5)
+            }
+        }
+    }
+
+    @Test
+    suspend fun `agent card takes a native value, with or without a prefix`() {
+        // [CLIENT-25, CLIENT-97]
+        val card = mapOf("name" to "a")
+        val expected =
+            """
+            {"method":"GET","path":"/.well-known/agent-card.json",
+             "reply":{"kind":"raw","body":"{\"name\":\"a\"}"}}
+            """
+        assertPayload(expected) { it.agentCard(card) }
+        assertPayload(expected) { it.agentCard("", card) }
+        listOf<Any>("""{"name":"a"}""", listOf(1), mapOf("x" to Double.NaN)).forEach { bad ->
+            shouldThrow<IllegalArgumentException> { sent { it.agentCard(bad) } }
+        }
+    }
+
+    @Test
+    suspend fun `negative counts and timeouts are rejected`() {
+        // [CLIENT-109, GEMINI-10]
+        shouldThrow<IllegalArgumentException> {
+            sent { it.gemini.generateContent() reply { text = "x"; usage = mapOf("promptTokenCount" to -1L) } }
+        }
+        shouldThrow<IllegalArgumentException> { sent { it.awaitLiveStream("/p", (-1).seconds) } }
+        shouldThrow<IllegalArgumentException> { sent { it.awaitWebSocket("/p", (-1).seconds) } }
+    }
+
+    @Test
+    suspend fun `unmatched stubs are listed one by one`() {
+        // [CLIENT-34]
+        val stubs =
+            """[{"id":"s1","name":"n","method":"GET","path":"/a","matchCount": 0},
+               {"id":"s2","path":"/b","matchCount":2},{"id":"s3","path":"/c","matchCount":0}]"""
+        shouldThrow<AssertionError> {
+            withAdmin(200, stubs) { it.verifyNoUnmatchedStubs() }
+        }.message shouldBe "Stubs that matched no request:\n  s1 (n) GET /a\n  s3  /c"
+        shouldThrow<IllegalStateException> { withAdmin(500, "boom") { it.verifyNoUnmatchedStubs() } }
+        shouldThrow<IllegalStateException> {
+            withAdmin(500, "boom") { it.awaitLiveStream("/p", 1.seconds) }
+        }.message shouldBe "Cannot list streams: 500 boom"
+    }
+
+    /** Runs [call] against a server whose admin answers, the health check apart, are all the given one. */
+    private suspend fun withAdmin(
+        status: Int,
+        reply: String,
+        call: suspend (Mokksy) -> Unit,
+    ) {
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/") { exchange ->
+            val health = exchange.requestURI.path == "/__mokksy/health"
+            val body = (if (health) "ok" else reply).toByteArray()
+            exchange.sendResponseHeaders(if (health) 200 else status, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.close()
+        }
+        http.start()
+        try {
+            Mokksy.connect("http://127.0.0.1:${http.address.port}").use { call(it) }
+        } finally {
+            http.stop(0)
         }
     }
 

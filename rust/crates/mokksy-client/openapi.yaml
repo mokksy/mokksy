@@ -682,7 +682,9 @@ components:
           type: integer
           format: int64
           default: 0
-          description: Breaks ties between equally specific stubs; higher wins.
+          description: >-
+            Breaks ties between equally specific stubs; higher wins. At an equal priority too, a `once` stub wins a full
+            tie against one that is not `once`.
         match:
           type: array
           default: []
@@ -694,7 +696,8 @@ components:
         once:
           type: boolean
           default: false
-          description: Serve exactly one request, then remove the stub.
+          description: >-
+            Serve exactly one request, then remove the stub. Wins a full tie against a stub that is not `once`.
         recordResponse:
           type: boolean
           description: >-

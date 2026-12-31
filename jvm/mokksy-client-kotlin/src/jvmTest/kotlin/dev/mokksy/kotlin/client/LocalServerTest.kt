@@ -9,7 +9,7 @@ import org.junit.jupiter.api.parallel.Isolated
 internal class LocalServerTest {
     @Test
     fun `start finds the binary through mokksy bin`() {
-        // [KT-10]
+        // [KT-10, CLIENT-94]
         val missing = "/no/such/mokksy"
         val previous = System.getProperty("mokksy.bin")
         System.setProperty("mokksy.bin", missing)

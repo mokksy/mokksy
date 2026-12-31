@@ -1,9 +1,8 @@
 // snips-start: ts_home_openai_chat_completion
-import { Mokksy, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy } from "@mokksy/mokksy";
 import OpenAI from "openai";
 
-const server = await MokksyServer.start();
-const mokksy = new Mokksy(server.baseUrl);
+const mokksy = await Mokksy.start();
 
 await mokksy.openai.chat()
   .model("gpt-6-luna")
@@ -19,5 +18,5 @@ const result = await client.chat.completions.create({
   messages: [{ role: "user", content: "Just say 'Hello!'" }],
 });
 console.log(result.choices[0].message.content); // Hello!
-await server.close();
+await mokksy.close();
 // snips-end: ts_home_openai_chat_completion

@@ -44,6 +44,10 @@ export function retryAfterHeaders(retryAfterMs: number | undefined): Record<stri
   return { "retry-after": String(Math.ceil(retryAfterMs / 1000)) };
 }
 
+export function requireInteger(value: number, name: string): void {
+  if (!Number.isInteger(value)) throw new RangeError(`${name} must be an integer, got ${value}`);
+}
+
 /** A whole number of milliseconds, tokens and the like. */
 export function requireCount(value: number, name: string): void {
   if (!Number.isInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative integer, got ${value}`);
