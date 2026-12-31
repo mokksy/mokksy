@@ -64,7 +64,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 
 ## Stub selection
 
-- **SRV-60** MUST — Among matching stubs, prefer in order: the request's scope over shared, more conditions, higher `priority` (default 0), an exact path over a regex path (`pathIsRegex`), earlier registration.
+- **SRV-60** MUST — Among matching stubs, prefer in order: the request's scope over shared, more conditions, higher `priority` (default 0), an exact path over a regex path (`pathIsRegex`), a `once` stub (SRV-186), earlier registration.
 - **SRV-61** MUST — Serve a `once` stub to exactly one request, also under concurrency, then remove it.
 - **SRV-62** SHOULD — Log a warning when only registration order decided between stubs that are not `once`.
 - **SRV-63** MUST — Answer `404` when no stub matches.
@@ -72,7 +72,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-65** MUST — Keep another scope's stubs out of the `404` explanation.
 - **SRV-66** MUST — Keep expected header values out of the `404` response and the log.
 
-- **SRV-186** MUST — Among matching stubs that tie on scope, number of conditions, `priority` and path exactness, prefer a `once` stub over one that is not, before registration order. (later)
+- **SRV-186** MUST — Among matching stubs that tie on scope, number of conditions, `priority` and path exactness, prefer a `once` stub over one that is not, before registration order.
 
 ## Responses
 

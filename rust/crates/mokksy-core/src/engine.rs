@@ -238,6 +238,35 @@ mod tie_tests {
     }
 
     #[test]
+    fn a_once_stub_wins_a_full_tie_whatever_the_registration_order() {
+        // [SRV-186, SRV-62]
+        let engine = Engine::default();
+        let registry = Registry::core();
+        let add = |id: &str, once: bool, priority: i32| {
+            let spec: StubSpec = serde_json::from_value(
+                json!({"id": id, "path": "/x", "once": once, "priority": priority, "reply": {"kind": "raw"}}),
+            )
+            .unwrap();
+            engine.register(Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()).unwrap()
+        };
+        let request = Arc::new(Request { method: "POST".into(), path: "/x".into(), ..Default::default() });
+        let serve = || {
+            let found = engine.serve(&request).unwrap();
+            (found.stub.id.clone().unwrap(), found.tied_with.and_then(|s| s.id.clone()))
+        };
+
+        add("fallback", false, 0);
+        add("first", true, 0);
+        add("second", true, 0);
+        add("low", true, -1);
+        // queued once stubs keep their registration order, and none of them ties with the fallback
+        assert_eq!(serve(), ("first".into(), None));
+        assert_eq!(serve(), ("second".into(), None));
+        // priority still beats `once`
+        assert_eq!(serve(), ("fallback".into(), None));
+    }
+
+    #[test]
     fn an_exact_path_beats_a_regex_path_without_a_tie() {
         // [SRV-60, SRV-62]
         let engine = Engine::default();

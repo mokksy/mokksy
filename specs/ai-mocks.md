@@ -18,7 +18,7 @@ Both clients take JSON for low-level MCP and A2A results. Kotlin also exposes th
 ## Client API
 
 - **CLIENT-117** MUST — Name the endpoint builders `openai.moderations` and `gemini.generateContent`, `embedContent` and `countTokens`, the Gemini ones taking `model(..)`, with `countTokens().model(m).reply(total[, cached])`. Outside Java the provider groups of CLIENT-27 are properties and the endpoints stay methods, as in `openai.chat()`. (later)
-- **CLIENT-119** MUST — Make `replyError` on a provider stub register that provider's error kind (SRV-187) with its `status`, so the server builds the error body. A provider error reply has `message` (required), `type` and `retryAfter`, but no `json`; Ollama's has no `type`. A plain HTTP error reply has exactly one of `message` or `json`, and `retryAfter`, but no `type`. (later)
+- **CLIENT-119** MUST — Make `replyError` on a provider stub register that provider's error kind (SRV-187) with its `status`, so the server builds the error body. A provider error reply has `message` (required), `type` and `retryAfter`, but no `json`; Ollama's has no `type`. A plain HTTP error reply has exactly one of `message` or `json`, and optionally `retryAfter`, but no `type`. (later)
 - **CLIENT-120** MUST — Remove the builder methods `toolCall`, `part`, `usage`, `safetyRating`, `category`, `finishReason`, `messageId`, `delay` and `delayBetweenChunks` and the replies `replyToolCalls`, `replyParts`, `replyBlocked`, `replyBlockedStream`, `replyFlagged` and `replyTokenCount`, whose data moves to the reply types: `replyBlocked` and `replyBlockedStream` become `reply` and `replyStream` with `blockReason`; `replyParts` becomes `reply` with `part`; `replyFlagged` becomes `reply` with `flagged` and `category`; `replyTokenCount` becomes `countTokens().model(m).reply(total[, cached])`; and `replyToolCalls` becomes `reply` with `toolCall` and no text, or `replyStream` with no chunks and `toolCall`. Stream and WebSocket scripts carry `chunkDelay`. (later)
 
 ## Wire formats
@@ -40,7 +40,7 @@ Both clients take JSON for low-level MCP and A2A results. Kotlin also exposes th
 
 ## Error replies
 
-- **SRV-187** MUST — Accept the kinds `openai.error`, `anthropic.error`, `gemini.error` and `ollama.error` with a required `status` (400 to 599) and `message` and an optional string `type`, rejected for `ollama.error`, and reject a `status` outside that range at registration. Reply with that status, `content-type: application/json` and the body: OpenAI `{"error":{"message","type","param":null,"code":null}}`, Anthropic `{"type":"error","error":{"type","message"}}`, Gemini `{"error":{"code":status,"message","status":type}}`, Ollama `{"error":message}`. A missing `type` follows the table below. (later)
+- **SRV-187** MUST — Accept the kinds `openai.error`, `anthropic.error`, `gemini.error` and `ollama.error` with a required `status` (400 to 599) and `message` and an optional string `type`, rejected for `ollama.error`, and reject a `status` outside that range at registration. Reply with that status, `content-type: application/json` and the body: OpenAI `{"error":{"message","type","param":null,"code":null}}`, Anthropic `{"type":"error","error":{"type","message"}}`, Gemini `{"error":{"code":status,"message","status":type}}`, Ollama `{"error":message}`. A missing `type` follows the table below.
 
 | Status | `openai.error` | `anthropic.error` | `gemini.error` |
 |---|---|---|---|

@@ -321,3 +321,22 @@ test("embed inputContains reads the input text, not the request metadata", async
   assert.deepEqual((await embed("hello")).embeddings?.[0].values, [0]);
   assert.deepEqual((await embed("a user")).embeddings?.[0].values, [1]);
 });
+
+test("a gemini.error reply raises the SDK's ApiError", async (mokksy) => {
+  // [SRV-187]
+  const gemini = geminiAt(mokksy.baseUrl);
+  const model = newModel();
+  await mokksy.register({
+    method: "POST", path: `/v1/models/${model}:generateContent`,
+    reply: { kind: "gemini.error", status: 429, message: "Slow down" },
+  });
+
+  await assert.rejects(gemini.models.generateContent({ model, contents: "hi" }), (error) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 429);
+    assert.deepEqual(JSON.parse(error.message), {
+      error: { code: 429, message: "Slow down", status: "RESOURCE_EXHAUSTED" },
+    });
+    return true;
+  });
+});

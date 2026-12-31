@@ -5,8 +5,10 @@ mod chat;
 mod embed;
 mod generate;
 
+use mokksy_core::plan::Plan;
 use mokksy_core::registry::Registry;
-use mokksy_core::spec::{model_of, now, rfc3339, str_of, tokens};
+use mokksy_core::request::Request;
+use mokksy_core::spec::{error_of, model_of, now, rfc3339, str_of, tokens, ERROR_FIELDS};
 use serde_json::{json, Value};
 
 /// Adds the `ollama.*` kinds to the registry.
@@ -19,6 +21,13 @@ pub fn register(r: &mut Registry) {
     for kind in ["ollama.chat", "ollama.chat.stream", "ollama.generate", "ollama.generate.stream"] {
         r.default_value(kind, "finishReason", json!("stop"));
     }
+    // Ollama errors have no `type`, the last of the fields
+    r.add_checked("ollama.error", &ERROR_FIELDS[..2], error);
+}
+
+fn error(spec: &Value, _: &Request, _: u64) -> Result<Plan, String> {
+    let (status, message, _) = error_of(spec, "ollama.error")?;
+    Ok(Plan::json(status, &json!({"error": message})))
 }
 
 /// A stream line before the last one, with the reply in `field`.

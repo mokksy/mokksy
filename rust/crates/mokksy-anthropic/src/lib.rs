@@ -2,7 +2,9 @@
 use mokksy_core::plan::{Frame, Plan};
 use mokksy_core::registry::{Field, Fields, Registry};
 use mokksy_core::request::Request;
-use mokksy_core::spec::{model_of, optional_chunks, optional_text, str_of, tokens, tool_calls_of, ToolCall};
+use mokksy_core::spec::{
+    error_of, model_of, optional_chunks, optional_text, str_of, tokens, tool_calls_of, ToolCall, ERROR_FIELDS,
+};
 use serde_json::{json, Value};
 
 const MESSAGE_FIELDS: Fields = &[
@@ -24,6 +26,26 @@ const STREAM_FIELDS: Fields = &[
 pub fn register(r: &mut Registry) {
     r.add_checked("anthropic.messages", MESSAGE_FIELDS, buffered);
     r.add_checked("anthropic.messages.stream", STREAM_FIELDS, stream);
+    r.add_checked("anthropic.error", ERROR_FIELDS, error);
+}
+
+/// <https://platform.claude.com/docs/en/api/errors>
+fn error(spec: &Value, _: &Request, _: u64) -> Result<Plan, String> {
+    let (status, message, kind) = error_of(spec, "anthropic.error")?;
+    let kind = kind.unwrap_or(match status {
+        401 => "authentication_error",
+        402 => "billing_error",
+        403 => "permission_error",
+        404 => "not_found_error",
+        409 => "conflict_error",
+        413 => "request_too_large",
+        429 => "rate_limit_error",
+        504 => "timeout_error",
+        529 => "overloaded_error",
+        500.. => "api_error",
+        _ => "invalid_request_error",
+    });
+    Ok(Plan::json(status, &json!({"type": "error", "error": {"type": kind, "message": message}})))
 }
 
 fn buffered(spec: &Value, req: &Request, id: u64) -> Result<Plan, String> {

@@ -295,23 +295,23 @@ fn the_first_invalid_stub_in_the_config_stops_the_start_and_is_named() {
 
 #[tokio::test]
 async fn a_tie_decided_only_by_registration_order_is_logged_as_a_warning() {
-    // [SRV-62]
+    // [SRV-62, SRV-186]
     let server = Server::start(&mut mokksy());
     let http = reqwest::Client::new();
     for (id, once) in [("a", true), ("b", false), ("q", true), ("c", false)] {
         let stub = serde_json::json!({"id": id, "path": "/t", "once": once, "reply": {"kind": "raw"}});
         http.post(format!("{}/__mokksy/stubs", server.url)).json(&stub).send().await.unwrap();
     }
-    // `a` (once) wins first without a tie, then `b` ties with `c` past the once stub `q`
-    for _ in 0..2 {
+    // the once stubs `a` and `q` win first without a tie (SRV-186), then `b` ties with `c`
+    for _ in 0..3 {
         reqwest::get(format!("{}/t", server.url)).await.unwrap();
     }
     let log = server.finish();
     let lines: Vec<_> = log.lines().filter(|l| l.contains("matched")).collect();
-    assert_eq!(lines.len(), 2, "{log}");
+    assert_eq!(lines.len(), 3, "{log}");
     assert!(lines[0].contains("matched a") && !lines[0].contains("warning"), "{log}");
-    assert!(lines[1].contains("warning") && lines[1].contains("c matches equally well"), "{log}");
-    assert!(!log.contains("q matches equally well"), "{log}");
+    assert!(lines[1].contains("matched q") && !lines[1].contains("warning"), "{log}");
+    assert!(lines[2].contains("warning") && lines[2].contains("c matches equally well"), "{log}");
 }
 
 #[tokio::test]

@@ -281,3 +281,19 @@ test("matches a tool result in chat and responses history", async (mokksy) => {
   assert.equal(chat.choices[0].message.content, "It is sunny.");
   assert.equal(response.output_text, "It is sunny.");
 });
+
+test("an openai.error reply raises the SDK's rate limit error", async (mokksy) => {
+  // [SRV-187]
+  const openai = openaiAt(mokksy.baseUrl);
+  await mokksy.register({
+    method: "POST", path: "/v1/chat/completions",
+    reply: { kind: "openai.error", status: 429, message: "Slow down" },
+  });
+
+  await assert.rejects(openai.chat.completions.create({ model: newModel(), messages: userHi }), (error) => {
+    assert.ok(error instanceof OpenAI.RateLimitError);
+    assert.equal(error.message, "429 Slow down");
+    assert.equal(error.type, "rate_limit_error");
+    return true;
+  });
+});
