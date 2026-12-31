@@ -58,7 +58,7 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 
 ## Events
 
-`(later)` marks what is not built yet. Python uses snake_case names.
+Python uses snake_case names.
 
 - **CLIENT-88** MUST — An `Event` has `seq`, `type`, `timestampMs`, `method`, `path`, `scope`, `matchedStub`, `stream` and `exchange`, and `request()`, `body`, `bodyDropped`, `status`, `error`, `binary`, `code`, `reason`, `aborted` and `eventName` (the SSE event of a `chunk`), which give no value where they do not apply. `request()` has a value on `request`, `webhook` and `webhookReply` only.
 - **CLIENT-89** MUST — `EventQuery.any()` returns `Event`s; `request` and `webhook` queries return `RequestEvent`, `response` `ResponseEvent`, `webhookReply` `WebhookReplyEvent`, `messageReceived`, `messageSent` and `streamChunk` `MessageEvent`, `connectionOpened` and `connectionClosed` `ConnectionEvent`. `handshake()` gives the handshake on `open`, `received`, `sent` and a WebSocket `close`, and no value on `chunk` and an HTTP `close`. `streamChunk` finds only recorded chunks (SRV-184), so their absence proves nothing when recording is off. An unknown `type` reads as a plain `Event`.

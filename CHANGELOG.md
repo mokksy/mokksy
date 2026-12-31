@@ -4,171 +4,162 @@
 
 ### Breaking changes
 
-- **Wire names.** Old names are not accepted as aliases; the server rejects them with `400`, and a YAML stub file
-  that uses one stops the start. Upgrade the server and clients together.
-  - Stub field `respond` -> `reply` (admin API and YAML; errors now say `reply.kind`).
-  - Action `chunk` -> `send` in `stream`, `websocket` and `websocketMessage` steps and in live stream commands.
-    `chunk` journal events, `chunks` and `chunkDelayMs` are unchanged.
-  - OpenAPI schemas `Respond` -> `Reply` and `Matcher` -> `Match`, which renames the generated Rust and Python types.
-    The stub field `match` is unchanged.
-- **Immutable stub builders.** In all four clients every builder method, such as a matcher, `once`, `delay` or
-  `toolCall`, returns a changed copy and leaves the builder as it was. Code that discards the result now has no
-  effect: chain the calls or keep the returned builder. This applies inside a Kotlin `messages { }` or
-  `responses { }` block too, where `userMessageContains("x")` still counts but `.once()` on its result does not.
-  A TypeScript subclass must keep what its builder methods set in ordinary properties, not `#private` ones, and
-  change them through `copy`. A Java subclass of `Stub` with its own mutable collection must replace it, not
-  mutate it, because copies are shallow.
-- **TypeScript `close()` is asynchronous.** `await` it, or use `await using`; `[Symbol.dispose]` is gone from
-  `MokksyClient` and `MokksyServer`. Closing a `scope()` now removes its stubs and requests. `close()` sends `SIGKILL` to a server that has not exited
-  after 5 s.
-- **Journal API.** The OpenAPI `JournalEntry` schema is now `Event`. Rename `receivedAtMs` to `timestampMs`
-  in wire readers and on `RecordedRequest` (Python `timestamp_ms`).
-- **Client events.** `EventQuery` is generic over the event it selects. Only request, webhook, and webhook reply
-  events expose `Event.request`. Use `body` or `bodyBytes` for payloads and `handshake` for WebSocket handshake
-  metadata. `EventQuery.any()` now includes HTTP responses and stream closes, so one request can produce
-  multiple events and affect exact-count checks. Use `EventQuery.request` or `requests()` for request-only checks.
-- **Rust extensions.** `JournalEntry` becomes `Event`. `EventKind::Socket` becomes `EventKind::Stream`, and
-  `SocketEvent` becomes `StreamEvent` with `Close { status, aborted }`. Use `Engine::record_event` in place of
-  `record_webhook` and pass the optional stub, exchange, and body omission reason. It returns `None` for an
-  event suppressed by a reset. `Engine::serve` returns a `Miss` on failure, and
-  `Engine::serve_message` takes the handshake's exchange. `command_of` returns a `Step` in place of `Command`.
+The client API is reshaped in every client, and some wire names changed with it. No old name is kept as an alias.
+Upgrade the server and the clients together, and recompile Java and Kotlin tests.
 
-- **TypeScript client API reshaped.** No old name is kept.
-  - `MokksyClient` -> `Mokksy`; `scope()` returns a `MokksyScope`, which has no `scope()`. `Mokksy.start()` is new.
-  - `openaiChat()`, `openaiResponses()`, `openaiEmbeddings()`, `openaiModeration()` -> `openai.chat()`, `responses()`,
-    `embeddings()`, `moderations()`; `anthropicMessages()` -> `anthropic.messages()`; `ollamaChat()`, `ollamaGenerate()`,
-    `ollamaEmbed()` -> `ollama.chat()`, `generate()`, `embed()`.
-  - `gemini(model, apiVersion, {project, location})` -> `gemini.vertex(project, location).generateContent(apiVersion).model(model)`;
-    `geminiEmbed(model)` -> `gemini.embedContent().model(model)`; `replyTokenCount(n)` -> `gemini.countTokens().model(model).reply(n)`;
-    `geminiPath` and the `gemini` override of a subclass -> override `get gemini()` with a subclass of `Gemini`.
-  - `matchEquals(p, v)`, `matchContains(p, s)`, `matchNear(p, x)` -> `body(p, v)`, `body(p, Match.contains(s))`,
-    `body(p, Match.near(x))`, on stubs and `EventQuery`. A `null` value is rejected.
-  - Builder `delay`, `delayBetweenChunks`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`, `safetyRating`, `category`,
-    `responseId` -> fields of the reply: `delayMs`, `chunkDelayMs`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`,
-    `safetyRating`, `category`, `responseId`. `chunkDelayMs` of a script goes to `new StreamScript({ chunkDelayMs })`.
-  - `replyToolCalls()` -> `reply({ toolCall })` or `replyStream([], { toolCall })`; `replyParts()` -> `reply({ part })`;
-    `replyBlocked(r)`, `replyBlockedStream(r)` -> `reply({ blockReason: r })`, `replyStream([], { blockReason: r })`;
-    `replyFlagged(f)` -> `moderations().reply({ flagged: f })`.
-  - `replyError(status, body, contentType)` -> `replyError(status, { message, type?, retryAfterMs? })`, which sends the
-    provider's error body; MCP, A2A, stream, HTTP and WebSocket stubs take `{ message }` or `{ json }`. A custom error
-    body goes through `post(path)` with matchers at least as specific as the competing reply's, such as
-    `.body("/stream", false)` for a client that sends the flag, then `replyError(status, { json })`. A `replyError` now
-    has priority 1 on every stub.
-  - `StreamScript.chunk`, `chunkBytes`, `delay` -> `send`, `sendBytes`, `delayMs`; `LiveStream.chunk` -> `send`. A negative
-    delay or a fractional one fails in the client. A script is immutable: each step returns a new one. After `close` or
-    `abort` a script has no further steps. `LiveStream.send(data, event)` -> `send(data, { event })`.
-  - `toolCall` takes one call or a non-empty list, and a Gemini `blockReason` goes with no content.
-  - `webSocket(p).onOpen(script).replyWebSocket()` -> `webSocket(p).onOpen().reply(script)`;
-    `webSocketMessage(p)...replyMessages(script)` -> `webSocket(p).onMessage()...reply(script)`.
-  - `verify({ times: n })` -> `verify(n)`; `verifyAtLeast` and `verifyNever` are new.
-  - Closing a scope fails when one of its stub builders was neither extended nor answered.
-  - A subclass of `Stub` registers with `answer(kind, fields, route)` in place of `reply(..)`, and takes `replyError` from
-    `PlainStub` or `ProviderStub`.
-- **Python client API reshaped.** No old name is kept.
-  - `MokksyClient` and `MokksyServer` -> `Mokksy` (`MokksyServer.start()` -> `Mokksy.start()`); `scope()` and the pytest
-    `mokksy` fixture return a `MokksyScope`, which has no `scope()`.
-  - `stub(method, path)` -> `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)`; the `Method` type is gone.
-    `reply_text(body, content_type=..)` -> `reply(body=.., headers={"content-type": ..})`, and `reply_text` needs a text.
-  - `match_equals(p, v)`, `match_contains(p, s)`, `match_near(p, x)` -> `body(p, v)`, `body(p, Match.contains(s))`,
-    `body(p, Match.near(x))`, on stubs and `EventQuery`.
-  - `openai.moderation()` -> `openai.moderations()`; `gemini.generate(model)` -> `gemini.generate_content().model(model)`;
-    `gemini.embed(model)` -> `gemini.embed_content().model(model)`; `reply_token_count(n)` ->
-    `gemini.count_tokens().model(model).reply(n)`.
-  - Builder `delay`, `delay_between_chunks`, `tool_call`, `finish_reason`, `usage`, `part`, `safety_rating`, `category`,
-    `response_id` -> keyword arguments of the reply: `delay`, `chunk_delay`, `tool_call` (a `ToolCall` or a tuple),
-    `finish_reason`, `usage`, `part`, `safety_rating` (`SafetyRating`), `category` (`ModerationCategory`), `response_id`.
-  - `reply_tool_calls()` -> `reply(tool_call=..)` or `reply_stream([], tool_call=..)`; `reply_parts()` -> `reply(part=..)`;
-    `reply_blocked(r)`, `reply_blocked_stream(r)` -> `reply(block_reason=r)`, `reply_stream([], block_reason=r)`;
-    `reply_flagged(f)` -> `moderations().reply(flagged=f)`.
-  - `reply_error(status, body, content_type)` -> `reply_error(status, message=.., type=.., retry_after=..)`, which sends
-    the provider's error body; MCP, A2A, stream, HTTP and WebSocket stubs take `message=` or `json=`. A `reply_error`
-    now has priority 1 on every stub, and its status is 400 to 599.
-  - `StreamScript.chunk`, `chunk_bytes` -> `send`, `send_bytes`; `LiveStream.chunk` -> `send`. A script is immutable, and
-    after `close` or `abort` it has no further steps. A pause between steps is `StreamScript(chunk_delay=..)`.
-  - `web_socket(p).on_open(script).reply_web_socket()` -> `web_socket(p).on_open().reply(script)`;
-    `web_socket_message(p)...reply_messages(script)` -> `web_socket(p).on_message()...reply(script)`.
-  - Closing a scope fails when one of its stub builders was neither extended nor answered.
-- **Java client API reshaped.** No old name is kept.
-  - `MokksyServer` -> `Mokksy` (`start`, `open`, `connect`, `shared`); `scope()` returns a `MokksyScope`, which has no
-    `scope()`. `MokksyClient` is now their sealed base, so `MokksyClient.start()` is gone.
-  - `stub(method, path)` -> `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)`. `replyHeader` on an HTTP
-    stub and `BodyStatus` are gone: `reply(r -> r.status(..).body(..).header(..))`, `replyText(text, r -> r.header(..))`,
-    `replyStatus(code)`. `replyJson(status, body)` -> `replyJson(value, r -> r.status(status))`; a `String` is a JSON
-    string, not JSON text.
-  - `matchEquals(p, literal)`, `matchContains(p, s)`, `matchNear(p, x)` -> `body(p, value)`, `body(p, Match.contains(s))`,
-    `body(p, Match.near(x))`, on stubs and `EventQuery`. `null` is rejected.
-  - `openai().moderation()` -> `openai().moderations()`; `seed` takes a `long`.
-  - `gemini().model(m[, apiVersion])` -> `gemini().generateContent([apiVersion]).model(m)`; `embed(m[, apiVersion])` ->
-    `embedContent([apiVersion]).model(m)`; `replyTokenCount(n[, cached])` -> `countTokens().model(m).reply(n[, cached])`.
-    `generate(path)`, `stream(path)` and `GeminiStub.vertexPath` are gone: use `generateContent(apiVersion)`,
-    `vertex(project, location)` and `model(m)`. `modelVersion` is gone: the reply reports the model of the route.
-  - Builder `delay`, `delayBetweenChunks`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`, `safetyRating`,
-    `category`, `responseId`, `bareEvents` -> the lambda of the reply: `delay`, `chunkDelay`, `toolCall(name, Map)`,
-    `finishReason`, `messageId`, `usage(Map)`, `part(Map)`, `safetyRating`, `category`, `responseId`,
-    `replyBareEvents(..)`. `usage`, `part` and tool arguments are native values, not JSON text.
-  - `replyToolCalls()` -> `reply(r -> r.toolCall(..))` or `replyStream(List.of(), r -> r.toolCall(..))`; `replyParts()` ->
-    `reply(r -> r.part(..))`; `replyBlocked(x)`, `replyBlockedStream(x)` -> `reply(r -> r.blockReason(x))`,
-    `replyStream(List.of(), r -> r.blockReason(x))`; `replyFlagged(f)` -> `moderations().reply(r -> r.flagged(f))`.
-  - A moderation or embeddings `reply` takes its delay the same way; `replyEmbeddings` with options takes a
-    `List<float[]>`.
-  - `ollama()...stream(boolean)` is gone: `replyText` answers `stream: false`, `replyStream` a stream.
-  - `replyError(status, body, contentType)` -> `replyError(status, message)` or `replyError(status, message, e ->
-    e.type(..).retryAfter(..))` on provider stubs, which send the provider's error body; MCP, A2A, stream, HTTP and
-    WebSocket stubs take `replyError(status, message)` or `replyError(status, e -> e.json(value))`. A custom provider
-    error body goes through `post(path)` with matchers at least as specific as the competing reply's. A `replyError`
-    now has priority 1 on every stub, and its status is 400 to 599.
-  - `replyResult`, `replyResultAsSse` and `replyEvents` of MCP and A2A take native values (`Map`, `List`), not JSON text.
-  - `StreamScript.chunk`, `chunkBytes` -> `send`, `sendBytes`; `LiveStream.chunk` -> `send`. A script is immutable, and
-    after `close` or `abort` it has no further steps. A pause between steps is `new StreamScript(chunkDelay)`.
-  - `webSocket(p).onOpen(script).replyWebSocket()` -> `webSocket(p).onOpen().reply(script)`;
-    `webSocketMessage(p)...replyMessages(script)` -> `webSocket(p).onMessage()...reply(script)`. After `replyHeader`
-    there is no `onMessage()`.
-  - `ChatApi` is `ChatApi<S, R, T, E>`, with the types of the whole and streamed reply and of the `replyError` options.
-  - Closing a scope fails when one of its stub builders was neither extended nor answered.
-- **Kotlin client API reshaped.** No old name is kept.
-  - `MokksyServer` -> `Mokksy` (`start`, `open`, `connect`, `shared`); `scope()` returns a `MokksyScope`, which has no
-    `scope()`, and `withScope` passes one. `MokksyClient` is now their sealed base.
-  - `openai()`, `anthropic()`, `gemini()`, `ollama()` are properties: `openai.chat()`.
-  - Matchers are set only inside a block, on the stub or on the call that creates it: `.model("m").seed(1)` ->
-    `chat { model = "m"; seed = 1 }`, `stub.header(..)` -> `post(p) { header(..) }`. `once`, `priority`, `named` and
-    `recordResponse` stay on the builder. `ChatStub<*>` in your signatures -> `ChatApi<*, *, *, *>`.
-  - `stub(HttpStub.Method.X, path)` -> `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)`.
-    `reply(body, status, contentType, headers)` -> `replyText(body)`, `replyJson(value)`, `reply { body; status; header(..) }`;
-    `reply(status)` -> `replyStatus(status)`; `HttpStub.BodyStatus` is gone.
-  - `matchEquals(p, literal)`, `matchContains(p, s)`, `matchNear(p, x)` -> `body(p, value)`, `body(p, Match.contains(s))`,
-    `body(p, Match.near(x))`, on stubs and `EventQuery`. `null` is rejected.
-  - `responds { }`, `respondsStream { }` -> `reply { }`, `replyStream { }`; `respondsError { status; body }` ->
-    `replyError(status) { message = ..; type = ..; retryAfter = .. }`, which sends the provider's error body. MCP, A2A and
-    stream stubs take `{ message }` or `{ json }`. A custom provider error body goes through `post(path)` with matchers
-    at least as specific as the competing reply's. A `replyError` now has priority 1 on every stub, and its status is
-    400 to 599.
-  - Builder `delay`, `delayBetweenChunks`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`, `safetyRating`,
-    `category`, `responseId`, `bareEvents` -> fields of the reply: `delay`, `chunkDelay`, `toolCall(name, Map)`,
-    `finishReason`, `messageId`, `usage`, `part(Map)`, `safetyRating`, `category(name, score, vararg inputTypes)`,
-    `responseId`, `replyBareEvents(..)`.
-  - `replyToolCalls()` -> `reply { toolCall(..) }`; `replyParts()` -> `reply { part(..) }`; `replyBlocked(x)`,
-    `replyBlockedStream(x)` -> `reply { blockReason = x }`, `replyStream { blockReason = x }`; `replyTokenCount(n, c)` ->
-    `gemini.countTokens { model = m }.reply(n, c)`; `replyFlagged(f)` -> `moderations() reply { flagged = f }`.
-  - Embeddings `responds { embeddings(..) }` -> `replyEmbeddings(vararg FloatArray) { delay = .. }`.
-  - `openai.moderation()` -> `openai.moderations()`; `containsInputImageWithUrl`, `containsInputFileWithNamed`,
-    `containsInputFileWithId` -> `inputContains(..)` (a JVM `URL` of an image: `inputContainsImage(url)`).
-  - `gemini().model(m, apiVersion)` -> `gemini.generateContent(apiVersion) { model = m }`; `embed(m, apiVersion)` ->
-    `gemini.embedContent(apiVersion) { model = m }`. `generate(path)`, `stream(path)`, `vertexPath` and `modelVersion`
-    are gone: use `vertex(project, location)` and `model`.
-  - `ollama ... stream(boolean)` is gone: `replyText` answers `stream: false`, `replyStream` a stream.
-  - `mcp().method(..).toolName(..)` -> `mcp { method = ..; toolName = .. }`. `replyResult`, `replyEvents` of MCP and A2A
-    take any native JSON value (`Map`, `List`, a primitive), not JSON text: a `String` is a JSON string. The typed A2A `responds { }` -> `reply { }`, and
-    `delayBetweenChunks` -> `chunkDelay`.
-  - `StreamScript.chunk`, `chunkJson`, `chunkBytes` -> `send`, `send`, `sendBytes`; `LiveStream.chunk` -> `send`. Step
-    delays and close codes go in the step's block. A script is immutable, and after `close` or `abort` it has no further
-    steps. A pause between steps is `StreamScript(chunkDelay)`.
-  - `webSocket(p).onOpen(script).replyWebSocket()` -> `webSocket(p).onOpen().reply(script)`;
-    `webSocketMessage(p)...replyMessages(script)` -> `webSocket(p).onMessage { }.reply(script)`.
-  - `seed` takes a `Long` on OpenAI and Ollama, and `topK` on Ollama. `responseId` is a string or a number.
-  - No published function has default arguments and no published type is a `data class`. Recompile.
-  - Closing a scope fails when one of its stub builders was neither extended nor answered.
-- **`once` wins a tie.** Among matching stubs that tie on scope, conditions, `priority` and path exactness, a `once`
-  stub now beats one that is not, even if registered later. Raise the other stub's `priority` to keep it first.
+#### Wire format and admin API
+
+| Was | Now |
+| --- | --- |
+| Stub field `respond` (admin API and YAML stub files; errors said `respond.kind`) | `reply` (`reply.kind`). The server rejects `respond` with `400`, and a YAML file that uses it stops the start |
+| Action `chunk` in `stream`, `websocket` and `websocketMessage` steps and in live stream commands | `send`. `chunk` journal events, `chunks` and `chunkDelayMs` are unchanged |
+| OpenAPI schemas `Respond` and `Matcher`, and the generated Rust and Python types of those names | `Reply` and `Match`. The stub field `match` is unchanged |
+| OpenAPI schema `JournalEntry`, field `receivedAtMs` | `Event`, field `timestampMs`; on `RecordedRequest` too (Python `timestamp_ms`) |
+
+#### Server behaviour and Rust extensions
+
+| Was | Now |
+| --- | --- |
+| Of two stubs that tie on scope, conditions, `priority` and path exactness, the first registered answered | A `once` stub beats a permanent one, even if registered later. Raise the `priority` of the permanent stub to keep it first |
+| Rust: `respond` field of `StubSpec` and `Stub` | `reply` |
+| Rust: `JournalEntry` | `Event` |
+| Rust: `EventKind::Socket`, `SocketEvent` | `EventKind::Stream`, and `StreamEvent` with `Close { status, aborted }` |
+| Rust: `Engine::record_webhook` | `Engine::record_event`, which also takes the optional stub, exchange and body omission reason, and returns `None` for an event suppressed by a reset |
+| Rust: `Engine::serve`, `Engine::serve_message`, `command_of` | `serve` returns a `Miss` on failure, `serve_message` takes the exchange of the handshake, and `command_of` returns a `Step` in place of `Command` |
+
+#### All clients
+
+| Was | Now |
+| --- | --- |
+| A builder method, such as a matcher or `once`, changed the builder | It returns a changed copy. Chain the calls or keep the returned builder: a discarded result has no effect |
+| An unfinished builder was ignored | Closing a scope resets it, then fails when one of its builders was neither extended nor answered |
+| `replyError(status, body, contentType)` on a provider stub | `replyError` with a status and a `message` (and `type`, except on Ollama, and a retry-after time), which sends the provider's error body. For a custom body use `post(path)` with matchers at least as specific as those of the competing reply, such as `/stream` equal to `false` for a client that sends the flag |
+| `replyError(status, body, contentType)` on an MCP, A2A, stream, HTTP or WebSocket stub | `replyError` with a status and either a message or a JSON value |
+| `replyError` had the priority of any stub, and took any status | It has priority 1 unless `priority` sets another, and the status is 400 to 599 |
+| `EventQuery.any()` selected requests, messages and webhooks | It also selects HTTP responses and stream closes, so one request can produce several events. Use `EventQuery.request` or `requests()` to count requests |
+| `EventQuery` of one event type, every event with a `request` | `EventQuery` is generic over the event it selects. Only request, webhook and webhook reply events have `request`; use `body` or `bodyBytes` for payloads and `handshake` for WebSocket handshake data |
+
+#### Java
+
+| Was | Now |
+| --- | --- |
+| `MokksyServer` (`start`, `open`, `connect`, `shared`, `stopShared`) | `Mokksy` |
+| `scope()` returns `MokksyServer` | It returns a `MokksyScope`, which has no `scope()`. `MokksyClient` is the sealed base of both |
+| `stub(method, path)` | `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)` |
+| HTTP `reply(body)`, `reply(status)` | `replyText(body)`, `replyStatus(status)` |
+| HTTP `reply(BodyStatus, body, contentType[, headers])`, `replyHeader`, `BodyStatus` | `reply(r -> r.status(..).body(..).header(..))`, `replyText(text, r -> r.header(..))` |
+| `replyJson(status, json)` | `replyJson(value, r -> r.status(status))`; a `String` is a JSON string, not JSON text |
+| `matchEquals(p, literal)`, `matchContains(p, s)`, `matchNear(p, x)` on stubs and `EventQuery` | `body(p, value)`, `body(p, Match.contains(s))`, `body(p, Match.near(x))`; `null` is rejected |
+| `openai().moderation()` | `openai().moderations()` |
+| `gemini().model(m[, apiVersion])`, `embed(m[, apiVersion])` | `gemini().generateContent([apiVersion]).model(m)`, `gemini().embedContent([apiVersion]).model(m)` |
+| `gemini().generate(path)`, `stream(path)`, `GeminiStub.vertexPath` | `generateContent(apiVersion)`, `vertex(project, location)` and `model(m)` |
+| `modelVersion` | Gone: the reply reports the model of the route |
+| Builder `delay`, `delayBetweenChunks`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`, `safetyRating`, `category`, `responseId` | The same in the lambda of the reply, with `chunkDelay` for `delayBetweenChunks`: `toolCall(name, Map)`, `usage(Map)`, `part(Map)`. `usage`, `part` and tool arguments are native values, not JSON text |
+| A2A `bareEvents` | `replyBareEvents(..)` |
+| `replyToolCalls()` | `reply(r -> r.toolCall(..))` or `replyStream(List.of(), r -> r.toolCall(..))` |
+| `replyParts()` | `reply(r -> r.part(..))` |
+| `replyBlocked(x)`, `replyBlockedStream(x)` | `reply(r -> r.blockReason(x))`, `replyStream(List.of(), r -> r.blockReason(x))` |
+| `replyFlagged(f)` | `moderations().reply(r -> r.flagged(f))` |
+| `replyTokenCount(n[, cached])` | `gemini().countTokens().model(m).reply(n[, cached])` |
+| `ollama()` `stream(boolean)` | Gone: `replyText` answers `stream: false`, `replyStream` a stream |
+| `replyError(status, body, contentType)` | `replyError(status, message)`; provider stubs: `replyError(status, message, e -> e.type(..).retryAfter(..))`; other stubs: `replyError(status, e -> e.json(value))` |
+| MCP and A2A `replyResult`, `replyResultAsSse`, `replyEvents` with JSON text | Native values (`Map`, `List`); a `String` is a JSON string |
+| `StreamScript.chunk`, `chunkJson`, `chunkBytes`; `LiveStream.chunk` | `send`, `send` with a native value, `sendBytes`; `send` |
+| A mutable `StreamScript`, with steps after `close` or `abort` | Each step returns a new script, and `close` or `abort` ends it. A pause between steps is `new StreamScript(chunkDelay)` |
+| `webSocket(p).onOpen(script).replyWebSocket()` | `webSocket(p).onOpen().reply(script)`; a pause between its messages is `new StreamScript(chunkDelay)` |
+| `webSocketMessage(p)...replyMessages(script)` | `webSocket(p).onMessage()...reply(script)`. After `replyHeader` there is no `onMessage()` |
+| `ChatApi<S>`, `ChatStub<S>` | `ChatApi<S, R, T, E>`, `ChatStub<S, R, T, E>`, with the types of the whole and streamed reply and of the `replyError` options |
+| `OllamaStub<S>` base class; `seed(int)` and `topK(int)` on Ollama, `seed(int)` on OpenAI | Gone: use the concrete Ollama stubs or `ChatApi`. `seed` and `topK` take a `long` |
+
+#### Kotlin
+
+| Was | Now |
+| --- | --- |
+| `MokksyServer` (`start`, `open`, `connect`, `shared`, `stopShared`) | `Mokksy` |
+| `scope()` returns, and `withScope` passes, a `MokksyServer` | A `MokksyScope`, which has no `scope()`. `MokksyClient` is the sealed base of both |
+| `openai()`, `anthropic()`, `gemini()`, `ollama()` | Properties; endpoints stay functions: `openai.chat()` |
+| Fluent matchers, such as `.model("m").seed(1)` or `stub.header(..)`, `stub.bodyContains(..)` | Matchers only inside a block, on the stub or on the call that creates it: `chat { model = "m"; seed = 1 }`, `post(p) { header(..) }`. `once`, `priority`, `named` and `recordResponse` stay on the builder |
+| `ChatStub<*>` in your signatures, `OllamaStub` base class | `ChatApi<*, *, *, *>` |
+| `stub(HttpStub.Method.X, path)`, `HttpStub.Method` | `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)` |
+| `reply(body, status, contentType, headers)`, `reply(status)`, `HttpStub.BodyStatus` | `replyText(body)`, `replyJson(value)`, `reply { body; status; header(..) }`, `replyStatus(status)` |
+| `matchEquals(p, literal)`, `matchContains(p, s)`, `matchNear(p, x)` on stubs and `EventQuery` | `body(p, value)`, `body(p, Match.contains(s))`, `body(p, Match.near(x))`; `null` is rejected |
+| `responds { }`, `respondsStream { }`, also on the typed A2A steps | `reply { }`, `replyStream { }` |
+| `respondsError { status; body }` | `replyError(status) { message = ..; type = ..; retryAfter = .. }`; MCP, A2A and stream stubs take `{ message }` or `{ json }` |
+| Reply types `Reply`, `StreamReply`, `openai.EmbeddingsReply`, `openai.ModerationReply` | Per-provider types such as `ChatReply`, `ChatStreamReply`, `GeminiReply` and `OllamaChatReply`; `ReplyOptions`; `ModerationReply` in `dev.mokksy.kotlin.client` |
+| Builder or reply `delayBetweenChunks` | `chunkDelay` in the reply |
+| Builder `delay`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`, `safetyRating`, `category`, `responseId` | Fields of the reply: `delay`, `toolCall(name, Map)`, `finishReason`, `messageId`, `usage`, `part(Map)`, `safetyRating`, `category(name, score, vararg inputTypes)`, `responseId` (a string or a number) |
+| A2A `bareEvents` | `replyBareEvents(..)` |
+| `replyToolCalls()` | `reply { toolCall(..) }` or `replyStream { toolCall(..) }` |
+| `replyParts()` | `reply { part(..) }` |
+| `replyBlocked(x)`, `replyBlockedStream(x)` | `reply { blockReason = x }`, `replyStream { blockReason = x }` |
+| `replyFlagged(f)` | `moderations() reply { flagged = f }` |
+| `replyTokenCount(n, c)` | `gemini.countTokens { model = m }.reply(n, c)` |
+| Embeddings `responds { embeddings(..) }` | `replyEmbeddings(vararg FloatArray) { delay = .. }` |
+| `openai.moderation()` | `openai.moderations()` |
+| `containsInputImageWithUrl`, `containsInputFileWithNamed`, `containsInputFileWithId` | `inputContains(..)`; for a JVM `URL` of an image, `inputContainsImage(url)` |
+| `gemini().model(m, apiVersion)`, `embed(m, apiVersion)` | `gemini.generateContent(apiVersion) { model = m }`, `gemini.embedContent(apiVersion) { model = m }` |
+| `gemini().generate(path)`, `stream(path)`, `vertexPath`, `modelVersion` | `vertex(project, location)` and `model`; the reply reports the model of the route |
+| `ollama` `stream(boolean)` | Gone: `replyText` answers `stream: false`, `replyStream` a stream |
+| `mcp().method(..).toolName(..)` | `mcp { method = ..; toolName = .. }` |
+| MCP and A2A `replyResult`, `replyEvents` with JSON text | Any native JSON value (`Map`, `List`, a primitive); a `String` is a JSON string |
+| `StreamScript.chunk`, `chunkJson`, `chunkBytes`; `LiveStream.chunk` | `send`, `send`, `sendBytes`; `send`. Step delays and close codes go in the block of the step |
+| A mutable `StreamScript`, with steps after `close` or `abort` | Each step returns a new script, and `close` or `abort` ends it. A pause between steps is `StreamScript(chunkDelay)` |
+| `webSocket(p).onOpen(script).replyWebSocket()` | `webSocket(p).onOpen().reply(script)` |
+| `webSocketMessage(p)...replyMessages(script)` | `webSocket(p).onMessage { }.reply(script)` |
+| `seed` on OpenAI and Ollama, `topK` on Ollama, as `Int` | `Long` |
+| Published functions with default arguments, and `data class` types | Overloads and plain classes |
+
+#### TypeScript
+
+| Was | Now |
+| --- | --- |
+| `MokksyClient` | `Mokksy` (`Mokksy.start()` is new). `scope()` returns a `MokksyScope`, which has no `scope()` |
+| Synchronous `close()`, `[Symbol.dispose]` | `close()` returns a promise: `await` it or use `await using`. It removes the stubs and requests of a `scope()`, and sends `SIGKILL` to a server that has not exited after 5 s |
+| `openaiChat()`, `openaiResponses()`, `openaiEmbeddings()`, `openaiModeration()` | `openai.chat()`, `openai.responses()`, `openai.embeddings()`, `openai.moderations()` |
+| `anthropicMessages()` | `anthropic.messages()` |
+| `ollamaChat()`, `ollamaGenerate()`, `ollamaEmbed()` | `ollama.chat()`, `ollama.generate()`, `ollama.embed()` |
+| `gemini(model, apiVersion, {project, location})` | `gemini.generateContent(apiVersion).model(model)`, or `gemini.vertex(project, location).generateContent(apiVersion).model(model)` |
+| `geminiEmbed(model)` | `gemini.embedContent().model(model)` |
+| `replyTokenCount(n[, cached])` | `gemini.countTokens().model(model).reply(n[, cached])` |
+| `geminiPath`, or a subclass that overrides `gemini(..)` | Override `get gemini()` with a subclass of `Gemini` |
+| `matchEquals(p, v)`, `matchContains(p, s)`, `matchNear(p, x)` on stubs and `EventQuery` | `body(p, v)`, `body(p, Match.contains(s))`, `body(p, Match.near(x))`; `null` is rejected |
+| Builder `delay`, `delayBetweenChunks`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`, `safetyRating`, `category`, `responseId` | Fields of the reply: `delayMs`, `chunkDelayMs`, `toolCall` (one call or a non-empty list), `finishReason`, `messageId`, `usage`, `part`, `safetyRating`, `category`, `responseId` |
+| `replyToolCalls()` | `reply({ toolCall })` or `replyStream([], { toolCall })` |
+| `replyParts()` | `reply({ part })` |
+| `replyBlocked(r)`, `replyBlockedStream(r)` | `reply({ blockReason: r })`, `replyStream([], { blockReason: r })`; a `blockReason` goes with no content |
+| `replyFlagged(f)` | `openai.moderations().reply({ flagged: f })` |
+| `replyError(status, body, contentType)` | `replyError(status, { message, type?, retryAfterMs? })`; MCP, A2A, stream, HTTP and WebSocket stubs take `{ message }` or `{ json }` |
+| `StreamScript.chunk`, `chunkBytes`, `delay` | `send`, `sendBytes`, `delayMs`. A negative or fractional delay fails in the client |
+| A mutable `StreamScript`, with steps after `close` or `abort` | Each step returns a new script, and `close` or `abort` ends it. A pause between steps is `new StreamScript({ chunkDelayMs })` |
+| `LiveStream.chunk(data, event)` | `send(data, { event })` |
+| `webSocket(p).onOpen(script).replyWebSocket()` | `webSocket(p).onOpen().reply(script)` |
+| `webSocketMessage(p)...replyMessages(script)` | `webSocket(p).onMessage()...reply(script)` |
+| `verify({ times: n })` | `verify(n)` |
+| A subclass of `Stub` that calls `reply(..)`, `addToolCall`, `toolCallFields`, `requireToolCalls` or sets `errorPriority` | Register with `answer(kind, fields, route)`; take `replyError` from `PlainStub` or `ProviderStub` |
+| A subclass whose builder methods set `#private` fields | Keep them in ordinary properties and change them through `copy`: builder methods return copies |
+
+#### Python
+
+| Was | Now |
+| --- | --- |
+| `MokksyClient`, `MokksyServer` (`MokksyServer.start()`) | `Mokksy` (`Mokksy.start()`) |
+| `scope()` and the pytest `mokksy` fixture give a `MokksyClient` | A `MokksyScope`, which has no `scope()` |
+| `stub(method, path)`, `Method` | `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)` |
+| `reply_text(body, content_type=..)` | `reply_text(text)`, or `reply(body=.., headers={"content-type": ..})` |
+| `match_equals(p, v)`, `match_contains(p, s)`, `match_near(p, x)` on stubs and `EventQuery` | `body(p, v)`, `body(p, Match.contains(s))`, `body(p, Match.near(x))`; `None` is rejected |
+| `openai.moderation()` | `openai.moderations()` |
+| `gemini.generate(model, api_version=..)`, `gemini.embed(model, api_version=..)` | `gemini.generate_content(api_version=..).model(model)`, `gemini.embed_content(api_version=..).model(model)` |
+| `reply_token_count(n, cached=..)` | `gemini.count_tokens().model(model).reply(n, cached=..)` |
+| Builder `delay`, `delay_between_chunks`, `tool_call`, `finish_reason`, `usage`, `part`, `safety_rating`, `category`, `response_id` | Keyword arguments of the reply: `delay`, `chunk_delay`, `tool_call` (a `ToolCall` or a tuple), `finish_reason`, `usage`, `part`, `safety_rating` (`SafetyRating`), `category` (`ModerationCategory`), `response_id` |
+| `reply_tool_calls()` | `reply(tool_call=..)` or `reply_stream([], tool_call=..)` |
+| `reply_parts()` | `reply(part=..)` |
+| `reply_blocked(r)`, `reply_blocked_stream(r)` | `reply(block_reason=r)`, `reply_stream([], block_reason=r)` |
+| `reply_flagged(f)` | `openai.moderations().reply(flagged=f)` |
+| `reply_error(status, body, content_type)` | `reply_error(status, message=.., type=.., retry_after=..)`; MCP, A2A, stream, HTTP and WebSocket stubs take `message=` or `json=` |
+| `StreamScript.chunk`, `chunk_bytes`; `LiveStream.chunk` | `send`, `send_bytes`; `send` |
+| A mutable `StreamScript`, with steps after `close` or `abort` | Each step returns a new script, and `close` or `abort` ends it. A pause between steps is `StreamScript(chunk_delay=..)` |
+| `web_socket(p).on_open(script).reply_web_socket()` | `web_socket(p).on_open().reply(script)` |
+| `web_socket_message(p)...reply_messages(script)` | `web_socket(p).on_message()...reply(script)` |
 
 ### Added
 
