@@ -17,8 +17,8 @@ async fn post(url: String, body: &Value) -> (u16, String) {
     (r.status().as_u16(), r.text().await.unwrap())
 }
 
-async fn register(base: &str, path: &str, respond: Value) {
-    let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": path, "respond": respond})).await;
+async fn register(base: &str, path: &str, reply: Value) {
+    let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": path, "reply": reply})).await;
     assert_eq!(status, 201, "{body}");
 }
 
@@ -50,26 +50,26 @@ async fn steps_and_commands_share_one_shape_and_reject_the_same_mistakes() {
         (json!({"data": "a"}), "needs `action`"),
         (json!({"action": "zzz"}), "unknown action `zzz`"),
         (
-            json!({"action": "chunk", "data": "a", "dataBase64": "YQ=="}),
+            json!({"action": "send", "data": "a", "dataBase64": "YQ=="}),
             "`data` and `dataBase64` are mutually exclusive",
         ),
-        (json!({"action": "chunk", "dataBase64": "not base64!"}), "invalid `dataBase64`"),
-        (json!({"action": "chunk", "dataBase64": 5}), "`dataBase64` must be a string"),
+        (json!({"action": "send", "dataBase64": "not base64!"}), "invalid `dataBase64`"),
+        (json!({"action": "send", "dataBase64": 5}), "`dataBase64` must be a string"),
         (json!({"action": "abort", "data": "x"}), "`abort` takes no `data`"),
         (json!({"action": "abort", "event": "e"}), "`abort` takes no `event`"),
     ] {
-        let stream = json!({"path": "/x", "respond": {"kind": "stream", "steps": [item]}});
+        let stream = json!({"path": "/x", "reply": {"kind": "stream", "steps": [item]}});
         let (status, body) = post(format!("{base}/__mokksy/stubs"), &stream).await;
         assert!(status == 400 && body.contains(reason), "step {item} -> {status} {body}");
         let (status, body) = send(&base, "nope", item.clone()).await;
         assert!(status == 400 && body.contains(reason), "command {item} -> {status} {body}");
     }
 
-    let close = json!({"path": "/x", "respond": {"kind": "stream", "steps": [{"action": "close"}]}});
+    let close = json!({"path": "/x", "reply": {"kind": "stream", "steps": [{"action": "close"}]}});
     let (status, body) = post(format!("{base}/__mokksy/stubs"), &close).await;
     assert!(status == 400 && body.contains("`close` is a live command"), "{body}");
     for (command, reason) in [
-        (json!({"action": "chunk", "delayMs": 5}), "unknown field `delayMs`"),
+        (json!({"action": "send", "delayMs": 5}), "unknown field `delayMs`"),
         (json!({"action": "close", "data": "x"}), "`close` takes no `data`"),
     ] {
         let (status, body) = send(&base, "nope", command.clone()).await;
@@ -83,7 +83,7 @@ async fn every_byte_value_round_trips_under_raw_and_ndjson() {
     let base = serve(mokksy::app()).await;
     let all: Vec<u8> = (0..=255).collect();
     for (framing, expected) in [("raw", all.clone()), ("ndjson", [&all[..], b"\n"].concat())] {
-        let step = json!({"action": "chunk", "dataBase64": b64(&all)});
+        let step = json!({"action": "send", "dataBase64": b64(&all)});
         register(&base, &format!("/s/{framing}"), json!({"kind": "stream", "framing": framing, "steps": [step]})).await;
         assert_eq!(get_bytes(format!("{base}/s/{framing}")).await.1, expected, "script {framing}");
 
@@ -98,7 +98,7 @@ async fn every_byte_value_round_trips_under_raw_and_ndjson() {
 async fn sse_frames_invalid_utf8_and_nul_bytes_without_decoding_them() {
     // [SRV-148, SRV-74]
     let base = serve(mokksy::app()).await;
-    let chunk = json!({"action": "chunk", "dataBase64": b64(MALFORMED)});
+    let chunk = json!({"action": "send", "dataBase64": b64(MALFORMED)});
     let error = json!({"action": "error", "dataBase64": b64(b"\xc3")});
     let error_frame: &[u8] = b"event: error\ndata: \xc3\n\n";
     register(&base, "/script", json!({"kind": "stream", "steps": [chunk, error]})).await;
@@ -123,8 +123,8 @@ async fn a_rejected_command_leaves_the_stream_usable() {
     register(&base, "/live", json!({"kind": "live", "framing": "raw"})).await;
     let (mut response, id) = open(&base, "/live").await;
 
-    assert_eq!(send(&base, &id, json!({"action": "chunk", "dataBase64": "%%"})).await.0, 400);
-    assert_eq!(send(&base, &id, json!({"action": "chunk", "data": "http"})).await.0, 204);
+    assert_eq!(send(&base, &id, json!({"action": "send", "dataBase64": "%%"})).await.0, 400);
+    assert_eq!(send(&base, &id, json!({"action": "send", "data": "http"})).await.0, 204);
     expect_bytes(&mut response, b"http").await;
 
     let ws_url = format!("{}/__mokksy/streams/{id}/ws", base.replacen("http", "ws", 1));
@@ -132,12 +132,12 @@ async fn a_rejected_command_leaves_the_stream_usable() {
     ws.send(Message::text(r#"{"action":"abort","data":"x"}"#)).await.unwrap();
     let reply = tokio::time::timeout(Duration::from_secs(5), ws.next()).await.unwrap().unwrap().unwrap();
     assert_eq!(reply.to_text().unwrap(), r#"{"error":"`abort` takes no `data`"}"#);
-    ws.send(Message::text(r#"{"action":"chunk","data":"ws"}"#)).await.unwrap();
+    ws.send(Message::text(r#"{"action":"send","data":"ws"}"#)).await.unwrap();
     expect_bytes(&mut response, b"ws").await;
 
     assert_eq!(send(&base, &id, json!({"action": "close"})).await.0, 204);
     assert!(response.chunk().await.unwrap().is_none());
-    ws.send(Message::text(r#"{"action":"chunk"}"#)).await.unwrap();
+    ws.send(Message::text(r#"{"action":"send"}"#)).await.unwrap();
     let reply = tokio::time::timeout(Duration::from_secs(5), ws.next()).await.unwrap().unwrap().unwrap();
     assert_eq!(reply.to_text().unwrap(), r#"{"error":"stream is not open"}"#);
 }
@@ -146,7 +146,7 @@ async fn a_rejected_command_leaves_the_stream_usable() {
 async fn an_absent_payload_is_empty_null_is_null_and_empty_base64_is_empty() {
     // [SRV-146]
     let base = serve(mokksy::app()).await;
-    let steps = json!([{"action": "chunk"}, {"action": "chunk", "data": null}, {"action": "chunk", "dataBase64": ""}]);
+    let steps = json!([{"action": "send"}, {"action": "send", "data": null}, {"action": "send", "dataBase64": ""}]);
     register(&base, "/n", json!({"kind": "stream", "framing": "ndjson", "steps": steps})).await;
     assert_eq!(get_bytes(format!("{base}/n")).await.1, b"\nnull\n\n");
 }
@@ -155,9 +155,9 @@ async fn an_absent_payload_is_empty_null_is_null_and_empty_base64_is_empty() {
 async fn stream_and_live_content_type_can_be_overridden() {
     // [SRV-152]
     let base = serve(mokksy::app()).await;
-    let broken = json!({"action": "chunk", "data": "data: {invalid json}\n\n"});
-    let respond = json!({"kind": "stream", "framing": "raw", "contentType": "text/event-stream", "steps": [broken]});
-    register(&base, "/broken-sse", respond).await;
+    let broken = json!({"action": "send", "data": "data: {invalid json}\n\n"});
+    let reply = json!({"kind": "stream", "framing": "raw", "contentType": "text/event-stream", "steps": [broken]});
+    register(&base, "/broken-sse", reply).await;
     let (headers, body) = get_bytes(format!("{base}/broken-sse")).await;
     assert_eq!(headers["content-type"], "text/event-stream");
     assert_eq!(body, b"data: {invalid json}\n\n");
@@ -166,7 +166,7 @@ async fn stream_and_live_content_type_can_be_overridden() {
     let (response, _) = open(&base, "/live").await;
     assert_eq!(response.headers()["content-type"], "application/grpc");
 
-    let bad = json!({"path": "/bad", "respond": {"kind": "stream", "contentType": "a\nb", "steps": []}});
+    let bad = json!({"path": "/bad", "reply": {"kind": "stream", "contentType": "a\nb", "steps": []}});
     let (status, body) = post(format!("{base}/__mokksy/stubs"), &bad).await;
     assert!(status == 400 && body.contains("invalid contentType"), "{body}");
 }
@@ -186,11 +186,11 @@ async fn raw_replies_carry_bytes_from_body_base64() {
     assert_eq!(headers["content-type"], "image/png");
     assert_eq!(body, MALFORMED);
 
-    for (respond, reason) in [
+    for (reply, reason) in [
         (json!({"kind": "raw", "body": "a", "bodyBase64": "YQ=="}), "`body` and `bodyBase64` are mutually exclusive"),
         (json!({"kind": "raw", "bodyBase64": "%%"}), "invalid `bodyBase64`"),
     ] {
-        let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": "/x", "respond": respond})).await;
-        assert!(status == 400 && body.contains(reason), "{respond} -> {status} {body}");
+        let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": "/x", "reply": reply})).await;
+        assert!(status == 400 && body.contains(reason), "{reply} -> {status} {body}");
     }
 }

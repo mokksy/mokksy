@@ -164,7 +164,7 @@ internal class JournalTest {
         val stub =
             server.register(
                 """{"name":"$name","method":"POST","path":"$path","headers":{"x-need":"yes"},""" +
-                    """"respond":{"kind":"raw","body":"ok"}}""",
+                    """"reply":{"kind":"raw","body":"ok"}}""",
             )
         post("$path?q=1") shouldBe 404
 
@@ -235,7 +235,7 @@ internal class JournalTest {
         // [CLIENT-22, CLIENT-34]
         val name = "ping-${Random.nextLong().toULong()}"
         val stub =
-            server.register("""{"name":"$name","method":"GET","path":"$path","respond":{"kind":"raw","body":"pong"}}""")
+            server.register("""{"name":"$name","method":"GET","path":"$path","reply":{"kind":"raw","body":"pong"}}""")
         get(path)
 
         stub.verify(1)

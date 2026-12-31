@@ -54,8 +54,8 @@ fn types(events: &[Value]) -> Vec<&str> {
 async fn every_reply_is_recorded_with_its_status_in_the_exchange_of_its_request() {
     // [SRV-178, SRV-180, SRV-184]
     let s = server().await;
-    s.stub(json!({"id": "a", "path": "/a", "respond": {"kind": "raw", "status": 201, "body": "secret"}})).await;
-    s.stub(json!({"id": "w", "path": "/w", "respond": {"kind": "websocket"}})).await;
+    s.stub(json!({"id": "a", "path": "/a", "reply": {"kind": "raw", "status": 201, "body": "secret"}})).await;
+    s.stub(json!({"id": "w", "path": "/w", "reply": {"kind": "websocket"}})).await;
 
     for (path, status, stub) in [("/a", 201, json!("a")), ("/none", 404, Value::Null), ("/w", 426, json!("w"))] {
         assert_eq!(s.get(path).await.status(), status);
@@ -76,9 +76,9 @@ async fn every_reply_is_recorded_with_its_status_in_the_exchange_of_its_request(
 async fn a_stub_that_records_replies_keeps_the_body_and_each_frame() {
     // [SRV-181, SRV-184]
     let s = server().await;
-    s.stub(json!({"path": "/b", "recordResponse": true, "respond": {"kind": "raw", "body": {"ok": true}}})).await;
-    s.stub(json!({"path": "/s", "recordResponse": true, "respond": {"kind": "stream", "steps": [
-        {"action": "chunk", "data": "a\nb", "event": "delta"}, {"action": "chunk", "data": {"n": 2}}]}}))
+    s.stub(json!({"path": "/b", "recordResponse": true, "reply": {"kind": "raw", "body": {"ok": true}}})).await;
+    s.stub(json!({"path": "/s", "recordResponse": true, "reply": {"kind": "stream", "steps": [
+        {"action": "send", "data": "a\nb", "event": "delta"}, {"action": "send", "data": {"n": 2}}]}}))
         .await;
 
     s.get("/b").await.text().await.unwrap();
@@ -102,16 +102,15 @@ async fn a_stub_that_records_replies_keeps_the_body_and_each_frame() {
 async fn a_close_says_whether_the_stream_was_aborted() {
     // [SRV-181]
     let s = server().await;
-    let step = json!({"action": "chunk", "data": "x"});
-    s.stub(json!({"path": "/ab", "respond": {"kind": "stream", "steps": [step, {"action": "abort"}]}})).await;
-    s.stub(json!({"path": "/gone", "respond": {"kind": "stream", "chunkDelayMs": 60_000, "steps": [step, step]}}))
-        .await;
-    s.stub(json!({"path": "/short", "respond": {"kind": "stream", "framing": "raw",
-        "headers": {"content-length": "9"}, "steps": [{"action": "chunk", "data": "abc"}]}}))
+    let step = json!({"action": "send", "data": "x"});
+    s.stub(json!({"path": "/ab", "reply": {"kind": "stream", "steps": [step, {"action": "abort"}]}})).await;
+    s.stub(json!({"path": "/gone", "reply": {"kind": "stream", "chunkDelayMs": 60_000, "steps": [step, step]}})).await;
+    s.stub(json!({"path": "/short", "reply": {"kind": "stream", "framing": "raw",
+        "headers": {"content-length": "9"}, "steps": [{"action": "send", "data": "abc"}]}}))
         .await;
     let length = json!({"content-length": "9"});
-    s.stub(json!({"path": "/cut", "respond": {"kind": "stream", "framing": "raw", "headers": length,
-        "steps": [{"action": "chunk", "data": "123456789"}]}}))
+    s.stub(json!({"path": "/cut", "reply": {"kind": "stream", "framing": "raw", "headers": length,
+        "steps": [{"action": "send", "data": "123456789"}]}}))
         .await;
 
     assert!(s.get("/ab").await.text().await.is_err());
@@ -131,7 +130,7 @@ async fn a_close_says_whether_the_stream_was_aborted() {
 async fn a_reply_without_a_body_has_no_stream() {
     // [SRV-181]
     let s = server().await;
-    s.stub(json!({"path": "/n", "respond": {"kind": "stream", "status": 204, "steps": []}})).await;
+    s.stub(json!({"path": "/n", "reply": {"kind": "stream", "status": 204, "steps": []}})).await;
 
     s.get("/n").await;
 
@@ -145,12 +144,12 @@ async fn a_reply_to_a_request_from_before_a_reset_is_not_recorded() {
     // [SRV-183]
     let s = server().await;
     let admin = format!("{}/__mokksy", s.url);
-    s.stub(json!({"path": "/slow", "respond": {"kind": "raw", "delayMs": 300}})).await;
+    s.stub(json!({"path": "/slow", "reply": {"kind": "raw", "delayMs": 300}})).await;
     let slow = tokio::spawn(s.http.get(format!("{}/__scope/one/slow", s.url)).send());
     s.awaited(json!({"type": "request"}), 1).await;
 
     s.http.post(format!("{admin}/reset?scope=one")).send().await.unwrap();
-    s.stub(json!({"path": "/slow", "respond": {"kind": "raw"}})).await;
+    s.stub(json!({"path": "/slow", "reply": {"kind": "raw"}})).await;
     s.get("/__scope/two/slow").await;
     slow.await.unwrap().unwrap();
 
@@ -173,8 +172,8 @@ async fn status_is_refused_for_a_type_that_has_none() {
 async fn a_reset_of_the_server_stops_a_stream_in_progress_from_recording() {
     // [SRV-183]
     let s = server().await;
-    let steps = json!([{"action": "chunk", "data": "a"}, {"action": "chunk", "data": "b", "delayMs": 200}]);
-    s.stub(json!({"path": "/s", "recordResponse": true, "respond": {"kind": "stream", "steps": steps}})).await;
+    let steps = json!([{"action": "send", "data": "a"}, {"action": "send", "data": "b", "delayMs": 200}]);
+    s.stub(json!({"path": "/s", "recordResponse": true, "reply": {"kind": "stream", "steps": steps}})).await;
     let reply = s.get("/s").await;
     s.awaited(json!({"type": "chunk"}), 1).await;
 
@@ -188,7 +187,7 @@ async fn a_reset_of_the_server_stops_a_stream_in_progress_from_recording() {
 async fn a_head_reply_has_no_body_to_keep_and_a_stub_can_refuse_to_keep_one() {
     // [SRV-181, SRV-184]
     let s = server().await;
-    s.stub(json!({"path": "/h", "recordResponse": true, "respond": {"kind": "raw", "body": "never sent"}})).await;
+    s.stub(json!({"path": "/h", "recordResponse": true, "reply": {"kind": "raw", "body": "never sent"}})).await;
 
     s.http.head(format!("{}/h", s.url)).send().await.unwrap();
 
@@ -201,7 +200,7 @@ async fn an_id_named_only_by_a_late_reply_can_be_used_again() {
     // [SRV-22]
     let s = server().await;
     let admin = format!("{}/__mokksy", s.url);
-    let stub = json!({"id": "slow", "path": "/slow", "respond": {"kind": "raw", "delayMs": 300}});
+    let stub = json!({"id": "slow", "path": "/slow", "reply": {"kind": "raw", "delayMs": 300}});
     s.stub(stub.clone()).await;
     let slow = tokio::spawn(s.http.get(format!("{}/slow", s.url)).send());
     s.awaited(json!({"type": "request"}), 1).await;

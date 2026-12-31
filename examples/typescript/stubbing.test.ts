@@ -19,7 +19,7 @@ await mokksy.register({
   method: "POST",
   path: "/items",
   match: [{ path: "/name", equals: "widget" }, { path: "/quantity", equals: 3 }],
-  respond: { kind: "raw", status: 201, body: "accepted" },
+  reply: { kind: "raw", status: 201, body: "accepted" },
 });
 
 const response = await fetch(`${mokksy.baseUrl}/items`, {
@@ -38,7 +38,7 @@ await mokksy.register({
   method: "GET",
   path: "/ping",
   headers: { Foo: "bar" },
-  respond: { kind: "raw", body: { response: "Pong" } },
+  reply: { kind: "raw", body: { response: "Pong" } },
 });
 
 const response = await fetch(`${mokksy.baseUrl}/ping`, {
@@ -63,7 +63,7 @@ await mokksy.register({
   method: "POST",
   path: "/things",
   match: [{ path: "/id", equals: "42" }],
-  respond: {
+  reply: {
     kind: "raw", status: 201, body: { id: "42", name: "thing-42" },
     headers: { Location: "/things/42" },
   },
@@ -86,7 +86,7 @@ test("status only", async () => {
 await mokksy.register({
   method: "DELETE",
   path: "/accounts/42",
-  respond: { kind: "raw", status: 204 },
+  reply: { kind: "raw", status: 204 },
 });
 // snips-end: ts_status
   assert.equal((await fetch(`${mokksy.baseUrl}/accounts/42`, { method: "DELETE" })).status, 204);
@@ -99,7 +99,7 @@ await mokksy.register({
   method: "GET",
   path: "/token",
   once: true,
-  respond: { kind: "raw", body: { token: "test-token" } },
+  reply: { kind: "raw", body: { token: "test-token" } },
 });
 // snips-end: ts_once
   assert.equal((await fetch(`${mokksy.baseUrl}/token`)).status, 200);

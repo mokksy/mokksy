@@ -91,7 +91,7 @@ pub(crate) async fn handle(State(s): State<Shared>, request: axum::extract::Requ
     log::request(&req, true, &format!("matched {id}{name}{tie}"));
     let reply = Reply::new(&s, &req, Some(&stub), exchange);
     let (mut response, unrecorded) = respond(&s, &stub, &req, reply, upgrade, lifecycle).await;
-    if let Err(e) = registration::apply_response_headers(&stub.respond, response.headers_mut()) {
+    if let Err(e) = registration::apply_response_headers(&stub.reply, response.headers_mut()) {
         response = json_response(500, json!({"error": e}));
     }
     if let Some((reply, body)) = unrecorded {
@@ -125,7 +125,7 @@ async fn respond(
     upgrade: Upgrade,
     lifecycle: tokio::sync::RwLockReadGuard<'_, ()>,
 ) -> (Response, Option<(Reply, Bytes)>) {
-    let ms = |k| millis(&stub.respond, k);
+    let ms = |k| millis(&stub.reply, k);
     let plan = encode(s, stub, req).and_then(|plan| match plan {
         Plan::Reply { .. } => Err("this stub's kind returned a WebSocket reply to an HTTP request".into()),
         plan => Ok(plan),
@@ -194,7 +194,7 @@ fn record_stream(
         reply.bodiless(status);
         return None;
     }
-    let headers = stub.respond.get("headers").and_then(Value::as_object).into_iter().flatten();
+    let headers = stub.reply.get("headers").and_then(Value::as_object).into_iter().flatten();
     let mut lengths = headers.filter(|(name, _)| name.eq_ignore_ascii_case("content-length"));
     let length = lengths.next().and_then(|(_, value)| value.as_str()?.parse().ok());
     Some(reply.streamed(status, id(), length))
@@ -202,14 +202,14 @@ fn record_stream(
 
 /// Runs the stub's encoder for `req` and checks that its plan can be carried out.
 pub(crate) fn encode(s: &Shared, stub: &Stub, req: &Request) -> Result<Plan, String> {
-    let plan = (stub.encoder)(&stub.respond, req, s.response_ids.fetch_add(1, Ordering::Relaxed))?;
+    let plan = (stub.encoder)(&stub.reply, req, s.response_ids.fetch_add(1, Ordering::Relaxed))?;
     registration::check_plan(&plan)?;
     Ok(plan)
 }
 
-/// The optional duration in field `key` of a `respond` object.
-pub(crate) fn millis(respond: &Value, key: &str) -> Duration {
-    Duration::from_millis(respond.get(key).and_then(Value::as_u64).unwrap_or(0))
+/// The optional duration in field `key` of a `reply` object.
+pub(crate) fn millis(reply: &Value, key: &str) -> Duration {
+    Duration::from_millis(reply.get(key).and_then(Value::as_u64).unwrap_or(0))
 }
 
 fn with_stream_id(mut response: Response, id: &str) -> Response {
@@ -254,7 +254,7 @@ mod tests {
             Ok(Plan::json(status.map_err(|e| e.to_string())?, &json!({})))
         });
         let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default(), "");
-        let stub = serde_json::from_value(json!({"path": "/status", "respond": {"kind": "test.echo-status"}})).unwrap();
+        let stub = serde_json::from_value(json!({"path": "/status", "reply": {"kind": "test.echo-status"}})).unwrap();
         registration::register(&state, stub, None).unwrap();
         let request = axum::http::Request::get("/status").header("x-status", "1000").body(Body::empty()).unwrap();
         let reply = handle(State(state), request).await;

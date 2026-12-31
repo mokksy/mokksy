@@ -9,7 +9,7 @@ stubs:
     match:
       - path: /userId
         equals: "42"
-    respond:
+    reply:
       kind: raw
       status: 201
       delayMs: 50

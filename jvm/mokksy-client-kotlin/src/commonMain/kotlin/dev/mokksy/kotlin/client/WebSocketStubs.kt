@@ -111,12 +111,12 @@ public class WebSocketConnection internal constructor(
     private var lastMessage = 0L
 
     /** Sends a text frame. */
-    public suspend fun send(text: String): WebSocketConnection = command("chunk") { put("data", text) }
+    public suspend fun send(text: String): WebSocketConnection = command("send") { put("data", text) }
 
     /** Sends a binary frame. */
     @OptIn(ExperimentalEncodingApi::class)
     public suspend fun sendBytes(data: ByteArray): WebSocketConnection =
-        command("chunk") { put("dataBase64", Base64.encode(data)) }
+        command("send") { put("dataBase64", Base64.encode(data)) }
 
     /** Sends a close frame, with a code and reason if given. */
     public suspend fun close(

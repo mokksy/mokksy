@@ -41,7 +41,7 @@ await mokksy.openaiChat().userMessageContains("boom").replyError(429, JSON.strin
 test("registers stub JSON", async () => {
   // [CLIENT-22]
 // snips-start: ts_clients_raw
-await mokksy.register({ method: "GET", path: "/ping", respond: { kind: "raw", body: "pong" } });
+await mokksy.register({ method: "GET", path: "/ping", reply: { kind: "raw", body: "pong" } });
 // snips-end: ts_clients_raw
 
   assert.equal(await (await fetch(`${mokksy.baseUrl}/ping`)).text(), "pong");

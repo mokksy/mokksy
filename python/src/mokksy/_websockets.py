@@ -106,12 +106,12 @@ class WebSocketConnection:
 
     def send(self, data: JsonValue) -> Self:
         """Sends a text frame; anything but a string goes as compact JSON."""
-        self._admin.stream_command(self._id, "chunk", data)
+        self._admin.stream_command(self._id, "send", data)
         return self
 
     def send_bytes(self, data: bytes) -> Self:
         """Sends a binary frame."""
-        self._admin.stream_command(self._id, "chunk", fields={"dataBase64": b64encode(data).decode("ascii")})
+        self._admin.stream_command(self._id, "send", fields={"dataBase64": b64encode(data).decode("ascii")})
         return self
 
     def close(self, code: int | None = None, reason: str | None = None) -> None:

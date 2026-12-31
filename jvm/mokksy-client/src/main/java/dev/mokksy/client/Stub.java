@@ -217,7 +217,7 @@ public abstract class Stub<S extends Stub<S>> implements Cloneable {
   /** An always-true condition: specificity ranks above priority, so it offsets a reply's {@code stream} condition. */
   protected static final String ANY_POST = "{\"path\":\"method\",\"equals\":\"POST\"}";
 
-  /** Registers the stub; {@code fieldsJson} are extra members of the {@code respond} object. */
+  /** Registers the stub; {@code fieldsJson} are extra members of the {@code reply} object. */
   protected final RegisteredStub send(String kind, String fieldsJson) {
     return send(kind, fieldsJson, "", 0, List.of());
   }
@@ -243,7 +243,7 @@ public abstract class Stub<S extends Stub<S>> implements Cloneable {
     if (once) stub.append(",\"once\":true");
     if (recordResponse != null) stub.append(",\"recordResponse\":").append(recordResponse);
     if (priority != 0) stub.append(",\"priority\":").append(priority);
-    stub.append(",\"respond\":{\"kind\":").append(Json.str(kind));
+    stub.append(",\"reply\":{\"kind\":").append(Json.str(kind));
     if (delay.toMillis() != 0) stub.append(",\"delayMs\":").append(delay.toMillis());
     if (!fieldsJson.isEmpty()) stub.append(fieldsJson.startsWith(",") ? "" : ",").append(fieldsJson);
     return server.register(stub.append("}}").toString());

@@ -36,7 +36,7 @@ mokksy.openai().chat().userMessageContains("boom").replyError(429,
 // snips-end: clients_errors_java
 
 // snips-start: clients_raw_java
-mokksy.register("{\"method\":\"GET\",\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\",\"body\":\"pong\"}}");
+mokksy.register("{\"method\":\"GET\",\"path\":\"/ping\",\"reply\":{\"kind\":\"raw\",\"body\":\"pong\"}}");
 // snips-end: clients_raw_java
 
 // snips-start: clients_stream_java

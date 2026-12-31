@@ -5,5 +5,5 @@
     {"path": "/model", "equals": "gpt-6-luna"},
     {"path": "/stream", "equalsOrMissing": false}
   ],
-  "respond": {"kind": "openai.chat", "text": "Hello"}
+  "reply": {"kind": "openai.chat", "text": "Hello"}
 }

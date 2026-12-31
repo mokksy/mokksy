@@ -52,7 +52,7 @@ test("awaitLiveStream waits for a GET stream and sends live commands", async () 
   const path = `/live-${crypto.randomUUID()}`;
   const controller = new AbortController();
   try {
-    await s.register({ method: "GET", path, respond: { kind: "live" } });
+    await s.register({ method: "GET", path, reply: { kind: "live" } });
     const responsePromise = fetch(s.baseUrl + path, { signal: controller.signal });
     const livePromise = s.awaitLiveStream(path, 2_000);
     const live = await livePromise;
@@ -62,7 +62,7 @@ test("awaitLiveStream waits for a GET stream and sends live commands", async () 
     await live.close();
     assert.equal(await response.text(), "data: hello\n\nevent: error\ndata: boom\n\n");
     const abortPath = `${path}-abort`;
-    await s.register({ method: "GET", path: abortPath, respond: { kind: "live" } });
+    await s.register({ method: "GET", path: abortPath, reply: { kind: "live" } });
     const abortResponse = await fetch(s.baseUrl + abortPath);
     const abortStream = await s.awaitLiveStream(abortPath, 2_000);
     await abortStream.abort();
@@ -270,7 +270,7 @@ test("removeStub and unknown kind", async () => {
   const stub = await mokksy.openaiChat().model(model).replyText("x");
   assert.equal(await stub.remove(), true);
   assert.equal(await stub.remove(), false);
-  await assert.rejects(mokksy.register({ path: "/x", respond: { kind: "nope" } }), /unknown respond.kind/);
+  await assert.rejects(mokksy.register({ path: "/x", reply: { kind: "nope" } }), /unknown reply.kind/);
 });
 
 test("a header named __proto__ is required like any other header", async () => {
@@ -312,7 +312,7 @@ test("a client connects to a running server by URL", async () => {
   // [CLIENT-10]
   const path = `/remote-${crypto.randomUUID()}`;
   const remote = await MokksyClient.connect(`${mokksy.baseUrl}/`);
-  await remote.register({ method: "GET", path, respond: { kind: "raw", body: "hi" } });
+  await remote.register({ method: "GET", path, reply: { kind: "raw", body: "hi" } });
   assert.equal(await (await fetch(`${mokksy.baseUrl}${path}`)).text(), "hi");
 });
 
@@ -332,7 +332,7 @@ test("unmatched stubs are reported", async () => {
   const own = await MokksyServer.start(BIN);
   try {
     const isolated = new MokksyClient(own.baseUrl);
-    await isolated.register({ path: "/ping", respond: { kind: "raw" } });
+    await isolated.register({ path: "/ping", reply: { kind: "raw" } });
     await assert.rejects(isolated.verifyNoUnmatchedStubs(), /ping/);
 
     await fetch(`${isolated.baseUrl}/ping`);
@@ -834,7 +834,7 @@ test("agentCard serves the card on the well-known path under the prefix", async 
 test("a stub whose id has URL-reserved and non-ASCII characters can be removed", async () => {
   // [CLIENT-33]
   const id = `a/b ü?#${crypto.randomUUID()}`;
-  await mokksy.register({ id, path: "/odd", respond: { kind: "raw", body: "x" } });
+  await mokksy.register({ id, path: "/odd", reply: { kind: "raw", body: "x" } });
   assert.equal(await mokksy.removeStub(id), true);
 });
 
@@ -861,7 +861,7 @@ test("dropped unmatched entries fail the unexpected-requests check", async () =>
   try {
     const client = await MokksyClient.connect(`http://127.0.0.1:${(fake.address() as AddressInfo).port}`);
     await assert.rejects(client.verifyNoUnexpectedRequests(), /3 unmatched requests were dropped/);
-    const stub = await client.register({ path: "/p", respond: { kind: "raw" } });
+    const stub = await client.register({ path: "/p", reply: { kind: "raw" } });
     await assert.rejects(stub.verify({ times: 1 }), /3 unmatched requests were dropped/);
   } finally {
     fake.closeAllConnections();

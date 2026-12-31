@@ -52,7 +52,7 @@ fn main() {
 async fn upgrades_and_exchanges_messages_next_to_the_normal_server() {
     // [SRV-153]
     let mut yaml = tempfile::Builder::new().suffix(".yaml").tempfile().unwrap();
-    yaml.write_all(b"stubs: [{path: /from-yaml, respond: {kind: raw, body: ok}}]").unwrap();
+    yaml.write_all(b"stubs: [{path: /from-yaml, reply: {kind: raw, body: ok}}]").unwrap();
     let mut child = Command::new(std::env::current_exe().unwrap())
         .env(SERVER_ENV, "1")
         .env_remove("MOKKSY_CONFIG")

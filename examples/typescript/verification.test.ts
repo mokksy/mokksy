@@ -36,7 +36,7 @@ afterEach(async () => {
     await scoped.register({
       method: "GET",
       path: "/ping",
-      respond: { kind: "raw", body: "pong" },
+      reply: { kind: "raw", body: "pong" },
     });
     assert.equal(await (await fetch(`${scoped.baseUrl}/ping`)).text(), "pong");
   });
@@ -48,7 +48,7 @@ test("inspect", async () => {
 const stub = await mokksy.register({
   method: "GET",
   path: "/accounts/42",
-  respond: { kind: "raw", body: "found" },
+  reply: { kind: "raw", body: "found" },
 });
 
 await fetch(`${mokksy.baseUrl}/accounts/42`);
@@ -81,8 +81,8 @@ await mokksy.verifyNoUnexpectedRequests();
 
 test("events", async () => {
   // [CLIENT-80, CLIENT-81]
-await mokksy.register({ method: "POST", path: "/authorize", respond: { kind: "raw", body: "ok" } });
-await mokksy.register({ method: "POST", path: "/capture", respond: { kind: "raw", body: "ok" } });
+await mokksy.register({ method: "POST", path: "/authorize", reply: { kind: "raw", body: "ok" } });
+await mokksy.register({ method: "POST", path: "/capture", reply: { kind: "raw", body: "ok" } });
 await fetch(`${mokksy.baseUrl}/authorize`, { method: "POST" });
 await fetch(`${mokksy.baseUrl}/capture`, { method: "POST" });
 // snips-start: ts_events

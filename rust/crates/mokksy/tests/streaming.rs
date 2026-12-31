@@ -8,8 +8,8 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 use tokio_tungstenite::tungstenite::Message;
 
-async fn register(c: &Client, path: &str, respond: Value) {
-    let stub: types::Stub = serde_json::from_value(json!({"path": path, "respond": respond})).unwrap();
+async fn register(c: &Client, path: &str, reply: Value) {
+    let stub: types::Stub = serde_json::from_value(json!({"path": path, "reply": reply})).unwrap();
     c.add_stub(None, None, &stub).await.unwrap();
 }
 
@@ -35,8 +35,8 @@ async fn script_plays_chunks_delays_and_errors_in_order() {
         &c,
         "/s",
         json!({"kind": "stream", "steps": [
-            {"action": "chunk", "data": "a"},
-            {"action": "chunk", "data": {"x": 1}, "event": "m", "delayMs": 80},
+            {"action": "send", "data": "a"},
+            {"action": "send", "data": {"x": 1}, "event": "m", "delayMs": 80},
             {"action": "error", "data": "boom"}
         ]}),
     )
@@ -56,7 +56,7 @@ async fn script_supports_ndjson_framing() {
     register(
         &c,
         "/n",
-        json!({"kind": "stream", "framing": "ndjson", "steps": [{"action": "chunk", "data": {"n": 1}}, {"action": "chunk", "data": {"n": 2}}]}),
+        json!({"kind": "stream", "framing": "ndjson", "steps": [{"action": "send", "data": {"n": 1}}, {"action": "send", "data": {"n": 2}}]}),
     )
     .await;
 
@@ -69,7 +69,7 @@ async fn script_supports_ndjson_framing() {
 async fn script_abort_breaks_the_connection_mid_body() {
     // [SRV-75]
     let c = client().await;
-    register(&c, "/x", json!({"kind": "stream", "steps": [{"action": "chunk", "data": "a"}, {"action": "abort"}, {"action": "chunk", "data": "never"}]})).await;
+    register(&c, "/x", json!({"kind": "stream", "steps": [{"action": "send", "data": "a"}, {"action": "abort"}, {"action": "send", "data": "never"}]})).await;
 
     let mut response = reqwest::get(format!("{}/x", c.baseurl())).await.unwrap();
     let mut seen = String::new();
@@ -88,7 +88,7 @@ async fn script_abort_breaks_the_connection_mid_body() {
 async fn invalid_script_is_rejected_at_registration() {
     let c = client().await;
     let stub: types::Stub =
-        serde_json::from_value(json!({"path": "/bad", "respond": {"kind": "stream", "steps": [{"oops": 1}]}})).unwrap();
+        serde_json::from_value(json!({"path": "/bad", "reply": {"kind": "stream", "steps": [{"oops": 1}]}})).unwrap();
 
     assert_eq!(c.add_stub(None, None, &stub).await.unwrap_err().status().unwrap(), 400);
 }
@@ -102,7 +102,7 @@ async fn live_stream_forwards_commands_to_the_open_connection() {
     let id = only_stream(&c).await;
     assert_eq!(response.headers()["x-mokksy-stream-id"], id.as_str());
 
-    command(&c, &id, json!({"action": "chunk", "data": "hello"})).await;
+    command(&c, &id, json!({"action": "send", "data": "hello"})).await;
     expect_bytes(&mut response, b"data: hello\n\n").await;
 
     command(&c, &id, json!({"action": "error", "data": {"code": 7}})).await;
@@ -132,10 +132,10 @@ async fn live_chunk_sends_json_null_as_null_like_a_script_step() {
         reqwest::Client::new().post(format!("{}/__mokksy/streams/{id}/commands", c.baseurl())).json(&body).send()
     };
 
-    assert_eq!(send(json!({"action": "chunk", "data": null})).await.unwrap().status(), 204);
+    assert_eq!(send(json!({"action": "send", "data": null})).await.unwrap().status(), 204);
     expect_bytes(&mut response, b"null\n").await;
 
-    assert_eq!(send(json!({"action": "chunk"})).await.unwrap().status(), 204);
+    assert_eq!(send(json!({"action": "send"})).await.unwrap().status(), 204);
     expect_bytes(&mut response, b"\n").await;
 }
 
@@ -162,7 +162,7 @@ async fn websocket_commands_reach_the_open_connection() {
 
     let ws_url = format!("{}/__mokksy/streams/{id}/ws", c.baseurl().replacen("http", "ws", 1));
     let (mut ws, _) = tokio_tungstenite::connect_async(ws_url).await.unwrap();
-    ws.send(Message::text(r#"{"action":"chunk","data":{"n":1}}"#)).await.unwrap();
+    ws.send(Message::text(r#"{"action":"send","data":{"n":1}}"#)).await.unwrap();
 
     expect_bytes(&mut response, b"{\"n\":1}\n").await;
 }
@@ -177,12 +177,12 @@ async fn websocket_rejects_an_event_with_a_line_break() {
 
     let ws_url = format!("{}/__mokksy/streams/{id}/ws", c.baseurl().replacen("http", "ws", 1));
     let (mut ws, _) = tokio_tungstenite::connect_async(ws_url).await.unwrap();
-    ws.send(Message::text(r#"{"action":"chunk","event":"a\nevent: forged","data":"x"}"#)).await.unwrap();
+    ws.send(Message::text(r#"{"action":"send","event":"a\nevent: forged","data":"x"}"#)).await.unwrap();
     let reply = ws.next().await.unwrap().unwrap();
     let error: Value = serde_json::from_str(reply.to_text().unwrap()).unwrap();
     assert!(error["error"].as_str().unwrap().contains("`event` must not contain a line break"));
 
-    ws.send(Message::text(r#"{"action":"chunk","data":"ok"}"#)).await.unwrap();
+    ws.send(Message::text(r#"{"action":"send","data":"ok"}"#)).await.unwrap();
     expect_bytes(&mut response, b"data: ok\n\n").await;
 }
 
@@ -204,8 +204,8 @@ async fn chunk_delay_separates_the_chunks_of_a_script_but_not_live_commands() {
     let mut live = reqwest::get(format!("{}/live", c.baseurl())).await.unwrap();
     let id = only_stream(&c).await;
     let start = Instant::now();
-    command(&c, &id, json!({"action": "chunk", "data": "a"})).await;
-    command(&c, &id, json!({"action": "chunk", "data": "b"})).await;
+    command(&c, &id, json!({"action": "send", "data": "a"})).await;
+    command(&c, &id, json!({"action": "send", "data": "b"})).await;
     let mut seen = String::new();
     while !seen.contains("data: b") {
         seen.push_str(&String::from_utf8_lossy(&live.chunk().await.unwrap().unwrap()));
@@ -263,10 +263,9 @@ async fn invalid_stream_status_is_rejected_at_registration() {
     // [SRV-131]
     let c = client().await;
     for status in [-1, 99, 101, 1000, 70000] {
-        let stub: types::Stub = serde_json::from_value(
-            json!({"path": "/bad", "respond": {"kind": "stream", "status": status, "steps": []}}),
-        )
-        .unwrap();
+        let stub: types::Stub =
+            serde_json::from_value(json!({"path": "/bad", "reply": {"kind": "stream", "status": status, "steps": []}}))
+                .unwrap();
         assert_eq!(c.add_stub(None, None, &stub).await.unwrap_err().status().unwrap(), 400, "status {status}");
     }
 }
@@ -290,15 +289,14 @@ async fn reset_ends_the_open_live_streams() {
 async fn reset_of_another_scope_keeps_live_streams_open() {
     // [SRV-115]
     let c = client().await;
-    let stub: types::Stub =
-        serde_json::from_value(json!({"path": "/live-scoped", "respond": {"kind": "live"}})).unwrap();
+    let stub: types::Stub = serde_json::from_value(json!({"path": "/live-scoped", "reply": {"kind": "live"}})).unwrap();
     c.add_stub(Some("A"), None, &stub).await.unwrap();
     let mut response = reqwest::get(format!("{}/__scope/A/live-scoped", c.baseurl())).await.unwrap();
     let id = only_stream(&c).await;
 
     c.reset(Some("B"), None).await.unwrap();
     assert_eq!(c.list_streams(None, None, None).await.unwrap().into_inner().len(), 1);
-    command(&c, &id, json!({"action": "chunk", "data": "still here"})).await;
+    command(&c, &id, json!({"action": "send", "data": "still here"})).await;
     expect_bytes(&mut response, b"data: still here\n\n").await;
 
     c.clear_stubs(Some("A"), None).await.unwrap();
@@ -310,7 +308,7 @@ async fn reset_of_another_scope_keeps_live_streams_open() {
 async fn removing_a_live_stub_ends_its_streams() {
     // [SRV-115]
     let c = client().await;
-    let stub: types::Stub = serde_json::from_value(json!({"path": "/live-rm", "respond": {"kind": "live"}})).unwrap();
+    let stub: types::Stub = serde_json::from_value(json!({"path": "/live-rm", "reply": {"kind": "live"}})).unwrap();
     let id = c.add_stub(None, None, &stub).await.unwrap().into_inner().id;
     let response = reqwest::get(format!("{}/live-rm", c.baseurl())).await.unwrap();
     only_stream(&c).await;

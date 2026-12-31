@@ -15,11 +15,11 @@ public final class LiveStream {
   }
 
   public LiveStream chunk(String data) {
-    return command("chunk", Json.str(data), null);
+    return command("send", Json.str(data), null);
   }
 
   public LiveStream chunk(String data, String event) {
-    return command("chunk", Json.str(data), event);
+    return command("send", Json.str(data), event);
   }
 
   /** Sends an error frame (SSE {@code event: error}) and keeps the stream open. */

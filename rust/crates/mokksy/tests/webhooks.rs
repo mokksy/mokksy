@@ -17,7 +17,7 @@ async fn register(url: &str, stub: Value) -> (u16, Value) {
 
 /// Registers a stub on `/pay` that sends the webhooks of `then`.
 async fn pay_stub(url: &str, then: &[Value]) {
-    let (status, reply) = register(url, json!({"path": "/pay", "respond": {"kind": "raw"}, "then": then})).await;
+    let (status, reply) = register(url, json!({"path": "/pay", "reply": {"kind": "raw"}, "then": then})).await;
     assert_eq!(status, 201, "{reply}");
 }
 
@@ -57,10 +57,10 @@ async fn get_json(url: String) -> Value {
 async fn a_webhook_reaches_a_stub_and_records_both_events() {
     // [SRV-163, SRV-164, SRV-169, SRV-160, SRV-161]
     let url = server().await;
-    register(&url, json!({"id": "hook", "path": "/hook", "respond": {"kind": "raw", "status": 202}})).await;
+    register(&url, json!({"id": "hook", "path": "/hook", "reply": {"kind": "raw", "status": 202}})).await;
     let step = json!({"action": "webhook", "url": format!("{url}/__scope/one/hook?k=v"), "method": "PUT",
         "headers": {"X-Sig": "abc"}, "data": {"status": "paid"}});
-    register(&url, json!({"id": "pay", "path": "/pay", "respond": {"kind": "raw"}, "then": [step]})).await;
+    register(&url, json!({"id": "pay", "path": "/pay", "reply": {"kind": "raw"}, "then": [step]})).await;
 
     Client::new().post(format!("{url}/__scope/one/pay")).send().await.unwrap();
     await_events(&url, json!({"type": "webhookReply"}), 1).await;
@@ -131,7 +131,7 @@ async fn a_webhook_waits_for_both_delays_even_if_the_client_left() {
     // [SRV-163]
     let url = server().await;
     let step = json!({"action": "webhook", "url": format!("{url}/hook"), "delayMs": 150});
-    register(&url, json!({"path": "/pay", "respond": {"kind": "raw", "delayMs": 250}, "then": [step]})).await;
+    register(&url, json!({"path": "/pay", "reply": {"kind": "raw", "delayMs": 250}, "then": [step]})).await;
 
     let gone = Client::new().post(format!("{url}/pay")).timeout(Duration::from_millis(50)).send().await;
     assert!(gone.unwrap_err().is_timeout());
@@ -148,7 +148,7 @@ async fn webhook_events_are_not_requests() {
     let (url, sink) = (server().await, server().await);
     register(
         &url,
-        json!({"id": "pay", "path": "/pay", "respond": {"kind": "raw"},
+        json!({"id": "pay", "path": "/pay", "reply": {"kind": "raw"},
         "then": [webhook(format!("{sink}/hook"))]}),
     )
     .await;
@@ -183,7 +183,7 @@ async fn invalid_webhooks_are_refused_over_http_and_in_yaml() {
         (json!({"action": "webhook", "url": local, "headers": {"Content-Length": "1"}}), "content-length"),
         (json!({"action": "webhook", "url": local, "headers": {"transfer-encoding": "chunked"}}), "transfer-encoding"),
     ] {
-        let stub = json!({"path": "/pay", "respond": {"kind": "raw"}, "then": [step]});
+        let stub = json!({"path": "/pay", "reply": {"kind": "raw"}, "then": [step]});
         let (status, reply) = register(&url, stub.clone()).await;
         assert_eq!(status, 400, "{step}");
         assert!(reply["error"].as_str().unwrap().contains(expected), "{step}: {reply}");
@@ -201,7 +201,7 @@ async fn a_redirect_is_recorded_not_followed_and_a_refused_connection_is_an_erro
     // [SRV-166, SRV-169]
     let (url, sink) = (server().await, server().await);
     let moved = json!({"kind": "raw", "status": 302, "headers": {"location": "/elsewhere"}});
-    register(&sink, json!({"path": "/moved", "respond": moved})).await;
+    register(&sink, json!({"path": "/moved", "reply": moved})).await;
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
     let then = [webhook(format!("{sink}/moved")), webhook(format!("http://{closed}/none"))];
     pay_stub(&url, &then).await;
@@ -222,7 +222,7 @@ async fn removal_and_scope_reset_cancel_pending_webhooks() {
     let (url, sink) = (server().await, server().await);
     let later = |path: &str| json!({"action": "webhook", "url": format!("{sink}{path}"), "delayMs": 1000});
     let stub = |id: &str, once: bool| {
-        json!({"id": id, "path": format!("/{id}"), "once": once, "respond": {"kind": "raw"},
+        json!({"id": id, "path": format!("/{id}"), "once": once, "reply": {"kind": "raw"},
             "then": [later(&format!("/{id}"))]})
     };
     for (id, once) in [("removed", false), ("once", true), ("shared", false)] {
@@ -281,7 +281,7 @@ async fn cancelling_a_started_webhook_records_its_reply_where_the_journal_is_kep
         (600_000, "/pay", (Method::DELETE, "stubs/pay"), vec!["request"]),
     ] {
         let url = server().await;
-        let stub = json!({"id": "pay", "path": "/pay", "respond": {"kind": "raw"}, "then": [to_hung(delay)]});
+        let stub = json!({"id": "pay", "path": "/pay", "reply": {"kind": "raw"}, "then": [to_hung(delay)]});
         register(&url, stub).await;
         http.post(format!("{url}{trigger}")).send().await.unwrap();
         let sent = if delay == 0 { "webhook" } else { "request" };
@@ -305,7 +305,7 @@ async fn a_late_reply_keeps_its_stub_id_taken() {
     // [SRV-22, SRV-94, SRV-167]
     let (url, sink) = (server().await, server().await);
     let step = json!({"action": "webhook", "url": format!("{sink}/hook"), "delayMs": 1000});
-    let stub = json!({"id": "late", "path": "/pay", "once": true, "respond": {"kind": "raw"}, "then": [step]});
+    let stub = json!({"id": "late", "path": "/pay", "once": true, "reply": {"kind": "raw"}, "then": [step]});
     register(&url, stub.clone()).await;
     pay(&url).await;
     Client::new().delete(format!("{url}/__mokksy/requests")).send().await.unwrap();

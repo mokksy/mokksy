@@ -5,5 +5,5 @@
     {"path": "/model", "equals": "claude-sonnet-4-5"},
     {"path": "/stream", "equalsOrMissing": false}
   ],
-  "respond": {"kind": "anthropic.messages", "text": "Hello"}
+  "reply": {"kind": "anthropic.messages", "text": "Hello"}
 }

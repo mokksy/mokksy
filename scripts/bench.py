@@ -38,7 +38,10 @@ class Server:
 
     def stub(self, path, **fields):
         """Registers a stub; False if the server is too old for webhooks."""
-        status, reply = self.call("/__mokksy/stubs", {"path": path, "respond": {"kind": "raw", "body": "ok"}, **fields})
+        respond = {"kind": "raw", "body": "ok"}
+        status, reply = self.call("/__mokksy/stubs", {"path": path, "reply": respond, **fields})
+        if status == 400 and b"unknown field `reply`" in reply:  # a BASELINE from before the rename
+            status, reply = self.call("/__mokksy/stubs", {"path": path, "respond": respond, **fields})
         if status != 201 and b"unknown field `then`" not in reply:
             sys.exit(f"stub refused: {reply.decode()}")
         return status == 201

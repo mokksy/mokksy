@@ -97,7 +97,7 @@ def test_dropped_unmatched_entries_fail_the_unexpected_requests_check() -> None:
         ):
             client.verify_no_unexpected_requests()
         with MokksyClient.connect(url) as client:
-            stub = client.register({"path": "/p", "respond": {"kind": "raw"}})
+            stub = client.register({"path": "/p", "reply": {"kind": "raw"}})
             with pytest.raises(AssertionError, match="3 unmatched requests were dropped"):
                 stub.verify(times=1)
     finally:

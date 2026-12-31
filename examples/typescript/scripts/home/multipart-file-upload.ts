@@ -11,7 +11,7 @@ await mokksy.register({
     { path: "/description", equals: "Mokksy upload" },
     { path: "/avatar/filename", equals: "photo.bin" },
   ],
-  respond: { kind: "raw", body: "file-upload-ok" },
+  reply: { kind: "raw", body: "file-upload-ok" },
 });
 
 const form = new FormData();

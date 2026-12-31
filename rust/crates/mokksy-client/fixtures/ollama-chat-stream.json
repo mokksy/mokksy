@@ -5,5 +5,5 @@
     {"path": "/model", "equals": "llama3.2"},
     {"path": "/stream", "equalsOrMissing": true}
   ],
-  "respond": {"kind": "ollama.chat.stream", "chunks": ["Hel", "lo"]}
+  "reply": {"kind": "ollama.chat.stream", "chunks": ["Hel", "lo"]}
 }

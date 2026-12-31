@@ -79,7 +79,7 @@ class JavaClientTest {
     // [CLIENT-41]
     // own server: the check covers every stub registered on it
     try (var isolated = MokksyServer.start()) {
-      isolated.register("{\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\"}}");
+      isolated.register("{\"path\":\"/ping\",\"reply\":{\"kind\":\"raw\"}}");
       assertThatThrownBy(isolated::verifyNoUnmatchedStubs)
           .isInstanceOf(AssertionError.class)
           .hasMessageContaining("/ping");
@@ -130,7 +130,7 @@ class JavaClientTest {
   void rawStubDefaultsToOkJson() throws Exception {
     // [SRV-73]
     var path = "/raw-" + UUID.randomUUID();
-    mokksy.register("{\"method\":\"GET\",\"path\":\"" + path + "\",\"respond\":{\"kind\":\"raw\",\"body\":\"{}\"}}");
+    mokksy.register("{\"method\":\"GET\",\"path\":\"" + path + "\",\"reply\":{\"kind\":\"raw\",\"body\":\"{}\"}}");
 
     var response = HttpClient.newHttpClient().send(
         HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path)).build(),
@@ -144,9 +144,9 @@ class JavaClientTest {
   void rejectsUnknownResponseKind() {
     // [CLIENT-22]
     assertThatThrownBy(() ->
-            mokksy.register("{\"path\":\"/x\",\"respond\":{\"kind\":\"nope\"}}"))
+            mokksy.register("{\"path\":\"/x\",\"reply\":{\"kind\":\"nope\"}}"))
         .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("unknown respond.kind");
+        .hasMessageContaining("unknown reply.kind");
   }
 
   private ChatCompletionCreateParams params(String model, String user) {

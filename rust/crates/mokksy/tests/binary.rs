@@ -113,7 +113,7 @@ async fn header_mismatch_omits_values_from_the_response_and_log() {
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
     let url = line.trim().strip_prefix("MOKKSY_LISTENING ").expect(&line);
-    let stub = serde_json::json!({"path":"/x", "headers":{"Authorization":"synthetic-token"}, "respond":{"kind":"raw","body":"ok"}});
+    let stub = serde_json::json!({"path":"/x", "headers":{"Authorization":"synthetic-token"}, "reply":{"kind":"raw","body":"ok"}});
     reqwest::Client::new()
         .post(format!("{url}/__mokksy/stubs"))
         .json(&stub)
@@ -182,7 +182,7 @@ async fn port_zero_picks_a_free_port() {
 #[tokio::test]
 async fn the_body_limit_is_2_mib_or_the_environment_setting_and_covers_stubs() {
     // [SRV-6]
-    let big_stub = |len: usize| serde_json::json!({"path": "/p", "respond": {"kind": "raw", "body": "x".repeat(len)}});
+    let big_stub = |len: usize| serde_json::json!({"path": "/p", "reply": {"kind": "raw", "body": "x".repeat(len)}});
     let post_stub = |url: String, stub: serde_json::Value| async move {
         status(reqwest::Method::POST, format!("{url}/__mokksy/stubs"), stub.to_string()).await
     };
@@ -206,8 +206,8 @@ async fn the_body_limit_is_2_mib_or_the_environment_setting_and_covers_stubs() {
 #[tokio::test]
 async fn config_is_loaded_from_the_flag_before_the_environment_and_before_binding() {
     // [SRV-10]
-    let flag = config_file("stubs: [{path: /from-flag, respond: {kind: raw, body: f}}]");
-    let env = config_file("stubs: [{path: /from-env, respond: {kind: raw, body: e}}]");
+    let flag = config_file("stubs: [{path: /from-flag, reply: {kind: raw, body: f}}]");
+    let env = config_file("stubs: [{path: /from-env, reply: {kind: raw, body: e}}]");
     let get = |url: &str, path: &str| status(reqwest::Method::GET, format!("{url}{path}"), String::new());
 
     let both = Server::start(mokksy().arg("--config").arg(&flag).env("MOKKSY_CONFIG", &env));
@@ -218,10 +218,20 @@ async fn config_is_loaded_from_the_flag_before_the_environment_and_before_bindin
     // an invalid file is reported even though the port is taken: the file is read first
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port().to_string();
-    let bad = config_file("stubs: [{path: /a, respond: {kind: no.such}}]");
+    let bad = config_file("stubs: [{path: /a, reply: {kind: no.such}}]");
     let out = mokksy().arg("--config").arg(&bad).args(["--port", &port]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("invalid config file") && !stderr.contains("cannot bind"), "{stderr}");
+}
+
+#[test]
+fn a_config_stub_with_respond_stops_the_start_and_names_the_field() {
+    // [SRV-16, SRV-185]
+    let config = config_file("stubs: [{path: /a, respond: {kind: raw}}]");
+    let out = mokksy().arg("--config").arg(&config).output().unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("unknown field `respond`"), "{stderr}");
 }
 
 #[tokio::test]
@@ -229,7 +239,7 @@ async fn config_applies_merge_keys_and_accepts_an_empty_stub_list() {
     // [SRV-10]
     let yaml = "base: &base {kind: raw, status: 201}
 stubs:
-  - {path: /merged, respond: {<<: *base, status: 202}}";
+  - {path: /merged, reply: {<<: *base, status: 202}}";
     let merged_config = config_file(yaml);
     let merged = Server::start(mokksy().arg("--config").arg(&merged_config));
     assert_eq!(status(reqwest::Method::GET, format!("{}/merged", merged.url), String::new()).await, 202);
@@ -261,7 +271,7 @@ async fn a_missing_environment_config_file_only_warns() {
 #[test]
 fn a_config_with_a_repeated_key_stops_the_start() {
     // [SRV-13]
-    let config = config_file("stubs:\n  - {path: /a, path: /b, respond: {kind: raw}}");
+    let config = config_file("stubs:\n  - {path: /a, path: /b, reply: {kind: raw}}");
     let out = mokksy().arg("--config").arg(&config).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1));
@@ -272,9 +282,9 @@ fn a_config_with_a_repeated_key_stops_the_start() {
 fn the_first_invalid_stub_in_the_config_stops_the_start_and_is_named() {
     // [SRV-13]
     let yaml = "stubs:
-  - {name: fine, path: /a, respond: {kind: raw}}
-  - {name: first-bad, path: /b, respond: {kind: no.such}}
-  - {name: second-bad, path: /c, respond: {kind: no.such}}";
+  - {name: fine, path: /a, reply: {kind: raw}}
+  - {name: first-bad, path: /b, reply: {kind: no.such}}
+  - {name: second-bad, path: /c, reply: {kind: no.such}}";
     let config = config_file(yaml);
     let out = mokksy().arg("--config").arg(&config).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -289,7 +299,7 @@ async fn a_tie_decided_only_by_registration_order_is_logged_as_a_warning() {
     let server = Server::start(&mut mokksy());
     let http = reqwest::Client::new();
     for (id, once) in [("a", true), ("b", false), ("q", true), ("c", false)] {
-        let stub = serde_json::json!({"id": id, "path": "/t", "once": once, "respond": {"kind": "raw"}});
+        let stub = serde_json::json!({"id": id, "path": "/t", "once": once, "reply": {"kind": "raw"}});
         http.post(format!("{}/__mokksy/stubs", server.url)).json(&stub).send().await.unwrap();
     }
     // `a` (once) wins first without a tie, then `b` ties with `c` past the once stub `q`
@@ -309,7 +319,7 @@ async fn logged_bodies_are_cut_after_2000_characters() {
     // [SRV-122]
     let server = Server::start(&mut mokksy());
     let body = "é".repeat(2500);
-    let stub = serde_json::json!({"path": "/big", "respond": {"kind": "raw", "body": body}});
+    let stub = serde_json::json!({"path": "/big", "reply": {"kind": "raw", "body": body}});
     reqwest::Client::new().post(format!("{}/__mokksy/stubs", server.url)).json(&stub).send().await.unwrap();
     reqwest::Client::new().post(format!("{}/big", server.url)).body(body).send().await.unwrap();
     let log = server.finish();
@@ -339,7 +349,7 @@ async fn webhook_hosts_beyond_loopback_come_from_the_environment() {
     // [SRV-166]
     let stub = |host: &str| {
         let step = serde_json::json!({"action": "webhook", "url": format!("http://{host}/hook")});
-        serde_json::json!({"path": "/p", "respond": {"kind": "raw"}, "then": [step]}).to_string()
+        serde_json::json!({"path": "/p", "reply": {"kind": "raw"}, "then": [step]}).to_string()
     };
     let register = |url: &str, host: &str| status(reqwest::Method::POST, format!("{url}/__mokksy/stubs"), stub(host));
 
@@ -360,7 +370,7 @@ async fn webhooks_ignore_proxy_settings() {
     let server = Server::start(&mut command);
     let http = reqwest::Client::builder().no_proxy().build().unwrap();
     let step = serde_json::json!({"action": "webhook", "url": format!("{}/hook", server.url)});
-    let stub = serde_json::json!({"path": "/p", "respond": {"kind": "raw"}, "then": [step]});
+    let stub = serde_json::json!({"path": "/p", "reply": {"kind": "raw"}, "then": [step]});
     http.post(format!("{}/__mokksy/stubs", server.url)).json(&stub).send().await.unwrap();
     http.get(format!("{}/p", server.url)).send().await.unwrap();
 
@@ -399,15 +409,15 @@ async fn the_environment_turns_on_recording_of_replies() {
     assert_eq!(found[0]["body"]["error"], "no matching stub", "{found}");
 
     let http = reqwest::Client::new();
-    for (path, respond, expected_body) in [
+    for (path, reply, expected_body) in [
         ("/buffered", serde_json::json!({"kind": "raw", "body": "buffered"}), "buffered"),
         (
             "/streamed",
-            serde_json::json!({"kind": "stream", "framing": "raw", "steps": [{"action": "chunk", "data": "streamed"}]}),
+            serde_json::json!({"kind": "stream", "framing": "raw", "steps": [{"action": "send", "data": "streamed"}]}),
             "streamed",
         ),
     ] {
-        let stub = serde_json::json!({"path": path, "recordResponse": false, "respond": respond});
+        let stub = serde_json::json!({"path": path, "recordResponse": false, "reply": reply});
         http.post(format!("{url}/__mokksy/stubs")).json(&stub).send().await.unwrap().error_for_status().unwrap();
         let reply = http.get(format!("{url}{path}")).send().await.unwrap().error_for_status().unwrap();
         assert_eq!(reply.text().await.unwrap(), expected_body);

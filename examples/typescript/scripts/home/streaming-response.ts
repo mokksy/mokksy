@@ -7,9 +7,9 @@ const mokksy = new MokksyClient(server.baseUrl);
 await mokksy.register({
   method: "GET",
   path: "/stream",
-  respond: {
+  reply: {
     kind: "stream", framing: "raw",
-    steps: [{ action: "chunk", data: "Hello" }, { action: "chunk", data: " World", delayMs: 50 }],
+    steps: [{ action: "send", data: "Hello" }, { action: "send", data: " World", delayMs: 50 }],
   },
 });
 

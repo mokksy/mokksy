@@ -5,7 +5,7 @@
     {"path": "/method", "equals": "tools/call"},
     {"path": "/params/name", "equals": "echo"}
   ],
-  "respond": {
+  "reply": {
     "kind": "mcp.result",
     "result": {"content": [{"type": "text", "text": "pong"}], "isError": false}
   }

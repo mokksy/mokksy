@@ -27,7 +27,7 @@ class McpServer:
         # a notification has no id: acknowledge with 202 Accepted
         self.mcp("notifications/initialized").reply_error(202, "")
         # the SDK may open a GET SSE stream; 405 = none
-        mokksy.register({"method": "GET", "path": self.path, "respond": {"kind": "raw", "status": 405}})
+        mokksy.register({"method": "GET", "path": self.path, "reply": {"kind": "raw", "status": 405}})
 
     def mcp(self, method: str) -> McpStub:
         return self.mokksy.mcp(self.path).method(method)

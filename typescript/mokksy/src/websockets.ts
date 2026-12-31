@@ -86,11 +86,11 @@ export class WebSocketConnection {
   }
 
   /** Sends a text frame; anything but a string goes as compact JSON. */
-  send(data: JsonValue): Promise<this> { return this.#command({ action: "chunk", data }); }
+  send(data: JsonValue): Promise<this> { return this.#command({ action: "send", data }); }
 
   /** Sends a binary frame. */
   sendBytes(data: Uint8Array): Promise<this> {
-    return this.#command({ action: "chunk", dataBase64: Buffer.from(data).toString("base64") });
+    return this.#command({ action: "send", dataBase64: Buffer.from(data).toString("base64") });
   }
 
   /** Sends a close frame, with an optional code and reason. */

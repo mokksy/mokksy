@@ -63,11 +63,11 @@ class FixtureTest {
   @Test
   void streamAndModerationDefaults() throws Exception {
     // [CLIENT-66, SRV-144]
-    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"respond\":{\"kind\":\"stream\",\"steps\":[]}}", m -> m.stream("/s").replyScript(new StreamScript()));
-    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"respond\":{\"kind\":\"live\"}}", m -> m.stream("/s").replyLive());
-    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"respond\":{\"kind\":\"live\",\"framing\":\"raw\"}}", m -> m.stream("/s").framing(StreamStub.Framing.RAW).replyLive());
-    assertPayload("{\"method\":\"POST\",\"path\":\"/v1/moderations\",\"respond\":{\"kind\":\"openai.moderation\",\"categories\":[]}}", m -> m.openai().moderation().replyFlagged(false));
-    assertPayload("{\"method\":\"POST\",\"path\":\"/v1/moderations\",\"respond\":{\"kind\":\"openai.moderation\",\"flagged\":true,\"categories\":[]}}", m -> m.openai().moderation().replyFlagged(true));
+    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"reply\":{\"kind\":\"stream\",\"steps\":[]}}", m -> m.stream("/s").replyScript(new StreamScript()));
+    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"reply\":{\"kind\":\"live\"}}", m -> m.stream("/s").replyLive());
+    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"reply\":{\"kind\":\"live\",\"framing\":\"raw\"}}", m -> m.stream("/s").framing(StreamStub.Framing.RAW).replyLive());
+    assertPayload("{\"method\":\"POST\",\"path\":\"/v1/moderations\",\"reply\":{\"kind\":\"openai.moderation\",\"categories\":[]}}", m -> m.openai().moderation().replyFlagged(false));
+    assertPayload("{\"method\":\"POST\",\"path\":\"/v1/moderations\",\"reply\":{\"kind\":\"openai.moderation\",\"flagged\":true,\"categories\":[]}}", m -> m.openai().moderation().replyFlagged(true));
   }
 
   @Test
@@ -171,7 +171,7 @@ class FixtureTest {
     // [CLIENT-66, SRV-144]
     var script = new StreamScript().chunk("a", Duration.ofMillis(-1)).chunk("b");
     assertThat(JsonParser.parseString(script.stepsJson())).isEqualTo(JsonParser.parseString(
-        "[{\"action\":\"chunk\",\"data\":\"a\",\"delayMs\":-1},{\"action\":\"chunk\",\"data\":\"b\"}]"));
+        "[{\"action\":\"send\",\"data\":\"a\",\"delayMs\":-1},{\"action\":\"send\",\"data\":\"b\"}]"));
   }
 
   @Test

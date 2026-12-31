@@ -10,11 +10,11 @@ info:
     authentication**, so keep a shared server on a trusted network.
 
     Defaults: every optional field that has a `default:` is applied by the server when the field is left out.
-    Clients omit fields equal to their default and never send them. Kind-specific defaults of `respond` fields are
+    Clients omit fields equal to their default and never send them. Kind-specific defaults of `reply` fields are
     listed by `GET /__mokksy/kinds`.
 
     Extension: this is the design direction during the 1.0.0 alphas, not a compatibility promise. The API grows by
-    new endpoints, new optional fields and new `respond` kinds. Clients ignore response fields they do not know.
+    new endpoints, new optional fields and new `reply` kinds. Clients ignore response fields they do not know.
     `/stubs`, `/requests`, `/unmatched` and `/streams` describe HTTP, so `path` stays required and `method` keeps its
     HTTP meaning; other transports get resources of their own. The Rust crates make no compatibility promise.
   version: 1.0.0
@@ -113,7 +113,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/StubCreated"
         "400":
-          description: Malformed stub, invalid scope filter, unknown `respond.kind` or invalid `respond` payload
+          description: Malformed stub, invalid scope filter, unknown `reply.kind` or invalid `reply` payload
           content:
             application/json:
               schema:
@@ -369,9 +369,9 @@ paths:
     get:
       tags: [Server]
       operationId: listKinds
-      summary: Registered `respond` kinds and the fields each one reads
+      summary: Registered `reply` kinds and the fields each one reads
       description: >-
-        Lets a client discover what `respond` accepts, including kinds that a custom binary registers.
+        Lets a client discover what `reply` accepts, including kinds that a custom binary registers.
       responses:
         "200":
           description: Registered kinds, sorted by name
@@ -388,7 +388,7 @@ paths:
       operationId: listStreams
       summary: Open live streams and WebSockets
       description: >
-        Connections held open by `respond.kind: "live"` and `"websocket"` stubs. The id is also sent to the client in the
+        Connections held open by `reply.kind: "live"` and `"websocket"` stubs. The id is also sent to the client in the
         `x-mokksy-stream-id` response header. Listed in opening order.
       parameters:
         - $ref: "#/components/parameters/Scope"
@@ -410,7 +410,7 @@ paths:
     post:
       tags: [Streams]
       operationId: sendStreamCommand
-      summary: Push a chunk, error, close or abort into an open stream
+      summary: Send a frame, error, close or abort into an open stream
       description: >
         The same command objects are accepted as WebSocket text messages on
         `GET /__mokksy/streams/{id}/ws`. A rejected command returns a JSON text message with an `error` field
@@ -526,13 +526,13 @@ components:
     KindInfo:
       example: {"kind": "openai.chat", "fields": [{"name": "text", "type": "string"}, {"name": "delayMs", "type": "integer", "default": 0}], "checked": true}
       description: >-
-        A `respond.kind` this server accepts.
+        A `reply.kind` this server accepts.
       type: object
       required: [kind, fields, checked]
       properties:
         kind:
           description: >-
-            The value to put in `respond.kind`.
+            The value to put in `reply.kind`.
           type: string
         fields:
           type: array
@@ -547,13 +547,13 @@ components:
     FieldInfo:
       example: {"name": "delayMs", "type": "integer", "default": 0}
       description: >-
-        A field that a kind reads from `respond`.
+        A field that a kind reads from `reply`.
       type: object
       required: [name, type]
       properties:
         name:
           description: >-
-            Field name in `respond`.
+            Field name in `reply`.
           type: string
         type:
           type: string
@@ -585,7 +585,7 @@ components:
           type: string
           description: "`websocket` for a WebSocket; absent for an HTTP stream."
     StreamCommand:
-      example: {"action": "chunk", "data": {"delta": "Hel"}}
+      example: {"action": "send", "data": {"delta": "Hel"}}
       type: object
       required: [action]
       description: >
@@ -594,11 +594,11 @@ components:
       properties:
         action:
           type: string
-          enum: [chunk, error, close, abort]
+          enum: [send, error, close, abort]
           description: >
-            `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body
+            `send` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body
             cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`.
-            A WebSocket takes only `chunk` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close`
+            A WebSocket takes only `send` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close`
             and `abort`.
         data:
           description: >
@@ -618,12 +618,12 @@ components:
           type: string
           description: Close reason of a WebSocket `close`, at most 123 bytes; the code defaults to 1000.
     Stub:
-      example: {"id": "chat", "name": "chat completion", "method": "POST", "path": "/v1/chat/completions", "match": [{"path": "/model", "equals": "gpt-6-luna"}], "respond": {"kind": "openai.chat", "text": "Hello!"}}
+      example: {"id": "chat", "name": "chat completion", "method": "POST", "path": "/v1/chat/completions", "match": [{"path": "/model", "equals": "gpt-6-luna"}], "reply": {"kind": "openai.chat", "text": "Hello!"}}
       description: >-
         What to match and how to reply. A request must meet every condition given.
       type: object
       additionalProperties: false
-      required: [path, respond]
+      required: [path, reply]
       properties:
         id:
           description: A nonempty ID, unique among registered stubs and stubs matched since the journal was last cleared.
@@ -688,9 +688,9 @@ components:
           default: []
           description: Body matchers; all must hold.
           items:
-            $ref: "#/components/schemas/Matcher"
-        respond:
-          $ref: "#/components/schemas/Respond"
+            $ref: "#/components/schemas/Match"
+        reply:
+          $ref: "#/components/schemas/Reply"
         once:
           type: boolean
           default: false
@@ -745,7 +745,7 @@ components:
           minimum: 0
           default: 0
           description: Milliseconds to wait after the reply's `delayMs`.
-    Matcher:
+    Match:
       example: {"path": "/model", "equals": "gpt-6-luna"}
       type: object
       additionalProperties: false
@@ -789,7 +789,7 @@ components:
           type: number
           format: double
           default: 1.0e-6
-    Respond:
+    Reply:
       example: {"kind": "openai.chat", "text": "Hello!"}
       type: object
       description: >
@@ -838,7 +838,7 @@ components:
             The stub id, generated when the stub had none.
           type: string
     Error:
-      example: {"error": "unknown respond.kind 'nope'"}
+      example: {"error": "unknown reply.kind 'nope'"}
       description: >-
         Why the server rejected the call.
       type: object
@@ -916,7 +916,7 @@ components:
           type: array
           default: []
           items:
-            $ref: "#/components/schemas/Matcher"
+            $ref: "#/components/schemas/Match"
     Event:
       example: {"seq": 1, "exchange": 1, "type": "request", "method": "POST", "path": "/v1/chat/completions", "timestampMs": 1798449221091, "headers": {"content-type": "application/json"}, "body": {"model": "gpt-6-luna"}, "bodyText": "{\"model\":\"gpt-6-luna\"}", "matchedStub": "chat"}
       description: >-

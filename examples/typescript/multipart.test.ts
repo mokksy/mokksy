@@ -24,7 +24,7 @@ await mokksy.register({
     { path: "/avatar/contentType", equals: "application/octet-stream" },
     { path: "/avatar/text", equals: "expected" },
   ],
-  respond: { kind: "raw", body: "file-upload-ok" },
+  reply: { kind: "raw", body: "file-upload-ok" },
 });
 
 const form = new FormData();
@@ -45,7 +45,7 @@ await mokksy.register({
     { path: "header:content-type", contains: "multipart/form-data" },
     { path: "/key", equals: "value" },
   ],
-  respond: { kind: "raw", body: "multipart-only-ok" },
+  reply: { kind: "raw", body: "multipart-only-ok" },
 });
 
 const form = new FormData();
@@ -68,7 +68,7 @@ await mokksy.register({
     { path: "/metadata/text", contains: "Ktor logo" },
     { path: "/image/contentType", equals: "image/png" },
   ],
-  respond: { kind: "raw", body: "multipart-mixed-ok" },
+  reply: { kind: "raw", body: "multipart-mixed-ok" },
 });
 // snips-end: ts_mixed
   const part = (name: string, type: string, value: string) =>

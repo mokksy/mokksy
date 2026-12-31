@@ -42,7 +42,7 @@ def test_events_are_filtered_by_path_stub_matchers_position_and_predicate(
 ) -> None:
     # [CLIENT-80]
     pay, ship = paths
-    stub = mokksy.register({"path": pay, "respond": {"kind": "raw"}})
+    stub = mokksy.register({"path": pay, "reply": {"kind": "raw"}})
     post(mokksy, pay, {"amount": 10, "note": "first order"})
     post(mokksy, pay, {"amount": 20})
     post(mokksy, ship, {})
@@ -116,7 +116,7 @@ def test_typed_queries_return_the_events_of_an_exchange(mokksy: MokksyClient, pa
         "body": '{"ok":true}',
         "contentType": "application/json",
     }
-    mokksy.register({"path": pay, "recordResponse": True, "respond": reply})
+    mokksy.register({"path": pay, "recordResponse": True, "reply": reply})
     post(mokksy, pay, {"amount": 10})
 
     request = mokksy.await_event(EventQuery.request(pay))
@@ -133,7 +133,7 @@ def test_a_webhook_reply_keeps_the_webhook_as_its_request(mokksy: MokksyClient, 
     # [CLIENT-88, CLIENT-89]
     pay, ship = paths
     then: list[JsonValue] = [{"action": "webhook", "url": mokksy.base_url + ship}]
-    mokksy.register({"path": pay, "respond": {"kind": "raw"}, "then": then})
+    mokksy.register({"path": pay, "reply": {"kind": "raw"}, "then": then})
     post(mokksy, pay, {})
 
     reply = mokksy.await_event(EventQuery.webhook_reply())
@@ -176,7 +176,7 @@ def test_a_streamed_reply_has_chunks_and_an_end(mokksy: MokksyClient, paths: tup
 def test_await_order_waits_for_each_query_in_turn(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
     # [CLIENT-91]
     pay, ship = paths
-    mokksy.register({"path": pay, "respond": {"kind": "raw"}})
+    mokksy.register({"path": pay, "reply": {"kind": "raw"}})
 
     def send() -> None:
         post(mokksy, pay, {})
@@ -241,7 +241,7 @@ def test_an_order_not_found_after_a_drop_is_unknown() -> None:
 def test_await_requests_waits_for_the_stub_to_serve(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
     # [CLIENT-82]
     pay, _ = paths
-    stub = mokksy.register({"path": pay, "respond": {"kind": "raw"}})
+    stub = mokksy.register({"path": pay, "reply": {"kind": "raw"}})
     later = post_later(mokksy, pay, {})
     stub.await_requests(1)
     later.join()

@@ -19,7 +19,7 @@ def check() -> None:
             )
             scope.stub("GET", "/t").reply_text("pong")
             scope.stub("GET", "/s").reply_status(204)
-            scope.register({"path": "/x", "respond": {"kind": "raw"}})
+            scope.register({"path": "/x", "reply": {"kind": "raw"}})
             stub.verify(times=1)
             requests: list[RecordedRequest] = scope.requests(stub.id)
             value: JsonValue = requests[0].body("/a")

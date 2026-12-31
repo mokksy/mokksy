@@ -107,9 +107,9 @@ struct Script {
 }
 
 impl Script {
-    /// The steps of `stub`, paced by its `respond.delayMs` and `chunkDelayMs`.
+    /// The steps of `stub`, paced by its `reply.delayMs` and `chunkDelayMs`.
     fn of(stub: &Arc<Stub>, steps: Vec<Step>) -> Self {
-        let ms = |key| mock::millis(&stub.respond, key);
+        let ms = |key| mock::millis(&stub.reply, key);
         Self { steps, initial: ms("delayMs"), between: ms("chunkDelayMs"), stub: stub.clone() }
     }
 
@@ -337,7 +337,7 @@ async fn receive(
         Ok(Plan::Reply { steps }) => {
             let tie = log::tie_warning(id, tied_with.as_deref());
             log::request(&request, true, &format!("message: matched {id}{tie}"));
-            webhook::schedule(state, &stub, &request, mock::millis(&stub.respond, "delayMs"));
+            webhook::schedule(state, &stub, &request, mock::millis(&stub.reply, "delayMs"));
             Some(Ok(Script::of(&stub, steps)))
         }
         other => {
@@ -422,7 +422,7 @@ mod tests {
         // [SRV-160]
         let engine = Engine::default();
         let spec: StubSpec =
-            serde_json::from_value(serde_json::json!({"method": "GET", "path": "/x", "respond": {"kind": "raw"}}))
+            serde_json::from_value(serde_json::json!({"method": "GET", "path": "/x", "reply": {"kind": "raw"}}))
                 .unwrap();
         let stub = Arc::new(Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap());
         let recorded = |engine: &Engine| {

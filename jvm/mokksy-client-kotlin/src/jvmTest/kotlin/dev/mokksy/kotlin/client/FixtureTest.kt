@@ -22,7 +22,7 @@ internal class FixtureTest {
         // [CLIENT-66, SRV-144]
         val script = StreamScript().chunk("a", (-1).milliseconds).chunk("b")
         script.steps.toString() shouldEqualJson
-            """[{"action":"chunk","data":"a","delayMs":-1},{"action":"chunk","data":"b"}]"""
+            """[{"action":"send","data":"a","delayMs":-1},{"action":"send","data":"b"}]"""
     }
 
     private val fixtures = Path.of("../../rust/crates/mokksy-client/fixtures")
@@ -141,7 +141,7 @@ internal class FixtureTest {
             """
             {"method":"POST","path":"/v1/chat/completions",
              "match":[{"path":"/stream","equals":true}],
-             "respond":{"kind":"openai.chat.stream","chunks":["x"]}}
+             "reply":{"kind":"openai.chat.stream","chunks":["x"]}}
             """,
         ) {
             val chat = it.openai().chat().delay(1.seconds).delayBetweenChunks(1.seconds)
@@ -161,7 +161,7 @@ internal class FixtureTest {
             {"method":"POST","path":"/v1/responses",
              "match":[{"path":"/input","contains":"u"},{"path":"/model","equals":"m"},
                       {"path":"/stream","equalsOrMissing":false}],
-             "respond":{"kind":"openai.responses","text":"x"}}
+             "reply":{"kind":"openai.responses","text":"x"}}
             """,
         ) {
             it.openai().responses {
@@ -174,22 +174,22 @@ internal class FixtureTest {
     @Test
     suspend fun `stream and moderation defaults`() {
         // [CLIENT-66, SRV-144]
-        assertPayload("""{"method":"POST","path":"/s","respond":{"kind":"stream","steps":[]}}""") {
+        assertPayload("""{"method":"POST","path":"/s","reply":{"kind":"stream","steps":[]}}""") {
             it.stream("/s").replyScript(StreamScript())
         }
-        assertPayload("""{"method":"POST","path":"/s","respond":{"kind":"live"}}""") {
+        assertPayload("""{"method":"POST","path":"/s","reply":{"kind":"live"}}""") {
             it.stream("/s").replyLive()
         }
-        assertPayload("""{"method":"POST","path":"/s","respond":{"kind":"live","framing":"raw"}}""") {
+        assertPayload("""{"method":"POST","path":"/s","reply":{"kind":"live","framing":"raw"}}""") {
             it.stream("/s").framing(StreamStub.Framing.RAW).replyLive()
         }
         assertPayload(
-            """{"method":"POST","path":"/v1/moderations","respond":{"kind":"openai.moderation","categories":[]}}""",
+            """{"method":"POST","path":"/v1/moderations","reply":{"kind":"openai.moderation","categories":[]}}""",
         ) { it.openai().moderation().replyFlagged(false) }
         assertPayload(
             """
             {"method":"POST","path":"/v1/moderations",
-             "respond":{"kind":"openai.moderation","flagged":true,"categories":[]}}
+             "reply":{"kind":"openai.moderation","flagged":true,"categories":[]}}
             """,
         ) { it.openai().moderation().replyFlagged(true) }
     }

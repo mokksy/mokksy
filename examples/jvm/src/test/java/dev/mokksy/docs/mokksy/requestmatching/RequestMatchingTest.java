@@ -51,7 +51,7 @@ assertThat(httpClient.send(otherRequest, HttpResponse.BodyHandlers.ofString()).b
 mokksy.register("""
     {"method":"POST","path":"/v1/chat/completions","priority":-1,
      "match":[{"path":"/model","contains":"gpt"}],
-     "respond":{"kind":"raw","status":400,"body":{"error":"unsupported model"}}}
+     "reply":{"kind":"raw","status":400,"body":{"error":"unsupported model"}}}
     """);
 
 // Specific: the default priority is 0

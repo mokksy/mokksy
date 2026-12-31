@@ -17,7 +17,7 @@ async function connect(mokksy: MokksyClient, t: TestContext) {
   // a notification has no id: acknowledge with 202 Accepted
   await mokksy.mcp(path).method("notifications/initialized").replyError(202, "");
   // SDK may open a GET SSE stream; 405 = none
-  await mokksy.register({ method: "GET", path, respond: { kind: "raw", status: 405 } });
+  await mokksy.register({ method: "GET", path, reply: { kind: "raw", status: 405 } });
   const client = new Client({ name: "test", version: "1.0.0" });
   t.after(() => client.close());
   await client.connect(new StreamableHTTPClientTransport(new URL(`${mokksy.baseUrl}${path}`)), { timeout: 5_000 });
@@ -40,7 +40,7 @@ test("the official SDK receives a notification on its open GET stream", async (m
     serverInfo: { name: "mokksy", version: "1.2.3" },
   });
   await mokksy.mcp(path).method("notifications/initialized").replyError(202, "");
-  await mokksy.register({ method: "GET", path, respond: { kind: "live" } });
+  await mokksy.register({ method: "GET", path, reply: { kind: "live" } });
   const client = new Client({ name: "test", version: "1.0.0" });
   t.after(() => client.close());
   const changed = new Promise((resolve) => client.setNotificationHandler(ToolListChangedNotificationSchema, resolve));

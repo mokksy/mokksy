@@ -25,12 +25,12 @@ public final class StreamScript {
   }
 
   public StreamScript chunk(String data, Duration delay) {
-    return step("\"action\":\"chunk\",\"data\":" + Json.str(data), delay);
+    return step("\"action\":\"send\",\"data\":" + Json.str(data), delay);
   }
 
   /** Sends a JSON literal such as {@code {"n":1}} without re-quoting it. */
   public StreamScript chunkJson(String jsonLiteral, Duration delay) {
-    return step("\"action\":\"chunk\",\"data\":" + jsonLiteral, delay);
+    return step("\"action\":\"send\",\"data\":" + jsonLiteral, delay);
   }
 
   /** Sends {@code data} as it is; a binary frame on a WebSocket. */
@@ -39,7 +39,7 @@ public final class StreamScript {
   }
 
   public StreamScript chunkBytes(byte[] data, Duration delay) {
-    return step("\"action\":\"chunk\",\"dataBase64\":" + Json.str(Base64.getEncoder().encodeToString(data)), delay);
+    return step("\"action\":\"send\",\"dataBase64\":" + Json.str(Base64.getEncoder().encodeToString(data)), delay);
   }
 
   /** Closes a WebSocket without a code; later steps are never sent. HTTP streams reject it. */

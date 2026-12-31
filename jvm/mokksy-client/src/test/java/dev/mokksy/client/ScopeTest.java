@@ -96,7 +96,7 @@ class ScopeTest {
     var id = "team/a +?#%\"雪";
     try (var owner = mokksy.scope(); var other = mokksy.scope()) {
       var stub = json.createObjectNode().put("id", id).put("path", "/example");
-      stub.putObject("respond").put("kind", "raw").put("body", "ok");
+      stub.putObject("reply").put("kind", "raw").put("body", "ok");
       assertThat(owner.register(json.writeValueAsString(stub)).id()).isEqualTo(id);
       assertThat(other.removeStub(id)).isFalse();
       assertThat(owner.removeStub(id)).isTrue();

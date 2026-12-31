@@ -8,7 +8,7 @@ const mokksy = new MokksyClient(server.baseUrl);
 await mokksy.register({
   method: "GET",
   path: "/accounts/42",
-  respond: { kind: "raw", body: { id: "42", status: "active" } },
+  reply: { kind: "raw", body: { id: "42", status: "active" } },
 });
 
 const response = await fetch(`${mokksy.baseUrl}/accounts/42`);

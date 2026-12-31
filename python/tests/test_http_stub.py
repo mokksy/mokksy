@@ -158,7 +158,7 @@ def test_agent_card_and_register_accept_read_only_mappings(mokksy: MokksyClient)
 
     path = f"/ro-{uuid.uuid4()}"
     read_only: Mapping[str, JsonValue] = MappingProxyType(
-        {"method": "GET", "path": path, "respond": {"kind": "raw", "body": "ro"}}
+        {"method": "GET", "path": path, "reply": {"kind": "raw", "body": "ro"}}
     )
     stub = mokksy.register(read_only)
     assert httpx.get(f"{mokksy.base_url}{path}").text == "ro"
@@ -169,11 +169,11 @@ def test_agent_card_and_register_accept_read_only_mappings(mokksy: MokksyClient)
 def test_non_finite_floats_raise_value_error_before_any_admin_request(mokksy: MokksyClient, value: float) -> None:
     # [PY-43]
     with pytest.raises(ValueError):
-        mokksy.stream_command("any-id", "chunk", value)
+        mokksy.stream_command("any-id", "send", value)
     with pytest.raises(ValueError):
         mokksy.agent_card({"name": "Agent", "score": value})
     with pytest.raises(ValueError):
-        mokksy.register({"method": "GET", "path": "/nan", "respond": {"kind": "raw", "body": "x", "n": value}})
+        mokksy.register({"method": "GET", "path": "/nan", "reply": {"kind": "raw", "body": "x", "n": value}})
     with pytest.raises(ValueError):
         mokksy.stub("GET", "/nan").reply_json({"n": value})
 

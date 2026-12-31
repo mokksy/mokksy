@@ -223,10 +223,10 @@ class MokksyClient:
 
     def agent_card(self, card: Mapping[str, JsonValue], *, prefix: str = "", delay: float = 0) -> RegisteredStub:
         """Serves the agent card at `<prefix>/.well-known/agent-card.json`; raises `ValueError` for NaN or infinity."""
-        respond: dict[str, JsonValue] = {"kind": "raw", "body": json.dumps(dict(card), allow_nan=False)}
+        reply: dict[str, JsonValue] = {"kind": "raw", "body": json.dumps(dict(card), allow_nan=False)}
         if (delay_ms := to_ms(delay)) > 0:
-            respond["delayMs"] = delay_ms
-        return self.register({"method": "GET", "path": f"{prefix}/.well-known/agent-card.json", "respond": respond})
+            reply["delayMs"] = delay_ms
+        return self.register({"method": "GET", "path": f"{prefix}/.well-known/agent-card.json", "reply": reply})
 
     def register(self, stub: Mapping[str, JsonValue] | str) -> RegisteredStub:
         """Registers a stub in the server's JSON format; text is sent verbatim so the server validates it.
@@ -422,7 +422,7 @@ class MokksyClient:
         return None if r.status_code == 404 else from_wire(StubInfo, r.json())
 
     def kinds(self) -> list[KindInfo]:
-        """The `respond` kinds the server registers and the fields each one reads."""
+        """The `reply` kinds the server registers and the fields each one reads."""
         r = self._send("GET", "/__mokksy/kinds")
         _require_ok(r, "Cannot list kinds")
         return [from_wire(KindInfo, k) for k in r.json()]

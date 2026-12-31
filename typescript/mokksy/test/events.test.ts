@@ -30,7 +30,7 @@ async function scoped(block: (mokksy: MokksyClient, post: Post, pay: string, shi
 
 test("events are filtered by path, stub, matchers, position and predicate", () => scoped(async (mokksy, post, pay, ship) => {
   // [CLIENT-80]
-  const stub = await mokksy.register({ path: pay, respond: { kind: "raw" } });
+  const stub = await mokksy.register({ path: pay, reply: { kind: "raw" } });
   await post(pay, { amount: 10, note: "first order" });
   await post(pay, { amount: 20 });
   await post(ship, {});
@@ -85,7 +85,7 @@ test("counts, absence and order are verified", () => scoped(async (mokksy, post,
 
 test("awaitRequests waits for the stub to serve", () => scoped(async (mokksy, post, pay) => {
   // [CLIENT-82]
-  const stub = await mokksy.register({ path: pay, respond: { kind: "raw" } });
+  const stub = await mokksy.register({ path: pay, reply: { kind: "raw" } });
   const later = delay(100).then(() => post(pay, {}));
   await stub.awaitRequests(1);
   await later;
@@ -197,7 +197,7 @@ test("a query does not share its matcher values", () => {
 test("typed queries return the events of an exchange", () => scoped(async (mokksy, post, pay) => {
   // [CLIENT-88, CLIENT-89, CLIENT-90, CLIENT-92]
   await mokksy.register({ path: pay, recordResponse: true,
-    respond: { kind: "raw", status: 202, body: '{"ok":true}', contentType: "application/json" } });
+    reply: { kind: "raw", status: 202, body: '{"ok":true}', contentType: "application/json" } });
   await post(pay, { amount: 10 });
 
   const request = await mokksy.awaitEvent(EventQuery.request(pay));
@@ -228,7 +228,7 @@ test("a streamed reply has chunks and an end", () => scoped(async (mokksy, post,
 
 test("awaitOrder waits for each query in turn", () => scoped(async (mokksy, post, pay, ship) => {
   // [CLIENT-91]
-  await mokksy.register({ path: pay, respond: { kind: "raw" } });
+  await mokksy.register({ path: pay, reply: { kind: "raw" } });
   const sent = delay(100).then(() => post(pay, {})).then(() => post(ship, {}));
 
   const events = await mokksy.awaitOrder(
@@ -242,7 +242,7 @@ test("awaitOrder waits for each query in turn", () => scoped(async (mokksy, post
 
 test("a webhook reply keeps the webhook as its request", () => scoped(async (mokksy, post, pay, ship) => {
   // [CLIENT-88, CLIENT-89]
-  await mokksy.register({ path: pay, respond: { kind: "raw" }, then: [{ action: "webhook", url: mokksy.baseUrl + ship }] });
+  await mokksy.register({ path: pay, reply: { kind: "raw" }, then: [{ action: "webhook", url: mokksy.baseUrl + ship }] });
   await post(pay, {});
 
   const reply = await mokksy.awaitEvent(EventQuery.webhookReply());

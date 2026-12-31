@@ -174,7 +174,7 @@ def test_invalid_embedding_vectors_are_rejected_at_registration(
             {
                 "method": "POST",
                 "path": "/v1/embeddings",
-                "respond": {"kind": "openai.embeddings", "embeddings": embeddings},
+                "reply": {"kind": "openai.embeddings", "embeddings": embeddings},
             }
         )
 

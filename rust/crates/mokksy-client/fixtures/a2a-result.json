@@ -2,7 +2,7 @@
   "method": "POST",
   "path": "/a2a",
   "match": [{"path": "/method", "equals": "SendMessage"}],
-  "respond": {
+  "reply": {
     "kind": "a2a.result",
     "result": {"message": {"role": "ROLE_AGENT", "parts": [{"text": "hi"}]}}
   }

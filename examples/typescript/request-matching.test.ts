@@ -16,12 +16,12 @@ test("specificity", async () => {
   // [SRV-46, SRV-60]
 // snips-start: ts_specificity
 // Generic: matches any POST to /users
-await mokksy.register({ method: "POST", path: "/users", respond: { kind: "raw", body: "any user" } });
+await mokksy.register({ method: "POST", path: "/users", reply: { kind: "raw", body: "any user" } });
 
 // Specific: matches only requests whose body contains "admin"
 await mokksy.register({
   method: "POST", path: "/users", bodyContains: ["admin"],
-  respond: { kind: "raw", body: "admin user" },
+  reply: { kind: "raw", body: "admin user" },
 });
 
 const post = async (body: string) =>
@@ -38,14 +38,14 @@ test("priority", async () => {
 await mokksy.register({
   method: "POST", path: "/v1/chat/completions", priority: -1,
   match: [{ path: "/model", contains: "gpt" }],
-  respond: { kind: "raw", status: 400, body: { error: "unsupported model" } },
+  reply: { kind: "raw", status: 400, body: { error: "unsupported model" } },
 });
 
 // Specific: the default priority is 0
 await mokksy.register({
   method: "POST", path: "/v1/chat/completions",
   match: [{ path: "/model", equals: "gpt-6.2-sol" }],
-  respond: { kind: "raw", body: "gpt-6.2-sol reply" },
+  reply: { kind: "raw", body: "gpt-6.2-sol reply" },
 });
 
 const chat = async (model: string) =>

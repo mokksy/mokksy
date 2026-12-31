@@ -131,7 +131,7 @@ public class MokksyServer private constructor(
      * Registers a stub given as JSON (see the server's stub schema).
      *
      * ```kotlin
-     * val ping = mokksy.register("""{"method":"GET","path":"/ping","respond":{"kind":"raw","body":"pong"}}""")
+     * val ping = mokksy.register("""{"method":"GET","path":"/ping","reply":{"kind":"raw","body":"pong"}}""")
      * // ...a client sends GET /ping and gets "pong"...
      * ping.verify(1)
      * ```
@@ -180,7 +180,7 @@ public class MokksyServer private constructor(
             buildJsonObject {
                 put("method", "GET")
                 put("path", "$prefix/.well-known/agent-card.json")
-                putJsonObject("respond") {
+                putJsonObject("reply") {
                     put("kind", "raw")
                     if (delay.inWholeMilliseconds != 0L) put("delayMs", delay.inWholeMilliseconds)
                     put("body", cardJson)

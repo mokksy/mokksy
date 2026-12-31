@@ -15,7 +15,7 @@ export class StreamScript {
   #steps: Record<string, unknown>[] = [];
 
   chunk(data: JsonValue, { delay = 0, event }: ChunkOptions = {}): this {
-    return this.#step({ action: "chunk", data }, delay, event);
+    return this.#step({ action: "send", data }, delay, event);
   }
 
   error(message: string, { delay = 0 }: DelayOptions = {}): this {
@@ -28,7 +28,7 @@ export class StreamScript {
 
   /** Sends `data` as it is; a binary frame on a WebSocket. */
   chunkBytes(data: Uint8Array, { delay = 0 }: DelayOptions = {}): this {
-    return this.#step({ action: "chunk", dataBase64: Buffer.from(data).toString("base64") }, delay);
+    return this.#step({ action: "send", dataBase64: Buffer.from(data).toString("base64") }, delay);
   }
 
   /** Closes a WebSocket, with an optional code and reason; later steps are never sent. HTTP streams reject it. */
@@ -83,7 +83,7 @@ export class LiveStream {
   }
 
   async chunk(data: JsonValue, event?: string): Promise<this> {
-    await this.#sender.sendStreamCommand(this.id, "chunk", data, event);
+    await this.#sender.sendStreamCommand(this.id, "send", data, event);
     return this;
   }
 

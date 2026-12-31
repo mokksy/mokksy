@@ -40,8 +40,8 @@ impl Server {
         self.http.get(format!("{}{path}", self.url)).send().await.unwrap().json().await.unwrap()
     }
 
-    async fn stub(&self, id: &str, path: &str, respond: Value) {
-        let response = self.post("/__mokksy/stubs", json!({"id": id, "path": path, "respond": respond})).await;
+    async fn stub(&self, id: &str, path: &str, reply: Value) {
+        let response = self.post("/__mokksy/stubs", json!({"id": id, "path": path, "reply": reply})).await;
         assert_eq!(response.status(), 201, "{}", response.text().await.unwrap());
     }
 
@@ -91,9 +91,9 @@ async fn open_steps_send_text_and_binary_frames_in_order_then_close() {
         "w",
         "/w",
         json!({"kind": "websocket", "delayMs": 60, "open": [
-            {"action": "chunk", "data": "hi"},
-            {"action": "chunk", "data": {"n": 1}, "delayMs": 60},
-            {"action": "chunk", "dataBase64": "AP8="},
+            {"action": "send", "data": "hi"},
+            {"action": "send", "data": {"n": 1}, "delayMs": 60},
+            {"action": "send", "dataBase64": "AP8="},
             {"action": "close", "reason": "bye"}
         ]}),
     )
@@ -103,7 +103,7 @@ async fn open_steps_send_text_and_binary_frames_in_order_then_close() {
     let (mut socket, _) = s.connect("/w").await;
 
     assert_eq!(message(&mut socket).await, Message::text("hi"));
-    assert!(start.elapsed() >= Duration::from_millis(60), "respond.delayMs delays the first step");
+    assert!(start.elapsed() >= Duration::from_millis(60), "reply.delayMs delays the first step");
     assert_eq!(message(&mut socket).await, Message::text(r#"{"n":1}"#));
     assert!(start.elapsed() >= Duration::from_millis(120), "per-step delay is honoured");
     assert_eq!(message(&mut socket).await, Message::binary(vec![0, 255]));
@@ -114,7 +114,7 @@ async fn open_steps_send_text_and_binary_frames_in_order_then_close() {
 async fn chunk_delay_separates_the_open_steps() {
     // [SRV-170]
     let s = server().await;
-    let step = json!({"action": "chunk", "data": "x"});
+    let step = json!({"action": "send", "data": "x"});
     s.stub("cd", "/cd", json!({"kind": "websocket", "chunkDelayMs": 60, "open": [step, step]})).await;
 
     // timed from before the handshake, so a client that reads late cannot shorten the gap
@@ -132,7 +132,7 @@ async fn both_sides_can_send_large_messages_at_once() {
     const SIZE: usize = 8 * 1024 * 1024;
     let s = server_of(mokksy::app_with_limit(mokksy::default_registry(), 2 * SIZE)).await;
     let big = "x".repeat(SIZE);
-    s.stub("big", "/big", json!({"kind": "websocket", "open": [{"action": "chunk", "data": big}]})).await;
+    s.stub("big", "/big", json!({"kind": "websocket", "open": [{"action": "send", "data": big}]})).await;
     let (mut socket, _) = s.connect("/big").await;
 
     // the client reads only after its own message is out
@@ -203,12 +203,12 @@ async fn invalid_open_steps_are_rejected_at_registration() {
     let s = server().await;
     for (step, problem) in [
         (json!({"action": "error", "data": "x"}), "`error` and `event`"),
-        (json!({"action": "chunk", "data": "x", "event": "e"}), "`error` and `event`"),
+        (json!({"action": "send", "data": "x", "event": "e"}), "`error` and `event`"),
         (json!({"action": "close", "code": 1006}), "close code"),
         (json!({"action": "close", "reason": "x".repeat(124)}), "123 bytes"),
         (json!({"action": "close", "data": "x"}), "takes no `data`"),
     ] {
-        let stub = json!({"path": "/bad", "respond": {"kind": "websocket", "open": [step]}});
+        let stub = json!({"path": "/bad", "reply": {"kind": "websocket", "open": [step]}});
         let response = s.post("/__mokksy/stubs", stub).await;
         assert_eq!(response.status(), 400, "{step}");
         let error: Value = response.json().await.unwrap();
@@ -225,10 +225,10 @@ async fn open_sockets_are_listed_and_take_live_commands() {
 
     let listed = s.get("/__mokksy/streams?path=/l").await;
     assert_eq!(listed, json!([{"id": id, "path": "/l", "stubId": "l", "kind": "websocket"}]));
-    for bad in [json!({"action": "error"}), json!({"action": "chunk", "event": "e"})] {
+    for bad in [json!({"action": "error"}), json!({"action": "send", "event": "e"})] {
         assert_eq!(s.command(&id, bad.clone()).await, 400, "{bad}");
     }
-    assert_eq!(s.command(&id, json!({"action": "chunk", "data": "one"})).await, 204);
+    assert_eq!(s.command(&id, json!({"action": "send", "data": "one"})).await, 204);
     assert_eq!(message(&mut socket).await, Message::text("one"));
 
     let (mut control, _) = connect_async(s.ws_url(&format!("/__mokksy/streams/{id}/ws"))).await.unwrap();
@@ -271,7 +271,7 @@ async fn reset_clearing_and_removal_close_sockets_with_1001() {
     let s = server().await;
     let going_away: u16 = CloseCode::Away.into();
     for (scope, end) in [("r", "reset"), ("c", "clear"), ("d", "remove")] {
-        let stub = json!({"id": scope, "path": "/g", "respond": {"kind": "websocket"}});
+        let stub = json!({"id": scope, "path": "/g", "reply": {"kind": "websocket"}});
         assert_eq!(s.post(&format!("/__mokksy/stubs?scope={scope}"), stub).await.status(), 201);
         let (mut socket, id) = s.connect(&format!("/__scope/{scope}/g")).await;
         let admin = format!("{}/__mokksy", s.url);
@@ -296,7 +296,7 @@ async fn reset_clearing_and_removal_close_sockets_with_1001() {
 async fn events_of_a_scoped_connection_carry_its_scope() {
     // [SRV-160]
     let s = server().await;
-    s.stub("sc", "/sc", json!({"kind": "websocket", "open": [{"action": "chunk", "data": "a"}, {"action": "close"}]}))
+    s.stub("sc", "/sc", json!({"kind": "websocket", "open": [{"action": "send", "data": "a"}, {"action": "close"}]}))
         .await;
     let (mut socket, id) = s.connect("/__scope/blue/sc").await;
     while next(&mut socket).await.is_some() {}
@@ -312,8 +312,8 @@ async fn events_of_a_scoped_connection_carry_its_scope() {
 async fn a_reset_during_the_open_steps_leaves_no_events_of_the_connection() {
     // [SRV-175]
     let s = server().await;
-    let stub = json!({"path": "/many", "respond": {"kind": "websocket", "chunkDelayMs": 1,
-        "open": vec![json!({"action": "chunk", "data": "x"}); 500]}});
+    let stub = json!({"path": "/many", "reply": {"kind": "websocket", "chunkDelayMs": 1,
+        "open": vec![json!({"action": "send", "data": "x"}); 500]}});
     assert_eq!(s.post("/__mokksy/stubs?scope=many", stub).await.status(), 201);
     let (mut socket, id) = s.connect("/__scope/many/many").await;
     message(&mut socket).await;
@@ -328,12 +328,12 @@ async fn a_reset_during_the_open_steps_leaves_no_events_of_the_connection() {
 async fn a_generated_stub_id_skips_one_held_by_an_open_socket() {
     // [SRV-21, SRV-22]
     let s = server().await;
-    let stub = json!({"id": "stub-0", "path": "/generated", "once": true, "respond": {"kind": "websocket"}});
+    let stub = json!({"id": "stub-0", "path": "/generated", "once": true, "reply": {"kind": "websocket"}});
     assert_eq!(s.post("/__mokksy/stubs", stub).await.status(), 201);
     let _open = s.connect("/generated").await;
     s.http.delete(format!("{}/__mokksy/requests", s.url)).send().await.unwrap();
 
-    let unnamed = json!({"path": "/other", "respond": {"kind": "websocket"}});
+    let unnamed = json!({"path": "/other", "reply": {"kind": "websocket"}});
     let created: Value = s.post("/__mokksy/stubs", unnamed).await.json().await.unwrap();
     assert_ne!(created["id"], "stub-0");
 }
@@ -342,7 +342,7 @@ async fn a_generated_stub_id_skips_one_held_by_an_open_socket() {
 async fn an_open_socket_keeps_its_stub_id() {
     // [SRV-22]
     let s = server().await;
-    let stub = json!({"id": "held", "path": "/held", "once": true, "respond": {"kind": "websocket"}});
+    let stub = json!({"id": "held", "path": "/held", "once": true, "reply": {"kind": "websocket"}});
     assert_eq!(s.post("/__mokksy/stubs", stub.clone()).await.status(), 201);
     let (mut socket, id) = s.connect("/held").await;
     s.http.delete(format!("{}/__mokksy/requests", s.url)).send().await.unwrap();
@@ -362,7 +362,7 @@ async fn an_open_socket_keeps_its_stub_id() {
 async fn events_record_open_sent_received_and_close_of_a_connection() {
     // [SRV-160, SRV-161]
     let s = server().await;
-    s.stub("e", "/e", json!({"kind": "websocket", "open": [{"action": "chunk", "data": {"n": 1}}]})).await;
+    s.stub("e", "/e", json!({"kind": "websocket", "open": [{"action": "send", "data": {"n": 1}}]})).await;
     let (mut socket, id) = s.connect("/e?room=7").await;
     message(&mut socket).await;
     socket.send(Message::text("from the client")).await.unwrap();
@@ -408,8 +408,8 @@ async fn a_dropped_client_records_a_close_without_a_code() {
 
 /// A stub of `path` that replies `reply` to the messages meeting `extra`.
 fn reply_stub(id: &str, path: &str, reply: &str, extra: Value) -> Value {
-    let steps = json!([{"action": "chunk", "data": reply}]);
-    let mut stub = json!({"id": id, "path": path, "respond": {"kind": "websocketMessage", "steps": steps}});
+    let steps = json!([{"action": "send", "data": reply}]);
+    let mut stub = json!({"id": id, "path": path, "reply": {"kind": "websocketMessage", "steps": steps}});
     stub.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     stub
 }
@@ -442,10 +442,9 @@ impl Server {
 async fn messages_are_ranked_like_requests_and_replied_to_in_order() {
     // [SRV-171]
     let s = server().await;
-    s.stub("m", "/m", json!({"kind": "websocket", "open": [{"action": "chunk", "data": "ready", "delayMs": 50}]}))
-        .await;
-    let slow = json!({"kind": "websocketMessage", "delayMs": 80, "steps": [{"action": "chunk", "data": "slow"}]});
-    s.register("", json!({"id": "slow", "path": "/m", "respond": slow, "bodyContains": ["slow"]})).await;
+    s.stub("m", "/m", json!({"kind": "websocket", "open": [{"action": "send", "data": "ready", "delayMs": 50}]})).await;
+    let slow = json!({"kind": "websocketMessage", "delayMs": 80, "steps": [{"action": "send", "data": "slow"}]});
+    s.register("", json!({"id": "slow", "path": "/m", "reply": slow, "bodyContains": ["slow"]})).await;
     s.register("", reply_stub("any", "/m", "any", json!({}))).await;
     let typed = json!({"match": [{"path": "/type", "equals": "hi"}]});
     s.register("", reply_stub("typed", "/m", "typed", typed)).await;
@@ -501,7 +500,7 @@ async fn http_requests_and_messages_never_match_each_others_stubs() {
     let raw = json!({"kind": "raw"});
     // "http" meets the message below in full, "near" meets more of it than "msg" does but not all
     for (id, needle) in [("http", "{}"), ("near", "absent")] {
-        s.register("", json!({"id": id, "path": "/iso-hs", "method": "GET", "bodyContains": [needle], "respond": raw}))
+        s.register("", json!({"id": id, "path": "/iso-hs", "method": "GET", "bodyContains": [needle], "reply": raw}))
             .await;
     }
     s.stub("hs", "/iso-hs", json!({"kind": "websocket"})).await;
@@ -594,8 +593,8 @@ async fn too_many_pending_replies_close_1008() {
     // [SRV-174]
     let s = server().await;
     s.stub("p", "/p", json!({"kind": "websocket"})).await;
-    let later = json!({"kind": "websocketMessage", "delayMs": 60_000, "steps": [{"action": "chunk", "data": "x"}]});
-    s.register("", json!({"path": "/p", "respond": later})).await;
+    let later = json!({"kind": "websocketMessage", "delayMs": 60_000, "steps": [{"action": "send", "data": "x"}]});
+    s.register("", json!({"path": "/p", "reply": later})).await;
     let (mut socket, id) = s.connect("/p").await;
 
     for _ in 0..40 {
@@ -696,7 +695,7 @@ async fn dropped_unmatched_messages_are_reported_only_for_a_stub() {
 async fn a_reply_plays_before_a_command_sent_after_its_message_was_received() {
     // [SRV-171, SRV-173]
     let s = server().await;
-    let open = json!([{"action": "chunk", "data": "ready", "delayMs": 500}]);
+    let open = json!([{"action": "send", "data": "ready", "delayMs": 500}]);
     s.stub("o", "/order", json!({"kind": "websocket", "open": open})).await;
     s.register("", reply_stub("re", "/order", "reply", json!({}))).await;
 
@@ -727,7 +726,7 @@ async fn a_reply_plays_before_a_command_sent_after_its_message_was_received() {
 async fn message_events_say_whether_the_frame_was_binary() {
     // [SRV-160, SRV-176]
     let s = server().await;
-    let open = json!([{"action": "chunk", "data": "a"}, {"action": "chunk", "dataBase64": "Yg=="}]);
+    let open = json!([{"action": "send", "data": "a"}, {"action": "send", "dataBase64": "Yg=="}]);
     s.stub("f", "/f", json!({"kind": "websocket", "open": open})).await;
     s.register("", reply_stub("fr", "/f", "ok", json!({"bodyContains": ["hit"]}))).await;
     let (mut socket, id) = s.connect("/f").await;
@@ -753,7 +752,7 @@ async fn a_message_that_was_never_written_is_not_recorded_as_sent() {
     // [SRV-160]
     const SIZE: usize = 16 * 1024 * 1024;
     let s = server_of(mokksy::app_with_limit(mokksy::default_registry(), 2 * SIZE)).await;
-    s.stub("nr", "/nr", json!({"kind": "websocket", "open": [{"action": "chunk", "data": "x".repeat(SIZE)}]})).await;
+    s.stub("nr", "/nr", json!({"kind": "websocket", "open": [{"action": "send", "data": "x".repeat(SIZE)}]})).await;
     let (socket, id) = s.connect("/nr").await;
 
     // the client never reads, so the write cannot finish before the connection is dropped
@@ -768,11 +767,11 @@ async fn a_message_that_was_never_written_is_not_recorded_as_sent() {
 /// A connection of either kind whose writer takes its first live command only after `delay_ms`.
 async fn held_stream(s: &Server, kind: &str, delay_ms: u64) -> (String, Held) {
     let path = format!("/held-{kind}");
-    let mut respond = json!({"kind": kind, "delayMs": delay_ms});
+    let mut reply = json!({"kind": kind, "delayMs": delay_ms});
     if kind == "websocket" {
-        respond["open"] = json!([{"action": "chunk", "data": "open"}]);
+        reply["open"] = json!([{"action": "send", "data": "open"}]);
     }
-    s.stub(kind, &path, respond).await;
+    s.stub(kind, &path, reply).await;
     if kind == "websocket" {
         let (socket, id) = s.connect(&path).await;
         return (id, Held::Socket(Box::new(socket)));
@@ -788,12 +787,28 @@ enum Held {
 }
 
 #[tokio::test]
+async fn the_control_channel_rejects_the_action_chunk_and_stays_open() {
+    // [SRV-185, SRV-114]
+    let s = server().await;
+    s.stub("ctl", "/ctl", json!({"kind": "websocket"})).await;
+    let (mut socket, id) = s.connect("/ctl").await;
+    let (mut control, _) = connect_async(s.ws_url(&format!("/__mokksy/streams/{id}/ws"))).await.unwrap();
+
+    control.send(Message::text(r#"{"action":"chunk","data":"a"}"#)).await.unwrap();
+    let reply: Value = serde_json::from_str(message(&mut control).await.to_text().unwrap()).unwrap();
+    assert!(reply["error"].as_str().unwrap().contains("unknown action `chunk`, expected send"), "{reply}");
+
+    control.send(Message::text(r#"{"action":"send","data":"a"}"#)).await.unwrap();
+    assert_eq!(message(&mut socket).await, Message::text("a"));
+}
+
+#[tokio::test]
 async fn pending_live_commands_are_limited_in_number() {
     // [SRV-116]
     let s = server().await;
     for kind in ["live", "websocket"] {
         let (id, _held) = held_stream(&s, kind, 60_000).await;
-        let chunk = json!({"action": "chunk", "data": "x"});
+        let chunk = json!({"action": "send", "data": "x"});
         for i in 0..10_000 {
             assert_eq!(s.command(&id, chunk.clone()).await, 204, "{kind} command {i}");
         }
@@ -817,7 +832,7 @@ async fn pending_live_payloads_are_limited_in_bytes_until_the_writer_takes_them(
     for kind in ["live", "websocket"] {
         let (id, held) = held_stream(&s, kind, 1000).await;
         // 16 of these fit into 16 times the body limit
-        let chunk = json!({"action": "chunk", "data": "x".repeat(4000)});
+        let chunk = json!({"action": "send", "data": "x".repeat(4000)});
         for i in 0..16 {
             assert_eq!(s.command(&id, chunk.clone()).await, 204, "{kind} command {i}");
         }
@@ -848,7 +863,7 @@ async fn commands_to_a_client_that_never_reads_are_refused_once_the_queue_is_ful
     let s = server_of(mokksy::app_with_limit(mokksy::default_registry(), 64 * 1024)).await;
     s.stub("stuck", "/stuck", json!({"kind": "websocket"})).await;
     let (_unread, id) = s.connect("/stuck").await;
-    let chunk = json!({"action": "chunk", "data": "x".repeat(60 * 1024)});
+    let chunk = json!({"action": "send", "data": "x".repeat(60 * 1024)});
 
     // far more than the socket buffers and the queue hold together
     for _ in 0..2000 {
@@ -864,7 +879,7 @@ async fn commands_to_a_client_that_never_reads_are_refused_once_the_queue_is_ful
 async fn a_close_is_read_while_a_long_script_is_being_written() {
     // [SRV-174]
     let s = server().await;
-    let chunks = vec![json!({"action": "chunk", "data": "x"}); 20_000];
+    let chunks = vec![json!({"action": "send", "data": "x"}); 20_000];
     s.stub("long", "/long", json!({"kind": "websocket", "open": chunks})).await;
     let (mut socket, _) = s.connect("/long").await;
     message(&mut socket).await;
@@ -903,9 +918,9 @@ async fn replies_without_steps_count_as_pending_until_the_writer_takes_them() {
     let s = server().await;
     let ack = json!({"kind": "websocketMessage", "steps": []});
     for (path, delay_ms) in [("/idle", 0), ("/busy", 60_000)] {
-        let open = json!([{"action": "chunk", "data": "ready", "delayMs": delay_ms}]);
+        let open = json!([{"action": "send", "data": "ready", "delayMs": delay_ms}]);
         s.stub(&path[1..], path, json!({"kind": "websocket", "open": open})).await;
-        s.register("", json!({"path": path, "respond": ack})).await;
+        s.register("", json!({"path": path, "reply": ack})).await;
     }
 
     let (mut idle, id) = s.connect("/idle").await;
@@ -914,7 +929,7 @@ async fn replies_without_steps_count_as_pending_until_the_writer_takes_them() {
         idle.send(Message::text("x")).await.unwrap();
     }
     s.awaited_events(json!({"stream": id, "type": "received"}), 200).await;
-    assert_eq!(s.command(&id, json!({"action": "chunk", "data": "still open"})).await, 204);
+    assert_eq!(s.command(&id, json!({"action": "send", "data": "still open"})).await, 204);
     assert_eq!(message(&mut idle).await, Message::text("still open"));
 
     let (mut busy, _) = s.connect("/busy").await;

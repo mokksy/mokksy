@@ -8,7 +8,7 @@ await mokksy.register({
   method: "POST",
   path: "/items",
   bodyContains: ["widget"],
-  respond: {
+  reply: {
     kind: "raw", status: 201, body: { id: "42" },
     headers: { Location: "/items/42" },
   },
