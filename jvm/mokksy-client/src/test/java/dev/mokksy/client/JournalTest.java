@@ -184,7 +184,7 @@ class JournalTest {
     // [CLIENT-40, CLIENT-35]
     var name = "needs-header-" + UUID.randomUUID();
     var stub = mokksy.register("{\"name\":\"" + name + "\",\"method\":\"POST\",\"path\":\"" + path
-        + "\",\"headers\":{\"x-need\":\"yes\"},\"respond\":{\"kind\":\"raw\",\"body\":\"ok\"}}");
+        + "\",\"headers\":{\"x-need\":\"yes\"},\"reply\":{\"kind\":\"raw\",\"body\":\"ok\"}}");
     assertThat(post(path + "?q=1", "{}")).isEqualTo(404);
 
     var closest = mokksy.unmatchedRequests().get(0).closestStub();
@@ -254,7 +254,7 @@ class JournalTest {
     // [CLIENT-22, CLIENT-34]
     var name = "ping-" + UUID.randomUUID();
     var stub = mokksy.register("{\"name\":\"" + name + "\",\"method\":\"GET\",\"path\":\"" + path
-        + "\",\"respond\":{\"kind\":\"raw\",\"body\":\"pong\"}}");
+        + "\",\"reply\":{\"kind\":\"raw\",\"body\":\"pong\"}}");
     get(path);
 
     stub.verify(1);

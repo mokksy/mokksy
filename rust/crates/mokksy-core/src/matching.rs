@@ -267,7 +267,7 @@ mod tests {
         let spec: StubSpec = serde_json::from_value(json!({
             "path": "/things/\\d+", "pathIsRegex": true, "query": {"q": "a b"},
             "cookies": {"id": "1"}, "cookiePatterns": {"session": "sess-.*"}, "absentCookies": ["admin"],
-            "bodyContains": ["hello"], "respond": {"kind": "raw"}
+            "bodyContains": ["hello"], "reply": {"kind": "raw"}
         }))
         .unwrap();
         let stub = Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap();
@@ -332,7 +332,7 @@ mod tests {
         // [SRV-40]
         let spec: StubSpec = serde_json::from_value(json!({
             "method": "POST", "path": "/m", "headers": {"x-k": "v"}, "query": {"q": "1"}, "cookies": {"id": "1"},
-            "bodyContains": ["needle"], "match": [{"path": "/n", "equals": 1}], "respond": {"kind": "raw"}
+            "bodyContains": ["needle"], "match": [{"path": "/n", "equals": 1}], "reply": {"kind": "raw"}
         }))
         .unwrap();
         let stub = Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap();
@@ -387,7 +387,7 @@ mod tests {
         // [SRV-42, SRV-138, SRV-139]
         let compiled = |v: Value| {
             let spec: StubSpec =
-                serde_json::from_value(json!({"path": "/p", "match": [v], "respond": {"kind": "raw"}})).unwrap();
+                serde_json::from_value(json!({"path": "/p", "match": [v], "reply": {"kind": "raw"}})).unwrap();
             Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap()
         };
         let req = request(Value::Null);
@@ -427,7 +427,7 @@ mod tests {
             json!({"path": "method", "matches": "GET)|(?:POST"}),
         ] {
             let spec: StubSpec =
-                serde_json::from_value(json!({"path": "/p", "match": [matcher], "respond": {"kind": "raw"}})).unwrap();
+                serde_json::from_value(json!({"path": "/p", "match": [matcher], "reply": {"kind": "raw"}})).unwrap();
             assert!(Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).is_err(), "{matcher}");
         }
     }
@@ -436,7 +436,7 @@ mod tests {
     fn header_miss_does_not_reveal_the_expected_value() {
         // [SRV-66]
         let spec: StubSpec = serde_json::from_value(json!({
-            "path": "/p", "match": [{"path": "header:x-tenant", "matches": "zz.*"}], "respond": {"kind": "raw"}
+            "path": "/p", "match": [{"path": "header:x-tenant", "matches": "zz.*"}], "reply": {"kind": "raw"}
         }))
         .unwrap();
         let stub = Stub::compile(spec, None, &Registry::core(), |_, _| Ok(())).unwrap();

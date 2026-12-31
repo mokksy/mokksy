@@ -183,7 +183,7 @@ public final class MokksyServer implements Server {
    * Registers a stub given as JSON (see the server's stub schema), for anything the builders do not cover.
    *
    * <pre>{@code
-   * var ping = mokksy.register("{\"method\":\"GET\",\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\",\"body\":\"pong\"}}");
+   * var ping = mokksy.register("{\"method\":\"GET\",\"path\":\"/ping\",\"reply\":{\"kind\":\"raw\",\"body\":\"pong\"}}");
    * // ...a client sends GET /ping and gets "pong"...
    * ping.verify(1);
    * }</pre>
@@ -554,7 +554,7 @@ public final class MokksyServer implements Server {
   /** Like {@link #agentCard(String, String)}, answering after {@code delay}. */
   public RegisteredStub agentCard(String prefix, String cardJson, Duration delay) {
     return register("{\"method\":\"GET\",\"path\":" + Json.str(prefix + "/.well-known/agent-card.json")
-        + ",\"respond\":{\"kind\":\"raw\"" + (delay.toMillis() != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
+        + ",\"reply\":{\"kind\":\"raw\"" + (delay.toMillis() != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
         + ",\"body\":" + Json.str(cardJson) + "}}");
   }
 

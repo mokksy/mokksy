@@ -128,7 +128,7 @@ pub fn command_of(command: &Value) -> Result<Step, String> {
     action_of(command, Shape::Command)
 }
 
-/// `{action, data?, dataBase64?, event?, delayMs?, code?, reason?}`: `chunk` and `error` (event defaults to `error`)
+/// `{action, data?, dataBase64?, event?, delayMs?, code?, reason?}`: `send` and `error` (event defaults to `error`)
 /// send a frame of `data` (a string as is, anything else as JSON) or of the decoded `dataBase64`; `abort` takes no
 /// payload, `close` only an optional `code` and `reason`.
 fn action_of(item: &Value, shape: Shape) -> Result<Step, String> {
@@ -153,7 +153,7 @@ fn action_of(item: &Value, shape: Shape) -> Result<Step, String> {
     const PAYLOAD: [&str; 3] = ["data", "dataBase64", "event"];
     const STATUS: [&str; 2] = ["code", "reason"];
     match action {
-        "chunk" | "error" => {
+        "send" | "error" => {
             none_of(&STATUS)?;
             let event = event_of(item)?;
             let event = if action == "error" { event.or_else(|| Some("error".into())) } else { event };
@@ -170,7 +170,7 @@ fn action_of(item: &Value, shape: Shape) -> Result<Step, String> {
         }
         "close" => Err("`close` is a live command; a script ends after its last step".into()),
         other => Err(format!(
-            "unknown action `{other}`, expected chunk, error, abort{}",
+            "unknown action `{other}`, expected send, error, abort{}",
             if shape == Shape::Step { "" } else { " or close" }
         )),
     }

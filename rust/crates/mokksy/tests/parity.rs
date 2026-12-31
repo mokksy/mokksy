@@ -20,11 +20,11 @@ fn raw(body: &str) -> Value {
 async fn priority_breaks_ties_and_headers_are_sent() {
     // [SRV-41, SRV-72]
     let base = serve(mokksy::app()).await;
-    add(&base, json!({"path": "/t.*", "pathIsRegex": true, "priority": -1, "respond": raw("generic")})).await;
+    add(&base, json!({"path": "/t.*", "pathIsRegex": true, "priority": -1, "reply": raw("generic")})).await;
     add(
         &base,
         json!({"path": "/things", "priority": 1,
-        "respond": {"kind": "raw", "body": "special", "headers": {"x-id": "7", "content-type": "text/plain"}}}),
+        "reply": {"kind": "raw", "body": "special", "headers": {"x-id": "7", "content-type": "text/plain"}}}),
     )
     .await;
 
@@ -39,12 +39,12 @@ async fn priority_breaks_ties_and_headers_are_sent() {
 async fn invalid_stubs_are_rejected() {
     // [SRV-23, SRV-29]
     let base = serve(mokksy::app()).await;
-    assert_eq!(add(&base, json!({"name": "a", "path": "/a", "respond": raw("")})).await.status(), 201);
+    assert_eq!(add(&base, json!({"name": "a", "path": "/a", "reply": raw("")})).await.status(), 201);
     for bad in [
-        json!({"name": "a", "path": "/b", "respond": raw("")}),
-        json!({"path": "(", "pathIsRegex": true, "respond": raw("")}),
-        json!({"path": "/b", "cookiePatterns": {"s": "["}, "respond": raw("")}),
-        json!({"path": "/b", "respond": {"kind": "raw", "headers": {"bad header": "x"}}}),
+        json!({"name": "a", "path": "/b", "reply": raw("")}),
+        json!({"path": "(", "pathIsRegex": true, "reply": raw("")}),
+        json!({"path": "/b", "cookiePatterns": {"s": "["}, "reply": raw("")}),
+        json!({"path": "/b", "reply": {"kind": "raw", "headers": {"bad header": "x"}}}),
     ] {
         assert_eq!(add(&base, bad.clone()).await.status(), 400, "{bad}");
     }
@@ -56,10 +56,10 @@ async fn forms_and_multipart_match_by_field() {
     let mut registry = mokksy::default_registry();
     registry.add_body_decoder(|text| text.starts_with("user=").then(|| json!({"custom": text})));
     let base = serve(mokksy::app_with(registry)).await;
-    add(&base, json!({"path": "/form", "match": [{"path": "/user", "equals": "a b"}], "respond": raw("form")})).await;
+    add(&base, json!({"path": "/form", "match": [{"path": "/user", "equals": "a b"}], "reply": raw("form")})).await;
     add(
         &base,
-        json!({"path": "/custom", "match": [{"path": "/custom", "equals": "user=a+b"}], "respond": raw("custom")}),
+        json!({"path": "/custom", "match": [{"path": "/custom", "equals": "user=a+b"}], "reply": raw("custom")}),
     )
     .await;
     add(
@@ -68,7 +68,7 @@ async fn forms_and_multipart_match_by_field() {
             {"path": "/user", "equals": "alice"},
             {"path": "/avatar/filename", "contains": ".jpg"},
             {"path": "/avatar/contentType", "equals": "image/jpeg"}
-        ], "respond": raw("uploaded")}),
+        ], "reply": raw("uploaded")}),
     )
     .await;
     let http = reqwest::Client::new();
@@ -106,7 +106,7 @@ async fn forms_and_multipart_match_by_field() {
 #[tokio::test]
 async fn multipart_follows_the_configured_body_limit() {
     let base = serve(mokksy::app_with_limit(mokksy::default_registry(), 4 << 20)).await;
-    add(&base, json!({"path": "/upload", "match": [{"path": "/user", "equals": "alice"}], "respond": raw("ok")})).await;
+    add(&base, json!({"path": "/upload", "match": [{"path": "/user", "equals": "alice"}], "reply": raw("ok")})).await;
     let body = format!(
         "--B\r\nContent-Disposition: form-data; name=\"user\"\r\n\r\nalice\r\n\
          --B\r\nContent-Disposition: form-data; name=\"blob\"\r\n\r\n{}\r\n--B--\r\n",
@@ -128,15 +128,15 @@ async fn multipart_follows_the_configured_body_limit() {
 async fn generated_ids_skip_explicit_ones() {
     // [SRV-21]
     let base = serve(mokksy::app()).await;
-    assert_eq!(add(&base, json!({"id": "stub-0", "path": "/a", "respond": raw("")})).await.status(), 201);
-    assert_eq!(add(&base, json!({"path": "/b", "respond": raw("")})).await.status(), 201);
+    assert_eq!(add(&base, json!({"id": "stub-0", "path": "/a", "reply": raw("")})).await.status(), 201);
+    assert_eq!(add(&base, json!({"path": "/b", "reply": raw("")})).await.status(), 201);
 }
 
 #[tokio::test]
 async fn match_counts_reset_without_dropping_stubs_and_misses_are_explained() {
     // [SRV-64, SRV-94]
     let base = serve(mokksy::app()).await;
-    add(&base, json!({"name": "ping", "method": "GET", "path": "/ping", "respond": raw("pong")})).await;
+    add(&base, json!({"name": "ping", "method": "GET", "path": "/ping", "reply": raw("pong")})).await;
     let count = || async { get_json(format!("{base}/__mokksy/stubs")).await[0]["matchCount"].clone() };
     assert_eq!(count().await, 0);
     reqwest::get(format!("{base}/ping?x=1")).await.unwrap();
@@ -166,11 +166,11 @@ stubs:
     match:
       - path: /model
         equals: gpt-6-luna
-    respond:
+    reply:
       kind: openai.chat
       text: Hello
   - path: /plain
-    respond:
+    reply:
       kind: raw
       body: Plain
 "#;
@@ -196,7 +196,7 @@ stubs:
     for (bad, named) in [
         ("stubs: [{name: neither, path: /a}]", "neither"),
         ("stubs: [{name: legacy, path: /a, response: {}}]", "legacy"),
-        ("stubs: [{name: unknown, path: /a, respond: {kind: no.such.kind}}]", "unknown"),
+        ("stubs: [{name: unknown, path: /a, reply: {kind: no.such.kind}}]", "unknown"),
     ] {
         let err = mokksy::app_with_config(mokksy::default_registry(), 1024, bad).unwrap_err();
         assert!(err.to_string().contains(named), "{bad}: {err}");
@@ -208,7 +208,7 @@ async fn concurrent_calls_consume_a_once_stub_exactly_once_and_fall_back() {
     // [SRV-60, SRV-61, SRV-97]
     let base = serve(mokksy::app()).await;
     for (id, once) in [("first", true), ("rest", false)] {
-        assert_eq!(add(&base, json!({"id":id,"path":"/race","once":once,"respond":raw(id)})).await.status(), 201);
+        assert_eq!(add(&base, json!({"id":id,"path":"/race","once":once,"reply":raw(id)})).await.status(), 201);
     }
     let http = reqwest::Client::new();
     let replies = futures_util::future::join_all((0..16).map(|_| http.get(format!("{base}/race")).send())).await;
@@ -234,8 +234,8 @@ async fn a_more_specific_match_beats_priority_and_registration_order() {
     // [SRV-60, SRV-43]
     let base = serve(mokksy::app()).await;
     for stub in [
-        json!({"path":"/items","priority":100,"respond":raw("fallback")}),
-        json!({"path":"/items","query":{"owner":"a b"},"priority":-1,"respond":raw("specific")}),
+        json!({"path":"/items","priority":100,"reply":raw("fallback")}),
+        json!({"path":"/items","query":{"owner":"a b"},"priority":-1,"reply":raw("specific")}),
     ] {
         assert_eq!(add(&base, stub).await.status(), 201);
     }
@@ -248,7 +248,7 @@ async fn a_more_specific_match_beats_priority_and_registration_order() {
 async fn clearing_stubs_preserves_the_request_journal() {
     // [SRV-93, SRV-96]
     let base = serve(mokksy::app()).await;
-    assert_eq!(add(&base, json!({"path":"/saved","id":"saved","respond":raw("ok")})).await.status(), 201);
+    assert_eq!(add(&base, json!({"path":"/saved","id":"saved","reply":raw("ok")})).await.status(), 201);
     assert_eq!(reqwest::get(format!("{base}/saved")).await.unwrap().status(), 200);
     let response = reqwest::Client::new().delete(format!("{base}/__mokksy/stubs")).send().await.unwrap();
     assert_eq!(response.status(), 204);
@@ -263,7 +263,7 @@ async fn stubs_are_listed_in_registration_order_with_their_match_counts() {
     // [SRV-91]
     let base = serve(mokksy::app()).await;
     for id in ["b", "a", "c"] {
-        add(&base, json!({"id": id, "path": format!("/{id}"), "respond": raw("")})).await;
+        add(&base, json!({"id": id, "path": format!("/{id}"), "reply": raw("")})).await;
     }
     for path in ["/c", "/a", "/c"] {
         reqwest::get(format!("{base}{path}")).await.unwrap();
@@ -289,7 +289,7 @@ async fn matchers_address_headers_and_query_and_misses_hide_header_patterns() {
     let base = serve(mokksy::app()).await;
     add(
         &base,
-        json!({"name": "tenant", "path": "/t", "respond": raw("ok"),
+        json!({"name": "tenant", "path": "/t", "reply": raw("ok"),
         "match": [{"path": "header:x-tenant", "matches": "ac.*"}, {"path": "query:page", "equals": "2"}]}),
     )
     .await;

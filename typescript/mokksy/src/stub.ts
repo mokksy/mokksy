@@ -170,7 +170,7 @@ export class Stub {
       ...(Object.keys(this.headers).length > 0 && { headers: this.headers }),
       ...(this.matches.length + extraMatch.length > 0 && { match: [...this.matches, ...extraMatch] }),
       ...(this.isOnce && { once: true }), ...(this.recording !== undefined && { recordResponse: this.recording }), ...(priority !== 0 && { priority }),
-      respond: {
+      reply: {
         kind,
         ...(this.delayMs !== 0 && { delayMs: this.delayMs }),
         ...(this.chunkDelayMs !== 0 && { chunkDelayMs: this.chunkDelayMs }),

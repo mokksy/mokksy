@@ -44,7 +44,7 @@ async fn events_come_in_seq_order_with_their_type() {
 async fn every_condition_of_a_query_must_hold() {
     // [SRV-161]
     let (url, http) = server().await;
-    post(&http, format!("{url}/__mokksy/stubs"), json!({"id": "s", "path": "/a", "respond": {"kind": "raw"}})).await;
+    post(&http, format!("{url}/__mokksy/stubs"), json!({"id": "s", "path": "/a", "reply": {"kind": "raw"}})).await;
     for (path, n) in [("/a", 1), ("/a", 2), ("/b", 2)] {
         post(&http, format!("{url}{path}"), json!({"n": n})).await;
     }
@@ -149,7 +149,7 @@ async fn dropped_through_counts_matched_entries_and_outlives_another_scope_clear
     let registry = mokksy::default_registry();
     let app = mokksy::app_with_journal_limits(registry, mokksy::DEFAULT_MAX_BODY_BYTES, limits).unwrap();
     let (url, http) = (serve(app).await, reqwest::Client::new());
-    post(&http, format!("{url}/__mokksy/stubs"), json!({"path": "/a", "respond": {"kind": "raw"}})).await;
+    post(&http, format!("{url}/__mokksy/stubs"), json!({"path": "/a", "reply": {"kind": "raw"}})).await;
     post(&http, format!("{url}/__scope/one/a"), json!({})).await;
     post(&http, format!("{url}/a"), json!({})).await;
     for i in 0..10 {

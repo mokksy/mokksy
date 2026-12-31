@@ -126,7 +126,7 @@ def test_scopes_isolate_identical_stubs(mokksy_server: MokksyClient) -> None:
 def test_register_mapping_returns_id(mokksy: MokksyClient) -> None:
     # [CLIENT-22]
     name = f"n-{uuid.uuid4()}"
-    stub = mokksy.register({"method": "GET", "path": "/r", "name": name, "respond": {"kind": "raw", "body": "hi"}})
+    stub = mokksy.register({"method": "GET", "path": "/r", "name": name, "reply": {"kind": "raw", "body": "hi"}})
     assert stub.id
     assert stub.name == name
     assert httpx.get(f"{mokksy.base_url}/r").text == "hi"
@@ -141,7 +141,7 @@ def test_register_malformed_text_is_rejected_with_server_message(mokksy: MokksyC
 def test_register_unknown_kind_is_rejected(mokksy: MokksyClient) -> None:
     # [CLIENT-22]
     with pytest.raises(MokksyError, match="kind"):
-        mokksy.register({"path": "/k", "respond": {"kind": "no-such-kind"}})
+        mokksy.register({"path": "/k", "reply": {"kind": "no-such-kind"}})
 
 
 def test_remove_stub_true_then_false(mokksy: MokksyClient) -> None:
@@ -156,7 +156,7 @@ def test_remove_stub_true_then_false(mokksy: MokksyClient) -> None:
 def test_remove_stub_with_reserved_characters_in_id(mokksy: MokksyClient) -> None:
     # [CLIENT-33]
     stub_id = f"a/b ü?#{uuid.uuid4()}"
-    mokksy.register({"id": stub_id, "path": "/odd", "respond": {"kind": "raw", "body": "x"}})
+    mokksy.register({"id": stub_id, "path": "/odd", "reply": {"kind": "raw", "body": "x"}})
     assert mokksy.remove_stub(stub_id) is True
 
 
@@ -183,7 +183,7 @@ def test_transport_failure_is_a_mokksy_error() -> None:
         with pytest.raises(MokksyError, match="POST /__mokksy/reset failed"):
             client.reset()
         with pytest.raises(MokksyError, match="POST /__mokksy/stubs failed"):
-            client.register({"path": "/x", "respond": {"kind": "raw", "body": "x"}})
+            client.register({"path": "/x", "reply": {"kind": "raw", "body": "x"}})
 
 
 def _failing_stop() -> None:

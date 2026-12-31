@@ -1,12 +1,12 @@
 //! Extension point. A *provider* is a module that registers named response encoders
-//! (e.g. `"openai.chat.stream"`). Encoders turn the stub's `respond` spec + the request
+//! (e.g. `"openai.chat.stream"`). Encoders turn the stub's `reply` spec + the request
 //! into a [`Plan`]; the engine owns all timing, framing and I/O, so providers never sleep.
 use crate::plan::Plan;
 use crate::request::Request;
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// `spec` is the stub's `respond` object, `req` the whole request (method, path, headers, query, parsed body),
+/// `spec` is the stub's `reply` object, `req` the whole request (method, path, headers, query, parsed body),
 /// `id` a unique counter.
 pub type Encoder = fn(spec: &Value, req: &Request, id: u64) -> Result<Plan, String>;
 
@@ -14,7 +14,7 @@ pub type Encoder = fn(spec: &Value, req: &Request, id: u64) -> Result<Plan, Stri
 /// Return `None` for formats the decoder does not handle. The raw body stays available as `Request::text`.
 pub type BodyDecoder = fn(&str) -> Option<Value>;
 
-/// JSON type of a `respond` field.
+/// JSON type of a `reply` field.
 #[derive(Clone, Copy, Debug)]
 pub enum Field {
     Str,
@@ -54,7 +54,7 @@ impl Registry {
         self.body_decoders.iter().find_map(|decode| decode(text))
     }
 
-    /// Adds an encoder that accepts any `respond` fields.
+    /// Adds an encoder that accepts any `reply` fields.
     pub fn add(&mut self, kind: &'static str, encoder: Encoder) -> &mut Self {
         // a replaced kind starts without the old encoder's defaults
         self.defaults.remove(kind);
@@ -113,7 +113,7 @@ impl Registry {
         kinds.into_iter()
     }
 
-    /// Validates the names and types of the fields of a `respond` object. `null` counts as absent.
+    /// Validates the names and types of the fields of a `reply` object. `null` counts as absent.
     pub fn check_fields(&self, kind: &str, spec: &Value) -> Result<(), String> {
         // unchecked kinds accept unknown fields, but a common field still has its type
         let fields = self.kinds.get(kind).and_then(|entry| entry.1);

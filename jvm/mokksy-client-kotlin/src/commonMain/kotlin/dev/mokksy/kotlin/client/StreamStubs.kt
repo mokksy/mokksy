@@ -56,20 +56,20 @@ public class StreamScript {
     public fun chunk(
         data: String,
         delay: Duration = Duration.ZERO,
-    ): StreamScript = step("chunk", delay) { put("data", data) }
+    ): StreamScript = step("send", delay) { put("data", data) }
 
     /** Sends a JSON literal such as `{"n":1}` without re-quoting it. */
     public fun chunkJson(
         jsonLiteral: String,
         delay: Duration = Duration.ZERO,
-    ): StreamScript = step("chunk", delay) { put("data", Json.parseToJsonElement(jsonLiteral)) }
+    ): StreamScript = step("send", delay) { put("data", Json.parseToJsonElement(jsonLiteral)) }
 
     /** Sends [data] as it is; a binary frame on a WebSocket. */
     @OptIn(ExperimentalEncodingApi::class)
     public fun chunkBytes(
         data: ByteArray,
         delay: Duration = Duration.ZERO,
-    ): StreamScript = step("chunk", delay) { put("dataBase64", Base64.encode(data)) }
+    ): StreamScript = step("send", delay) { put("dataBase64", Base64.encode(data)) }
 
     /** Closes a WebSocket, with a code and reason if given; later steps are never sent. HTTP streams reject it. */
     public fun close(
@@ -110,7 +110,7 @@ public class LiveStream internal constructor(
     public suspend fun chunk(
         data: String,
         event: String? = null,
-    ): LiveStream = command("chunk", JsonPrimitive(data), event)
+    ): LiveStream = command("send", JsonPrimitive(data), event)
 
     /** Sends an error frame (SSE `event: error`) and keeps the stream open. */
     public suspend fun error(message: String): LiveStream = command("error", JsonPrimitive(message))

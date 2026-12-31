@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 /// Registers a stub on `/x` that answers `body`; `query` is e.g. `?scope=a`. Returns its id.
 async fn add(base: &str, query: &str, body: &str, extra: Value) -> String {
-    let mut stub = json!({"path": "/x", "respond": {"kind": "raw", "body": body}});
+    let mut stub = json!({"path": "/x", "reply": {"kind": "raw", "body": body}});
     stub.as_object_mut().unwrap().extend(extra.as_object().cloned().unwrap_or_default());
     let url = format!("{base}/__mokksy/stubs{query}");
     let r = reqwest::Client::new().post(url).json(&stub).send().await.unwrap();
@@ -68,7 +68,7 @@ async fn journal_and_reset_are_limited_to_the_scope() {
 async fn live_streams_can_be_found_by_scope_and_path() {
     // [SRV-111]
     let base = serve(mokksy::app()).await;
-    let mut stub = json!({"path": "/live", "respond": {"kind": "live"}});
+    let mut stub = json!({"path": "/live", "reply": {"kind": "live"}});
     let url = format!("{base}/__mokksy/stubs?scope=a");
     reqwest::Client::new().post(url).json(&stub).send().await.unwrap();
     stub["path"] = json!("/other");
@@ -94,7 +94,7 @@ async fn foreign_delete_is_ignored_and_a_matched_id_stays_reserved_until_history
             assert_eq!(client.delete(format!("{delete}?scope=a")).send().await.unwrap().status(), 204);
         }
         for scope in ["a", "b"] {
-            let stub = json!({"id":id, "path":"/x", "respond":{"kind":"raw","body":"B"}});
+            let stub = json!({"id":id, "path":"/x", "reply":{"kind":"raw","body":"B"}});
             assert_eq!(
                 client.post(format!("{base}/__mokksy/stubs?scope={scope}")).json(&stub).send().await.unwrap().status(),
                 400

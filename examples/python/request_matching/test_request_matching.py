@@ -24,7 +24,7 @@ def test_priority(mokksy: MokksyClient) -> None:
         "path": "/v1/chat/completions",
         "priority": -1,
         "match": [{"path": "/model", "contains": "gpt"}],
-        "respond": {"kind": "raw", "status": 400, "body": {"error": "unsupported model"}},
+        "reply": {"kind": "raw", "status": 400, "body": {"error": "unsupported model"}},
     })
     # Specific: the default priority is 0
     mokksy.stub("POST", "/v1/chat/completions").match_equals("/model", "gpt-6.2-sol").reply_text("gpt-6.2-sol reply")

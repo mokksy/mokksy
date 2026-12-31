@@ -6,10 +6,10 @@ with MokksyServer.start() as mokksy:
     mokksy.register({
         "method": "GET",
         "path": "/stream",
-        "respond": {
+        "reply": {
             "kind": "stream",
             "framing": "raw",
-            "steps": [{"action": "chunk", "data": "Hello"}, {"action": "chunk", "data": " World", "delayMs": 50}],
+            "steps": [{"action": "send", "data": "Hello"}, {"action": "send", "data": " World", "delayMs": 50}],
         },
     })
     with httpx.stream("GET", f"{mokksy.base_url}/stream") as response:

@@ -135,7 +135,7 @@ internal class ScopeTest {
         // [CLIENT-22]
         mokksy.withScope { scope ->
             val error = shouldThrow<IllegalStateException> {
-                scope.register("""{"path":"/work","respond":{"kind":"unknown-example"}}""")
+                scope.register("""{"path":"/work","reply":{"kind":"unknown-example"}}""")
             }
             assertSoftly(error.message.orEmpty()) {
                 this shouldContain "400"
@@ -152,7 +152,7 @@ internal class ScopeTest {
             val stub = buildJsonObject {
                 put("id", id)
                 put("path", "/example")
-                putJsonObject("respond") {
+                putJsonObject("reply") {
                     put("kind", "raw")
                     put("body", "ok")
                 }

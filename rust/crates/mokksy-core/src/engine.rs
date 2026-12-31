@@ -224,7 +224,7 @@ mod tie_tests {
         let registry = Registry::core();
         let add = |once: bool| {
             let spec: StubSpec =
-                serde_json::from_value(json!({"path": "/x", "once": once, "respond": {"kind": "raw"}})).unwrap();
+                serde_json::from_value(json!({"path": "/x", "once": once, "reply": {"kind": "raw"}})).unwrap();
             engine.register(Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()).unwrap()
         };
         let request = Arc::new(Request { method: "POST".into(), path: "/x".into(), ..Default::default() });
@@ -244,8 +244,7 @@ mod tie_tests {
         let registry = Registry::core();
         let add = |path: &str, regex: bool| {
             let spec: StubSpec =
-                serde_json::from_value(json!({"path": path, "pathIsRegex": regex, "respond": {"kind": "raw"}}))
-                    .unwrap();
+                serde_json::from_value(json!({"path": path, "pathIsRegex": regex, "reply": {"kind": "raw"}})).unwrap();
             engine.register(Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()).unwrap()
         };
         add(".*", true);
@@ -262,7 +261,7 @@ mod tie_tests {
         let registry = Registry::core();
         let stub = || {
             let spec: StubSpec =
-                serde_json::from_value(json!({"id": "X", "path": "/x", "respond": {"kind": "raw"}})).unwrap();
+                serde_json::from_value(json!({"id": "X", "path": "/x", "reply": {"kind": "raw"}})).unwrap();
             Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()
         };
         let request = Arc::new(Request { method: "GET".into(), path: "/x".into(), ..Default::default() });
@@ -282,7 +281,7 @@ mod tie_tests {
         let registry = Registry::core();
         let stub = || {
             let spec: StubSpec =
-                serde_json::from_value(json!({"id": "X", "method": "POST", "path": "/x", "respond": {"kind": "raw"}}))
+                serde_json::from_value(json!({"id": "X", "method": "POST", "path": "/x", "reply": {"kind": "raw"}}))
                     .unwrap();
             Stub::compile(spec, None, &registry, |_, _| Ok(())).unwrap()
         };

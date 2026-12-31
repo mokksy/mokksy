@@ -222,11 +222,11 @@ class Stub:
         path_suffix: str = "",
     ) -> RegisteredStub:
         match = [*self._match, *(extra_match or [])]
-        respond: dict[str, JsonValue] = {"kind": kind}
+        reply: dict[str, JsonValue] = {"kind": kind}
         if self._delay_ms > 0:
-            respond["delayMs"] = self._delay_ms
+            reply["delayMs"] = self._delay_ms
         if self._chunk_delay_ms > 0:
-            respond["chunkDelayMs"] = self._chunk_delay_ms
+            reply["chunkDelayMs"] = self._chunk_delay_ms
         # a suffix that is a group, such as `:(a|b)`, is a regex; the path before it is matched literally
         regex = path_suffix.startswith(":(")
         path = re.sub(r"[.*+?^${}()|\[\]\\]", r"\\\g<0>", self._path) if regex else self._path
@@ -246,7 +246,7 @@ class Stub:
             stub["recordResponse"] = self._record_response
         if priority != 0:
             stub["priority"] = priority
-        return self._admin.register({**stub, "respond": {**respond, **fields}})
+        return self._admin.register({**stub, "reply": {**reply, **fields}})
 
 
 class JsonRpcStub(Stub):

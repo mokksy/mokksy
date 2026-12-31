@@ -358,7 +358,7 @@ mod tests {
         });
         let state = crate::new_state(registry, crate::DEFAULT_MAX_BODY_BYTES, Default::default(), "");
         let stub =
-            serde_json::from_value(serde_json::json!({"path": "/live", "respond": {"kind": "test.live"}})).unwrap();
+            serde_json::from_value(serde_json::json!({"path": "/live", "reply": {"kind": "test.live"}})).unwrap();
         registration::register(&state, stub, None).unwrap();
         let request = axum::http::Request::get("/live").body(axum::body::Body::empty()).unwrap();
         let open = tokio::spawn(crate::mock::handle(State(state.clone()), request));

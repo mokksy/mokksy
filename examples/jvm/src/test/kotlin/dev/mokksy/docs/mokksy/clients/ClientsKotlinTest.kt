@@ -51,7 +51,7 @@ mokksy.openai().chat().userMessageContains("boom") respondsError {
 
     private suspend fun anyRequest() {
 // snips-start: clients_raw_kotlin
-mokksy.register("""{"method":"GET","path":"/ping","respond":{"kind":"raw","body":"pong"}}""")
+mokksy.register("""{"method":"GET","path":"/ping","reply":{"kind":"raw","body":"pong"}}""")
 // snips-end: clients_raw_kotlin
     }
 

@@ -45,7 +45,7 @@ internal class AdminCallsTest {
         // [CLIENT-42, CLIENT-35]
         // own server: reset covers every client of it
         MokksyServer.start().use { server ->
-            server.register("""{"path":"/ping","respond":{"kind":"raw","body":"hi"}}""")
+            server.register("""{"path":"/ping","reply":{"kind":"raw","body":"hi"}}""")
             HttpClient().use { http ->
                 http.post("${server.baseUrl()}/ping").bodyAsText() shouldBe "hi"
                 server.requests().shouldNotBeEmpty()
@@ -152,7 +152,7 @@ internal class AdminCallsTest {
                     .message shouldContain "3 unmatched requests were dropped"
                 shouldThrow<AssertionError> { A2aMock(client).verifyNoUnexpectedRequests() }
                     .message shouldContain "3 unmatched requests were dropped"
-                val stub = client.register("""{"path":"/p","respond":{"kind":"raw"}}""")
+                val stub = client.register("""{"path":"/p","reply":{"kind":"raw"}}""")
                 shouldThrow<AssertionError> { stub.verify(1) }
                     .message shouldContain "3 unmatched requests were dropped"
             }

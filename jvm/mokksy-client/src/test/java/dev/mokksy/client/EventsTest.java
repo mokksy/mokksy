@@ -53,7 +53,7 @@ class EventsTest {
   @Test
   void eventsAreFilteredByPathStubMatchersAndPosition() throws Exception {
     // [CLIENT-80]
-    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"respond\":{\"kind\":\"raw\"}}");
+    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"reply\":{\"kind\":\"raw\"}}");
     post(pay, "{\"amount\":10,\"note\":\"first order\"}");
     post(pay, "{\"amount\":20}");
     post(ship, "{}");
@@ -307,7 +307,7 @@ class EventsTest {
   @Test
   void aWebhookReplyKeepsTheWebhookAsItsRequest() throws Exception {
     // [CLIENT-88, CLIENT-89]
-    mokksy.register("{\"path\":\"" + pay + "\",\"respond\":{\"kind\":\"raw\"},\"then\":[{\"action\":\"webhook\",\"url\":\""
+    mokksy.register("{\"path\":\"" + pay + "\",\"reply\":{\"kind\":\"raw\"},\"then\":[{\"action\":\"webhook\",\"url\":\""
         + mokksy.baseUrl() + ship + "\"}]}");
     post(pay, "{}");
 
@@ -400,7 +400,7 @@ class EventsTest {
   @Test
   void awaitRequestsWaitsForTheStubToServe() throws Exception {
     // [CLIENT-82]
-    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"respond\":{\"kind\":\"raw\"}}");
+    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"reply\":{\"kind\":\"raw\"}}");
     var sent = http.sendAsync(request(pay, "{}"), HttpResponse.BodyHandlers.ofString());
 
     stub.awaitRequests(1, LONG);
@@ -445,7 +445,7 @@ class EventsTest {
   @Test
   void negativeCountsAreRejected() {
     // [CLIENT-81, CLIENT-82]
-    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"respond\":{\"kind\":\"raw\"}}");
+    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"reply\":{\"kind\":\"raw\"}}");
     assertThatThrownBy(() -> mokksy.verifyEvents(EventQuery.any(), -1)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> stub.awaitRequests(-1)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> stub.awaitRequests(1, Duration.ofMillis(-1))).isInstanceOf(IllegalArgumentException.class);
@@ -455,7 +455,7 @@ class EventsTest {
   @Test
   void aQueryDescribesItsConditions() throws Exception {
     // [CLIENT-80]
-    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"respond\":{\"kind\":\"raw\"}}");
+    var stub = mokksy.register("{\"path\":\"" + pay + "\",\"reply\":{\"kind\":\"raw\"}}");
     post(pay, "{}");
     var first = mokksy.awaitEvent(EventQuery.any());
     var query = EventQuery.request(pay).stub(stub).after(first).matchContains("/note", "x").where(e -> true);

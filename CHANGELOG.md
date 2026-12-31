@@ -4,6 +4,13 @@
 
 ### Breaking changes
 
+- **Wire names.** Old names are not accepted as aliases; the server rejects them with `400`, and a YAML stub file
+  that uses one stops the start. Upgrade the server and clients together.
+  - Stub field `respond` -> `reply` (admin API and YAML; errors now say `reply.kind`).
+  - Action `chunk` -> `send` in `stream`, `websocket` and `websocketMessage` steps and in live stream commands.
+    `chunk` journal events, `chunks` and `chunkDelayMs` are unchanged.
+  - OpenAPI schemas `Respond` -> `Reply` and `Matcher` -> `Match`, which renames the generated Rust and Python types.
+    The stub field `match` is unchanged.
 - **Immutable stub builders.** In all four clients every builder method, such as a matcher, `once`, `delay` or
   `toolCall`, returns a changed copy and leaves the builder as it was. Code that discards the result now has no
   effect: chain the calls or keep the returned builder. This applies inside a Kotlin `messages { }` or

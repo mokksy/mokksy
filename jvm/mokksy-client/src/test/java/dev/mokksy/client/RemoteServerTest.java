@@ -51,7 +51,7 @@ class RemoteServerTest {
     // [CLIENT-11]
     try (var server = MokksyServer.start()) {
       try (var remote = MokksyServer.connect(server.baseUrl() + "/")) {
-        remote.register("{\"method\":\"GET\",\"path\":\"/remote\",\"respond\":{\"kind\":\"raw\",\"body\":\"hi\"}}");
+        remote.register("{\"method\":\"GET\",\"path\":\"/remote\",\"reply\":{\"kind\":\"raw\",\"body\":\"hi\"}}");
       }
 
       var request = HttpRequest.newBuilder(URI.create(server.baseUrl() + "/remote")).build();

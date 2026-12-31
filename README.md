@@ -146,12 +146,12 @@ Any other HTTP API works too: [plain stubs](https://mokksy.dev/docs/mokksy/stubb
 A stub can call your application back after it matches, as a payment provider would:
 
 ```json
-{"path": "/payments", "respond": {"kind": "raw", "status": 202},
+{"path": "/payments", "reply": {"kind": "raw", "status": 202},
  "then": [{"action": "webhook", "url": "http://127.0.0.1:9000/hook", "headers": {"x-sig": "abc"},
            "data": {"status": "paid"}, "delayMs": 200}]}
 ```
 
-The webhook is sent `respond.delayMs` plus `delayMs` after the request, even if the client has gone. `method`
+The webhook is sent `reply.delayMs` plus `delayMs` after the request, even if the client has gone. `method`
 defaults to `POST`; the body is `data` or `dataBase64`, as in a stream step. Each delivery records a `webhook` and a
 `webhookReply` event (with `status` or `error`), which `EventQuery.any()` includes. Removing the stub or resetting
 its scope cancels what is still pending; a webhook that was already being sent gets a reply event with the error
@@ -169,18 +169,18 @@ A `websocket` stub accepts the upgrade and plays its `open` steps. A plain reque
 match, so it uses up a `once` stub:
 
 ```json
-{"path": "/realtime", "respond": {"kind": "websocket", "open": [
-  {"action": "chunk", "data": {"type": "session.created"}},
-  {"action": "chunk", "dataBase64": "AAEC", "delayMs": 50},
+{"path": "/realtime", "reply": {"kind": "websocket", "open": [
+  {"action": "send", "data": {"type": "session.created"}},
+  {"action": "send", "dataBase64": "AAEC", "delayMs": 50},
   {"action": "close", "code": 1000, "reason": "done"}]}}
 ```
 
 `data` is sent as a text frame and `dataBase64` as a binary one. `close` (`code` and `reason` optional) and `abort`
-end the connection; without them it stays open for `chunk`, `close` and `abort` commands on
+end the connection; without them it stays open for `send`, `close` and `abort` commands on
 `POST /__mokksy/streams/{id}/commands` (or a WebSocket on `/__mokksy/streams/{id}/ws`), with the id from
 `x-mokksy-stream-id`; each takes effect after the script that is playing. At most
 10000 commands, with payloads of 16 times `MOKKSY_MAX_BODY_BYTES`, wait for one connection (live HTTP streams too); more get
-`429`, or an `error` message on the WebSocket. `respond.headers` go on the `101`, for
+`429`, or an `error` message on the WebSocket. `reply.headers` go on the `101`, for
 example `sec-websocket-protocol`. The `open`, `sent` and `close` events of a connection are queried with
 `{"stream": "<id>"}`. `sent` is recorded once the write succeeds (handed to the socket, not
 necessarily read), so your client may get a message just before the event is visible, and the `received` event of its
@@ -193,7 +193,7 @@ headers, query and scope, with the message as body, so matchers, `priority` and 
 
 ```json
 {"path": "/realtime", "match": [{"path": "/type", "equals": "response.create"}],
- "respond": {"kind": "websocketMessage", "steps": [{"action": "chunk", "data": {"type": "response.done"}}]}}
+ "reply": {"kind": "websocketMessage", "steps": [{"action": "send", "data": {"type": "response.done"}}]}}
 ```
 
 HTTP requests never match these stubs. A matched message counts in the stub's `matchCount`; every message is a

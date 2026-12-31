@@ -19,7 +19,7 @@ def run(mokksy: MokksyClient) -> None:
     assert (response.status_code, response.json()) == (429, {"error": error})
 
     # snips-start: clients_raw_python
-    mokksy.register({"method": "GET", "path": "/ping", "respond": {"kind": "raw", "body": "pong"}})
+    mokksy.register({"method": "GET", "path": "/ping", "reply": {"kind": "raw", "body": "pong"}})
     # snips-end: clients_raw_python
 
     assert httpx.get(f"{mokksy.base_url}/ping").text == "pong"

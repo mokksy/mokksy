@@ -7,7 +7,7 @@ const mokksy = new MokksyClient(server.baseUrl);
 await mokksy.register({
   method: "POST",
   path: "/payments",
-  respond: {
+  reply: {
     kind: "raw", status: 429,
     headers: { "Retry-After": "30" },
     body: { error: "rate_limited" },

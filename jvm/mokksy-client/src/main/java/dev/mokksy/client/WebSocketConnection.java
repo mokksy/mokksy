@@ -29,12 +29,12 @@ public final class WebSocketConnection {
 
   /** Sends a text frame. */
   public WebSocketConnection send(String text) {
-    return command("\"action\":\"chunk\",\"data\":" + Json.str(text));
+    return command("\"action\":\"send\",\"data\":" + Json.str(text));
   }
 
   /** Sends a binary frame. */
   public WebSocketConnection sendBytes(byte[] data) {
-    return command("\"action\":\"chunk\",\"dataBase64\":" + Json.str(Base64.getEncoder().encodeToString(data)));
+    return command("\"action\":\"send\",\"dataBase64\":" + Json.str(Base64.getEncoder().encodeToString(data)));
   }
 
   /** Sends a close frame without a code. */

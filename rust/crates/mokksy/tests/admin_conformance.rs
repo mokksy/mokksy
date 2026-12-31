@@ -11,7 +11,7 @@ fn stub(path: &str) -> types::Stub {
     serde_json::from_value(json!({
         "path": path, "method": "POST",
         "match": [{"path": "/model", "equals": "m"}],
-        "respond": {"kind": "raw", "status": 200, "body": "hi"}
+        "reply": {"kind": "raw", "status": 200, "body": "hi"}
     }))
     .unwrap()
 }
@@ -54,7 +54,7 @@ async fn invalid_respond_is_a_documented_400() {
     // [SRV-24, SRV-25]
     let c = client().await;
     let mut bad = stub("/c");
-    bad.respond.kind = "no-such-encoder".into();
+    bad.reply.kind = "no-such-encoder".into();
 
     match c.add_stub(None, None, &bad).await.unwrap_err() {
         mokksy_client::Error::ErrorResponse(r) => {
@@ -90,7 +90,7 @@ async fn journal_and_reset_match_the_spec() {
 async fn encoder_specific_respond_fields_survive_the_spec_types() {
     let c = client().await;
     let mut s = stub("/extras");
-    s.respond.extra.insert("body".into(), json!("payload"));
+    s.reply.extra.insert("body".into(), json!("payload"));
     c.add_stub(None, None, &s).await.unwrap();
 
     let reply = reqwest::Client::new()
@@ -108,20 +108,20 @@ async fn stubs_that_would_misbehave_are_rejected() {
     let url = serve(mokksy::app()).await;
     let raw = json!({"kind": "raw"});
     let bad = [
-        json!({"path": "/a", "respond": raw, "match": [{"path": "/m", "equal": "typo"}]}),
-        json!({"path": "/a", "respond": raw, "match": [{"path": "/m", "equals": null}]}),
-        json!({"path": "/a", "respond": raw, "match": [{"path": "m", "equals": 1}]}),
-        json!({"path": "/a", "respond": raw, "match": [{"path": "foo:x", "equals": 1}]}),
-        json!({"path": "/a", "respond": raw, "match": [{"path": "header:", "equals": "1"}]}),
-        json!({"path": "/a", "respond": raw, "match": [{"path": "header:x", "matches": "("}]}),
-        json!({"path": "/a", "respond": raw, "onse": true}),
-        json!({"path": "/a", "respond": {"kind": "raw", "status": 1000}}),
-        json!({"path": "/a", "respond": {"kind": "raw", "status": 65736}}),
-        json!({"path": "/a", "respond": {"kind": "raw", "status": 101}}),
-        json!({"path": "/a", "respond": {"kind": "raw", "contentType": "a\nb"}}),
-        json!({"path": "/a", "respond": {"kind": "raw", "delayMs": "5"}}),
-        json!({"path": "/a", "respond": {"kind": "raw", "delayMs": -1}}),
-        json!({"path": "/a", "respond": {"kind": "openai.chat.stream", "chunk": ["typo"]}}),
+        json!({"path": "/a", "reply": raw, "match": [{"path": "/m", "equal": "typo"}]}),
+        json!({"path": "/a", "reply": raw, "match": [{"path": "/m", "equals": null}]}),
+        json!({"path": "/a", "reply": raw, "match": [{"path": "m", "equals": 1}]}),
+        json!({"path": "/a", "reply": raw, "match": [{"path": "foo:x", "equals": 1}]}),
+        json!({"path": "/a", "reply": raw, "match": [{"path": "header:", "equals": "1"}]}),
+        json!({"path": "/a", "reply": raw, "match": [{"path": "header:x", "matches": "("}]}),
+        json!({"path": "/a", "reply": raw, "onse": true}),
+        json!({"path": "/a", "reply": {"kind": "raw", "status": 1000}}),
+        json!({"path": "/a", "reply": {"kind": "raw", "status": 65736}}),
+        json!({"path": "/a", "reply": {"kind": "raw", "status": 101}}),
+        json!({"path": "/a", "reply": {"kind": "raw", "contentType": "a\nb"}}),
+        json!({"path": "/a", "reply": {"kind": "raw", "delayMs": "5"}}),
+        json!({"path": "/a", "reply": {"kind": "raw", "delayMs": -1}}),
+        json!({"path": "/a", "reply": {"kind": "openai.chat.stream", "chunk": ["typo"]}}),
     ];
     for stub in bad {
         let reply = reqwest::Client::new().post(format!("{url}/__mokksy/stubs")).json(&stub).send().await.unwrap();
@@ -148,7 +148,7 @@ async fn oversized_request_is_a_413_and_is_journaled_as_unmatched() {
 async fn a_raised_limit_accepts_big_requests_and_big_stubs() {
     let url = serve(mokksy::app_with_limit(mokksy::default_registry(), 8 * 1024 * 1024)).await;
     let big = "x".repeat(3 * 1024 * 1024);
-    let stub = json!({"path": "/big", "respond": {"kind": "raw", "body": big}});
+    let stub = json!({"path": "/big", "reply": {"kind": "raw", "body": big}});
     let http = reqwest::Client::new();
     assert_eq!(http.post(format!("{url}/__mokksy/stubs")).json(&stub).send().await.unwrap().status(), 201);
     assert_eq!(http.post(format!("{url}/big")).body(big).send().await.unwrap().status(), 200);
@@ -366,7 +366,7 @@ async fn a_bare_stub_gets_the_defaults_of_the_spec() {
     // [SRV-144]
     let c = client().await;
     let base = c.baseurl().to_string();
-    let bare: types::Stub = serde_json::from_value(json!({"path": "/bare", "respond": {"kind": "raw"}})).unwrap();
+    let bare: types::Stub = serde_json::from_value(json!({"path": "/bare", "reply": {"kind": "raw"}})).unwrap();
     c.add_stub(None, None, &bare).await.unwrap();
     let http = reqwest::Client::new();
     let started = std::time::Instant::now();
@@ -409,9 +409,9 @@ async fn openapi_examples_are_what_the_server_accepts_and_returns() {
     let c = client().await;
     c.add_stub(None, None, &parse(&spec, "Stub")).await.unwrap();
     c.query_events(None, None, &parse(&spec, "EventQuery")).await.unwrap();
-    parse::<types::Matcher>(&spec, "Matcher");
+    parse::<types::Match>(&spec, "Match");
     parse::<types::Webhook>(&spec, "Webhook");
-    parse::<types::Respond>(&spec, "Respond");
+    parse::<types::Reply>(&spec, "Reply");
     parse::<types::StreamCommand>(&spec, "StreamCommand");
     parse::<types::StubInfo>(&spec, "StubInfo");
     parse::<types::StubCreated>(&spec, "StubCreated");
@@ -431,7 +431,7 @@ fn openapi_defaults_equal_what_the_server_parses_from_an_empty_stub() {
         let props = &spec["components"]["schemas"][schema]["properties"];
         props.as_object().unwrap().iter().filter_map(|(k, v)| Some((k.clone(), v.get("default")?.clone()))).collect()
     };
-    let parsed: mokksy_core::stub::StubSpec = serde_json::from_value(json!({"path": "/p", "respond": {}})).unwrap();
+    let parsed: mokksy_core::stub::StubSpec = serde_json::from_value(json!({"path": "/p", "reply": {}})).unwrap();
     let server = json!({
         "pathIsRegex": parsed.path_is_regex, "priority": parsed.priority, "once": parsed.once,
         "headers": parsed.headers, "query": parsed.query, "cookies": parsed.cookies,
@@ -444,9 +444,9 @@ fn openapi_defaults_equal_what_the_server_parses_from_an_empty_stub() {
     assert!(parsed.matchers.is_empty());
     assert!(parsed.then.is_empty());
     assert_eq!(defaults_of("Stub"), expected);
-    assert_eq!(defaults_of("Matcher"), json!({"epsilon": 1e-6}).as_object().unwrap().clone());
+    assert_eq!(defaults_of("Match"), json!({"epsilon": 1e-6}).as_object().unwrap().clone());
     assert_eq!(
-        defaults_of("Respond"),
+        defaults_of("Reply"),
         json!({"delayMs": 0, "chunkDelayMs": 0, "headers": {}}).as_object().unwrap().clone()
     );
     let step = json!({"action": "webhook", "url": "http://localhost/"});

@@ -1,4 +1,4 @@
-//! Accessors and builders shared by providers when reading a `respond` spec.
+//! Accessors and builders shared by providers when reading a `reply` spec.
 use serde_json::Value;
 
 /// Fails unless `item` is an object with no keys besides `allowed`; `what` names it in the error.

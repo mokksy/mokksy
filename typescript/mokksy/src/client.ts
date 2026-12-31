@@ -282,7 +282,7 @@ export class MokksyClient implements StubAdmin {
   agentCard(card: object, prefix = ""): Promise<RegisteredStub> {
     return this.register({
       method: "GET", path: `${prefix}/.well-known/agent-card.json`,
-      respond: { kind: "raw", body: JSON.stringify(card) },
+      reply: { kind: "raw", body: JSON.stringify(card) },
     });
   }
 

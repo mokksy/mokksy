@@ -2,19 +2,19 @@ stubs:
   - name: order-updates
     method: POST
     path: /orders/stream
-    respond:
+    reply:
       kind: stream
       framing: sse
       steps:
-        - {action: chunk, data: {status: processing}}
-        - {action: chunk, data: {status: shipped}, delayMs: 100}
-        - {action: chunk, data: {status: delivered}, delayMs: 100}
+        - {action: send, data: {status: processing}}
+        - {action: send, data: {status: shipped}, delayMs: 100}
+        - {action: send, data: {status: delivered}, delayMs: 100}
   - name: data-feed
     method: GET
     path: /feed
-    respond:
+    reply:
       kind: stream
       framing: raw
       steps:
-        - {action: chunk, data: "chunk-one\n"}
-        - {action: chunk, data: "chunk-two\n", delayMs: 50}
+        - {action: send, data: "chunk-one\n"}
+        - {action: send, data: "chunk-two\n", delayMs: 50}

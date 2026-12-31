@@ -47,7 +47,7 @@ pub struct StubSpec {
     #[serde(default, rename = "match")]
     pub matchers: Vec<Matcher>,
     /// `{kind, delayMs?, chunkDelayMs?, ...encoder-specific fields}`; `kind` selects a registered encoder.
-    pub respond: Value,
+    pub reply: Value,
     /// Remove-after-match: serves exactly one request (claimed atomically).
     #[serde(default)]
     pub once: bool,
@@ -105,7 +105,7 @@ impl TryFrom<WebhookSpec> for Webhook {
     }
 }
 
-/// A validated stub: regular expressions compiled, `respond.kind` resolved to its encoder.
+/// A validated stub: regular expressions compiled, `reply.kind` resolved to its encoder.
 #[derive(Debug)]
 pub struct Stub {
     pub id: Option<String>,
@@ -119,7 +119,7 @@ pub struct Stub {
     pub body_contains: Vec<String>,
     pub priority: i64,
     pub matchers: Vec<Matcher>,
-    pub respond: Value,
+    pub reply: Value,
     pub once: bool,
     pub then: Vec<Webhook>,
     /// Whether to journal the reply's body and chunks; `None` follows the server.
@@ -132,7 +132,7 @@ pub struct Stub {
     pub cookie_regexes: Vec<(String, Regex)>,
     /// Set when a `once` stub has been claimed by a request.
     pub(crate) used: AtomicBool,
-    /// The encoder `respond.kind` names.
+    /// The encoder `reply.kind` names.
     pub encoder: Encoder,
     /// Whether the dry run returned a [`Plan::Reply`]: the stub matches WebSocket messages instead of HTTP requests.
     pub replies_to_messages: bool,
@@ -141,10 +141,10 @@ pub struct Stub {
 impl Stub {
     /// Validates `spec` and builds the stub, failing with a message fit for the client.
     ///
-    /// Checks, in order: `respond.kind` is registered; its fields are well-formed; the encoder
+    /// Checks, in order: `reply.kind` is registered; its fields are well-formed; the encoder
     /// accepts the spec (a dry run, so missing fields fail now instead of as a 500 at request time);
-    /// `validate` accepts the dry-run [`Plan`] and the `respond` object (for transport-specific
-    /// checks; its error is reported like the other `respond` errors); matchers are meaningful;
+    /// `validate` accepts the dry-run [`Plan`] and the `reply` object (for transport-specific
+    /// checks; its error is reported like the other `reply` errors); matchers are meaningful;
     /// regular expressions compile.
     pub fn compile(
         spec: StubSpec,
@@ -152,13 +152,13 @@ impl Stub {
         registry: &Registry,
         validate: impl FnOnce(&Plan, &Value) -> Result<(), String>,
     ) -> Result<Self, String> {
-        let kind = spec.respond.get("kind").and_then(Value::as_str).unwrap_or("").to_owned();
-        let encoder = registry.get(&kind).ok_or_else(|| format!("unknown respond.kind '{kind}'"))?;
+        let kind = spec.reply.get("kind").and_then(Value::as_str).unwrap_or("").to_owned();
+        let encoder = registry.get(&kind).ok_or_else(|| format!("unknown reply.kind '{kind}'"))?;
         let replies_to_messages = registry
-            .check_fields(&kind, &spec.respond)
-            .and_then(|()| encoder(&spec.respond, &Default::default(), 0))
-            .and_then(|plan| validate(&plan, &spec.respond).map(|()| matches!(plan, Plan::Reply { .. })))
-            .map_err(|e| format!("invalid respond for '{kind}': {e}"))?;
+            .check_fields(&kind, &spec.reply)
+            .and_then(|()| encoder(&spec.reply, &Default::default(), 0))
+            .and_then(|plan| validate(&plan, &spec.reply).map(|()| matches!(plan, Plan::Reply { .. })))
+            .map_err(|e| format!("invalid reply for '{kind}': {e}"))?;
         let matchers = compile_matchers(spec.matchers)?;
         let then = spec.then.into_iter().map(Webhook::try_from).collect::<Result<_, _>>()?;
         let path_regex = spec.path_is_regex.then(|| whole_regex(&spec.path)).transpose()?;
@@ -179,7 +179,7 @@ impl Stub {
             body_contains: spec.body_contains,
             priority: spec.priority,
             matchers,
-            respond: spec.respond,
+            reply: spec.reply,
             once: spec.once,
             then,
             record_response: spec.record_response,

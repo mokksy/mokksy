@@ -49,7 +49,7 @@ def test_send(mokksy: MokksyClient) -> None:
     mokksy.register({
         "method": "POST",
         "path": "/payments",
-        "respond": {"kind": "raw", "status": 202, "body": {"id": "pay_1", "status": "pending"}},
+        "reply": {"kind": "raw", "status": 202, "body": {"id": "pay_1", "status": "pending"}},
         "then": [{
             "action": "webhook",
             "url": f"{app_url}/payment-hook",  # an endpoint of your application

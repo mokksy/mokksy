@@ -66,7 +66,7 @@ def test_stream_and_moderation_defaults(fake_registry: FakeAdmin) -> None:
     StreamStub(fake_registry, "/s").framing(Framing.RAW).reply_live()
     ModerationStub(fake_registry, "/v1/moderations").reply_flagged(False)
     ModerationStub(fake_registry, "/v1/moderations").reply_flagged(True)
-    assert [s["respond"] for s in payloads(fake_registry)] == [
+    assert [s["reply"] for s in payloads(fake_registry)] == [
         {"kind": "stream", "steps": []},
         {"kind": "live"},
         {"kind": "live", "framing": "raw"},
@@ -146,7 +146,7 @@ def test_common_chat_api(kind: str, fake_registry: FakeAdmin) -> None:
     chat.reply_text("Checking")
     chat.reply_stream(["Checking"])
 
-    replies = [s["respond"] for s in payloads(fake_registry)]
+    replies = [s["reply"] for s in payloads(fake_registry)]
     assert [(r["kind"], r.get("text"), r.get("chunks")) for r in replies] == [
         (kind, None, None),
         (kind, "Checking", None),

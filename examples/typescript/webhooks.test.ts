@@ -29,7 +29,7 @@ async function shipOrderWithRetry(webhookUrl: string): Promise<void> {
 test("receive", async () => {
   // [CLIENT-80]
 // snips-start: ts_receive
-await mokksy.register({ method: "POST", path: "/hooks/orders", respond: { kind: "raw", status: 204 } });
+await mokksy.register({ method: "POST", path: "/hooks/orders", reply: { kind: "raw", status: 204 } });
 
 await shipOrder(`${mokksy.baseUrl}/hooks/orders`); // your code
 
@@ -44,8 +44,8 @@ test("retry", async () => {
   // [CLIENT-80, CLIENT-81, SRV-61]
 // snips-start: ts_retry
 const hook = { method: "POST", path: "/hooks/orders" };
-await mokksy.register({ ...hook, once: true, respond: { kind: "raw", status: 503 } });
-const accepted = await mokksy.register({ ...hook, respond: { kind: "raw", status: 204 } });
+await mokksy.register({ ...hook, once: true, reply: { kind: "raw", status: 503 } });
+const accepted = await mokksy.register({ ...hook, reply: { kind: "raw", status: 204 } });
 
 await shipOrderWithRetry(`${mokksy.baseUrl}/hooks/orders`); // your code
 
@@ -56,13 +56,13 @@ await mokksy.verifyEvents(EventQuery.request("/hooks/orders"), { times: 2 });
 
 test("send", async () => {
   // [SRV-163, SRV-164, SRV-169]
-await mokksy.register({ method: "POST", path: "/app/payment-hook", respond: { kind: "raw", status: 204 } });
+await mokksy.register({ method: "POST", path: "/app/payment-hook", reply: { kind: "raw", status: 204 } });
 const appUrl = `${mokksy.baseUrl}/app`;
 // snips-start: ts_send
 await mokksy.register({
   method: "POST",
   path: "/payments",
-  respond: { kind: "raw", status: 202, body: { id: "pay_1", status: "pending" } },
+  reply: { kind: "raw", status: 202, body: { id: "pay_1", status: "pending" } },
   then: [{
     action: "webhook",
     url: `${appUrl}/payment-hook`, // an endpoint of your application

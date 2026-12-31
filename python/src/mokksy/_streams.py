@@ -43,7 +43,7 @@ class StreamScript:
 
     def chunk(self, data: JsonValue, *, delay: float = 0, event: str | None = None) -> Self:
         """Sends `data` (an SSE `data:` line, an NDJSON line or raw bytes, depending on the framing)."""
-        return self._step({"action": "chunk", "data": data}, delay, event)
+        return self._step({"action": "send", "data": data}, delay, event)
 
     def error(self, message: str, *, delay: float = 0) -> Self:
         """Sends an error frame (SSE `event: error`) and keeps streaming."""
@@ -55,7 +55,7 @@ class StreamScript:
 
     def chunk_bytes(self, data: bytes, *, delay: float = 0) -> Self:
         """Sends `data` as it is; a binary frame on a WebSocket."""
-        return self._step({"action": "chunk", "dataBase64": b64encode(data).decode("ascii")}, delay)
+        return self._step({"action": "send", "dataBase64": b64encode(data).decode("ascii")}, delay)
 
     def close(self, code: int | None = None, reason: str | None = None, *, delay: float = 0) -> Self:
         """Closes a WebSocket, with an optional code and reason; later steps are never sent. HTTP streams reject it."""
@@ -87,7 +87,7 @@ class StreamAdmin(StubAdmin, Protocol):
     def stream_command(
         self, id: str, action: str, data: JsonValue | Absent = NO_DATA, event: str | None = None
     ) -> None:
-        """Sends a command (`chunk`, `error`, `close`, `abort`) to the live stream `id`."""
+        """Sends a command (`send`, `error`, `close`, `abort`) to the live stream `id`."""
         raise NotImplementedError
 
 
@@ -104,7 +104,7 @@ class LiveStream:
 
     def chunk(self, data: JsonValue, *, event: str | None = None) -> Self:
         """Sends a frame; a string is sent as is, anything else as compact JSON."""
-        self._admin.stream_command(self._id, "chunk", data, event)
+        self._admin.stream_command(self._id, "send", data, event)
         return self
 
     def error(self, message: str) -> Self:

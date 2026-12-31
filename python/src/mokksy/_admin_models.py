@@ -38,12 +38,12 @@ class StubInfo:
 @dataclass(frozen=True, kw_only=True)
 class FieldInfo:
     """
-    A field that a kind reads from `respond`.
+    A field that a kind reads from `reply`.
     """
 
     name: str
     """
-    Field name in `respond`.
+    Field name in `reply`.
     """
     type: str
     """
@@ -82,11 +82,11 @@ class StreamInfo:
 
 class Action(StrEnum):
     """
-    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`. A WebSocket takes only `chunk` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
+    `send` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`. A WebSocket takes only `send` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
 
     """
 
-    chunk = 'chunk'
+    send = 'send'
     error = 'error'
     close = 'close'
     abort = 'abort'
@@ -101,7 +101,7 @@ class StreamCommand:
 
     action: Action
     """
-    `chunk` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`. A WebSocket takes only `chunk` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
+    `send` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`. A WebSocket takes only `send` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
 
     """
     data: Any | None = None
@@ -167,7 +167,7 @@ class Webhook:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Matcher:
+class Match:
     """
     `path` selects the target. Empty or starting with `/`: the parsed body, as a JSON pointer extended with `*` (any array element), `[key=value]` (array elements whose `key` equals `value`), `**` (the value and all its descendants) and `{a,b}` (the object keys `a` and `b`). `header:<name>` (name case-insensitive), `query:<name>` (every value of the parameter), `cookie:<name>`, `path` and `method`: the matching part of the request, as strings; an absent header, parameter or cookie has no values. `text`: the exact raw body, whose `matches` runs on bytes. Equality comparisons on `method` ignore ASCII case. At least one of `equals`, `equalsOrMissing`, `contains`, `matches` or `near` is required; `equalsOrMissing` cannot be combined with another of them.
 
@@ -204,7 +204,7 @@ class Matcher:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Respond:
+class Reply:
     """
     `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200). `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its `steps` in reply. `GET /__mokksy/kinds` lists every kind and its fields.
 
@@ -327,7 +327,7 @@ class EventQuery:
     """
     Return only the oldest this many; 0 returns none, leaving the count.
     """
-    match: list[Matcher] | None = None
+    match: list[Match] | None = None
     """
     Body and request matchers that the request of the event must all meet.
     """
@@ -556,12 +556,12 @@ class ConnectionEvent(EventBase):
 @dataclass(frozen=True, kw_only=True)
 class KindInfo:
     """
-    A `respond.kind` this server accepts.
+    A `reply.kind` this server accepts.
     """
 
     kind: str
     """
-    The value to put in `respond.kind`.
+    The value to put in `reply.kind`.
     """
     fields: list[FieldInfo]
     """
@@ -584,7 +584,7 @@ class Stub:
     """
     Request path without the scope prefix; exact unless `pathIsRegex` is true.
     """
-    respond: Respond
+    reply: Reply
     id: str | None = None
     """
     A nonempty ID, unique among registered stubs and stubs matched since the journal was last cleared.
@@ -629,7 +629,7 @@ class Stub:
     """
     Breaks ties between equally specific stubs; higher wins.
     """
-    match: list[Matcher] | None = None
+    match: list[Match] | None = None
     """
     Body matchers; all must hold.
     """

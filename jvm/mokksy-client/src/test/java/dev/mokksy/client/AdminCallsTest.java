@@ -40,7 +40,7 @@ class AdminCallsTest {
     // [CLIENT-42, CLIENT-35]
     // own server: reset covers every client of it
     try (var server = MokksyServer.start()) {
-      server.register("{\"path\":\"/ping\",\"respond\":{\"kind\":\"raw\",\"body\":\"hi\"}}");
+      server.register("{\"path\":\"/ping\",\"reply\":{\"kind\":\"raw\",\"body\":\"hi\"}}");
       assertThat(send(server.baseUrl(), "/ping").body()).isEqualTo("hi");
       assertThat(server.requests()).isNotEmpty();
 
@@ -96,7 +96,7 @@ class AdminCallsTest {
       assertThatThrownBy(client::verifyNoUnexpectedRequests)
           .isInstanceOf(AssertionError.class)
           .hasMessageContaining("3 unmatched requests were dropped");
-      var stub = client.register("{\"path\":\"/p\",\"respond\":{\"kind\":\"raw\"}}");
+      var stub = client.register("{\"path\":\"/p\",\"reply\":{\"kind\":\"raw\"}}");
       assertThatThrownBy(() -> stub.verify(1))
           .isInstanceOf(AssertionError.class)
           .hasMessageContaining("3 unmatched requests were dropped");

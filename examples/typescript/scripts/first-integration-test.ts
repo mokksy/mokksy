@@ -24,7 +24,7 @@ const stub = await mokksy.register({
     { path: "/customerId", equals: 123 },
     { path: "/amount", equals: 2500 },
   ],
-  respond: { kind: "raw", status: 202, body: { decision: "review" } },
+  reply: { kind: "raw", status: 202, body: { decision: "review" } },
 });
 
 const response = await riskClient(mokksy.baseUrl).check(123, 2500);

@@ -40,7 +40,7 @@ internal class EventsTest {
     suspend fun `events are filtered by path, stub, matchers and position`() {
         // [CLIENT-80]
         withMokksy { mokksy, post ->
-            val stub = mokksy.register("""{"path":"$pay","respond":{"kind":"raw"}}""")
+            val stub = mokksy.register("""{"path":"$pay","reply":{"kind":"raw"}}""")
             post(pay, """{"amount":10,"note":"first order"}""")
             post(pay, """{"amount":20}""")
             post(ship, "{}")
@@ -129,7 +129,7 @@ internal class EventsTest {
         withMokksy { mokksy, post ->
             val hook = mokksy.baseUrl() + ship
             mokksy.register(
-                """{"path":"$pay","respond":{"kind":"raw"},"then":[{"action":"webhook","url":"$hook"}]}""",
+                """{"path":"$pay","reply":{"kind":"raw"},"then":[{"action":"webhook","url":"$hook"}]}""",
             )
             post(pay, "{}")
 
@@ -385,7 +385,7 @@ internal class EventsTest {
     suspend fun `awaitRequests waits for the stub to serve`() {
         // [CLIENT-82]
         withMokksy { mokksy, post ->
-            val stub = mokksy.register("""{"path":"$pay","respond":{"kind":"raw"}}""")
+            val stub = mokksy.register("""{"path":"$pay","reply":{"kind":"raw"}}""")
             coroutineScope {
                 launch {
                     delay(100.milliseconds)

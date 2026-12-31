@@ -212,7 +212,7 @@ public abstract class Stub<S : Stub<S>> internal constructor(
                     recordResponse?.let { put("recordResponse", it) }
                 }
                 if (priority != 0) put("priority", priority)
-                putJsonObject("respond") {
+                putJsonObject("reply") {
                     put("kind", kind)
                     if (initialDelay.inWholeMilliseconds != 0L) put("delayMs", initialDelay.inWholeMilliseconds)
                     fields()

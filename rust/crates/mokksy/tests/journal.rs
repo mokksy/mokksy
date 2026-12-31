@@ -80,10 +80,10 @@ async fn body_matchers_read_the_exact_bytes() {
     let url = serve(mokksy::app()).await;
     let http = reqwest::Client::new();
     for stub in [
-        json!({"path": "/contains", "bodyContains": ["IHDR"], "respond": {"kind": "raw", "body": "contains"}}),
+        json!({"path": "/contains", "bodyContains": ["IHDR"], "reply": {"kind": "raw", "body": "contains"}}),
         json!({"path": "/regex", "match": [{"path": "text", "matches": "(?s-u)\\x89PNG.*"}],
-               "respond": {"kind": "raw", "body": "regex"}}),
-        json!({"path": "/lossy", "bodyContains": ["\u{fffd}"], "respond": {"kind": "raw", "body": "lossy"}}),
+               "reply": {"kind": "raw", "body": "regex"}}),
+        json!({"path": "/lossy", "bodyContains": ["\u{fffd}"], "reply": {"kind": "raw", "body": "lossy"}}),
     ] {
         assert_eq!(http.post(format!("{url}/__mokksy/stubs")).json(&stub).send().await.unwrap().status(), 201);
     }
@@ -105,7 +105,7 @@ async fn counts_stay_exact_and_dropped_unmatched_requests_are_reported() {
     let app = mokksy::app_with_journal_limits(registry, mokksy::DEFAULT_MAX_BODY_BYTES, limits).unwrap();
     let url = serve(app).await;
     let http = reqwest::Client::new();
-    let stub = json!({"id": "s", "path": "/hit", "respond": {"kind": "raw"}});
+    let stub = json!({"id": "s", "path": "/hit", "reply": {"kind": "raw"}});
     http.post(format!("{url}/__mokksy/stubs")).json(&stub).send().await.unwrap().error_for_status().unwrap();
 
     let unmatched = || http.get(format!("{url}/__mokksy/unmatched")).send();

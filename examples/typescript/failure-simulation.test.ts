@@ -12,7 +12,7 @@ test("delays", async () => {
 await mokksy.register({
   method: "GET",
   path: "/slow",
-  respond: { kind: "raw", delayMs: 2_000, body: "eventually-ok" },
+  reply: { kind: "raw", delayMs: 2_000, body: "eventually-ok" },
 });
 // snips-end: ts_delay
   await assert.rejects(fetch(`${mokksy.baseUrl}/slow`, { signal: AbortSignal.timeout(200) }));
@@ -21,9 +21,9 @@ await mokksy.register({
 await mokksy.register({
   method: "GET",
   path: "/slow-stream",
-  respond: {
+  reply: {
     kind: "stream", framing: "raw",
-    steps: [{ action: "chunk", data: "first\n" }, { action: "chunk", data: "second\n", delayMs: 500 }],
+    steps: [{ action: "send", data: "first\n" }, { action: "send", data: "second\n", delayMs: 500 }],
   },
 });
 // snips-end: ts_chunks
@@ -36,7 +36,7 @@ test("hang", async () => {
 await mokksy.register({
   method: "GET",
   path: "/never-finishes",
-  respond: { kind: "live", framing: "sse" },
+  reply: { kind: "live", framing: "sse" },
 });
 // snips-end: ts_hang
   const response = await fetch(`${mokksy.baseUrl}/never-finishes`, { signal: AbortSignal.timeout(500) });
@@ -49,7 +49,7 @@ test("rate limit", async () => {
 await mokksy.register({
   method: "POST",
   path: "/payments",
-  respond: {
+  reply: {
     kind: "raw", status: 429,
     headers: { "Retry-After": "30" },
     body: { error: "rate_limited" },
@@ -67,10 +67,10 @@ test("malformed SSE", async () => {
 await mokksy.register({
   method: "GET",
   path: "/malformed-sse",
-  respond: {
+  reply: {
     kind: "stream", framing: "raw",
     contentType: "text/event-stream",
-    steps: [{ action: "chunk", data: "data: {invalid json}\n\n" }],
+    steps: [{ action: "send", data: "data: {invalid json}\n\n" }],
   },
 });
 // snips-end: ts_malformed
@@ -102,9 +102,9 @@ test("partial failure", async () => {
 await mokksy.register({
   method: "GET",
   path: "/partial-stream",
-  respond: {
+  reply: {
     kind: "stream", framing: "raw",
-    steps: [{ action: "chunk", data: "first\n" }, { action: "abort", delayMs: 50 }],
+    steps: [{ action: "send", data: "first\n" }, { action: "abort", delayMs: 50 }],
   },
 });
 // snips-end: ts_partial

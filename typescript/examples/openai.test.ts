@@ -160,7 +160,7 @@ test("rejects invalid embedding vectors at registration", async (mokksy) => {
   await assert.rejects(mokksy.openaiEmbeddings().model(model).replyEmbeddings([1e100]), /finite f32/);
   await assert.rejects(mokksy.register({
     method: "POST", path: "/v1/embeddings",
-    respond: { kind: "openai.embeddings", embeddings: [1] },
+    reply: { kind: "openai.embeddings", embeddings: [1] },
   }), /finite f32/);
 });
 

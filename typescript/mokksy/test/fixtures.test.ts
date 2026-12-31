@@ -96,7 +96,7 @@ for (const [kind, build] of Object.entries(chatBuilders)) {
     await chat().replyStream(["Checking"]);
 
     const toolCalls = [{ name: "weather", arguments: { city: "Tallinn" }, id: "call-1" }, { name: "time", arguments: {} }];
-    const replies = registered.map((s) => (s as { respond: Record<string, unknown> }).respond);
+    const replies = registered.map((s) => (s as { reply: Record<string, unknown> }).reply);
     assert.deepEqual(replies.map(({ kind, text, chunks }) => ({ kind, text, chunks })), [
       { kind, text: undefined, chunks: undefined },
       { kind, text: "Checking", chunks: undefined },
@@ -139,7 +139,7 @@ test("invalid and zero delays retain their meaning", async () => {
   assert.throws(() => stub.delay(NaN), RangeError);
   assert.throws(() => stub.delayBetweenChunks(Infinity), RangeError);
   await stub.delay(-1).delayBetweenChunks(-2).replyText("Hello");
-  assert.deepEqual((registered[0] as { respond: object }).respond, { kind: "openai.chat", delayMs: -1, chunkDelayMs: -2, text: "Hello" });
+  assert.deepEqual((registered[0] as { reply: object }).reply, { kind: "openai.chat", delayMs: -1, chunkDelayMs: -2, text: "Hello" });
 });
 
 
@@ -148,7 +148,7 @@ test("moderation omits the false default", async () => {
   const { registered, registry } = fakeRegistry();
   await new ModerationStub(registry, "/v1/moderations").replyFlagged(false);
   await new ModerationStub(registry, "/v1/moderations").replyFlagged(true);
-  assert.deepEqual(registered.map((s) => (s as { respond: object }).respond), [
+  assert.deepEqual(registered.map((s) => (s as { reply: object }).reply), [
     { kind: "openai.moderation", categories: [] },
     { kind: "openai.moderation", categories: [], flagged: true },
   ]);
@@ -161,9 +161,9 @@ test("stream builders register scripted and live payloads", async () => {
   await new StreamStub(registry, "/script").framing("ndjson").replyScript(script);
   await new StreamStub(registry, "/live").replyLive();
   assert.deepEqual(registered, [
-    { method: "POST", path: "/script", respond: { kind: "stream", framing: "ndjson", steps: [
-      { action: "chunk", data: "hello" }, { action: "chunk", data: { n: 1 }, delayMs: 12, event: "update" }, { action: "error", data: "boom", delayMs: 3 }, { action: "abort", delayMs: 4 },
+    { method: "POST", path: "/script", reply: { kind: "stream", framing: "ndjson", steps: [
+      { action: "send", data: "hello" }, { action: "send", data: { n: 1 }, delayMs: 12, event: "update" }, { action: "error", data: "boom", delayMs: 3 }, { action: "abort", delayMs: 4 },
     ] } },
-    { method: "POST", path: "/live", respond: { kind: "live" } },
+    { method: "POST", path: "/live", reply: { kind: "live" } },
   ]);
 });

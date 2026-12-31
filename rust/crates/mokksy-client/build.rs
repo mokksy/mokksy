@@ -22,9 +22,9 @@ fn main() {
         ("#[serde(default)]\n        pub once:", 1, format!("#[serde(default, {skip})]\n        pub once:")),
         ("#[serde(default)]\n        pub priority:", 1, format!("#[serde(default, {skip})]\n        pub priority:")),
         (
-            "#[serde(default = \"defaults::matcher_epsilon\")]\n        pub epsilon:",
+            "#[serde(default = \"defaults::match_epsilon\")]\n        pub epsilon:",
             1,
-            "#[serde(default = \"defaults::matcher_epsilon\", skip_serializing_if = \"crate::is_default_epsilon\")]\n        pub epsilon:".to_string(),
+            "#[serde(default = \"defaults::match_epsilon\", skip_serializing_if = \"crate::is_default_epsilon\")]\n        pub epsilon:".to_string(),
         ),
     ] {
         let n = code.matches(pattern).count();

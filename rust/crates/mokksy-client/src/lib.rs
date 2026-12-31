@@ -24,7 +24,7 @@ mod tests {
             if let Some(epsilon) = input {
                 json["epsilon"] = epsilon.into();
             }
-            let matcher: crate::types::Matcher = serde_json::from_value(json).unwrap();
+            let matcher: crate::types::Match = serde_json::from_value(json).unwrap();
             let value = serde_json::to_value(matcher).unwrap();
             assert_eq!(value.get("epsilon").and_then(serde_json::Value::as_f64), expected);
         }

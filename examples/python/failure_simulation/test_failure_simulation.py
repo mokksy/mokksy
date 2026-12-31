@@ -22,7 +22,7 @@ def test_delayed_chunks(mokksy: MokksyClient) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/slow-stream",
-        "respond": {"kind": "stream", "framing": "raw", "steps": [{"action": "chunk", "data": "first\n"}, {"action": "chunk", "data": "second\n", "delayMs": 500}]},
+        "reply": {"kind": "stream", "framing": "raw", "steps": [{"action": "send", "data": "first\n"}, {"action": "send", "data": "second\n", "delayMs": 500}]},
     })
 
     assert httpx.get(f"{mokksy.base_url}/slow-stream").text == "first\nsecond\n"
@@ -32,7 +32,7 @@ def test_delayed_chunks(mokksy: MokksyClient) -> None:
 # [SRV-76]
 # snips-start: failure_simulation_hang
 def test_hanging_stream(mokksy: MokksyClient) -> None:
-    mokksy.register({"method": "GET", "path": "/never-finishes", "respond": {"kind": "live", "framing": "sse"}})
+    mokksy.register({"method": "GET", "path": "/never-finishes", "reply": {"kind": "live", "framing": "sse"}})
 
     with pytest.raises(httpx.ReadTimeout):
         httpx.get(f"{mokksy.base_url}/never-finishes", timeout=0.5)
@@ -57,11 +57,11 @@ def test_malformed_sse(mokksy: MokksyClient) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/malformed-sse",
-        "respond": {
+        "reply": {
             "kind": "stream",
             "framing": "raw",
             "contentType": "text/event-stream",
-            "steps": [{"action": "chunk", "data": "data: {invalid json}\n\n"}],
+            "steps": [{"action": "send", "data": "data: {invalid json}\n\n"}],
         },
     })
 
@@ -75,7 +75,7 @@ def test_partial_failure(mokksy: MokksyClient) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/partial-stream",
-        "respond": {"kind": "stream", "framing": "raw", "steps": [{"action": "chunk", "data": "first\n"}, {"action": "abort", "delayMs": 50}]},
+        "reply": {"kind": "stream", "framing": "raw", "steps": [{"action": "send", "data": "first\n"}, {"action": "abort", "delayMs": 50}]},
     })
 
     with pytest.raises(httpx.RemoteProtocolError):

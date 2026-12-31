@@ -55,7 +55,7 @@ internal class ClientConfigurationTest {
         // [CLIENT-41]
         // the check covers every stub, so it cannot use the shared server
         MokksyServer.start().use { server ->
-            server.register("""{"path":"/ping","respond":{"kind":"raw"}}""")
+            server.register("""{"path":"/ping","reply":{"kind":"raw"}}""")
             shouldThrow<AssertionError> { server.verifyNoUnmatchedStubs() }.message shouldContain "/ping"
 
             HttpClient().use { it.post("${server.baseUrl()}/ping") }
