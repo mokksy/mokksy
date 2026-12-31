@@ -99,6 +99,7 @@ Python uses snake_case names.
 - **CLIENT-116** MUST — Run one scenario in every client with the official OpenAI SDK, retries disabled: a `once` 429 reply ("Slow down", `retryAfter` 1 s) and a reply "Snowy", both for model `gpt-4o` and a user message containing "Tallinn", so the first call raises 429 and the second returns "Snowy"; a request for `gpt-4o` whose user message contains "weather" (and not "Tallinn") gets the tool call `get_weather {"city":"Tallinn"}`; `verify(1)` on the "Snowy" stub passes.
 - **CLIENT-121** MUST — List in `CHANGELOG.md` each breaking change of this API and of the wire names, with its replacement. (manual)
 - **CLIENT-122** MUST — Write `Match` factories qualified (`Match.contains`) in docs and examples, never imported statically or by name. (manual)
+- **CLIENT-123** MUST — A single-valued matcher shortcut replaces the condition an earlier shortcut added on the same body pointer, in its place, so the last value wins. This covers `model`, `temperature`, `topP`, `maxOutputTokens`, `seed`, `topK`, `userId`, `taskType`, `outputDimensionality`, `method`, `toolName`, `promptName` and `resourceUri`. In Kotlin, assigning the property replaces it and `null` removes it. `body(pointer, ..)`, the `*Contains` matchers and `toolResult` always add a condition, and a shortcut never removes one of them.
 
 ## Former requirement IDs
 

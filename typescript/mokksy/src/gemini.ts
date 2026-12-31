@@ -82,7 +82,7 @@ export class GeminiStub extends ChatStub<GeminiReply, GeminiTextOptions, GeminiS
     return this.fail(status, error, route(this.path, this.modelName, "(generateContent|streamGenerateContent)"));
   }
 
-  protected override generate(stream: boolean, reply: object): Promise<RegisteredStub> {
+  protected override async generate(stream: boolean, reply: object): Promise<RegisteredStub> {
     const { toolCall, part, safetyRating, ...fields } = reply as Partial<GeminiContent> & GeminiOptions;
     for (const [name, count] of Object.entries(fields.usage ?? {})) requireCount(count, name);
     return this.answer(stream ? "gemini.generate.stream" : "gemini.generate", defined({

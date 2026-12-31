@@ -793,7 +793,7 @@ test("closing a client connected to a remote server leaves it running", async ()
 });
 
 test("agentCard serves the card on the well-known path under the prefix", async () => {
-  // [CLIENT-25]
+  // [CLIENT-25, CLIENT-124]
   const prefix = `/agent-${crypto.randomUUID()}`;
   await mokksy.agentCard({ name: "Joker" }, prefix);
   const res = await fetch(`${mokksy.baseUrl}${prefix}/.well-known/agent-card.json`);

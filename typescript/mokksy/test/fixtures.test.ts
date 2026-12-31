@@ -282,7 +282,7 @@ test("what a subclass sets through copy stays with the copy", async () => {
 });
 
 test("single-valued shortcuts replace the earlier one; contains and body() add", async () => {
-  // [CLIENT-68, CLIENT-93]
+  // [CLIENT-68, CLIENT-93, CLIENT-123]
   const { registered, client } = fakeClient();
   await client.openai.chat().body("/model", "raw").model("a").temperature(0.1).topP(0.2).maxOutputTokens(1).seed(1)
     .userMessageContains("x").model("b").temperature(0.3).topP(0.4).maxOutputTokens(2).seed(2).userMessageContains("y")
@@ -294,11 +294,13 @@ test("single-valued shortcuts replace the earlier one; contains and body() add",
   await client.mcp().method("a").toolName("t").resourceUri("r").method("b").promptName("p").resourceUri("s")
     .replyResult(1);
   await client.a2a().method("a").method("b").replyResult(1);
+  await client.ollama.chat().body("/model", "raw").model("a").temperature(0.1).model("b").temperature(0.2).replyText("ok");
+  await client.openai.embeddings().model("a").inputContains("x").model("b").inputContains("y").replyEmbeddings([1]);
 
   const values = registered.map((s) => s.match.filter((m: any) => m.path !== "/stream")
     .map((m: any) => m.equals ?? m.near ?? m.contains));
   assert.deepEqual(values,
-    [["raw", "b", 0.3, 0.4, 2, 2, "x", "y"], [2, "u2"], [2, 2], ["B", 2], ["b", "p", "s"], ["b"]]);
+    [["raw", "b", 0.3, 0.4, 2, 2, "x", "y"], [2, "u2"], [2, 2], ["B", 2], ["b", "p", "s"], ["b"], ["raw", "b", 0.2], ["b", "x", "y"]]);
   assert.equal(registered[1].match[1].path, "/metadata/user_id");
 });
 
@@ -330,18 +332,22 @@ test("reply data JSON cannot hold and out-of-range numbers fail before any reque
     async () => client.mcp().replyRpcError(1.5, "m"),
     async () => client.a2a().replyRpcError(1.5, "m"),
     async () => client.a2a().replyEventsThenError([], 1.5, "m"),
-    () => client.gemini.generateContent().replyText("x", { usage: { promptTokenCount: -1 } }),
-    () => client.gemini.generateContent().replyStream(["x"], { usage: { totalTokenCount: 1.5 } }),
   ];
   for (const [i, call] of bad.entries()) await assert.rejects(async () => call(), RangeError, `case ${i}`);
+  // not wrapped: the call itself must reject rather than throw
+  await assert.rejects(client.gemini.generateContent().replyText("x", { usage: { promptTokenCount: -1 } }), RangeError);
+  await assert.rejects(client.gemini.generateContent().replyStream(["x"], { usage: { totalTokenCount: 1.5 } }), RangeError);
   assert.equal(registered.length, 0);
 });
 
 test("the agent card is a native object, with an optional delay", async () => {
-  // [CLIENT-25, CLIENT-102]
+  // [CLIENT-25, CLIENT-102, CLIENT-124]
   const { registered, client } = fakeClient();
   await client.agentCard({ name: "a" }, "/p", { delayMs: 5 });
-  await assert.rejects(async () => client.agentCard('{"name":"a"}' as unknown as object), /native/);
+  const notObjects: unknown[] = ['{"name":"a"}', [], 5, null, undefined, new Date(), new Map([["name", "a"]]),
+    { toJSON: () => "a" }];
+  for (const card of notObjects) await assert.rejects(client.agentCard(card as object), TypeError);
+  for (const card of [{ x: NaN }, { x: [Infinity] }]) await assert.rejects(client.agentCard(card), RangeError);
   assert.deepEqual(registered, [{ method: "GET", path: "/p/.well-known/agent-card.json",
     reply: { kind: "raw", delayMs: 5, body: '{"name":"a"}' } }]);
 });

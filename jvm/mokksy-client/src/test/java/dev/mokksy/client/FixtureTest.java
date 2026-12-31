@@ -507,7 +507,7 @@ class FixtureTest {
 
   @Test
   void singleValuedShortcutsReplaceTheEarlierOne() throws Exception {
-    // [CLIENT-68, CLIENT-93]
+    // [CLIENT-68, CLIENT-93, CLIENT-123]
     var sent = sent(m -> {
       m.openai().chat().body("/model", "raw").model("a").temperature(0.1).topP(0.2).maxOutputTokens(1).seed(1)
           .userMessageContains("x").model("b").temperature(0.3).topP(0.4).maxOutputTokens(2).seed(2)
@@ -533,12 +533,19 @@ class FixtureTest {
 
   @Test
   void agentCardTakesANativeValue() throws Exception {
-    // [CLIENT-25, CLIENT-97]
+    // [CLIENT-25, CLIENT-97, CLIENT-124]
     assertPayload("{\"method\":\"GET\",\"path\":\"/.well-known/agent-card.json\",\"reply\":{\"kind\":\"raw\",\"body\":\"{\\\"name\\\":\\\"a\\\"}\"}}",
         m -> m.agentCard(Map.of("name", "a")));
-    for (Object card : new Object[] {"{\"name\":\"a\"}", List.of(), Map.of("x", Double.NaN)}) {
+    for (Object card : new Object[] {"{\"name\":\"a\"}", List.of(), Map.of("x", Double.NaN), Map.of("x", Double.NEGATIVE_INFINITY), 5,
+        com.google.gson.JsonParser.parseString("[1]"), nanObject()}) {
       assertThatThrownBy(() -> sent(m -> m.agentCard(card))).isInstanceOf(IllegalArgumentException.class);
     }
+  }
+
+  private static com.google.gson.JsonObject nanObject() {
+    var object = new com.google.gson.JsonObject();
+    object.addProperty("x", Double.NaN);
+    return object;
   }
 
   @Test

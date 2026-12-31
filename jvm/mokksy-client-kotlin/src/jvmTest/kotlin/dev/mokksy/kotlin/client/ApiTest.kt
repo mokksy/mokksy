@@ -144,7 +144,7 @@ internal class ApiTest {
 
     @Test
     suspend fun `a narrowing block reads what the prefix set`() {
-        // [KT-34, KT-84]
+        // [KT-34, KT-84, CLIENT-123]
         mokksy.withScope { scope ->
             var read = emptyList<Any?>()
             val chat =
@@ -163,15 +163,13 @@ internal class ApiTest {
             val tool = scope.mcp { toolName = "echo" }
             tool { read = listOf(toolName, promptName) }.replyToolText("x")
             read shouldBe listOf("echo", null)
-            shouldThrow<IllegalArgumentException> { tool { promptName = "p" } }
             tool {
-                promptName = null
-                read = listOf(toolName)
-                toolName = null
                 promptName = "p"
-                read = read + toolName + promptName
+                read = listOf(toolName, promptName)
+                toolName = null // removes only its own, so promptName stays
+                read = read + promptName
             }.replyToolText("x")
-            read shouldBe listOf("echo", null, "p")
+            read shouldBe listOf(null, "p", "p")
         }
     }
 

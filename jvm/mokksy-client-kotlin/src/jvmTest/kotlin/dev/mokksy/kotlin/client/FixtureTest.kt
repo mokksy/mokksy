@@ -5,6 +5,8 @@ import io.kotest.assertions.json.shouldEqualJson
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
 import java.nio.file.Files
@@ -360,7 +362,7 @@ internal class FixtureTest {
 
     @Test
     suspend fun `agent card takes a native value, with or without a prefix`() {
-        // [CLIENT-25, CLIENT-97]
+        // [CLIENT-25, CLIENT-97, CLIENT-124]
         val card = mapOf("name" to "a")
         val expected =
             """
@@ -369,7 +371,8 @@ internal class FixtureTest {
             """
         assertPayload(expected) { it.agentCard(card) }
         assertPayload(expected) { it.agentCard("", card) }
-        listOf<Any>("""{"name":"a"}""", listOf(1), mapOf("x" to Double.NaN)).forEach { bad ->
+        listOf<Any>("""{"name":"a"}""", listOf(1), mapOf("x" to Double.NaN), mapOf("x" to Double.POSITIVE_INFINITY), 5,
+            JsonObject(mapOf("x" to JsonPrimitive(Double.NaN)))).forEach { bad ->
             shouldThrow<IllegalArgumentException> { sent { it.agentCard(bad) } }
         }
     }
@@ -418,6 +421,40 @@ internal class FixtureTest {
             Mokksy.connect("http://127.0.0.1:${http.address.port}").use { call(it) }
         } finally {
             http.stop(0)
+        }
+    }
+
+    @Test
+    suspend fun `shortcuts replace their own condition and leave body conditions`() {
+        // [CLIENT-123]
+        assertPayload(
+            """
+            {"method":"POST","path":"/mcp",
+             "match":[{"path":"/params/name","equals":"raw"},{"path":"/params/name","equals":"p"}],
+             "reply":{"kind":"mcp.result","result":1}}
+            """,
+        ) {
+            it
+                .mcp {
+                    body("/params/name", "raw")
+                    toolName = "t"
+                    promptName = "p"
+                    toolName = null
+                }.replyResult(1)
+        }
+        assertPayload(
+            """
+            {"method":"POST","path":"/v1/embeddings",
+             "match":[{"path":"/model","equals":"raw"},{"path":"/model","equals":"b"}],
+             "reply":{"kind":"openai.embeddings","embeddings":[[0.5]]}}
+            """,
+        ) {
+            it.openai
+                .embeddings {
+                    body("/model", "raw")
+                    model = "a"
+                    model = "b"
+                }.replyEmbeddings(floatArrayOf(0.5f))
         }
     }
 
