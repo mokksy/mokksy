@@ -1,26 +1,39 @@
 package dev.mokksy.client;
 
-final class Json {
-  private Json() {}
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.Strictness;
+import java.time.Duration;
+import java.util.Objects;
 
-  /** One matcher object; {@code literal} is the JSON of the condition's value. */
-  static String matcher(String jsonPath, String condition, String literal) {
-    return "{\"path\":" + str(jsonPath) + ",\"" + condition + "\":" + literal + "}";
-  }
+final class Json {
+  /** Strict: rejects the numbers JSON has no form for. */
+  static final Gson GSON = new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create();
+  private Json() {}
 
   /** Quotes a string as a JSON string literal. */
   static String str(String s) {
-    var sb = new StringBuilder("\"");
-    for (char c : s.toCharArray()) {
-      switch (c) {
-        case '"' -> sb.append("\\\"");
-        case '\\' -> sb.append("\\\\");
-        default -> {
-          if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
-          else sb.append(c);
-        }
-      }
+    return GSON.toJson(Objects.requireNonNull(s));
+  }
+
+  /** The milliseconds of a duration the server can take. */
+  static long millis(Duration value, String name) {
+    Objects.requireNonNull(value, name);
+    if (value.isNegative() || value.getNano() % 1_000_000 != 0) {
+      throw new IllegalArgumentException(name + " must be a non-negative whole number of milliseconds");
     }
-    return sb.append('"').toString();
+    try {
+      return value.toMillis();
+    } catch (ArithmeticException e) {
+      throw new IllegalArgumentException(name + " is too large", e);
+    }
+  }
+
+  /** Sets {@code name} to the duration in milliseconds; a zero one is left out. */
+  static void putMillis(JsonObject object, String name, Duration value) {
+    var millis = millis(value, name);
+    if (millis == 0) object.remove(name);
+    else object.addProperty(name, millis);
   }
 }

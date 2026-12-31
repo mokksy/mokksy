@@ -27,11 +27,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class ScopeTest {
-  static MokksyServer mokksy;
+  static Mokksy mokksy;
 
   @BeforeAll
   static void start() {
-    mokksy = MokksyServer.shared();
+    mokksy = Mokksy.shared();
   }
 
   @AfterAll
@@ -39,7 +39,7 @@ class ScopeTest {
     if (mokksy != null) mokksy.close();
   }
 
-  private static String ask(MokksyServer server, String question) {
+  private static String ask(MokksyClient server, String question) {
     var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(server.baseUrl() + "/v1").maxRetries(0).build();
     var params = ChatCompletionCreateParams.builder().model("gpt-6-luna").addUserMessage(question).build();
     return client.chat().completions().create(params).choicesOrThrow().get(0).messageOrThrow().content().orElseThrow();
@@ -124,7 +124,7 @@ class ScopeTest {
       }
     });
     http.start();
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
       assertThatThrownBy(() -> client.awaitLiveStream("/events", Duration.ofMillis(200)))
           .isInstanceOf(IllegalStateException.class).hasMessageContaining("No live stream opened");
     } finally {
@@ -138,8 +138,17 @@ class ScopeTest {
   void genericStubMatchesTheRegisteredMethod(HttpStub.Method method) throws Exception {
     // [CLIENT-26, SRV-72]
     try (var scope = mokksy.scope()) {
-      var stub = scope.stub(method, "/items")
-          .reply(new HttpStub.BodyStatus(201), "created", "text/plain", Map.of("Location", "/items/42"));
+      var route = switch (method) {
+        case GET -> scope.get("/items");
+        case POST -> scope.post("/items");
+        case PUT -> scope.put("/items");
+        case PATCH -> scope.patch("/items");
+        case DELETE -> scope.delete("/items");
+        case HEAD -> scope.head("/items");
+        case OPTIONS -> scope.options("/items");
+      };
+      var stub = route
+          .reply(r -> r.status(201).body("created").header("content-type", "text/plain").header("Location", "/items/42"));
       var uri = URI.create(scope.baseUrl() + "/items");
       var http = HttpClient.newHttpClient();
       var request = HttpRequest.newBuilder(uri)
@@ -159,9 +168,9 @@ class ScopeTest {
 
   @Test
   void replyJsonSendsTheStatusBodyAndAddedHeaders() throws Exception {
-    // [JAVA-15]
+    // [JAVA-15, CLIENT-100]
     try (var scope = mokksy.scope()) {
-      scope.stub(HttpStub.Method.GET, "/items").replyHeader("Location", "/items/42").replyJson(201, "{\"id\":\"42\"}");
+      scope.get("/items").replyJson(Map.of("id", "42"), r -> r.status(201).header("Location", "/items/42"));
       var request = HttpRequest.newBuilder(URI.create(scope.baseUrl() + "/items")).build();
       var reply = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
       assertThat(reply.statusCode()).isEqualTo(201);
@@ -172,17 +181,100 @@ class ScopeTest {
   }
 
   @Test
+  void replyJsonSendsAQuotedJsonString() throws Exception {
+    // [CLIENT-100]
+    try (var scope = mokksy.scope()) {
+      scope.get("/value").replyJson("hello");
+      var request = HttpRequest.newBuilder(URI.create(scope.baseUrl() + "/value")).build();
+      var reply = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+      assertThat(reply.body()).isEqualTo("\"hello\"");
+    }
+  }
+
+  @Test
+  void verifiesMinimumAndZeroRequestCounts() throws Exception {
+    // [CLIENT-107]
+    try (var scope = mokksy.scope()) {
+      var stub = scope.get("/verify").replyText("ok");
+      stub.verifyNever();
+      assertThatThrownBy(() -> stub.verifyAtLeast(1)).isInstanceOf(AssertionError.class)
+          .hasMessageContaining("expected at least 1");
+      var request = HttpRequest.newBuilder(URI.create(scope.baseUrl() + "/verify")).build();
+      HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding());
+      stub.verifyAtLeast(1);
+      assertThatThrownBy(stub::verifyNever).isInstanceOf(AssertionError.class);
+      assertThatThrownBy(() -> stub.verifyAtLeast(-1)).isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
+  void unfinishedBuilderFailsAfterScopeReset() {
+    // [CLIENT-110, CLIENT-111]
+    var scope = mokksy.scope();
+    var stub = scope.get("/registered").replyText("ok");
+    scope.get("/abandoned");
+    assertThatThrownBy(scope::close).isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Unfinished stub builder").hasMessageContaining("ScopeTest.java");
+    assertThat(stub.remove()).isFalse();
+    scope.close(); // closing again does nothing
+  }
+
+  @Test
+  void everyUnfinishedBuilderIsNamed() {
+    // [CLIENT-111]
+    var scope = mokksy.scope();
+    scope.get("/first");
+    scope.webSocket("/ws").onOpen();
+    scope.webSocket("/ws").onMessage();
+
+    assertThatThrownBy(scope::close).satisfies(e ->
+        assertThat(e.getMessage().lines().filter(line -> line.contains("ScopeTest.java"))).hasSize(3));
+  }
+
+  @Test
+  void anEarlierFailureKeepsTheUnfinishedBuilderAsSuppressed() {
+    // [CLIENT-111]
+    assertThatThrownBy(() -> {
+      try (var scope = mokksy.scope()) {
+        scope.get("/abandoned");
+        throw new AssertionError("first");
+      }
+    }).hasMessage("first").satisfies(e ->
+        assertThat(e.getSuppressed()).singleElement().satisfies(suppressed ->
+            assertThat(suppressed).isInstanceOf(IllegalStateException.class).hasMessageContaining("ScopeTest.java")));
+  }
+
+  @Test
+  void aReplyTheServerRejectsLeavesNothingUnfinished() {
+    // [CLIENT-111]
+    var scope = mokksy.scope();
+    var script = new StreamScript().error("boom");
+    assertThatThrownBy(() -> scope.webSocket("/ws").onOpen().reply(script)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> scope.webSocket("/ws").onMessage().reply(script)).isInstanceOf(IllegalStateException.class);
+    scope.close();
+  }
+
+  @Test
+  void aReplyTheClientRejectsLeavesTheBuilderUnfinished() {
+    // [CLIENT-109, CLIENT-111]
+    var scope = mokksy.scope();
+    var chat = scope.openai().chat();
+    assertThatThrownBy(() -> chat.reply(r -> {})).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(scope::close).hasMessageContaining("Unfinished stub builder");
+  }
+
+  @Test
   void contentlessStatusesCannotBeUsedForBodyReplies() {
     // [CLIENT-26]
     for (int status : new int[]{199, 204, 205, 304, 600}) {
-      assertThatThrownBy(() -> new HttpStub.BodyStatus(status)).isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> mokksy.get("/invalid").reply(r -> r.status(status).body("invalid"))).isInstanceOf(IllegalArgumentException.class);
     }
   }
 
   @Test
   void scopeVerificationIgnoresSharedStubs() {
     // [CLIENT-41]
-    try (var local = MokksyServer.start(); var scope = local.scope()) {
+    try (var local = Mokksy.start(); var scope = local.scope()) {
       local.stream("/unused-shared-stub").replyLive();
       scope.verifyNoUnmatchedStubs();
       assertThatThrownBy(local::verifyNoUnmatchedStubs).isInstanceOf(AssertionError.class);
@@ -211,7 +303,7 @@ class ScopeTest {
           .sendAsync(request, HttpResponse.BodyHandlers.ofLines());
 
       var live = scope.awaitLiveStream("/events", Duration.ofSeconds(5));
-      live.chunk("hello");
+      live.send("hello");
       live.close();
 
       assertThat(response.get().body().toList()).containsAll(List.of("data: hello"));
@@ -219,10 +311,10 @@ class ScopeTest {
   }
 
   @Test
-  void replyErrorUsesTheGivenStatusBodyAndContentType() throws Exception {
+  void replyErrorSendsTheGivenStatusAndTextMessage() throws Exception {
     // [CLIENT-23]
     try (var scope = mokksy.scope()) {
-      scope.stream("/broken").replyError(418, "short and stout", "text/plain");
+      scope.stream("/broken").replyError(418, "short and stout");
 
       var request = HttpRequest.newBuilder(URI.create(scope.baseUrl() + "/broken"))
           .POST(HttpRequest.BodyPublishers.noBody()).build();

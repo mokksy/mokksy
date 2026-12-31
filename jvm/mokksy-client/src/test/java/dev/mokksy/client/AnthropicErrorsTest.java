@@ -1,5 +1,6 @@
 package dev.mokksy.client;
 
+import com.google.gson.JsonParser;
 import dev.langchain4j.exception.HttpException;
 import dev.langchain4j.exception.LangChain4jException;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
@@ -23,12 +24,12 @@ class AnthropicErrorsTest {
 
     public static final Duration TIMEOUT = Duration.ofSeconds(3);
 
-    private MokksyServer MOCK;
+    private MokksyClient MOCK;
     private ChatModel model;
 
     @BeforeEach
     void start() {
-        MOCK = MokksyServer.shared().scope();
+        MOCK = Mokksy.shared().scope();
         model = AnthropicChatModel.builder()
             .apiKey("dummy-key")
             .baseUrl(MOCK.baseUrl() + "/v1")
@@ -68,23 +69,10 @@ class AnthropicErrorsTest {
         final var question = "Respond with error " + httpStatusCode + ": " + type;
         final var errorMessage = "Error: " + type;
 
-        // language=json
-        final var responseBody =
-            """
-                {
-                  "type": "error",
-                  "error": {
-                    "type": "%s",
-                    "message": "%s"
-                  }
-                }
-                """
-                .formatted(type, errorMessage);
-
         MOCK.anthropic().messages()
             .systemMessageContains(type)
             .userMessageContains(question)
-            .replyError(httpStatusCode, responseBody, "application/json");
+            .replyError(httpStatusCode, errorMessage, e -> e.type(type));
 
         // when-then
         final var chatRequest = ChatRequest.builder().messages(
@@ -97,9 +85,11 @@ class AnthropicErrorsTest {
             // when
             .isThrownBy(() -> model.chat(chatRequest))
             .satisfies(ex -> {
-                assertThat(ex.getMessage())
+                assertThat(JsonParser.parseString(ex.getMessage()))
                     .as("message")
-                    .isEqualTo(responseBody);
+                    .isEqualTo(JsonParser.parseString(
+                        "{\"type\":\"error\",\"error\":{\"type\":\"%s\",\"message\":\"%s\"}}"
+                            .formatted(type, errorMessage)));
                 assertThat(ex.getCause())
                     .isInstanceOf(HttpException.class)
                     .satisfies(cause ->
@@ -117,8 +107,7 @@ class AnthropicErrorsTest {
         final var question = "Simulate timeout " + System.currentTimeMillis();
         MOCK.anthropic().messages()
             .userMessageContains(question)
-            .delay(TIMEOUT.plusMillis(200))
-            .replyText("You should never see this");
+            .replyText("You should never see this", r -> r.delay(TIMEOUT.plusMillis(200)));
 
         // when-then
         final var chatRequest = ChatRequest.builder()

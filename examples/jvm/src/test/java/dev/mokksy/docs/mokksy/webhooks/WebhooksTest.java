@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.mokksy.client.EventQuery;
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class WebhooksTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @AfterEach
@@ -44,12 +45,12 @@ class WebhooksTest {
     void receive() throws Exception {
         // [CLIENT-80]
 // snips-start: webhooks_receive
-mokksy.stub(HttpStub.Method.POST, "/hooks/orders").reply(204);
+mokksy.post("/hooks/orders").replyStatus(204);
 
 shipOrder(mokksy.baseUrl() + "/hooks/orders"); // your code
 
 var webhook = mokksy.awaitEvent(
-    EventQuery.request("/hooks/orders").matchEquals("/event", "\"order.shipped\""));
+    EventQuery.request("/hooks/orders").body("/event", "order.shipped"));
 assertThat(webhook.request().headers()).containsEntry("x-signature", "sha256=abc");
 // snips-end: webhooks_receive
     }
@@ -58,8 +59,8 @@ assertThat(webhook.request().headers()).containsEntry("x-signature", "sha256=abc
     void retry() throws Exception {
         // [CLIENT-80, CLIENT-81, SRV-61]
 // snips-start: webhooks_retry
-mokksy.stub(HttpStub.Method.POST, "/hooks/orders").once().reply(503);
-var accepted = mokksy.stub(HttpStub.Method.POST, "/hooks/orders").reply(204);
+mokksy.post("/hooks/orders").once().replyStatus(503);
+var accepted = mokksy.post("/hooks/orders").replyStatus(204);
 
 shipOrderWithRetry(mokksy.baseUrl() + "/hooks/orders"); // your code
 
@@ -71,7 +72,7 @@ mokksy.verifyEvents(EventQuery.request("/hooks/orders"), 2);
     @Test
     void send() throws Exception {
         // [SRV-163, SRV-164, SRV-169]
-mokksy.stub(HttpStub.Method.POST, "/app/payment-hook").reply(204);
+mokksy.post("/app/payment-hook").replyStatus(204);
 var appUrl = mokksy.baseUrl() + "/app";
 // snips-start: webhooks_send
 // appUrl is the address of your application

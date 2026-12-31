@@ -24,14 +24,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AdkTest {
 
-    private MokksyServer server;
+    private MokksyClient server;
 
     private final String accessToken = "my-fake-access-token";
     private final String apiKey = "my-fake-api-key";
 
     @BeforeEach
     void beforeEach() {
-        server = MokksyServer.shared().scope();
+        server = Mokksy.shared().scope();
     }
 
     @AfterEach
@@ -90,7 +90,7 @@ class AdkTest {
             "ability is what makes quantum computers super powerful for certain\n" +
             "kinds of problems.";
 
-        server.gemini().generate("/v1beta/models/gemini-2.0-flash:generateContent")
+        server.gemini().generateContent("v1beta").model("gemini-2.0-flash")
             .userMessageContains("What is a qbit?")
             .replyText(modelResponse);
 

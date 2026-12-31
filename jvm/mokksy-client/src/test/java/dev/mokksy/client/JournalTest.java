@@ -34,12 +34,12 @@ class JournalTest {
 
   enum Role { assistant }
 
-  MokksyServer mokksy;
+  MokksyClient mokksy;
   String path;
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
     path = "/journal-" + UUID.randomUUID();
   }
 
@@ -62,7 +62,7 @@ class JournalTest {
   @Test
   void aJournalEntryHasTypedFields() throws Exception {
     // [CLIENT-35, CLIENT-31]
-    var stub = mokksy.stub(HttpStub.Method.POST, path).reply("ok");
+    var stub = mokksy.post(path).replyText("ok");
     post(path + "?a=1&b=2", BODY, "x-test", "yes", "content-type", "application/json");
 
     var requests = stub.requests();
@@ -86,7 +86,7 @@ class JournalTest {
   @Test
   void bodyReadsJsonPointersAsText() throws Exception {
     // [CLIENT-35]
-    var stub = mokksy.stub(HttpStub.Method.POST, path).reply("ok");
+    var stub = mokksy.post(path).replyText("ok");
     post(path, BODY, "content-type", "application/json");
     var request = stub.requests().get(0);
 
@@ -108,7 +108,7 @@ class JournalTest {
   @Test
   void bodyGivesNullForNoValue() throws Exception {
     // [CLIENT-35]
-    var stub = mokksy.stub(HttpStub.Method.POST, path).reply("ok");
+    var stub = mokksy.post(path).replyText("ok");
     post(path, BODY, "content-type", "application/json");
     var request = stub.requests().get(0);
 
@@ -130,7 +130,7 @@ class JournalTest {
   @Test
   void aRequestWithoutBodyHasNoBody() throws Exception {
     // [CLIENT-35]
-    var stub = mokksy.stub(HttpStub.Method.GET, path).reply("ok");
+    var stub = mokksy.get(path).replyText("ok");
     get(path);
     var request = stub.requests().get(0);
 
@@ -142,7 +142,7 @@ class JournalTest {
   @Test
   void bodyConvertsToTypes() throws Exception {
     // [CLIENT-35]
-    var stub = mokksy.stub(HttpStub.Method.POST, path).reply("ok");
+    var stub = mokksy.post(path).replyText("ok");
     post(path, BODY, "content-type", "application/json");
     var request = stub.requests().get(0);
 
@@ -165,7 +165,7 @@ class JournalTest {
   @Test
   void anUnmatchedRequestNamesItsClosestStub() throws Exception {
     // [CLIENT-35]
-    var stub = mokksy.stub(HttpStub.Method.POST, path).header("x-need", "yes").reply("ok");
+    var stub = mokksy.post(path).header("x-need", "yes").replyText("ok");
     assertThat(post(path, "{}")).isEqualTo(404);
 
     var unmatched = mokksy.unmatchedRequests();
@@ -199,7 +199,7 @@ class JournalTest {
   @Test
   void verifyPassesOnTheExactCount() throws Exception {
     // [CLIENT-34]
-    var stub = mokksy.stub(HttpStub.Method.GET, path).reply("ok");
+    var stub = mokksy.get(path).replyText("ok");
     stub.verify(0);
     get(path);
     get(path);
@@ -210,7 +210,7 @@ class JournalTest {
   @Test
   void verifyCountsAConsumedOnceStub() throws Exception {
     // [CLIENT-34]
-    var stub = mokksy.stub(HttpStub.Method.GET, path).once().reply("ok");
+    var stub = mokksy.get(path).once().replyText("ok");
     assertThat(get(path)).isEqualTo(200);
     assertThat(get(path)).isEqualTo(404);
 
@@ -220,7 +220,7 @@ class JournalTest {
   @Test
   void verifyListsTheNearMissesOnAMismatch() throws Exception {
     // [CLIENT-34]
-    var stub = mokksy.stub(HttpStub.Method.POST, path).header("x-need", "yes").reply("ok");
+    var stub = mokksy.post(path).header("x-need", "yes").replyText("ok");
     post(path + "?q=1", "{}");
 
     assertThatThrownBy(() -> stub.verify(1))
@@ -232,7 +232,7 @@ class JournalTest {
   @Test
   void verifyReportsWhenNoRequestCameClose() throws Exception {
     // [CLIENT-34]
-    var stub = mokksy.stub(HttpStub.Method.GET, path).reply("ok");
+    var stub = mokksy.get(path).replyText("ok");
     get(path);
 
     assertThatThrownBy(() -> stub.verify(2))
@@ -244,7 +244,7 @@ class JournalTest {
   @Test
   void verifyRejectsANegativeCount() {
     // [CLIENT-34]
-    var stub = mokksy.stub(HttpStub.Method.GET, path).reply("ok");
+    var stub = mokksy.get(path).replyText("ok");
 
     assertThatThrownBy(() -> stub.verify(-1)).isInstanceOf(IllegalArgumentException.class);
   }
@@ -282,7 +282,7 @@ class JournalTest {
       exchange.close();
     });
     refusing.start();
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + refusing.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + refusing.getAddress().getPort())) {
       assertThatThrownBy(client::requests).isInstanceOf(IllegalStateException.class).hasMessageContaining("500");
       assertThatThrownBy(client::unmatchedRequests).isInstanceOf(IllegalStateException.class).hasMessageContaining("500");
       assertThatThrownBy(new RegisteredStub(client, "gone", null)::requests).isInstanceOf(IllegalStateException.class);

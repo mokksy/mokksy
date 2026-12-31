@@ -8,18 +8,20 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class McpTest {
-  MokksyServer mokksy;
+  MokksyClient mokksy;
   static final HttpClient http = HttpClient.newHttpClient();
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
   }
 
   @AfterEach
@@ -57,9 +59,9 @@ class McpTest {
   void listsResultErrorAndSse() throws Exception {
     // [SRV-88, CLIENT-20]
     var path = "/mcp-" + UUID.randomUUID();
-    mokksy.mcp(path).method("tools/list").replyResult("{\"tools\":[{\"name\":\"weather\",\"inputSchema\":{\"type\":\"object\"}}]}");
+    mokksy.mcp(path).method("tools/list").replyResult(Map.of("tools", List.of(Map.of("name", "weather", "inputSchema", Map.of("type", "object")))));
     mokksy.mcp(path).method("resources/read").resourceUri("file:///missing").replyRpcError(-32002, "Resource not found");
-    mokksy.mcp(path).method("prompts/get").promptName("greet").replyResultAsSse("{\"messages\":[]}");
+    mokksy.mcp(path).method("prompts/get").promptName("greet").replyResultAsSse(Map.of("messages", List.of()));
 
     assertThat(json(rpc(path, 1, "tools/list", "{}").body()).at("/result/tools/0/name").asText()).isEqualTo("weather");
     assertThat(json(rpc(path, 2, "resources/read", "{\"uri\":\"file:///missing\"}").body())).isEqualTo(

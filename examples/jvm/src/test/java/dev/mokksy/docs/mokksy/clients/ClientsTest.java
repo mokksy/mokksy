@@ -1,6 +1,7 @@
 package dev.mokksy.docs.mokksy.clients;
 
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import dev.mokksy.client.StreamScript;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
@@ -8,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 class ClientsTest {
 // snips-start: clients_scope_java
-private final MokksyServer mokksy = MokksyServer.shared().scope();
+private final MokksyScope mokksy = Mokksy.shared().scope();
 
 @AfterEach
 void afterEach() {
@@ -30,9 +31,8 @@ void afterEach() {
     void registersErrorRawAndStreamStubs() {
         // [CLIENT-22, CLIENT-60]
 // snips-start: clients_errors_java
-mokksy.openai().chat().userMessageContains("boom").replyError(429,
-    "{\"error\":{\"message\":\"Rate limit reached\",\"type\":\"rate_limit_error\"}}",
-    "application/json");
+mokksy.openai().chat().userMessageContains("boom")
+    .replyError(429, "Rate limit reached", e -> e.type("rate_limit_error"));
 // snips-end: clients_errors_java
 
 // snips-start: clients_raw_java
@@ -42,7 +42,7 @@ mokksy.register("{\"method\":\"GET\",\"path\":\"/ping\",\"reply\":{\"kind\":\"ra
 // snips-start: clients_stream_java
 mokksy.stream("/events").replyScript(
     new StreamScript()
-        .chunk("hello")
+        .send("hello")
         .error("upstream failed", Duration.ofMillis(200))
         .abort(Duration.ofMillis(50)));
 // snips-end: clients_stream_java
@@ -54,7 +54,7 @@ mokksy.stream("/events").replyScript(
 mokksy.stream("/live").replyLive();
 // your client sends POST /live and starts reading, then:
 var live = mokksy.awaitLiveStream("/live", Duration.ofSeconds(5));
-live.chunk("hello");
+live.send("hello");
 live.close();
 // snips-end: clients_live_java
     }
@@ -62,7 +62,7 @@ live.close();
     /** Compiled only: needs a server already listening on the documented port. */
     void connectToRemoteServer() throws Exception {
 // snips-start: clients_remote_java
-var mokksy = MokksyServer.connect("http://127.0.0.1:4242");
+var mokksy = Mokksy.connect("http://127.0.0.1:4242");
 // snips-end: clients_remote_java
     }
 }

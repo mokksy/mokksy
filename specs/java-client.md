@@ -16,4 +16,4 @@ These requirements cover `jvm/mokksy-client` and its JVM launcher in `jvm/mokksy
 
 ## Plain HTTP
 
-- **JAVA-15** MUST — `stub(method, path)` also offers `replyJson(status, body)`, an `application/json` body reply, and `replyHeader(name, value)`, which adds a response header to whichever reply follows. A header passed to `reply` wins over the same name.
+- **JAVA-15** MUST — An HTTP stub (CLIENT-95) offers `replyJson(value)`, an `application/json` body made from a native value, and `reply(r -> ..)` with `status`, `body` and `header`. `replyText`, `replyJson` and `replyStatus` take response headers as reply options (CLIENT-102).

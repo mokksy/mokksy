@@ -2,10 +2,10 @@ package dev.mokksy.client;
 
 /** An open connection held by a {@link StreamStub#replyLive} stub; chunks pushed here go straight to the client. */
 public final class LiveStream {
-  private final MokksyServer server;
+  private final MokksyClient server;
   private final String id;
 
-  LiveStream(MokksyServer server, String id) {
+  LiveStream(MokksyClient server, String id) {
     this.server = server;
     this.id = id;
   }
@@ -14,12 +14,14 @@ public final class LiveStream {
     return id;
   }
 
-  public LiveStream chunk(String data) {
-    return command("send", Json.str(data), null);
+  /** Sends a text or JSON value to the open stream. */
+  public LiveStream send(Object data) {
+    return send(data, null);
   }
 
-  public LiveStream chunk(String data, String event) {
-    return command("send", Json.str(data), event);
+  /** Sends a value with an optional SSE event name. */
+  public LiveStream send(Object data, String event) {
+    return command("send", Json.GSON.toJson(data), event);
   }
 
   /** Sends an error frame (SSE {@code event: error}) and keeps the stream open. */

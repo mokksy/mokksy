@@ -34,12 +34,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** Two-turn agent loops: the model asks for a tool, then answers once it sees the result. */
 class ToolCallTest {
-  static final String ARGUMENTS = "{\"city\":\"Tallinn\"}";
-  MokksyServer mokksy;
+  static final Map<String, Object> ARGUMENTS = Map.of("city", "Tallinn");
+  MokksyClient mokksy;
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
   }
 
   @AfterEach
@@ -52,9 +52,9 @@ class ToolCallTest {
   void openAiAgentLoop(boolean streaming) {
     // [CLIENT-24, CLIENT-67]
     var model = "gpt-" + UUID.randomUUID();
-    var ask = mokksy.openai().chat().model(model).toolCall("get_weather", ARGUMENTS);
-    if (streaming) ask.replyStream(List.of());
-    else ask.replyToolCalls();
+    var ask = mokksy.openai().chat().model(model);
+    if (streaming) ask.replyStream(List.of(), r -> r.toolCall("get_weather", ARGUMENTS));
+    else ask.reply(r -> r.toolCall("get_weather", ARGUMENTS));
     mokksy.openai().chat().model(model).toolResultContains("sunny").replyText("It is sunny");
     var client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl() + "/v1").build();
     var params = ChatCompletionCreateParams.builder().model(model).addUserMessage("Weather in Tallinn?");
@@ -74,7 +74,7 @@ class ToolCallTest {
     assertThat(choice.finishReason()).contains(ChatCompletion.Choice.FinishReason.TOOL_CALLS);
     var call = choice.messageOrThrow().toolCallsOrThrow().get(0).asFunction();
     assertThat(call.functionOrThrow().nameOrThrow()).isEqualTo("get_weather");
-    assertThat(call.functionOrThrow().argumentsOrThrow()).isEqualTo(ARGUMENTS);
+    assertThat(call.functionOrThrow().argumentsOrThrow()).isEqualTo(new com.google.gson.Gson().toJson(ARGUMENTS));
 
     var second = client.chat().completions().create(params
         .addMessage(choice.messageOrThrow())
@@ -88,9 +88,9 @@ class ToolCallTest {
   void anthropicAgentLoop(boolean streaming) {
     // [CLIENT-24, CLIENT-67]
     var model = "claude-" + UUID.randomUUID();
-    var ask = mokksy.anthropic().messages().model(model).toolCall("get_weather", ARGUMENTS);
-    if (streaming) ask.replyStream(List.of("Checking"));
-    else ask.replyToolCalls();
+    var ask = mokksy.anthropic().messages().model(model);
+    if (streaming) ask.replyStream(List.of("Checking"), r -> r.toolCall("get_weather", ARGUMENTS));
+    else ask.reply(r -> r.toolCall("get_weather", ARGUMENTS));
     mokksy.anthropic().messages().model(model).toolResultContains("sunny").replyText("It is sunny");
     var client = AnthropicOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl()).build();
     var params = MessageCreateParams.builder().model(model).maxTokens(100).addUserMessage("Weather in Tallinn?");
@@ -139,7 +139,7 @@ class ToolCallTest {
     // [CLIENT-36]
     var model = "gpt-" + UUID.randomUUID();
     mokksy.openai().responses().model(model).replyText("fine");
-    mokksy.openai().responses().model(model).replyError(400, "{}", "application/json");
+    mokksy.openai().responses().model(model).replyError(400, "bad");
     var client = OpenAIOkHttpClient.builder().apiKey("x").maxRetries(0).baseUrl(mokksy.baseUrl() + "/v1").build();
     var params = ResponseCreateParams.builder().model(model).input("hi").build();
 

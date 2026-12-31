@@ -4,17 +4,13 @@ import dev.mokksy.aimocks.core.EmbeddingUtils
 import dev.mokksy.aimocks.shim.ShimServer
 import dev.mokksy.aimocks.shim.collectBlocking
 import dev.mokksy.aimocks.shim.java
+import dev.mokksy.client.Match
+import dev.mokksy.client.Stub
 import dev.mokksy.client.ollama.OllamaChatStub
 import dev.mokksy.client.ollama.OllamaEmbedStub
 import dev.mokksy.client.ollama.OllamaGenerateStub
-import dev.mokksy.client.ollama.OllamaStub
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlin.time.Duration
 
 /** Legacy `MockOllama` facade over the Rust server. */
@@ -38,22 +34,24 @@ open class MockOllama(
 /** Reduced legacy typed request, as seen by shimmed predicates. */
 data class OllamaChatRequest(val stream: Boolean = false)
 
-class OllamaRequestSpec(internal var stub: OllamaStub<*>) {
+class OllamaRequestSpec(internal var stub: Stub<*>) {
     var model: String? = null
-        set(v) { field = v; v?.let { stub = stub.model(it) } }
+        set(v) { field = v; v?.let { match("/model", it) } }
     var seed: Int? = null
-        set(v) { field = v; v?.let { stub = stub.seed(it) } }
+        set(v) { field = v; v?.let { match("/options/seed", it) } }
     var temperature: Double? = null
-        set(v) { field = v; v?.let { stub = stub.temperature(it) } }
+        set(v) { field = v; v?.let { match("/options/temperature", Match.near(it)) } }
     var topP: Double? = null
-        set(v) { field = v; v?.let { stub = stub.topP(it) } }
+        set(v) { field = v; v?.let { match("/options/top_p", Match.near(it)) } }
     var topK: Long? = null
-        set(v) { field = v; v?.let { stub = stub.topK(it.toInt()) } }
+        set(v) { field = v; v?.let { match("/options/top_k", it) } }
     var maxTokens: Long? = null
-        set(v) { field = v; v?.let { stub = stub.maxOutputTokens(it) } }
+        set(v) { field = v; v?.let { match("/options/num_predict", it) } }
     var stream: Boolean? = null
-        set(v) { field = v; v?.let { stub = stub.stream(it) } }
+        set(v) { field = v; v?.let { match("/stream", it) } }
     var template: String? = null
+
+    private fun match(pointer: String, value: Any) { stub = stub.body(pointer, value) }
 
     fun seed(v: Int) { seed = v }
 
@@ -129,25 +127,38 @@ class OllamaStreamReply {
     fun doneReason(reason: String) { doneReason = reason }
 }
 
-class OllamaStep(private val stub: OllamaStub<*>) {
+class OllamaStep(private val stub: Stub<*>) {
     infix fun responds(block: OllamaReply.() -> Unit) {
         val r = OllamaReply().apply(block)
-        val withTools = r.tools.orEmpty().fold(stub) { current, call ->
-            require(current is OllamaChatStub) { "tool calls are chat-only" }
-            current.toolCall(
-                call.getValue("name").toString(),
-                call["arguments"].toJson().toString(),
-                call["id"]?.toString(),
-            )
+        val text = r.assistantContent.ifEmpty { r.responseContent }
+        when (stub) {
+            is OllamaChatStub -> stub.replyText(text) { reply ->
+                r.tools.orEmpty().forEach { call ->
+                    @Suppress("UNCHECKED_CAST")
+                    val arguments = (call["arguments"] as Map<String, Any?>?).orEmpty()
+                    reply.toolCall(call.getValue("name").toString(), arguments, call["id"]?.toString())
+                }
+                reply.delay(r.delay.java())
+            }
+            is OllamaGenerateStub -> {
+                require(r.tools.isNullOrEmpty()) { "tool calls are chat-only" }
+                stub.replyText(text) { it.delay(r.delay.java()) }
+            }
+            else -> error("not an Ollama stub: $stub")
         }
-        withTools.delay(r.delay.java()).replyText(r.assistantContent.ifEmpty { r.responseContent })
     }
 
     infix fun respondsStream(block: OllamaStreamReply.() -> Unit) {
         val r = OllamaStreamReply().apply(block)
         val chunks =
             r.responseChunks ?: requireNotNull(r.responseFlow) { "responseChunks or responseFlow" }.collectBlocking()
-        stub.delay(r.delay.java()).delayBetweenChunks(r.delayBetweenChunks.java()).replyStream(chunks)
+        when (stub) {
+            is OllamaChatStub ->
+                stub.replyStream(chunks) { it.delay(r.delay.java()).chunkDelay(r.delayBetweenChunks.java()) }
+            is OllamaGenerateStub ->
+                stub.replyStream(chunks) { it.delay(r.delay.java()).chunkDelay(r.delayBetweenChunks.java()) }
+            else -> error("not an Ollama stub: $stub")
+        }
     }
 }
 
@@ -166,18 +177,8 @@ class OllamaEmbedStep(private val stub: OllamaEmbedStub, private val inputs: Lis
         val r = OllamaEmbedReply().apply(block)
         // legacy default: deterministic embeddings derived from the input text
         val rows = r.rows.ifEmpty { inputs.map { EmbeddingUtils.generateEmbedding(it) } }
-        stub.delay(r.delay.java()).replyEmbeddings(*rows.map { it.toFloatArray() }.toTypedArray())
+        stub.replyEmbeddings(rows.map { it.toFloatArray() }) { it.delay(r.delay.java()) }
     }
 }
-
-private fun Any?.toJson(): JsonElement =
-    when (this) {
-        null -> JsonNull
-        is Map<*, *> -> buildJsonObject { forEach { (k, v) -> put(k.toString(), v.toJson()) } }
-        is Iterable<*> -> buildJsonArray { forEach { add(it.toJson()) } }
-        is Number -> JsonPrimitive(this)
-        is Boolean -> JsonPrimitive(this)
-        else -> JsonPrimitive(toString())
-    }
 
 internal val prettyJson = Json { prettyPrint = false }

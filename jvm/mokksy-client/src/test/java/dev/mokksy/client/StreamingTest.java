@@ -10,18 +10,19 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class StreamingTest {
-  MokksyServer mokksy;
+  MokksyClient mokksy;
   static final HttpClient http = HttpClient.newHttpClient();
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
   }
 
   @AfterEach
@@ -39,8 +40,8 @@ class StreamingTest {
     // [CLIENT-60]
     var path = "/script-" + UUID.randomUUID();
     mokksy.stream(path).replyScript(new StreamScript()
-        .chunk("one")
-        .chunkJson("{\"n\":2}", Duration.ofMillis(30))
+        .send("one")
+        .send(Map.of("n", 2), Duration.ofMillis(30))
         .error("boom", Duration.ZERO));
 
     var body = new String(open(path).body().readAllBytes());
@@ -52,7 +53,7 @@ class StreamingTest {
   void scriptAbortBreaksTheConnection() throws Exception {
     // [CLIENT-60]
     var path = "/abort-" + UUID.randomUUID();
-    mokksy.stream(path).replyScript(new StreamScript().chunk("one").abort(Duration.ZERO));
+    mokksy.stream(path).replyScript(new StreamScript().send("one").abort(Duration.ZERO));
 
     var in = open(path).body();
 
@@ -67,7 +68,7 @@ class StreamingTest {
     var response = open(path);
     var live = mokksy.awaitLiveStream(path, Duration.ofSeconds(5));
 
-    live.chunk("{\"n\":1}").chunk("{\"n\":2}");
+    live.send(Map.of("n", 1)).send(Map.of("n", 2));
     live.close();
 
     assertThat(new String(response.body().readAllBytes())).isEqualTo("{\"n\":1}\n{\"n\":2}\n");
@@ -81,7 +82,7 @@ class StreamingTest {
     var response = open(path);
     var live = mokksy.awaitLiveStream(path, Duration.ofSeconds(5));
 
-    live.chunk("a").error("boom");
+    live.send("a").error("boom");
     live.close();
 
     assertThat(new String(response.body().readAllBytes())).isEqualTo("data: a\n\nevent: error\ndata: boom\n\n");

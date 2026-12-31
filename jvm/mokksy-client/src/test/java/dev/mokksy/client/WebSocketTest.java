@@ -27,11 +27,11 @@ class WebSocketTest {
   private static final HttpClient http = HttpClient.newHttpClient();
 
   private final String path = "/ws-" + UUID.randomUUID();
-  private MokksyServer mokksy;
+  private MokksyClient mokksy;
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
   }
 
   @AfterEach
@@ -105,11 +105,10 @@ class WebSocketTest {
   @Test
   void openScriptPlaysTextBinaryAndClose() throws Exception {
     // [CLIENT-84]
-    var stub = mokksy.webSocket(path).onOpen(new StreamScript()
-        .chunk("hello")
-        .chunkBytes("raw".getBytes(StandardCharsets.UTF_8))
-        .close(4001, "done", Duration.ZERO))
-        .replyWebSocket();
+    var stub = mokksy.webSocket(path).onOpen().reply(new StreamScript()
+        .send("hello")
+        .sendBytes("raw".getBytes(StandardCharsets.UTF_8))
+        .close(4001, "done", Duration.ZERO));
 
     var client = connect();
 
@@ -123,9 +122,7 @@ class WebSocketTest {
   void delayBetweenChunksSpacesTheSteps() throws Exception {
     // [CLIENT-84]
     mokksy.webSocket(path)
-        .onOpen(new StreamScript().chunk("a").chunk("b"))
-        .delayBetweenChunks(Duration.ofMillis(200))
-        .replyWebSocket();
+        .onOpen().reply(new StreamScript(Duration.ofMillis(200)).send("a").send("b"));
 
     var client = new Client();
     http.newWebSocketBuilder()
@@ -142,8 +139,8 @@ class WebSocketTest {
   @Test
   void unexpectedMessagesFailVerification() throws Exception {
     // [CLIENT-87]
-    mokksy.webSocket(path).replyWebSocket();
-    mokksy.webSocketMessage(path).bodyContains("ping").replyMessages(new StreamScript().chunk("pong"));
+    mokksy.webSocket(path).onOpen().reply(new StreamScript());
+    mokksy.webSocket(path).onMessage().bodyContains("ping").reply(new StreamScript().send("pong"));
     var client = new Client();
     client.socket = http.newWebSocketBuilder()
         .buildAsync(URI.create(mokksy.baseUrl().replaceFirst("^http", "ws") + path), client)
@@ -164,7 +161,7 @@ class WebSocketTest {
   @Test
   void replyHeaderIsSentWithARefusedHandshake() throws Exception {
     // [CLIENT-84]
-    mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401, "no", "text/plain");
+    mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401, "no");
 
     var response = http.send(
         HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path)).build(),
@@ -176,7 +173,7 @@ class WebSocketTest {
   @Test
   void replyHeaderChoosesTheSubprotocol() {
     // [CLIENT-84]
-    mokksy.webSocket(path).replyHeader("Sec-WebSocket-Protocol", "realtime").replyWebSocket();
+    mokksy.webSocket(path).replyHeader("Sec-WebSocket-Protocol", "realtime").onOpen().reply(new StreamScript());
 
     var socket = http.newWebSocketBuilder()
         .subprotocols("realtime")
@@ -190,11 +187,11 @@ class WebSocketTest {
   @Test
   void messageStubAnswersMatchingMessagesOnceAndIsVerified() throws Exception {
     // [CLIENT-84, SRV-171, SRV-176]
-    mokksy.webSocket(path).replyWebSocket();
-    var first = mokksy.webSocketMessage(path).matchEquals("/type", "\"ping\"").once()
-        .replyMessages(new StreamScript().chunk("first"));
-    var rest = mokksy.webSocketMessage(path).matchEquals("/type", "\"ping\"")
-        .replyMessages(new StreamScript().chunk("again").close(Duration.ZERO));
+    mokksy.webSocket(path).onOpen().reply(new StreamScript());
+    var first = mokksy.webSocket(path).onMessage().body("/type", "ping").once()
+        .reply(new StreamScript().send("first"));
+    var rest = mokksy.webSocket(path).onMessage().body("/type", "ping")
+        .reply(new StreamScript().send("again").close(Duration.ZERO));
     var client = connect();
 
     client.send("{\"type\":\"ping\",\"n\":1}");
@@ -211,8 +208,8 @@ class WebSocketTest {
   @Test
   void verificationFailureListsTheMessagesThatCameClose() {
     // [CLIENT-34, SRV-143]
-    mokksy.webSocket(path).replyWebSocket();
-    var stub = mokksy.webSocketMessage(path).bodyContains("ping").replyMessages(new StreamScript().chunk("pong"));
+    mokksy.webSocket(path).onOpen().reply(new StreamScript());
+    var stub = mokksy.webSocket(path).onMessage().bodyContains("ping").reply(new StreamScript().send("pong"));
     var client = connect();
 
     client.send("pang");
@@ -227,7 +224,7 @@ class WebSocketTest {
   @Test
   void connectionSendsAndAwaitsMessagesInOrder() throws Exception {
     // [CLIENT-80, CLIENT-85, CLIENT-86]
-    mokksy.webSocket(path).replyWebSocket();
+    mokksy.webSocket(path).onOpen().reply(new StreamScript());
     var client = connect();
     client.send("{\"n\":1}");
     client.socket.sendBinary(ByteBuffer.wrap(new byte[] {0, -1}), true).join();
@@ -257,7 +254,7 @@ class WebSocketTest {
   @Test
   void eachOpenConnectionIsHandedOutOnceOldestFirst() throws Exception {
     // [CLIENT-85]
-    mokksy.webSocket(path).replyWebSocket();
+    mokksy.webSocket(path).onOpen().reply(new StreamScript());
     var older = connect();
     var newer = connect();
     older.send("older");
@@ -276,7 +273,7 @@ class WebSocketTest {
   @Test
   void connectionClosesAndAborts() throws Exception {
     // [CLIENT-85]
-    mokksy.webSocket(path).replyWebSocket();
+    mokksy.webSocket(path).onOpen().reply(new StreamScript());
 
     var closed = connect();
     mokksy.awaitWebSocket(path, WAIT).close();
@@ -306,13 +303,11 @@ class WebSocketTest {
     // [CLIENT-84]
     var error = new StreamScript().error("boom", Duration.ZERO);
 
-    assertThatThrownBy(() -> mokksy.webSocket(path).onOpen(error).replyWebSocket())
+    assertThatThrownBy(() -> mokksy.webSocket(path).onOpen().reply(error))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("no WebSocket form");
-    assertThatThrownBy(() -> mokksy.webSocketMessage(path).replyMessages(error))
+    assertThatThrownBy(() -> mokksy.webSocket(path).onMessage().reply(error))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("no WebSocket form");
-    assertThatThrownBy(() -> mokksy.webSocketMessage(path).replyError(500, "x", "text/plain"))
-        .isInstanceOf(UnsupportedOperationException.class);
   }
 }

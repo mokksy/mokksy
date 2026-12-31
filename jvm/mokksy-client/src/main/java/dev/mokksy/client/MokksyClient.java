@@ -8,22 +8,24 @@ import dev.mokksy.client.mcp.McpStub;
 import dev.mokksy.client.ollama.Ollama;
 import dev.mokksy.client.openai.OpenAi;
 import dev.mokksy.server.Server;
-import dev.mokksy.server.ServerBinary;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -33,140 +35,48 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code /__mokksy/*}.
  *
  * <pre>{@code
- * try (var mokksy = MokksyServer.start()) {
+ * try (var mokksy = Mokksy.start()) {
  *     mokksy.openai().chat().userMessageContains("hi").replyText("Hello");
  *     // point the OpenAI SDK at mokksy.baseUrl() + "/v1"
  * }
  * }</pre>
  *
- * <p>Tests that share one server stay out of each other's way with a {@link #scope()} each.
+ * <p>Tests that share one server stay out of each other's way with a scope each.
  */
-public final class MokksyServer implements Server {
+public sealed abstract class MokksyClient implements Server permits Mokksy, MokksyScope {
   /** How long a waiting check without an explicit timeout waits. */
   static final Duration DEFAULT_AWAIT = Duration.ofSeconds(5);
 
-  private final Server server;
-  private final HttpClient http;
+  final Server server;
+  final HttpClient http;
   /** {@code null} for the whole server. */
   private final String scope;
+  private boolean closed;
+  private final Map<Object, String> unfinished = Collections.synchronizedMap(new IdentityHashMap<>());
   /** The WebSocket connections {@link #awaitWebSocket} has returned. */
   private final Set<String> handedOut = ConcurrentHashMap.newKeySet();
 
-  private MokksyServer(Server server) {
+  MokksyClient(Server server) {
     this(server, HttpClient.newHttpClient(), null);
   }
 
-  private MokksyServer(Server server, HttpClient http, String scope) {
+  MokksyClient(Server server, HttpClient http, String scope) {
     this.server = server;
     this.http = http;
     this.scope = scope;
   }
 
-  /**
-   * A private view of this server: its stubs answer only requests sent to its {@link #baseUrl()}, and its
-   * request log, verifications and {@link #reset()} cover only those. Stubs registered on the whole server
-   * still answer in every scope, after the scope's own. {@link #close()} removes what the scope holds and
-   * leaves the server running.
-   *
-   * <pre>{@code
-   * try (var scope = mokksy.scope()) {
-   *     scope.openai().chat().replyText("Hello");
-   *     // point the OpenAI SDK at scope.baseUrl() + "/v1"
-   *     scope.verifyNoUnexpectedRequests();
-   * }
-   * }</pre>
-   */
-  public MokksyServer scope() {
-    return new MokksyServer(server, http, UUID.randomUUID().toString());
+  void track(Object builder) {
+    if (scope == null) return;
+    var site = StackWalker.getInstance().walk(frames -> frames
+        .filter(f -> !f.getClassName().startsWith("dev.mokksy.client.") || f.getClassName().contains("Test"))
+        .findFirst().map(frame -> frame.toStackTraceElement().toString()).orElse("an unknown line"));
+    unfinished.put(builder, site);
   }
 
-  /** Starts a local server from the binary that {@link ServerBinary#path()} finds. */
-  public static MokksyServer start() {
-    return new MokksyServer(ServerBinary.start());
-  }
+  void untrack(Object builder) { unfinished.remove(builder); }
 
-  /** Starts a local server from the given binary. */
-  public static MokksyServer start(String binary) {
-    return new MokksyServer(ServerBinary.start(binary));
-  }
-
-  /** Connects to {@code MOKKSY_URL} when set, otherwise starts a local server. */
-  public static MokksyServer open() {
-    return open(null, null);
-  }
-
-  /** Uses explicit settings before environment settings. Closing a remote connection leaves its server running. */
-  public static MokksyServer open(String url, String binary) {
-    // [CLIENT-12]
-    var selectedUrl = url != null ? url : System.getenv("MOKKSY_URL");
-    if (selectedUrl != null) return connect(selectedUrl);
-    return binary != null ? start(binary) : start();
-  }
-
-  private static MokksyServer shared;
-  private static boolean sharedHookRegistered;
-
-  /**
-   * The one server of this JVM, started by {@link #open()} on first use and shared by every caller, for
-   * example all test classes of a suite. It stops on {@link #stopShared()} or when the JVM exits. The
-   * returned view is cheap, and its {@link #close()} leaves the server running.
-   */
-  public static synchronized MokksyServer shared() {
-    if (shared == null) {
-      shared = open();
-      if (!sharedHookRegistered) {
-        sharedHookRegistered = true;
-        Runtime.getRuntime().addShutdownHook(new Thread(MokksyServer::stopShared, "mokksy-shared-stop"));
-      }
-    }
-    return new MokksyServer(new Remote(shared.baseUrl()), shared.http, null);
-  }
-
-  /** Stops the server of {@link #shared()}, if it was started; the next {@code shared()} starts a new one. */
-  public static synchronized void stopShared() {
-    if (shared != null) {
-      var server = shared;
-      shared = null;
-      server.close();
-    }
-  }
-
-  /**
-   * Connects to a server that is already running, for example in a container. {@link #close()} leaves
-   * it running. {@link #reset()} and {@link #verifyNoUnexpectedRequests()} cover all of its clients.
-   *
-   * <pre>{@code
-   * var mokksy = MokksyServer.connect("http://mokksy.internal:4242");
-   * }</pre>
-   */
-  public static MokksyServer connect(String baseUrl) {
-    // a relative URL must not reach the health request: it could hit an unrelated service
-    var uri = URI.create(baseUrl);
-    if (uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
-      throw new IllegalArgumentException("Not an absolute http(s) URL: '" + baseUrl + "'");
-    }
-    var end = baseUrl.length();
-    while (end > 0 && baseUrl.charAt(end - 1) == '/') end--; // linear, unlike "/+$" (CodeQL java/polynomial-redos)
-    var client = new MokksyServer(new Remote(baseUrl.substring(0, end)));
-    var health = HttpRequest.newBuilder(URI.create(client.baseUrl() + "/__mokksy/health"))
-        .timeout(Duration.ofSeconds(5))
-        .build();
-    var failure = "Cannot reach mokksy at " + baseUrl;
-    try {
-      var status = client.http.send(health, HttpResponse.BodyHandlers.discarding()).statusCode();
-      if (status != 200) {
-        throw new IllegalStateException(failure + ": health check returned " + status);
-      }
-    } catch (IOException e) {
-      throw new IllegalStateException(failure, e);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new IllegalStateException(failure, e);
-    }
-    return client;
-  }
-
-  private record Remote(String baseUrl) implements Server {
+  record Remote(String baseUrl) implements Server {
     @Override
     public void close() {
       // somebody else runs it
@@ -200,10 +110,24 @@ public final class MokksyServer implements Server {
     return new RegisteredStub(this, id, name == null || name.isJsonNull() ? null : name.getAsString());
   }
 
-  /** Matches an HTTP method and exact path, e.g. {@code stub(HttpStub.Method.GET, "/health").reply("ok")}. */
-  public HttpStub stub(HttpStub.Method method, String path) {
+  private HttpStub stub(HttpStub.Method method, String path) {
     return new HttpStub(this, method, path);
   }
+
+  /** Matches GET requests on the given path. */
+  public HttpStub get(String path) { return stub(HttpStub.Method.GET, path); }
+  /** Matches POST requests on the given path. */
+  public HttpStub post(String path) { return stub(HttpStub.Method.POST, path); }
+  /** Matches PUT requests on the given path. */
+  public HttpStub put(String path) { return stub(HttpStub.Method.PUT, path); }
+  /** Matches PATCH requests on the given path. */
+  public HttpStub patch(String path) { return stub(HttpStub.Method.PATCH, path); }
+  /** Matches DELETE requests on the given path. */
+  public HttpStub delete(String path) { return stub(HttpStub.Method.DELETE, path); }
+  /** Matches HEAD requests on the given path. */
+  public HttpStub head(String path) { return stub(HttpStub.Method.HEAD, path); }
+  /** Matches OPTIONS requests on the given path. */
+  public HttpStub options(String path) { return stub(HttpStub.Method.OPTIONS, path); }
 
   /** OpenAI stubs, e.g. {@code openai().chat().model("gpt-6-luna").replyText("Hi")}. */
   public OpenAi openai() {
@@ -215,7 +139,7 @@ public final class MokksyServer implements Server {
     return new Anthropic(this);
   }
 
-  /** Gemini stubs, e.g. {@code gemini().generate(path).replyText("Hi")}. */
+  /** Gemini stubs, e.g. {@code gemini().generateContent().replyText("Hi")}. */
   public Gemini gemini() {
     return new Gemini(this);
   }
@@ -230,14 +154,9 @@ public final class MokksyServer implements Server {
     return new StreamStub(this, path);
   }
 
-  /** A WebSocket endpoint, e.g. {@code webSocket("/realtime").onOpen(script).replyWebSocket()}. */
+  /** A WebSocket endpoint, e.g. {@code webSocket("/realtime").onOpen().reply(script)}. */
   public WebSocketStub webSocket(String path) {
     return new WebSocketStub(this, path);
-  }
-
-  /** A reply to the messages of WebSockets on {@code path}, e.g. {@code webSocketMessage(path).replyMessages(script)}. */
-  public WebSocketMessageStub webSocketMessage(String path) {
-    return new WebSocketMessageStub(this, path);
   }
 
   /** Waits until a client has connected to the live stub at {@code path}; returns the handle that feeds it. */
@@ -248,7 +167,7 @@ public final class MokksyServer implements Server {
   /**
    * Waits until a WebSocket is open on {@code path}; returns the connection, to send to it and await its messages.
    * This client returns each connection once, the oldest open one first. A client of the whole server also gets the
-   * connections of every {@link #scope()}.
+   * connections of every {@link Mokksy#scope()}.
    * Only connections still open are seen, not one that has already closed.
    *
    * <pre>{@code
@@ -554,7 +473,7 @@ public final class MokksyServer implements Server {
   /** Like {@link #agentCard(String, String)}, answering after {@code delay}. */
   public RegisteredStub agentCard(String prefix, String cardJson, Duration delay) {
     return register("{\"method\":\"GET\",\"path\":" + Json.str(prefix + "/.well-known/agent-card.json")
-        + ",\"reply\":{\"kind\":\"raw\"" + (delay.toMillis() != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
+        + ",\"reply\":{\"kind\":\"raw\"" + (Json.millis(delay, "delay") != 0 ? ",\"delayMs\":" + delay.toMillis() : "")
         + ",\"body\":" + Json.str(cardJson) + "}}");
   }
 
@@ -563,6 +482,7 @@ public final class MokksyServer implements Server {
     return mcp("/mcp");
   }
 
+  /** MCP stubs on {@code POST <path>}; give each test its own path to share one server safely. */
   public McpStub mcp(String path) {
     return new McpStub(this, path);
   }
@@ -572,14 +492,14 @@ public final class MokksyServer implements Server {
     return send("DELETE", "/__mokksy/stubs/" + URLEncoder.encode(id, StandardCharsets.UTF_8).replace("+", "%20"), null).statusCode() == 204;
   }
 
-  /** Removes all stubs and requests; on a {@link #scope()}, only its own. */
+  /** Removes all stubs and requests; on a {@link Mokksy#scope()}, only its own. */
   public void reset() {
     var r = send("POST", "/__mokksy/reset", null);
     if (r.statusCode() / 100 != 2) throw new IllegalStateException("Reset failed: " + r.statusCode() + " " + r.body());
   }
 
   /**
-   * Received requests the journal still holds, oldest first; on a {@link #scope()}, only its own.
+   * Received requests the journal still holds, oldest first; on a {@link Mokksy#scope()}, only its own.
    *
    * @throws IllegalStateException if the server refuses
    */
@@ -681,13 +601,26 @@ public final class MokksyServer implements Server {
     return r;
   }
 
-  /** Stops a server this client started; on a {@link #scope()}, only removes the scope's stubs and requests. */
+  /**
+   * Stops a server this client started. On a scope, removes its stubs and requests, then fails if a builder was left
+   * without a reply, naming the lines that created them.
+   *
+   * @throws IllegalStateException for unfinished builders
+   */
   @Override
   public void close() {
     if (scope == null) {
       server.close();
-    } else {
+    } else if (!closed) {
+      closed = true;
       reset();
+      synchronized (unfinished) {
+        if (!unfinished.isEmpty()) {
+          var sites = unfinished.values().stream().sorted().collect(Collectors.joining("\n  "));
+          unfinished.clear();
+          throw new IllegalStateException("Unfinished stub builder created at:\n  " + sites);
+        }
+      }
     }
   }
 

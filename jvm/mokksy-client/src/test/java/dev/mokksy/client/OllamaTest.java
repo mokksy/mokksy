@@ -14,12 +14,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class OllamaTest {
-  MokksyServer mokksy;
+  MokksyClient mokksy;
   static final HttpClient http = HttpClient.newHttpClient();
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
   }
 
   @AfterEach
@@ -41,7 +41,7 @@ class OllamaTest {
   void chatSync() throws Exception {
     // [CLIENT-27]
     var model = "llama-" + UUID.randomUUID();
-    mokksy.ollama().chat().model(model).stream(false).userMessageContains("hi").replyText("Hello!");
+    mokksy.ollama().chat().model(model).userMessageContains("hi").replyText("Hello!");
     var body = post("/api/chat", chatBody(model, "say hi", false));
     assertThat(body).contains("\"content\":\"Hello!\"").contains("\"done\":true").contains("\"model\":\"" + model + "\"");
   }
@@ -50,7 +50,7 @@ class OllamaTest {
   void chatStreamsNdjson() throws Exception {
     // [CLIENT-27]
     var model = "llama-" + UUID.randomUUID();
-    mokksy.ollama().chat().model(model).stream(true).delayBetweenChunks(Duration.ofMillis(5)).replyStream(List.of("a", "b"));
+    mokksy.ollama().chat().model(model).replyStream(List.of("a", "b"), r -> r.chunkDelay(Duration.ofMillis(5)));
     var lines = post("/api/chat", chatBody(model, "go", true)).strip().split("\n");
     // opening chunk + 2 data chunks + closing chunk
     assertThat(lines).hasSize(4);
@@ -84,7 +84,7 @@ class OllamaTest {
     assertThat(streamed.strip().split("\n")).hasSize(4);
     assertThat(omitted.strip().split("\n")).hasSize(4);
 
-    mokksy.ollama().chat().model(model).replyError(500, "{\"error\":\"boom\"}", "application/json");
+    mokksy.ollama().chat().model(model).replyError(500, "boom");
     assertThat(post("/api/chat", chatBody(model, "x", false))).contains("boom");
     assertThat(post("/api/chat", chatBody(model, "x", true))).contains("boom");
   }

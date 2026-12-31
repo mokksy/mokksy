@@ -1,5 +1,6 @@
 package dev.mokksy.client;
 
+import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -26,13 +27,13 @@ class EventsTest {
   static final Duration SHORT = Duration.ofMillis(100);
   static final Duration LONG = Duration.ofSeconds(5);
 
-  MokksyServer mokksy;
+  MokksyClient mokksy;
   String pay;
   String ship;
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
     pay = "/pay-" + UUID.randomUUID();
     ship = "/ship-" + UUID.randomUUID();
   }
@@ -61,9 +62,9 @@ class EventsTest {
     var all = mokksy.events(EventQuery.any()).stream().filter(RequestEvent.class::isInstance).toList();
     assertThat(all).extracting(e -> e.request().path()).containsExactly(pay, pay, ship);
     assertThat(all.get(0).seq()).isLessThan(all.get(1).seq());
-    assertThat(mokksy.events(EventQuery.request(pay).matchEquals("/amount", "20"))).extracting(Event::seq).containsExactly(all.get(1).seq());
-    assertThat(mokksy.events(EventQuery.any().matchContains("/note", "first"))).extracting(Event::seq).containsExactly(all.get(0).seq());
-    assertThat(mokksy.events(EventQuery.any().matchNear("/amount", 10))).extracting(Event::seq).containsExactly(all.get(0).seq());
+    assertThat(mokksy.events(EventQuery.request(pay).body("/amount", 20))).extracting(Event::seq).containsExactly(all.get(1).seq());
+    assertThat(mokksy.events(EventQuery.any().body("/note", Match.contains("first")))).extracting(Event::seq).containsExactly(all.get(0).seq());
+    assertThat(mokksy.events(EventQuery.any().body("/amount", Match.near(10)))).extracting(Event::seq).containsExactly(all.get(0).seq());
     assertThat(mokksy.events(EventQuery.any().stub(stub))).extracting(Event::type)
         .containsExactly("request", "response", "request", "response");
     assertThat(mokksy.events(EventQuery.any().after(all.get(1))))
@@ -146,7 +147,7 @@ class EventsTest {
   void droppedEventsFailCountsButNotWaiting() throws Exception {
     // [CLIENT-80, CLIENT-81]
     var server = eventsServer(new AtomicInteger(), null);
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       assertThat(client.awaitEvent(EventQuery.any(), LONG).seq()).isEqualTo(9);
       assertThatThrownBy(() -> client.verifyNoEvents(EventQuery.any(), SHORT))
           .isInstanceOf(AssertionError.class)
@@ -164,7 +165,7 @@ class EventsTest {
     // [CLIENT-80, CLIENT-81, CLIENT-82]
     var release = new CountDownLatch(1);
     var server = eventsServer(new AtomicInteger(), release);
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       var started = System.nanoTime();
       assertThatThrownBy(() -> client.awaitEvent(EventQuery.any(), SHORT)).isInstanceOf(AssertionError.class);
       assertThatThrownBy(() -> client.verifyNoEvents(EventQuery.any(), SHORT)).isInstanceOf(AssertionError.class);
@@ -194,7 +195,7 @@ class EventsTest {
       exchange.close();
     });
     server.start();
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       var bound = Duration.ofMillis(1500);
       var started = System.nanoTime();
       assertThatThrownBy(() -> client.awaitEvent(EventQuery.any(), SHORT)).isInstanceOf(AssertionError.class);
@@ -227,7 +228,7 @@ class EventsTest {
       exchange.close();
     });
     server.start();
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       assertThatThrownBy(() -> client.awaitEvent(EventQuery.any(), Duration.ZERO))
           .isInstanceOf(AssertionError.class)
           .hasMessageContaining("No event any event")
@@ -246,7 +247,7 @@ class EventsTest {
     // [CLIENT-82]
     var release = new CountDownLatch(1);
     var server = eventsServer(new AtomicInteger(), release);
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       var stub = client.register("{}");
       assertThatThrownBy(() -> stub.awaitRequests(1, SHORT))
           .isInstanceOf(AssertionError.class)
@@ -290,7 +291,7 @@ class EventsTest {
   @Test
   void typedQueriesReturnTheEventsOfAnExchange() throws Exception {
     // [CLIENT-88, CLIENT-89, CLIENT-90, CLIENT-92]
-    mokksy.stub(HttpStub.Method.POST, pay).recordResponse(true).replyJson(202, "{\"ok\":true}");
+    mokksy.post(pay).recordResponse(true).replyJson(Map.of("ok", true), r -> r.status(202));
     post(pay, "{\"amount\":10}");
 
     RequestEvent request = mokksy.awaitEvent(EventQuery.request(pay), LONG);
@@ -320,7 +321,7 @@ class EventsTest {
   void aStreamedReplyHasChunksAndAnEnd() throws Exception {
     // [CLIENT-89, CLIENT-90, CLIENT-92]
     mokksy.stream(pay).recordResponse(true)
-        .replyScript(new StreamScript().chunk("a").abort(Duration.ofMillis(10)));
+        .replyScript(new StreamScript().send("a").abort(Duration.ofMillis(10)));
     var sent = http.sendAsync(request(pay, "{}"), HttpResponse.BodyHandlers.ofString());
 
     ConnectionEvent close = mokksy.awaitEvent(EventQuery.connectionClosed().path(pay), LONG);
@@ -336,7 +337,7 @@ class EventsTest {
   @Test
   void awaitOrderWaitsForEachQueryInTurn() throws Exception {
     // [CLIENT-91]
-    mokksy.stub(HttpStub.Method.POST, pay).reply(204);
+    mokksy.post(pay).replyStatus(204);
     var sent = CompletableFuture.runAsync(() -> {
       http.sendAsync(request(pay, "{}"), HttpResponse.BodyHandlers.ofString()).join();
       http.sendAsync(request(ship, "{}"), HttpResponse.BodyHandlers.ofString()).join();
@@ -375,7 +376,7 @@ class EventsTest {
       exchange.close();
     });
     server.start();
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       assertThatThrownBy(() -> client.awaitOrder(SHORT, EventQuery.any(), EventQuery.any()))
           .isInstanceOf(AssertionError.class);
     } finally {
@@ -387,7 +388,7 @@ class EventsTest {
   void anOrderNotFoundAfterADropIsUnknown() throws Exception {
     // [CLIENT-91]
     var server = eventsServer(new AtomicInteger(3), null);
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + server.getAddress().getPort())) {
       assertThatThrownBy(() -> client.awaitOrder(SHORT, EventQuery.any()))
           .isInstanceOf(AssertionError.class)
           .hasMessageContaining("#4 were dropped")
@@ -458,7 +459,7 @@ class EventsTest {
     var stub = mokksy.register("{\"path\":\"" + pay + "\",\"reply\":{\"kind\":\"raw\"}}");
     post(pay, "{}");
     var first = mokksy.awaitEvent(EventQuery.any());
-    var query = EventQuery.request(pay).stub(stub).after(first).matchContains("/note", "x").where(e -> true);
+    var query = EventQuery.request(pay).stub(stub).after(first).body("/note", Match.contains("x")).where(e -> true);
 
     assertThat(query).hasToString("request " + pay + " served by " + stub.id() + " after #" + first.seq()
         + " matching {\"path\":\"/note\",\"contains\":\"x\"} with a custom condition");

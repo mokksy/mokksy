@@ -5,7 +5,8 @@ import com.google.auth.oauth2.GoogleCredentials;
 import com.google.genai.Client;
 import com.google.genai.types.HttpOptions;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -14,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GeminiExamplesTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
 
     @AfterEach
     void afterEach() {
@@ -39,7 +40,7 @@ var client = Client.builder()
         // [GEMINI-2, GEMINI-3]
         try (var client = vertexClient()) {
 // snips-start: java_gemini_vertex
-mokksy.gemini().vertex("my-project", "us-central1").model("gemini-2.0-flash")
+mokksy.gemini().vertex("my-project", "us-central1").generateContent().model("gemini-2.0-flash")
     .userMessageContains("say 'Hello!'")
     .replyText("Hello!");
 
@@ -55,10 +56,9 @@ System.out.println(response.text()); // Hello!
         // [GEMINI-2, GEMINI-3]
         try (var client = vertexClient()) {
 // snips-start: java_gemini_stream
-mokksy.gemini().vertex("my-project", "us-central1").model("gemini-2.0-flash")
+mokksy.gemini().vertex("my-project", "us-central1").generateContent().model("gemini-2.0-flash")
     .userMessageContains("count")
-    .delayBetweenChunks(Duration.ofMillis(50))
-    .replyStream(List.of("One", ", two", ", three"));
+    .replyStream(List.of("One", ", two", ", three"), r -> r.chunkDelay(Duration.ofMillis(50)));
 
 try (var stream = client.models.generateContentStream("gemini-2.0-flash", "count to three", null)) {
     stream.forEach(chunk -> System.out.print(chunk.text()));
@@ -76,7 +76,7 @@ var client = Client.builder()
     .httpOptions(HttpOptions.builder().baseUrl(mokksy.baseUrl()).build())
     .build();
 
-mokksy.gemini().model("gemini-2.0-flash").userMessageContains("say hello").replyText("Hello!");
+mokksy.gemini().generateContent().model("gemini-2.0-flash").userMessageContains("say hello").replyText("Hello!");
 
 var response = client.models.generateContent("gemini-2.0-flash", "Just say hello", null);
 System.out.println(response.text()); // Hello!
@@ -89,7 +89,7 @@ System.out.println(response.text()); // Hello!
     void apiVersion() {
         // [GEMINI-1]
 // snips-start: java_gemini_api_version
-mokksy.gemini().model("gemini-2.0-flash", "v1beta").replyText("Hello!");
+mokksy.gemini().generateContent("v1beta").model("gemini-2.0-flash").replyText("Hello!");
 // snips-end: java_gemini_api_version
     }
 
@@ -97,10 +97,10 @@ mokksy.gemini().model("gemini-2.0-flash", "v1beta").replyText("Hello!");
     void langChain4j() {
         // [GEMINI-3]
 // snips-start: java_gemini_langchain4j
-mokksy.gemini().generate("/models/gemini-2.5-flash:generateContent").replyText("Hello");
+mokksy.gemini().generateContent("v1beta").model("gemini-2.5-flash").replyText("Hello");
 
 var model = GoogleAiGeminiChatModel.builder()
-    .baseUrl(mokksy.baseUrl())
+    .baseUrl(mokksy.baseUrl() + "/v1beta")
     .apiKey("test-key")
     .modelName("gemini-2.5-flash")
     .build();

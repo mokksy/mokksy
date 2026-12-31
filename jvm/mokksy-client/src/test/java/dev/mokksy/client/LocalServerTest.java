@@ -29,7 +29,7 @@ class LocalServerTest {
   @Test
   void startReturnsOnceTheServerListensOnAFreePort() throws Exception {
     // [JAVA-10]
-    try (var first = MokksyServer.start(); var second = MokksyServer.start()) {
+    try (var first = Mokksy.start(); var second = Mokksy.start()) {
       assertThat(status(first.baseUrl())).isEqualTo(200);
       assertThat(status(second.baseUrl())).isEqualTo(200);
       assertThat(URI.create(first.baseUrl()).getPort()).isPositive().isNotEqualTo(URI.create(second.baseUrl()).getPort());
@@ -39,7 +39,7 @@ class LocalServerTest {
   @Test
   void aBinaryThatCannotBeLaunchedFails() {
     // [JAVA-12, CLIENT-13]
-    assertThatThrownBy(() -> MokksyServer.start("/no/such/mokksy"))
+    assertThatThrownBy(() -> Mokksy.start("/no/such/mokksy"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("/no/such/mokksy");
   }
@@ -51,7 +51,7 @@ class LocalServerTest {
     var script = Files.writeString(dir.resolve("fake-mokksy"), "#!/bin/sh\necho hello\n");
     assertThat(script.toFile().setExecutable(true)).isTrue();
 
-    assertThatThrownBy(() -> MokksyServer.start(script.toString()))
+    assertThatThrownBy(() -> Mokksy.start(script.toString()))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("Unexpected mokksy startup output: hello");
   }
@@ -59,7 +59,7 @@ class LocalServerTest {
   /** Starts a server and exits without closing it. */
   public static final class Forgetful {
     public static void main(String[] args) throws IOException {
-      System.out.println(MokksyServer.start().baseUrl());
+      System.out.println(Mokksy.start().baseUrl());
       System.in.read();
     }
   }

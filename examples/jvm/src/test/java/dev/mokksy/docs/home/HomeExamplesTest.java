@@ -1,9 +1,11 @@
 package dev.mokksy.docs.home;
 
+import java.util.Map;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyClient;
 import dev.mokksy.client.StreamScript;
 import dev.mokksy.client.StreamStub;
 import java.net.URI;
@@ -20,11 +22,10 @@ class HomeExamplesTest {
     void simplePost() throws Exception {
         // [SRV-73]
 // snips-start: java_home_simple_post
-try (var mokksy = MokksyServer.start()) {
-    mokksy.stub(HttpStub.Method.POST, "/items")
+try (var mokksy = Mokksy.start()) {
+    mokksy.post("/items")
         .bodyContains("widget")
-        .replyHeader("Location", "/items/42")
-        .replyJson(201, "{\"id\":\"42\"}");
+        .replyJson(Map.of("id", "42"), r -> r.status(201).header("Location", "/items/42"));
 
     var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/items"))
         .header("Content-Type", "application/json")
@@ -40,12 +41,12 @@ try (var mokksy = MokksyServer.start()) {
     void streamingResponse() throws Exception {
         // [SRV-75, SRV-76]
 // snips-start: java_home_streaming_response
-try (var mokksy = MokksyServer.start()) {
+try (var mokksy = Mokksy.start()) {
     mokksy.stream("/stream")
         .framing(StreamStub.Framing.RAW)
         .replyScript(new StreamScript()
-            .chunk("Hello")
-            .chunk(" World", Duration.ofMillis(50)));
+            .send("Hello")
+            .send(" World", Duration.ofMillis(50)));
 
     var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/stream"))
         .POST(HttpRequest.BodyPublishers.noBody()).build();
@@ -59,11 +60,11 @@ try (var mokksy = MokksyServer.start()) {
     void multipartUpload() throws Exception {
         // [CLIENT-20]
 // snips-start: java_home_multipart_file_upload
-try (var mokksy = MokksyServer.start()) {
-    mokksy.stub(HttpStub.Method.POST, "/upload")
-        .matchEquals("/description", "\"Mokksy upload\"")
-        .matchEquals("/avatar/filename", "\"photo.bin\"")
-        .reply("file-upload-ok");
+try (var mokksy = Mokksy.start()) {
+    mokksy.post("/upload")
+        .body("/description", "Mokksy upload")
+        .body("/avatar/filename", "photo.bin")
+        .replyText("file-upload-ok");
 
     var boundary = "mokksy-upload";
     var form = String.join("\r\n",
@@ -87,10 +88,9 @@ try (var mokksy = MokksyServer.start()) {
     void failure() throws Exception {
         // [SRV-72, SRV-73]
 // snips-start: java_home_failure_simulation
-try (var mokksy = MokksyServer.start()) {
-    mokksy.stub(HttpStub.Method.POST, "/payments")
-        .replyHeader("Retry-After", "30")
-        .replyJson(429, "{\"error\":\"rate_limited\"}");
+try (var mokksy = Mokksy.start()) {
+    mokksy.post("/payments")
+        .replyJson(Map.of("error", "rate_limited"), r -> r.status(429).header("Retry-After", "30"));
 
     var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/payments"))
         .POST(HttpRequest.BodyPublishers.noBody()).build();
@@ -105,7 +105,7 @@ try (var mokksy = MokksyServer.start()) {
         // [SRV-80]
 // snips-start: java_home_openai_chat_completion
 // The suite shares the server. Closing this scope removes only this test’s stubs.
-try (var mokksy = MokksyServer.shared().scope()) {
+try (var mokksy = Mokksy.shared().scope()) {
     // Stub a chat completion
     mokksy.openai().chat()
         .model("gpt-6-luna")

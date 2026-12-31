@@ -1,19 +1,26 @@
 package dev.mokksy.client.anthropic;
 
 import dev.mokksy.client.ChatStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.MokksyClient;
+import dev.mokksy.client.ProviderStub.ErrorOptions;
 
 /** Anthropic {@code /v1/messages} stub. */
-public final class AnthropicMessagesStub extends ChatStub<AnthropicMessagesStub> {
-  AnthropicMessagesStub(MokksyServer server) {
-    super(server, "/v1/messages", "anthropic.messages", "finishReason", "/system", "/max_tokens");
+public final class AnthropicMessagesStub
+    extends ChatStub<AnthropicMessagesStub, ChatStub.Reply, ChatStub.StreamReply, ErrorOptions> {
+  AnthropicMessagesStub(MokksyClient server) {
+    super(server, "/v1/messages", "anthropic.messages",
+        new SamplingPaths("/temperature", "/top_p", "/max_tokens"),
+        new MessagePaths("/messages/[role=user]/content", "/system",
+            "/messages/*/content/[type=tool_result]/content"),
+        false, REPLY, STREAM_REPLY, TYPED);
   }
 
-  /** A tool result in the history contains {@code text}. */
-  public AnthropicMessagesStub toolResultContains(String text) { return matchContains("/messages/*/content/[type=tool_result]/content", text); }
-
-  public AnthropicMessagesStub topK(long v) { return matchEquals("/top_k", String.valueOf(v)); }
+  public AnthropicMessagesStub topK(long value) {
+    return body("/top_k", value);
+  }
 
   /** Matches {@code metadata.user_id}. */
-  public AnthropicMessagesStub userId(String v) { return matchEquals("/metadata/user_id", json(v)); }
+  public AnthropicMessagesStub userId(String value) {
+    return body("/metadata/user_id", value);
+  }
 }

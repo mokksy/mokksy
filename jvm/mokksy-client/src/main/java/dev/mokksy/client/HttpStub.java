@@ -1,61 +1,117 @@
 package dev.mokksy.client;
 
-import java.util.Map;
+import com.google.gson.JsonObject;
+import java.util.Objects;
+import java.util.function.Consumer;
 
-/** An HTTP endpoint, e.g. {@code server.stub(HttpStub.Method.GET, "/health").reply("ok")}. */
-public final class HttpStub extends Stub<HttpStub> {
+/** An HTTP endpoint, e.g. {@code mokksy.get("/health").replyText("ok")}. */
+public final class HttpStub extends PlainStub<HttpStub> {
   /** HTTP methods supported by the fluent builder. */
   public enum Method { GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS }
 
-  /** A final HTTP status that permits response content. */
-  public record BodyStatus(int code) {
-    public BodyStatus {
-      if (code < 200 || code > 599 || code == 204 || code == 205 || code == 304) {
-        throw new IllegalArgumentException("Status does not permit a response body: " + code);
-      }
-    }
-  }
-
-  HttpStub(MokksyServer server, Method method, String path) {
+  HttpStub(MokksyClient server, Method method, String path) {
     super(server, method.name(), path);
   }
 
   /**
-   * Adds a response header to the reply.
+   * Response headers and delay.
    *
-   * <pre>{@code
-   * mokksy.stub(HttpStub.Method.POST, "/items")
-   *     .replyHeader("Location", "/items/42")
-   *     .replyJson(201, "{\"id\":\"42\"}");
-   * }</pre>
+   * @param <O> the options type itself
    */
-  public HttpStub replyHeader(String name, String value) {
-    return withReplyHeader(name, value);
+  public abstract static class Headers<O extends Headers<O>> extends ReplyFields<O> {
+    private Headers() {}
+
+    /** Adds a response header. */
+    public O header(String name, String value) {
+      return addHeader(name, value);
+    }
   }
 
-  /** Registers an {@code application/json} response with a status that permits a body. */
-  public RegisteredStub replyJson(int status, String body) {
-    return reply(new BodyStatus(status), body, "application/json");
+  /** Options of {@link #replyStatus}. */
+  public static final class StatusOptions extends Headers<StatusOptions> {
+    private StatusOptions() {}
   }
 
-  /** Registers a 200 text/plain response. */
-  public RegisteredStub reply(String body) {
-    return raw(200, body, "text/plain", Map.of());
+  /** Options of {@link #replyText} and {@link #replyJson}. */
+  public static final class Options extends Headers<Options> {
+    private Options() {}
+
+    /** Sets the status; 200 by default. */
+    public Options status(int value) {
+      return set("status", value);
+    }
   }
 
-  /** Registers a status-only response. */
-  public RegisteredStub reply(int status) {
-    if (status < 200 || status > 599) throw new IllegalArgumentException("Expected a final HTTP status");
-    return raw(status, "", "text/plain", Map.of());
+  /** A reply field by field; a body is sent as {@code application/json} unless a header says otherwise. */
+  public static final class Reply extends Headers<Reply> {
+    private Reply() {}
+
+    /** Sets the final HTTP status. */
+    public Reply status(int value) {
+      return set("status", value);
+    }
+
+    /** Sets the response body as text. */
+    public Reply body(String value) {
+      return set("body", Objects.requireNonNull(value));
+    }
   }
 
-  /** Registers a response with the given HTTP status, body and media type. */
-  public RegisteredStub reply(BodyStatus status, String body, String contentType) {
-    return reply(status, body, contentType, Map.of());
+  /** Registers the configured response. */
+  public RegisteredStub reply(Consumer<? super Reply> configure) {
+    var fields = configured(new Reply(), configure);
+    if (!fields.has("status") && !fields.has("body") && !fields.has("headers")) {
+      throw new IllegalArgumentException("Reply must have a status, body, or header");
+    }
+    return raw(fields);
   }
 
-  /** Registers the response with additional response headers. */
-  public RegisteredStub reply(BodyStatus status, String body, String contentType, Map<String, String> headers) {
-    return raw(status.code(), body, contentType, headers);
+  /** Replies with a 200 {@code text/plain} body. */
+  public RegisteredStub replyText(String body) {
+    return replyText(body, options -> {});
+  }
+
+  /** As {@link #replyText(String)}, with options. */
+  public RegisteredStub replyText(String body, Consumer<? super Options> configure) {
+    var fields = configured(new Options(), configure);
+    fields.addProperty("body", Objects.requireNonNull(body));
+    fields.addProperty("contentType", "text/plain");
+    return raw(fields);
+  }
+
+  /** Replies with a 200 {@code application/json} body made from a native value. */
+  public RegisteredStub replyJson(Object value) {
+    return replyJson(value, options -> {});
+  }
+
+  /** As {@link #replyJson(Object)}, with options such as {@code status}. */
+  public RegisteredStub replyJson(Object value, Consumer<? super Options> configure) {
+    var fields = configured(new Options(), configure);
+    fields.add("body", jsonBody(value));
+    return raw(fields);
+  }
+
+  /** Replies with a status and no body. */
+  public RegisteredStub replyStatus(int status) {
+    return replyStatus(status, options -> {});
+  }
+
+  /** As {@link #replyStatus(int)}, with options. */
+  public RegisteredStub replyStatus(int status, Consumer<? super StatusOptions> configure) {
+    var fields = configured(new StatusOptions(), configure);
+    fields.addProperty("status", status);
+    return raw(fields);
+  }
+
+  private RegisteredStub raw(JsonObject fields) {
+    if (fields.has("status")) {
+      var status = fields.get("status").getAsInt();
+      if (status < 200 || status > 599) throw new IllegalArgumentException("Expected a final HTTP status");
+      if (fields.has("body") && (status == 204 || status == 205 || status == 304)) {
+        throw new IllegalArgumentException("Status does not permit a response body: " + status);
+      }
+      if (status == 200) fields.remove("status");
+    }
+    return answer("raw", fields, Route.SAME);
   }
 }

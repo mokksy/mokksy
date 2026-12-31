@@ -1,163 +1,131 @@
 package dev.mokksy.client.gemini;
 
-import dev.mokksy.client.ChatApi;
-import dev.mokksy.client.MokksyServer;
-import dev.mokksy.client.RegisteredStub;
-import dev.mokksy.client.Stub;
-
+import com.google.gson.JsonObject;
+import dev.mokksy.client.ChatStub;
+import dev.mokksy.client.Match;
+import dev.mokksy.client.MokksyClient;
+import dev.mokksy.client.ProviderStub.ErrorOptions;
+import dev.mokksy.client.ToolCallReply;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
- * Gemini {@code generateContent} / {@code streamGenerateContent} stubs. Obtain by model with
- * {@link Gemini#model(String)}, or with a concrete path (see {@link #vertexPath}) that already names the action.
+ * Gemini {@code generateContent} / {@code streamGenerateContent} stubs; obtain with {@link Gemini#generateContent()}.
+ * {@code replyText} and {@code reply} answer the first, {@code replyStream} the second, {@code replyError} both. A
+ * blocked prompt has a {@code blockReason} and no content:
+ *
+ * <pre>{@code
+ * var flash = mokksy.gemini().generateContent().model("gemini-2.0-flash");
+ * flash.reply(r -> r.blockReason("SAFETY"));
+ * flash.replyStream(List.of(), r -> r.blockReason("SAFETY"));
+ * }</pre>
  */
-public final class GeminiStub extends Stub<GeminiStub> implements ChatApi<GeminiStub> {
-  private String finishReason;
-  private String modelVersion;
-  private Duration chunkDelay = Duration.ZERO;
-  private final boolean byModel;
-  private List<String> parts = List.of();
-  private List<String> safetyRatings = List.of();
-  private String usage;
+public final class GeminiStub
+    extends ChatStub<GeminiStub, GeminiStub.Reply, GeminiStub.StreamReply, ErrorOptions> {
+  private String model;
 
-  GeminiStub(MokksyServer server, String path) {
-    super(server, path);
-    this.byModel = false;
+  GeminiStub(MokksyClient server, String models) {
+    super(server, models, "gemini.generate",
+        new SamplingPaths("/generationConfig/temperature", "/generationConfig/topP",
+            "/generationConfig/maxOutputTokens"),
+        new MessagePaths("/contents/[role=user]/parts", "/systemInstruction",
+            "/contents/*/parts/*/functionResponse/response"),
+        false, Reply::new, StreamReply::new, TYPED);
   }
 
-  GeminiStub(MokksyServer server, String path, String model) {
-    super(server, path);
-    this.byModel = true;
-    this.modelVersion = model;
+  /** The model of the route, also the {@code modelVersion} of the reply; any model unless set. */
+  @Override
+  public GeminiStub model(String name) {
+    GeminiStub next = copy();
+    next.model = Objects.requireNonNull(name);
+    return next;
   }
 
-  /** Vertex AI route, e.g. {@code /v1beta1/projects/p/locations/l/publishers/google/models/m:generateContent}. */
-  public static String vertexPath(String apiVersion, String project, String location, String model, String action) {
-    return "/" + apiVersion + "/projects/" + project + "/locations/" + location + "/publishers/google/models/" + model + ":" + action;
-  }
+  public GeminiStub topK(double value) { return body("/generationConfig/topK", Match.near(value)); }
 
-  public GeminiStub temperature(double v) { return matchNear("/generationConfig/temperature", v); }
-  public GeminiStub topP(double v) { return matchNear("/generationConfig/topP", v); }
-  public GeminiStub topK(double v) { return matchNear("/generationConfig/topK", v); }
-  public GeminiStub seed(long v) { return matchEquals("/generationConfig/seed", String.valueOf(v)); }
-  public GeminiStub maxOutputTokens(long v) { return matchEquals("/generationConfig/maxOutputTokens", String.valueOf(v)); }
-  public GeminiStub systemMessageContains(String text) { return matchContains("/systemInstruction", text); }
-  public GeminiStub userMessageContains(String text) { return matchContains("/contents/[role=user]/parts", text); }
+  public GeminiStub seed(long value) { return body("/generationConfig/seed", value); }
 
   /** The history holds a result of the function {@code name}. It stays there on later turns, so consider {@code once()}. */
   public GeminiStub toolResult(String name) {
-    return matchEquals("/contents/*/parts/*/functionResponse/name", json(name));
-  }
-
-  /** The history holds a function result containing {@code text}. */
-  public GeminiStub toolResultContains(String text) {
-    return matchContains("/contents/*/parts/*/functionResponse/response", text);
-  }
-
-  /** {@code usageMetadata} fields that replace the computed counts, e.g. {@code usage("{\"thoughtsTokenCount\":12}")}. */
-  public GeminiStub usage(String usageJson) {
-    var next = copy();
-    next.usage = usageJson;
-    return next;
-  }
-
-  /** Adds a {@code SafetyRating} to the candidate, or to {@code promptFeedback} of a blocked prompt. */
-  public GeminiStub safetyRating(String category, String probability) {
-    var next = copy();
-    next.safetyRatings = append(safetyRatings, "{\"category\":" + json(category) + ",\"probability\":" + json(probability) + "}");
-    return next;
-  }
-
-  /** Adds a raw {@code Part} object, sent before the text, e.g. {@code inlineData} or a {@code thoughtSignature}. */
-  public GeminiStub part(String partJson) {
-    var next = copy();
-    next.parts = append(parts, partJson);
-    return next;
-  }
-
-  public GeminiStub finishReason(String v) {
-    var next = copy();
-    next.finishReason = v;
-    return next;
-  }
-  public GeminiStub modelVersion(String v) {
-    var next = copy();
-    next.modelVersion = v;
-    return next;
-  }
-  public GeminiStub delayBetweenChunks(Duration v) {
-    var next = copy();
-    next.chunkDelay = v;
-    return next;
+    return body("/contents/*/parts/*/functionResponse/name", name);
   }
 
   @Override
-  public GeminiStub toolCall(String name, String argumentsJson, String id) { return addToolCall(name, argumentsJson, id); }
+  protected void validate(boolean stream, JsonObject fields) {
+    var content = fields.has("text") || fields.has("toolCalls") || fields.has("parts")
+        || stream && !fields.getAsJsonArray("chunks").isEmpty();
+    if (fields.has("blockReason")) {
+      if (content) throw new IllegalArgumentException("A blocked prompt has no content");
+    } else if (!stream && !content) {
+      throw new IllegalArgumentException("Reply needs text, a tool call, a part or a blockReason");
+    }
+    if (model != null) fields.addProperty("model", model);
+  }
 
   @Override
-  public RegisteredStub replyToolCalls() {
-    requireToolCalls();
-    return send("gemini.generate", extras().substring(1), suffix(":generateContent"), 0);
+  protected Route route(boolean stream) {
+    return route(stream ? "streamGenerateContent" : "generateContent");
   }
 
-  public RegisteredStub replyText(String text) {
-    return send("gemini.generate", "\"text\":" + json(text) + extras(), suffix(":generateContent"), 0);
-  }
-
-  /** Replies with the parts added by {@link #part(String)}. */
-  public RegisteredStub replyParts() {
-    if (parts.isEmpty()) throw new IllegalStateException("call part(...) before replyParts()");
-    return send("gemini.generate", extras().substring(1), suffix(":generateContent"), 0);
-  }
-
-  /** Blocks the prompt: no candidates; {@code promptFeedback.blockReason} is set, e.g. {@code SAFETY}. */
-  public RegisteredStub replyBlocked(String blockReason) {
-    return send("gemini.generate", "\"blockReason\":" + json(blockReason) + extras(), suffix(":generateContent"), 0);
-  }
-
-  /** {@link #replyBlocked} for {@code streamGenerateContent}. */
-  public RegisteredStub replyBlockedStream(String blockReason) {
-    return send("gemini.generate.stream", "\"blockReason\":" + json(blockReason) + extras() + chunkDelayField(chunkDelay),
-        suffix(":streamGenerateContent"), 0);
-  }
-
-  /** Answers {@code countTokens}. */
-  public RegisteredStub replyTokenCount(long totalTokens) {
-    return tokenCount("{\"totalTokens\":" + totalTokens + "}");
-  }
-
-  /** As {@link #replyTokenCount(long)}, with the cached part of the total. */
-  public RegisteredStub replyTokenCount(long totalTokens, long cachedContentTokenCount) {
-    return tokenCount("{\"totalTokens\":" + totalTokens + ",\"cachedContentTokenCount\":" + cachedContentTokenCount + "}");
-  }
-
-  private RegisteredStub tokenCount(String body) {
-    return send("raw", rawFields(200, body, "application/json", Map.of()), suffix(":countTokens"), 0);
-  }
-
-  /** Answers {@code generateContent} and its stream; priority 1 wins against an equally specific reply. */
   @Override
-  public RegisteredStub replyError(int status, String body, String contentType) {
-    return send("raw", rawFields(status, body, contentType, Map.of()),
-        suffix(":(generateContent|streamGenerateContent)"), 1);
+  protected Route errorRoute() {
+    return route("(generateContent|streamGenerateContent)");
   }
 
-  public RegisteredStub replyStream(List<String> chunks) {
-    var arr = json(chunks);
-    return send("gemini.generate.stream", "\"chunks\":" + arr + extras() + chunkDelayField(chunkDelay),
-        suffix(":streamGenerateContent"), 0);
+  @Override
+  protected boolean errorOffset() {
+    return false;
   }
 
-  private String suffix(String action) { return byModel ? action : ""; }
+  private Route route(String verb) {
+    return new Route(GeminiRoutes.path(path(), model, verb), GeminiRoutes.isRegex(model, verb), List.of());
+  }
 
-  private String extras() {
-    return toolCallsField()
-        + (parts.isEmpty() ? "" : ",\"parts\":[" + String.join(",", parts) + "]")
-        + (safetyRatings.isEmpty() ? "" : ",\"safetyRatings\":[" + String.join(",", safetyRatings) + "]")
-        + (usage == null ? "" : ",\"usage\":" + usage)
-        + (finishReason == null ? "" : ",\"finishReason\":" + json(finishReason))
-        + (modelVersion == null ? "" : ",\"model\":" + json(modelVersion));
+  /**
+   * What a Gemini reply adds.
+   *
+   * @param <O> the reply type itself
+   */
+  public abstract static class Fields<O extends Fields<O>> extends ToolCallReply<O> {
+    private Fields() {}
+
+    /** Adds a raw {@code Part}, sent before the text, e.g. {@code inlineData} or a {@code thoughtSignature}. */
+    public O part(Map<String, ?> part) { return add("parts", Objects.requireNonNull(part)); }
+
+    /** {@code usageMetadata} fields that replace the computed counts, e.g. {@code Map.of("thoughtsTokenCount", 12)}. */
+    public O usage(Map<String, ? extends Number> usage) { return set("usage", Objects.requireNonNull(usage)); }
+
+    /** Adds a {@code SafetyRating} to the candidate, or to {@code promptFeedback} of a blocked prompt. */
+    public O safetyRating(String category, String probability) {
+      return add("safetyRatings", Map.of("category", category, "probability", probability));
+    }
+
+    public O finishReason(String value) { return set("finishReason", Objects.requireNonNull(value)); }
+
+    public O messageId(String value) { return set("messageId", Objects.requireNonNull(value)); }
+
+    /** Blocks the prompt: no candidates; {@code promptFeedback.blockReason} is set, e.g. {@code SAFETY}. */
+    public O blockReason(String value) { return set("blockReason", Objects.requireNonNull(value)); }
+  }
+
+  /** A whole Gemini reply. */
+  public static final class Reply extends Fields<Reply> {
+    private Reply() {}
+
+    /** Sets the reply text, once. */
+    public Reply text(String value) {
+      if (has("text")) throw new IllegalStateException("The reply already has a text");
+      return set("text", Objects.requireNonNull(value));
+    }
+  }
+
+  /** Options of a streamed Gemini reply. */
+  public static final class StreamReply extends Fields<StreamReply> {
+    private StreamReply() {}
+
+    /** Sets the delay between chunks. */
+    public StreamReply chunkDelay(Duration value) { return millis("chunkDelayMs", value); }
   }
 }

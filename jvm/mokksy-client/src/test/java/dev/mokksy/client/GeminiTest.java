@@ -32,11 +32,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 /** Drives the stubs with the official Google Gen AI SDK, so the routes are the ones the SDK calls. */
 class GeminiTest {
-  MokksyServer mokksy;
+  MokksyClient mokksy;
 
   @BeforeEach
   void start() {
-    mokksy = MokksyServer.shared().scope();
+    mokksy = Mokksy.shared().scope();
   }
 
   @AfterEach
@@ -67,8 +67,8 @@ class GeminiTest {
   void stubsByModelOnV1Routes() {
     // [CLIENT-27, CLIENT-28, GEMINI-1]
     var model = "gemini-" + UUID.randomUUID();
-    var text = mokksy.gemini().model(model).userMessageContains("hi").replyText("ahoy");
-    var stream = mokksy.gemini().model(model).userMessageContains("hi").replyStream(List.of("he", "llo"));
+    var text = mokksy.gemini().generateContent().model(model).userMessageContains("hi").replyText("ahoy");
+    var stream = mokksy.gemini().generateContent().model(model).userMessageContains("hi").replyStream(List.of("he", "llo"));
     var client = client(null);
 
     var response = client.models.generateContent(model, "hi", null);
@@ -85,8 +85,9 @@ class GeminiTest {
   void returnsFunctionCallsInBothReplyTypes() {
     // [GEMINI-1, GEMINI-4]
     var model = "gemini-" + UUID.randomUUID();
-    mokksy.gemini().model(model).toolCall("weather", "{\"city\":\"Tallinn\"}").replyToolCalls();
-    mokksy.gemini().model(model).toolCall("weather", "{\"city\":\"Tallinn\"}").replyStream(List.of("checking"));
+    mokksy.gemini().generateContent().model(model).reply(r -> r.toolCall("weather", Map.of("city", "Tallinn")));
+    mokksy.gemini().generateContent().model(model)
+        .replyStream(List.of("checking"), r -> r.toolCall("weather", Map.of("city", "Tallinn")));
     var client = client(null);
 
     var reply = functionCalls(List.of(client.models.generateContent(model, "hi", null)));
@@ -104,7 +105,7 @@ class GeminiTest {
   void honorsAnExplicitApiVersion() {
     // [CLIENT-27, GEMINI-1]
     var model = "gemini-" + UUID.randomUUID();
-    mokksy.gemini().model(model, "v1beta").replyText("v1beta");
+    mokksy.gemini().generateContent("v1beta").model(model).replyText("v1beta");
 
     assertThat(client("v1beta").models.generateContent(model, "hi", null).text()).isEqualTo("v1beta");
     assertThatThrownBy(() -> client(null).models.generateContent(model, "hi", null))
@@ -113,21 +114,35 @@ class GeminiTest {
   }
 
   @Test
-  void keepsConcretePaths() {
+  void withoutAModelAStubAnswersEveryModel() {
     // [CLIENT-27, GEMINI-1]
-    var model = "gemini-" + UUID.randomUUID();
-    mokksy.gemini().generate("/v1/models/" + model + ":generateContent").replyText("explicit");
+    mokksy.gemini().generateContent().replyText("any");
 
-    assertThat(client(null).models.generateContent(model, "hi", null).text()).isEqualTo("explicit");
+    assertThat(client(null).models.generateContent("gemini-" + UUID.randomUUID(), "hi", null).text()).isEqualTo("any");
+  }
+
+  @Test
+  void aBlockedPromptTakesNoContent() {
+    // [GEMINI-10]
+    var stub = mokksy.gemini().generateContent();
+
+    assertThatThrownBy(() -> stub.reply(r -> r.blockReason("SAFETY").text("x")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> stub.replyStream(List.of("x"), r -> r.blockReason("SAFETY")))
+        .isInstanceOf(IllegalArgumentException.class);
+    var count = mokksy.gemini().countTokens();
+    assertThatThrownBy(() -> count.reply(-1)).isInstanceOf(IllegalArgumentException.class);
+    stub.replyText("ok");
+    count.reply(1);
+    mokksy.reset();
   }
 
   @Test
   void replyErrorWinsAgainstAnEquallySpecificReply() {
     // [CLIENT-36, GEMINI-1, CLIENT-23]
     var model = "gemini-" + UUID.randomUUID();
-    mokksy.gemini().model(model).replyText("fine");
-    mokksy.gemini().model(model)
-        .replyError(500, "{\"error\":{\"code\":500,\"message\":\"boom\",\"status\":\"INTERNAL\"}}", "application/json");
+    mokksy.gemini().generateContent().model(model).replyText("fine");
+    mokksy.gemini().generateContent().model(model).replyError(500, "boom");
 
     assertThatThrownBy(() -> client(null).models.generateContent(model, "hi", null))
         .isInstanceOf(ServerException.class)
@@ -142,8 +157,8 @@ class GeminiTest {
     // [GEMINI-1, GEMINI-10, GEMINI-2]
     var model = "gemini-" + UUID.randomUUID();
     var vertex = mokksy.gemini().vertex("p", "l");
-    vertex.model(model).replyText("ahoy");
-    vertex.model(model).replyTokenCount(12, 4);
+    vertex.generateContent().model(model).replyText("ahoy");
+    vertex.countTokens().model(model).reply(12, 4);
     var client = vertexClient();
 
     var reply = client.models.generateContent(model, "hi", null);
@@ -157,13 +172,12 @@ class GeminiTest {
   void routesFunctionResultsAndRepliesWithUsageSafetyAndParts() {
     // [GEMINI-10, GEMINI-6, GEMINI-8]
     var model = "gemini-" + UUID.randomUUID();
-    var stub = mokksy.gemini().model(model)
+    var stub = mokksy.gemini().generateContent().model(model)
         .toolResult("weather")
         .toolResultContains("sunny")
-        .usage("{\"thoughtsTokenCount\":7}")
-        .safetyRating("HARM_CATEGORY_HARASSMENT", "HIGH")
-        .part("{\"text\":\"sunny\"}")
-        .replyParts();
+        .reply(r -> r.usage(Map.of("thoughtsTokenCount", 7))
+            .safetyRating("HARM_CATEGORY_HARASSMENT", "HIGH")
+            .part(Map.of("text", "sunny")));
     var result = Content.builder().role("user")
         .parts(Part.fromFunctionResponse("weather", Map.of("sky", "sunny"))).build();
 
@@ -179,8 +193,8 @@ class GeminiTest {
   void blocksPromptsInBothReplyTypes() {
     // [GEMINI-10, GEMINI-7]
     var model = "gemini-" + UUID.randomUUID();
-    mokksy.gemini().model(model).replyBlocked("SAFETY");
-    mokksy.gemini().model(model).replyBlockedStream("SAFETY");
+    mokksy.gemini().generateContent().model(model).reply(r -> r.blockReason("SAFETY"));
+    mokksy.gemini().generateContent().model(model).replyStream(List.of(), r -> r.blockReason("SAFETY"));
     var client = client(null);
 
     var responses = new ArrayList<>(stream(client, model));
@@ -200,7 +214,7 @@ class GeminiTest {
     var group = vertexAi ? mokksy.gemini().vertex("p", "l") : mokksy.gemini();
     var vectors = new float[inputs][];
     for (int i = 0; i < inputs; i++) vectors[i] = new float[] {i, 0.5f};
-    group.embed(model).taskType("RETRIEVAL_QUERY").outputDimensionality(2).inputContains("first")
+    group.embedContent().model(model).taskType("RETRIEVAL_QUERY").outputDimensionality(2).inputContains("first")
         .replyEmbeddings(vectors[0], Arrays.copyOfRange(vectors, 1, vectors.length));
     var config = EmbedContentConfig.builder().taskType("RETRIEVAL_QUERY").outputDimensionality(2).build();
 
@@ -216,9 +230,9 @@ class GeminiTest {
     // [GEMINI-11]
     var model = "gemini-embedding-001-" + UUID.randomUUID();
     var group = vertexAi ? mokksy.gemini().vertex("p", "l") : mokksy.gemini();
-    group.embed(model).taskType("RETRIEVAL_QUERY").replyEmbeddings(new float[] {1});
-    group.embed(model).taskType("RETRIEVAL_QUERY")
-        .replyError(400, "{\"error\":{\"code\":400,\"message\":\"nope\"}}", "application/json");
+    group.embedContent().model(model).taskType("RETRIEVAL_QUERY").replyEmbeddings(new float[] {1});
+    group.embedContent().model(model).taskType("RETRIEVAL_QUERY")
+        .replyError(400, "nope");
     var config = EmbedContentConfig.builder().taskType("RETRIEVAL_QUERY").build();
     var client = vertexAi ? vertexClient() : client(null);
 
@@ -229,7 +243,7 @@ class GeminiTest {
   void embedInputContainsReadsOnlyTheInputText() {
     // [GEMINI-11]
     var model = "gemini-embedding-001-" + UUID.randomUUID();
-    mokksy.gemini().embed(model).inputContains("user").replyEmbeddings(new float[] {1});
+    mokksy.gemini().embedContent().model(model).inputContains("user").replyEmbeddings(new float[] {1});
     var client = client(null);
 
     // the SDK sends `role: "user"` with every input
@@ -241,7 +255,7 @@ class GeminiTest {
   void oneEmbedStubAnswersEveryRoute() throws Exception {
     // [GEMINI-11]
     var model = "gemini-embedding-2.0-" + UUID.randomUUID();
-    var stub = mokksy.gemini().embed(model).replyEmbeddings(new float[] {1});
+    var stub = mokksy.gemini().embedContent().model(model).replyEmbeddings(new float[] {1});
     var http = HttpClient.newHttpClient();
 
     for (var action : List.of("embedContent", "batchEmbedContents", "predict")) {
@@ -256,7 +270,7 @@ class GeminiTest {
   void aTextEmbeddingModelCallsPredictOnVertexAi() {
     // [GEMINI-11, GEMINI-9, GEMINI-2]
     var model = "text-embedding-005-" + UUID.randomUUID();
-    mokksy.gemini().vertex("p", "l").embed(model).taskType("RETRIEVAL_QUERY")
+    mokksy.gemini().vertex("p", "l").embedContent().model(model).taskType("RETRIEVAL_QUERY")
         .replyEmbeddings(new float[] {0}, new float[] {1});
     var config = EmbedContentConfig.builder().taskType("RETRIEVAL_QUERY").build();
 

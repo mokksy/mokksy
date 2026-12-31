@@ -4,16 +4,18 @@ import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class OpenAiExamplesTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
 
     @AfterEach
     void afterEach() {
@@ -57,8 +59,7 @@ System.out.println(result.choices().get().get(0).message().get().content().orEls
 // snips-start: java_openai_stream
 mokksy.openai().chat()
     .userMessageContains("count")
-    .delayBetweenChunks(Duration.ofMillis(50))
-    .replyStream(List.of("One", ", two", ", three"));
+    .replyStream(List.of("One", ", two", ", three"), r -> r.chunkDelay(Duration.ofMillis(50)));
 
 try (var response = client.chat().completions().createStreaming(
     ChatCompletionCreateParams.builder()
@@ -77,9 +78,8 @@ try (var response = client.chat().completions().createStreaming(
     void otherEndpoints() {
         // [CLIENT-20, CLIENT-23]
 // snips-start: java_openai_errors
-mokksy.openai().chat().userMessageContains("boom").replyError(500,
-    "{\"error\":{\"message\":\"The server had an error\",\"type\":\"server_error\"}}",
-    "application/json");
+mokksy.openai().chat().userMessageContains("boom")
+    .replyError(500, "The server had an error", e -> e.type("server_error"));
 // snips-end: java_openai_errors
 
 // snips-start: java_openai_responses
@@ -89,8 +89,8 @@ mokksy.openai().responses().userMessageContains("weather").replyText("Sunny");
 // snips-start: java_openai_tool_calls
 mokksy.openai().responses()
     .userMessageContains("weather")
-    .toolCall("get_weather", "{\"city\":\"Tallinn\"}")
-    .replyToolCalls();                     // streaming: replyStream(List.of())
+    // streaming: replyStream(List.of(), r -> r.toolCall(..))
+    .reply(r -> r.toolCall("get_weather", Map.of("city", "Tallinn")));
 // snips-end: java_openai_tool_calls
 
 // snips-start: java_openai_embeddings
@@ -98,10 +98,9 @@ mokksy.openai().embeddings().inputContains("fox").replyEmbeddings(new float[] {0
 // snips-end: java_openai_embeddings
 
 // snips-start: java_openai_moderations
-mokksy.openai().moderation()
+mokksy.openai().moderations()
     .inputContains("attack")
-    .category("violence", 0.98, "text")
-    .replyFlagged(true);
+    .reply(r -> r.flagged(true).category("violence", 0.98, "text"));
 // snips-end: java_openai_moderations
     }
 

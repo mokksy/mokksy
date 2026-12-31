@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class RequestMatchingTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @AfterEach
@@ -26,10 +27,10 @@ class RequestMatchingTest {
         // [SRV-46, SRV-60]
 // snips-start: request_matching_specificity
 // Generic: matches any POST to /users
-mokksy.stub(HttpStub.Method.POST, "/users").reply("any user");
+mokksy.post("/users").replyText("any user");
 
 // Specific: matches only requests whose body contains "admin"
-mokksy.stub(HttpStub.Method.POST, "/users").bodyContains("admin").reply("admin user");
+mokksy.post("/users").bodyContains("admin").replyText("admin user");
 
 var adminRequest = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/users"))
     .POST(HttpRequest.BodyPublishers.ofString("admin"))
@@ -55,9 +56,9 @@ mokksy.register("""
     """);
 
 // Specific: the default priority is 0
-mokksy.stub(HttpStub.Method.POST, "/v1/chat/completions")
-    .matchEquals("/model", "\"gpt-6.2-sol\"")
-    .reply("gpt-6.2-sol reply");
+mokksy.post("/v1/chat/completions")
+    .body("/model", "gpt-6.2-sol")
+    .replyText("gpt-6.2-sol reply");
 
 var specific = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/v1/chat/completions"))

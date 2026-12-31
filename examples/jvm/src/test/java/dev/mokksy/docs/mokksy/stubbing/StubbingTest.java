@@ -3,7 +3,8 @@ package dev.mokksy.docs.mokksy.stubbing;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class StubbingTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @AfterEach
@@ -28,9 +29,9 @@ class StubbingTest {
 // given
 var expectedResponse = "{\"response\": \"Pong\"}";
 
-mokksy.stub(HttpStub.Method.GET, "/ping")
+mokksy.get("/ping")
     .header("Foo", "bar")
-    .reply(new HttpStub.BodyStatus(200), expectedResponse, "application/json");
+    .reply(r -> r.status(200).body(expectedResponse));
 
 // when
 var response = httpClient.send(
@@ -48,7 +49,7 @@ assertThat(response.body()).isEqualTo(expectedResponse);
     @Test
     void not_found() throws Exception {
         // [SRV-63]
-mokksy.stub(HttpStub.Method.GET, "/ping").header("Foo", "bar").reply("Pong");
+mokksy.get("/ping").header("Foo", "bar").replyText("Pong");
 // snips-start: stubbing_not_found
 // Request with the wrong header value
 var notFound = httpClient.send(
@@ -68,10 +69,9 @@ assertThat(notFound.statusCode()).isEqualTo(404);
 // given
 var expectedBody = "{\"id\":\"42\",\"name\":\"thing-42\"}";
 
-mokksy.stub(HttpStub.Method.POST, "/things")
+mokksy.post("/things")
     .bodyContains("\"42\"")
-    .reply(new HttpStub.BodyStatus(201), expectedBody, "application/json",
-        Map.of("Location", "/things/42", "Foo", "bar"));
+    .reply(r -> r.status(201).body(expectedBody).header("Location", "/things/42").header("Foo", "bar"));
 
 // when
 var response = httpClient.send(
@@ -93,10 +93,10 @@ assertThat(response.headers().firstValue("Foo")).hasValue("bar");
     void body() throws Exception {
         // [SRV-47, SRV-49]
 // snips-start: stubbing_body
-mokksy.stub(HttpStub.Method.POST, "/items")
-    .matchEquals("/name", "\"widget\"")
-    .matchEquals("/quantity", "3")
-    .reply(new HttpStub.BodyStatus(201), "accepted", "text/plain");
+mokksy.post("/items")
+    .body("/name", "widget")
+    .body("/quantity", 3)
+    .reply(r -> r.status(201).body("accepted").header("content-type", "text/plain"));
 
 var response = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/items"))
@@ -114,7 +114,7 @@ assertThat(response.body()).isEqualTo("accepted");
     void status() throws Exception {
         // [SRV-73]
 // snips-start: stubbing_status
-mokksy.stub(HttpStub.Method.DELETE, "/accounts/42").reply(204);
+mokksy.delete("/accounts/42").replyStatus(204);
 
 var response = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/accounts/42")).DELETE().build(),
@@ -128,7 +128,7 @@ assertThat(response.statusCode()).isEqualTo(204);
     void once() throws Exception {
         // [SRV-61]
 // snips-start: stubbing_once
-mokksy.stub(HttpStub.Method.GET, "/token").once().reply("test-token");
+mokksy.get("/token").once().replyText("test-token");
 
 var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/token")).build();
 

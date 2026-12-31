@@ -1,6 +1,7 @@
 package dev.mokksy.docs.mokksy.gemini;
 
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -12,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GeminiTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient client = HttpClient.newHttpClient();
 
     @AfterEach
@@ -32,7 +33,7 @@ class GeminiTest {
     void functionResultAndBlockedPrompt() throws Exception {
         // [GEMINI-7, GEMINI-10]
 // snips-start: java_gemini_function_result
-var model = mokksy.gemini().model("gemini-2.0-flash");
+var model = mokksy.gemini().generateContent().model("gemini-2.0-flash");
 model.toolResult("get_weather").replyText("It is sunny.");
 
 var answer = post("/v1/models/gemini-2.0-flash:generateContent",
@@ -42,7 +43,7 @@ assertThat(answer).contains("It is sunny.");
 // snips-end: java_gemini_function_result
 
 // snips-start: java_gemini_blocked
-mokksy.gemini().model("gemini-2.5-pro").replyBlocked("SAFETY");
+mokksy.gemini().generateContent().model("gemini-2.5-pro").reply(r -> r.blockReason("SAFETY"));
 
 var blocked = post("/v1/models/gemini-2.5-pro:generateContent", "{}");
 
@@ -55,7 +56,7 @@ assertThat(blocked).contains("\"blockReason\":\"SAFETY\"").doesNotContain("candi
         // [GEMINI-2, GEMINI-9, GEMINI-11]
 // snips-start: java_gemini_embeddings
 mokksy.gemini().vertex("my-project", "us-central1")
-    .embed("gemini-embedding-001")
+    .embedContent().model("gemini-embedding-001")
     .taskType("RETRIEVAL_QUERY")
     .replyEmbeddings(new float[] {0.25f, 0.5f});
 

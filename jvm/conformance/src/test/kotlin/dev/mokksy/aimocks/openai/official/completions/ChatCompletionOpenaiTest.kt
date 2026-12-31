@@ -67,6 +67,20 @@ internal class ChatCompletionOpenaiTest : AbstractOpenaiTest() {
     }
 
     @Test
+    fun `a custom error body beats a reply to the same request`() {
+        val userMessage = "Both a reply and an error $seedValue"
+        openai.completion { userMessageContains(userMessage) } responds { assistantContent = "Hello" }
+        openai.completion { userMessageContains(userMessage) }.respondsError(String::class) {
+            body = """{"error":{"message":"boom"}}"""
+            httpStatus = HttpStatusCode.InternalServerError
+        }
+
+        shouldThrow<InternalServerException> {
+            client.chat().completions().create(createChatCompletionRequestParams(seedValue, "system", userMessage))
+        }
+    }
+
+    @Test
     fun `Should respond with unexpected error`() {
         val systemMessage = "OpenAI official"
         val userMessage = "Just say 'Hello!' and nothing else"

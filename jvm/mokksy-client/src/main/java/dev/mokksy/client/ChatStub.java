@@ -1,102 +1,98 @@
 package dev.mokksy.client;
 
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
- * Shared builder of the OpenAI chat-completions and Anthropic messages stubs; see
- * {@link dev.mokksy.client.openai.OpenaiChatStub} and {@link dev.mokksy.client.anthropic.AnthropicMessagesStub}.
+ * A chat endpoint; see {@link ChatApi}.
  *
  * <pre>{@code
  * mokksy.openai().chat().userMessageContains("weather")
- *     .toolCall("get_weather", "{\"city\":\"Tallinn\"}")
- *     .replyToolCalls();
+ *     .reply(r -> r.toolCall("get_weather", Map.of("city", "Tallinn")));
  * // the next turn carries the tool result; this stub is more specific, so it wins
  * mokksy.openai().chat().userMessageContains("weather")
  *     .toolResultContains("sunny")
  *     .replyText("It is sunny");
  * }</pre>
+ *
+ * @param <S> the builder itself
+ * @param <R> a whole reply
+ * @param <T> the options of a streamed reply
+ * @param <E> the options of {@code replyError}
  */
-public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> implements ChatApi<S> {
-  private final String kind;
-  private final String finishKey;
-  private final String systemPath;
-  private final String maxTokensPath;
-  private String finishReason;
-  private String messageId;
-  private Duration chunkDelay = Duration.ZERO;
-
-  protected ChatStub(MokksyServer server, String path, String kind, String finishKey, String systemPath,
-      String maxTokensPath) {
-    super(server, path);
-    this.kind = kind;
-    this.finishKey = finishKey;
-    this.systemPath = systemPath;
-    this.maxTokensPath = maxTokensPath;
+public abstract class ChatStub<S extends ChatStub<S, R, T, E>, R extends ToolCallReply<R>,
+    T extends ToolCallReply<T>, E extends ProviderStub.RetryOptions<E>> extends GenerationStub<S, R, T, E> implements ChatApi<S, R, T, E> {
+  /** The request fields of the message matchers. */
+  protected record MessagePaths(String user, String system, String toolResult) {
+    public MessagePaths {}
   }
 
-  public S model(String v) { return matchEquals("/model", json(v)); }
-  public S temperature(double v) { return matchNear("/temperature", v); }
-  public S topP(double v) { return matchNear("/top_p", v); }
+  private final MessagePaths messages;
+
+  protected ChatStub(MokksyClient server, String path, String kind, SamplingPaths paths, MessagePaths messages,
+      boolean streamsByDefault, Supplier<R> replyType, Supplier<T> streamType, Supplier<E> errorOptions) {
+    super(server, path, kind, paths, streamsByDefault, replyType, streamType, errorOptions);
+    this.messages = messages;
+  }
+
   @Override
-  public S maxOutputTokens(long v) { return matchEquals(maxTokensPath, String.valueOf(v)); }
-  public S userMessageContains(String text) { return matchContains("/messages/[role=user]/content", text); }
-  public S systemMessageContains(String text) { return matchContains(systemPath, text); }
-
-  /** Pins the id of the reply (Anthropic message id, OpenAI completion id). */
-  public S messageId(String v) {
-    ChatStub<S> next = copy();
-    next.messageId = v;
-    return next.self();
+  public S userMessageContains(String text) {
+    return body(messages.user(), Match.contains(text));
   }
 
-  public S finishReason(String v) {
-    ChatStub<S> next = copy();
-    next.finishReason = v;
-    return next.self();
+  @Override
+  public S systemMessageContains(String text) {
+    return body(messages.system(), Match.contains(text));
   }
-  public S delayBetweenChunks(Duration v) {
-    ChatStub<S> next = copy();
-    next.chunkDelay = v;
-    return next.self();
+
+  @Override
+  public S toolResultContains(String text) {
+    return body(messages.toolResult(), Match.contains(text));
   }
 
   /**
-   * Adds a tool call to the reply; {@code argumentsJson} is a JSON object and {@code id} may be null. The finish reason becomes
-   * {@code tool_calls} (OpenAI) or {@code tool_use} (Anthropic) unless {@link #finishReason} is set.
+   * What OpenAI chat completions and Anthropic messages add to a reply.
+   *
+   * @param <O> the reply type itself
    */
-  @Override
-  public S toolCall(String name, String argumentsJson, String id) { return addToolCall(name, argumentsJson, id); }
+  public abstract static class Fields<O extends Fields<O>> extends ToolCallReply<O> {
+    private Fields() {}
 
-  private static final String NOT_STREAMING = "{\"path\":\"/stream\",\"equalsOrMissing\":false}";
-  private static final String STREAMING = "{\"path\":\"/stream\",\"equals\":true}";
+    /** Sets the provider's finish reason; with tool calls the default is {@code tool_calls} or {@code tool_use}. */
+    public O finishReason(String value) {
+      return set("finishReason", Objects.requireNonNull(value));
+    }
 
-  public RegisteredStub replyText(String text) {
-    return send(kind, "\"text\":" + json(text) + finish(), "", 0, List.of(NOT_STREAMING));
+    /** Sets the response message identifier. */
+    public O messageId(String value) {
+      return set("messageId", Objects.requireNonNull(value));
+    }
   }
 
-  /** Answers any request; priority 1 wins against an equally specific reply. */
-  @Override
-  public RegisteredStub replyError(int status, String body, String contentType) {
-    return send("raw", rawFields(status, body, contentType, Map.of()), "", 1, List.of(ANY_POST));
+  /** A whole chat reply. */
+  public static final class Reply extends Fields<Reply> {
+    /** For the provider builders. */
+    private Reply() {}
+
+    /** Sets the reply text, once. */
+    public Reply text(String value) {
+      if (has("text")) throw new IllegalStateException("The reply already has a text");
+      return set("text", Objects.requireNonNull(value));
+    }
   }
 
-  @Override
-  public RegisteredStub replyToolCalls() {
-    requireToolCalls();
-    return send(kind, finish().substring(1), "", 0, List.of(NOT_STREAMING));
+  /** Options of a streamed chat reply. */
+  public static final class StreamReply extends Fields<StreamReply> {
+    private StreamReply() {}
+
+    /** Sets the delay between chunks. */
+    public StreamReply chunkDelay(Duration value) {
+      return millis("chunkDelayMs", value);
+    }
   }
 
-  public RegisteredStub replyStream(List<String> chunks) {
-    return send(kind + ".stream", "\"chunks\":" + json(chunks) + finish() + chunkDelayField(chunkDelay), "", 0,
-        List.of(STREAMING));
-  }
-
-  /** The optional members, each with a leading comma. */
-  private String finish() {
-    return toolCallsField()
-        + (finishReason == null ? "" : ",\"" + finishKey + "\":" + json(finishReason))
-        + (messageId == null ? "" : ",\"messageId\":" + json(messageId));
-  }
+  /** The reply types, for the provider builders in other packages. */
+  protected static final Supplier<Reply> REPLY = Reply::new;
+  protected static final Supplier<StreamReply> STREAM_REPLY = StreamReply::new;
 }

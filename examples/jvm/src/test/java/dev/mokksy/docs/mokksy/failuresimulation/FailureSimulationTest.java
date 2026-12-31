@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -19,7 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class FailureSimulationTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @AfterEach
@@ -31,9 +32,8 @@ class FailureSimulationTest {
     void delay() throws Exception {
         // [CLIENT-21, SRV-70]
 // snips-start: failure_simulation_delay
-mokksy.stub(HttpStub.Method.GET, "/slow")
-    .delay(Duration.ofSeconds(2))
-    .reply("eventually-ok");
+mokksy.get("/slow")
+    .replyText("eventually-ok", r -> r.delay(Duration.ofSeconds(2)));
 
 var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/slow"))
     .timeout(Duration.ofMillis(200))
@@ -81,9 +81,8 @@ pending.cancel(true);
     void rate_limit() throws Exception {
         // [SRV-72, SRV-73]
 // snips-start: failure_simulation_rate_limit
-mokksy.stub(HttpStub.Method.POST, "/payments")
-    .reply(new HttpStub.BodyStatus(429), "{\"error\":\"rate_limited\"}", "application/json",
-        Map.of("Retry-After", "30"));
+mokksy.post("/payments")
+    .reply(r -> r.status(429).body("{\"error\":\"rate_limited\"}").header("Retry-After", "30"));
 
 var response = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/payments"))
@@ -131,12 +130,12 @@ assertThatThrownBy(() -> httpClient.send(request, HttpResponse.BodyHandlers.ofSt
     void wrongData() {
         // [SRV-145, CLIENT-23]
 // snips-start: java_failure_simulation_wrong_data
-mokksy.openai().chat().model("gpt-6-luna").replyError(200, """
+mokksy.post("/v1/chat/completions").body("/model", "gpt-6-luna").reply(r -> r.body("""
     {"id": "c", "object": "chat.completion", "created": 0, "model": "gpt-6-luna",
      "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": null,
        "tool_calls": [{"id": "call-1", "type": "function",
          "function": {"name": "get_weather", "arguments": "{\\"city\\":"}}]}}]}
-    """, "application/json");
+    """));
 // snips-end: java_failure_simulation_wrong_data
     }
 }

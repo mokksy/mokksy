@@ -1,47 +1,47 @@
 package dev.mokksy.client.gemini;
 
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Match;
+import dev.mokksy.client.MokksyClient;
 import dev.mokksy.client.RegisteredStub;
-import dev.mokksy.client.Stub;
-
-import java.util.Map;
+import dev.mokksy.client.ReplyOptions;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * Gemini embeddings: one stub for {@code embedContent}, {@code batchEmbedContents} and Vertex AI {@code predict};
- * obtain with {@link Gemini#embed(String)}.
+ * obtain with {@link Gemini#embedContent()}.
  *
  * <pre>{@code
- * mokksy.gemini().embed("gemini-embedding-001").taskType("RETRIEVAL_QUERY").replyEmbeddings(new float[] {0.1f, 0.2f});
+ * mokksy.gemini().embedContent().model("gemini-embedding-001").taskType("RETRIEVAL_QUERY")
+ *     .replyEmbeddings(new float[] {0.1f, 0.2f});
  * }</pre>
  */
-public final class GeminiEmbedStub extends Stub<GeminiEmbedStub> {
-  private static final String ROUTES = ":(embedContent|batchEmbedContents|predict)";
-
-  GeminiEmbedStub(MokksyServer server, String path) {
-    super(server, path);
+public final class GeminiEmbedStub extends GeminiModelStub<GeminiEmbedStub> {
+  GeminiEmbedStub(MokksyClient server, String models) {
+    super(server, models, "(embedContent|batchEmbedContents|predict)");
   }
 
   /** E.g. {@code RETRIEVAL_QUERY}. */
-  public GeminiEmbedStub taskType(String v) { return matchEquals("/**/{taskType,task_type}", json(v)); }
+  public GeminiEmbedStub taskType(String value) { return body("/**/{taskType,task_type}", value); }
 
-  public GeminiEmbedStub outputDimensionality(int v) {
-    return matchEquals("/**/outputDimensionality", String.valueOf(v));
-  }
+  public GeminiEmbedStub outputDimensionality(int value) { return body("/**/outputDimensionality", value); }
 
   /** Some input contains {@code text}. */
-  public GeminiEmbedStub inputContains(String text) { return matchContains("/**/{parts,instances}/*/{text,content}", text); }
-
-  /** One vector per input, in order. */
-  public RegisteredStub replyEmbeddings(float[] first, float[]... rest) {
-    var all = new float[rest.length + 1][];
-    all[0] = first;
-    System.arraycopy(rest, 0, all, 1, rest.length);
-    return send("gemini.embed", "\"embeddings\":" + json(all), ROUTES, 0);
+  public GeminiEmbedStub inputContains(String text) {
+    return body("/**/{parts,instances}/*/{text,content}", Match.contains(text));
   }
 
-  /** Priority 1 wins against an equally specific reply. */
-  @Override
-  public RegisteredStub replyError(int status, String body, String contentType) {
-    return send("raw", rawFields(status, body, contentType, Map.of()), ROUTES, 1);
+  /** Replies with one vector per input, in order. */
+  public RegisteredStub replyEmbeddings(float[] first, float[]... rest) {
+    return replyEmbeddings(Stream.concat(Stream.of(first), Arrays.stream(rest)).toList(), options -> {});
+  }
+
+  /** As {@link #replyEmbeddings(float[], float[]...)}, with options. */
+  public RegisteredStub replyEmbeddings(List<float[]> vectors, Consumer<? super ReplyOptions> configure) {
+    var fields = options(configure);
+    fields.add("embeddings", embeddings(vectors));
+    return answer("gemini.embed", fields, modelRoute());
   }
 }

@@ -39,7 +39,7 @@ class AdminCallsTest {
   void resetRemovesStubsAndRequests() throws Exception {
     // [CLIENT-42, CLIENT-35]
     // own server: reset covers every client of it
-    try (var server = MokksyServer.start()) {
+    try (var server = Mokksy.start()) {
       server.register("{\"path\":\"/ping\",\"reply\":{\"kind\":\"raw\",\"body\":\"hi\"}}");
       assertThat(send(server.baseUrl(), "/ping").body()).isEqualTo("hi");
       assertThat(server.requests()).isNotEmpty();
@@ -55,7 +55,7 @@ class AdminCallsTest {
   void resetFailsWhenTheServerRefuses() throws Exception {
     // [CLIENT-42]
     var http = refusingServer();
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
       assertThatThrownBy(client::reset).isInstanceOf(IllegalStateException.class).hasMessageContaining("500");
     } finally {
       http.stop(0);
@@ -66,10 +66,10 @@ class AdminCallsTest {
   void liveStreamCommandsFailWhenTheServerRejectsThem() throws Exception {
     // [CLIENT-63]
     var http = refusingServer();
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
       var live = client.awaitLiveStream("/events", Duration.ofSeconds(5));
 
-      assertThatThrownBy(() -> live.chunk("x")).isInstanceOf(IllegalStateException.class);
+      assertThatThrownBy(() -> live.send("x")).isInstanceOf(IllegalStateException.class);
       assertThatThrownBy(() -> live.error("x")).isInstanceOf(IllegalStateException.class);
       assertThatThrownBy(live::close).isInstanceOf(IllegalStateException.class);
       assertThatThrownBy(live::abort).isInstanceOf(IllegalStateException.class);
@@ -92,7 +92,7 @@ class AdminCallsTest {
       exchange.close();
     });
     http.start();
-    try (var client = MokksyServer.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
+    try (var client = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
       assertThatThrownBy(client::verifyNoUnexpectedRequests)
           .isInstanceOf(AssertionError.class)
           .hasMessageContaining("3 unmatched requests were dropped");

@@ -5,7 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.mokksy.client.EventQuery;
 import dev.mokksy.client.HttpStub;
-import dev.mokksy.client.MokksyServer;
+import dev.mokksy.client.Mokksy;
+import dev.mokksy.client.MokksyScope;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class VerificationTest {
-    private final MokksyServer mokksy = MokksyServer.shared().scope();
+    private final MokksyScope mokksy = Mokksy.shared().scope();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @AfterEach
@@ -26,7 +27,7 @@ class VerificationTest {
     @Test
     void unmatched_stubs() throws Exception {
         // [CLIENT-41]
-mokksy.stub(HttpStub.Method.GET, "/used").reply("ok");
+mokksy.get("/used").replyText("ok");
 httpClient.send(HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/used")).build(), HttpResponse.BodyHandlers.ofString());
 // snips-start: verification_unmatched_stubs
 // Fails if any stub has never been matched
@@ -47,7 +48,7 @@ mokksy.verifyNoUnexpectedRequests();
     void inspect() throws Exception {
         // [CLIENT-31, CLIENT-34, CLIENT-35]
 // snips-start: verification_inspect
-var stub = mokksy.stub(HttpStub.Method.GET, "/accounts/42").reply("found");
+var stub = mokksy.get("/accounts/42").replyText("found");
 
 httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/accounts/42")).build(),
@@ -74,8 +75,8 @@ mokksy.reset();
     @Test
     void events() throws Exception {
         // [CLIENT-80, CLIENT-81]
-mokksy.stub(HttpStub.Method.POST, "/authorize").reply("ok");
-mokksy.stub(HttpStub.Method.POST, "/capture").reply("ok");
+mokksy.post("/authorize").replyText("ok");
+mokksy.post("/capture").replyText("ok");
 for (var path : new String[] {"/authorize", "/capture"}) {
     httpClient.send(
         HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path)).POST(HttpRequest.BodyPublishers.ofString("{}")).build(),
