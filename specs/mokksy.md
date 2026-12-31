@@ -25,7 +25,7 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-13** MUST — Fail to start on the first invalid stub in the file, naming it; a file that repeats a mapping key is invalid.
 - ~~**SRV-14** MUST — For a legacy entry, reject a `sse` or `stream` response that has no chunks or sets a `status` other than 200.~~ Retired: the legacy `response` config format was removed.
 - ~~**SRV-15** MUST — Default a legacy config entry's method to `GET`; an admin-format entry follows `Stub` (no method matches any).~~ Retired: the legacy `response` config format was removed.
-- **SRV-16** MUST — Accept in the file's `stubs` list only stubs in the admin API `Stub` format (each has `respond`); fail to start on an entry without `respond`, including one in the removed legacy `response` format.
+- **SRV-16** MUST — Accept in the file's `stubs` list only stubs in the admin API `Stub` format (each has `reply`); fail to start on an entry without `reply`, including one in the removed legacy `response` format.
 
 ## Stub registration
 
@@ -34,12 +34,14 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-22** MUST — Reject an empty `id`, or one used by a registered stub, by a match since the request journal was cleared, even if its entry was dropped (SRV-150), or named by a retained event other than a reply (`response`, `chunk`, `close`), or held by an open stream or WebSocket.
 - **SRV-23** MUST — Reject a non-blank `name` already used by a stub in the same scope.
 - **SRV-24** MUST — Answer `400` with an `error` message for a malformed stub or an unknown top-level field.
-- **SRV-25** MUST — Reject an unknown `respond.kind`.
-- **SRV-26** MUST — Reject a `respond` field that its `kind` does not use, has the wrong type, or is required and missing. Check the common fields on every kind: `delayMs` and `chunkDelayMs` are non-negative integers, `headers` is an object.
+- **SRV-25** MUST — Reject an unknown `reply.kind`.
+- **SRV-26** MUST — Reject a `reply` field that its `kind` does not use, has the wrong type, or is required and missing. Check the common fields on every kind: `delayMs` and `chunkDelayMs` are non-negative integers, `headers` is an object.
 - **SRV-27** MUST — Reject a matcher whose non-empty `path` neither starts with `/` nor names a target of SRV-138 (with a non-empty name for `header:`, `query:` and `cookie:`).
 - **SRV-28** MUST — Reject a matcher that has none of `equals`, `equalsOrMissing`, `contains`, `matches` and `near`. When used, `equalsOrMissing` must be the only condition.
 - **SRV-29** MUST — Reject an invalid regular expression, a response status outside 200-599, content type or response header at registration, and an SSE `event` name that is not a string or holds a line break.
 - ~~**SRV-30** MUST — Answer `413` to a stub larger than the body limit (SRV-6).~~ Retired: merged into SRV-6.
+
+- **SRV-185** MUST — Read `reply` in a stub and the action `send` in steps and live commands, with no aliases: answer `400` naming the field to a stub with `respond` and to a step or live command with the action `chunk` (on the WebSocket, an SRV-114 `error` message), and name the schemas `Reply` (was `Respond`) and `Match` (was `Matcher`) in the OpenAPI document; the stub field `match` keeps its name.
 
 ## Matching
 
@@ -70,17 +72,19 @@ The admin API schema is [`openapi.yaml`](../rust/crates/mokksy-client/openapi.ya
 - **SRV-65** MUST — Keep another scope's stubs out of the `404` explanation.
 - **SRV-66** MUST — Keep expected header values out of the `404` response and the log.
 
+- **SRV-186** MUST — Among matching stubs that tie on scope, number of conditions, `priority` and path exactness, prefer a `once` stub over one that is not, before registration order. (later)
+
 ## Responses
 
 - **SRV-70** MUST — Wait `delayMs` before returning a buffered response or emitting the first streamed body data.
 - **SRV-71** MUST — Wait `chunkDelayMs` between the chunks of a streamed response, except on `live` streams.
-- **SRV-72** MUST — Add `respond.headers` to the response; `content-type` replaces the default.
+- **SRV-72** MUST — Add `reply.headers` to the response; `content-type` replaces the default.
 - **SRV-73** MUST — For `raw`, return `status` (default 200), `body` or the bytes of `bodyBase64` (SRV-147), and `contentType` (default `application/json`, or `application/octet-stream` with `bodyBase64`).
 - **SRV-74** MUST — For `sse`, send each of `frames` as a server-sent event, splitting multi-line data into several `data:` lines.
-- **SRV-75** MUST — For `stream`, play `steps` (SRV-146) in order, each after its own `delayMs`, with `chunkDelayMs` (SRV-71) between steps: `chunk` sends a frame, `error` sends a frame and continues (the default SSE event name is `error`), `abort` drops the connection.
+- **SRV-75** MUST — For `stream`, play `steps` (SRV-146) in order, each after its own `delayMs`, with `chunkDelayMs` (SRV-71) between steps: `send` sends a frame, `error` sends a frame and continues (the default SSE event name is `error`), `abort` drops the connection.
 - **SRV-145** MUST — Let a test serve wrong data: `raw`, `sse` and `stream` send their status, body and frames as given, without checking them against any provider API, on any mock path including provider routes (`/__mokksy/*` stays the admin API), so a stub can answer with malformed JSON, wrong types, missing fields, broken frames or a dropped connection. Provider kinds build replies in their provider's wire format and send each value of the right JSON type (SRV-26) as given, even one the provider never sends, such as any `finishReason`, `model` or tool name.
 - **SRV-76** MUST — Frame `stream` and `live` output as `sse` (default), `ndjson` (the payload followed by LF) or `raw` (the payload as is), with that framing's content type unless `contentType` overrides it (SRV-152).
-- **SRV-146** MUST — Give stream `steps` and live commands one shape, `{action, data?, dataBase64?, event?, delayMs?}`: `chunk` and `error` take an optional payload (`data` or `dataBase64`, not both) and an optional `event` (default `error` for `error`); `abort` takes neither; `close` takes neither and, except on WebSockets (SRV-172), is a live command only; `delayMs` is a step field only. A string `data` is sent as is and any other JSON value, `null` included, as compact JSON; an absent payload is an empty frame. For HTTP, answer `400` and name the problem for any other key or combination, including the step keys `chunk`, `error` and `abort` used before. WebSocket rejections follow SRV-114.
+- **SRV-146** MUST — Give stream `steps` and live commands one shape, `{action, data?, dataBase64?, event?, delayMs?}`: `send` and `error` take an optional payload (`data` or `dataBase64`, not both) and an optional `event` (default `error` for `error`); `abort` takes neither; `close` takes neither and, except on WebSockets (SRV-172), is a live command only; `delayMs` is a step field only. A string `data` is sent as is and any other JSON value, `null` included, as compact JSON; an absent payload is an empty frame. For HTTP, answer `400` and name the problem for any other key or combination, including the former step keys, such as `{"chunk": ...}`. WebSocket rejections follow SRV-114.
 - **SRV-147** MUST — Send the decoded bytes of `dataBase64` (steps and live commands) and `bodyBase64` (`raw`) as they are. Reject invalid base64 or supplying both payload fields with HTTP `400` or the WebSocket error of SRV-114.
 - **SRV-148** MUST — Accept arbitrary payload bytes under every framing, including invalid UTF-8, malformed JSON and NUL bytes. Apply framing without decoding or replacing payload bytes: `sse` splits the bytes into `data:` lines at CR, LF and CRLF. Scripted steps and live commands behave identically.
 - **SRV-152** MUST — Accept `contentType` on `stream` and `live`, overriding the framing's content type, so `raw` steps can simulate a broken `text/event-stream`. Answer `400` to a value that is not a valid header value.
@@ -109,7 +113,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 - **SRV-143** MUST — Record on an unmatched journal entry `closestStub` (`id`, `name`, `failed`): the same stub the `404` reply names as closest; omit it when no stub met a condition or the request was rejected before matching (`413`). `GET /__mokksy/unmatched?stub={id}` returns only the unmatched entries whose `closestStub.id` is that ID, across the scopes the filter admits, and an unknown ID gives an empty list, not `404`. It lists only requests, and WebSocket messages (SRV-176), that matched no stub and whose closest stub was this one: a request that matched another stub, or came closer to another stub, is not listed. Journal history that names a stub as closest reserves its ID like SRV-96's matches.
 - **SRV-144** MUST — Apply the `default:` of the OpenAPI document to every field a stub leaves out.
 - **SRV-99** MUST — Answer an unknown `/__mokksy/*` URL with `404` without journaling it.
-- **SRV-132** MUST — List every registered `respond` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; include in each field its `default` when the kind has a fixed one.
+- **SRV-132** MUST — List every registered `reply` kind on `GET /__mokksy/kinds` with the name and JSON type of each field it reads, common fields included, and whether unknown fields are rejected; include in each field its `default` when the kind has a fixed one.
 
 ## Scopes
 
@@ -124,7 +128,7 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 - **SRV-110** MUST — Hold the connection of a `live` stub open and return its stream id in `x-mokksy-stream-id`.
 - **SRV-111** MUST — List open streams on `GET /__mokksy/streams` in opening order, filtered by `scope` and `path`.
-- **SRV-112** MUST — Accept the commands of SRV-146 (`chunk`, `error`, `close` and `abort`) on `POST /__mokksy/streams/{id}/commands`, answering `204`; answer `400` to a malformed command or an `event` name that holds a line break, leaving the stream open.
+- **SRV-112** MUST — Accept the commands of SRV-146 (`send`, `error`, `close` and `abort`) on `POST /__mokksy/streams/{id}/commands`, answering `204`; answer `400` to a malformed command or an `event` name that holds a line break, leaving the stream open.
 - **SRV-113** MUST — Answer `404` to a command for a stream that is not open.
 - **SRV-114** MUST — Accept the same commands as text messages on the WebSocket `/__mokksy/streams/{id}/ws`. On rejection, send a JSON text message with an `error` string describing the validation failure or stating that the stream is not open. A malformed command leaves an open stream usable.
 - **SRV-116** MUST — Let at most 10000 live commands, with payloads of at most 16 times the SRV-6 limit in bytes, wait for one live stream or WebSocket, until its writer takes them. Refuse a command over either limit, with `429` on the SRV-112 endpoint and an SRV-114 `error` message on the WebSocket, closing nothing.
@@ -134,9 +138,9 @@ Provider response formats are specified in [AI-Mocks](ai-mocks.md).
 
 A `websocket` stub's `open` list holds the steps of SRV-146, played after the upgrade. A `websocketMessage` stub's `steps` list holds the same, played in reply to a message.
 
-- **SRV-171** MUST — Match each text or binary message as a request (the handshake's method, path, headers, query and scope, the message as body) against message stubs only, ranked, consumed by `once` and prioritised like HTTP stubs. A message stub is one whose kind returns a WebSocket reply at registration, as `websocketMessage` does; HTTP requests never match it, nor name it as the closest stub. Play the winner's steps, with its `respond.delayMs` and `chunkDelayMs`, after the `open` steps and the scripts and live commands queued before it, and before any live command sent after its `received` event is visible, and send its `then` webhooks, timed from the match. A matched reply still plays after its stub is removed, and its events keep that stub id even if a new stub takes it. Close with `1011` if the winner's kind fails or returns no reply; answer `500` to an HTTP request whose kind returns one.
-- **SRV-170** MUST — Accept the upgrade for a `websocket` stub, with `respond.headers` on the `101` and the connection id in `x-mokksy-stream-id`, then play `open`: `respond.delayMs` delays the first step and `chunkDelayMs` the ones between. Answer a request that is not an upgrade with `426`.
-- **SRV-172** MUST — On a WebSocket, in `open`, `steps` and live commands alike, `chunk` sends `data` as a text frame and `dataBase64` as a binary one, `close` takes an optional `code` (default 1000 with a `reason`) and `reason` of at most 123 bytes, and `abort` drops the connection without a close frame. Reject `error`, `event` and codes that may not be sent.
+- **SRV-171** MUST — Match each text or binary message as a request (the handshake's method, path, headers, query and scope, the message as body) against message stubs only, ranked, consumed by `once` and prioritised like HTTP stubs. A message stub is one whose kind returns a WebSocket reply at registration, as `websocketMessage` does; HTTP requests never match it, nor name it as the closest stub. Play the winner's steps, with its `reply.delayMs` and `chunkDelayMs`, after the `open` steps and the scripts and live commands queued before it, and before any live command sent after its `received` event is visible, and send its `then` webhooks, timed from the match. A matched reply still plays after its stub is removed, and its events keep that stub id even if a new stub takes it. Close with `1011` if the winner's kind fails or returns no reply; answer `500` to an HTTP request whose kind returns one.
+- **SRV-170** MUST — Accept the upgrade for a `websocket` stub, with `reply.headers` on the `101` and the connection id in `x-mokksy-stream-id`, then play `open`: `reply.delayMs` delays the first step and `chunkDelayMs` the ones between. Answer a request that is not an upgrade with `426`.
+- **SRV-172** MUST — On a WebSocket, in `open`, `steps` and live commands alike, `send` sends `data` as a text frame and `dataBase64` as a binary one, `close` takes an optional `code` (default 1000 with a `reason`) and `reason` of at most 123 bytes, and `abort` drops the connection without a close frame. Reject `error`, `event` and codes that may not be sent.
 - **SRV-173** MUST — List open WebSockets on `GET /__mokksy/streams` with `kind: websocket` and accept SRV-172 commands for them as SRV-112 and SRV-114 do. A command, `abort` included, takes effect after the script that is playing and the replies and commands queued before it (SRV-171).
 - **SRV-174** MUST — Close a WebSocket with `1009` when it receives a message over the SRV-6 limit, and with `1008` when more than 32 replies wait to be played. A matched reply waits from the match until the writer takes it, one without steps included.
 - **SRV-175** MUST — Close WebSockets with `1001` in the cases of SRV-115.
@@ -147,7 +151,7 @@ A `websocket` stub's `open` list holds the steps of SRV-146, played after the up
 
 A stub's `then` list holds steps `{action: "webhook", url, method?, headers?, data?, dataBase64?, delayMs?}`.
 
-- **SRV-163** MUST — Send each `then` webhook once `respond.delayMs` plus its `delayMs` has passed, even if the client disconnected.
+- **SRV-163** MUST — Send each `then` webhook once `reply.delayMs` plus its `delayMs` has passed, even if the client disconnected.
 - **SRV-164** MUST — Send method (default `POST`), headers and exact body to `url`, giving up after 10 s; the body is the payload of SRV-146, with `data: null` counted as absent, and `content-type` defaults to `application/json`. Answer `400` to a `content-length` or `transfer-encoding` header.
 - **SRV-166** MUST — Send only to loopback and `MOKKSY_WEBHOOK_HOSTS` (`*` = all), with no redirects or proxy; reject other hosts with `400`. `https` gets `400`.
 - **SRV-167** MUST — Cancel pending webhooks on stub removal and scope reset; consuming a `once` stub cancels nothing. A cancelled webhook that already has its `webhook` event gets a `webhookReply` with the `error` `cancelled`, unless the journal of its scope is cleared too; one that has none is dropped silently.

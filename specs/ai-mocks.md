@@ -15,6 +15,12 @@ The Java, Kotlin, TypeScript and Python clients register provider stubs on the s
 
 Both clients take JSON for low-level MCP and A2A results. Kotlin also exposes the typed A2A builders in [the Kotlin specification](kotlin-client.md).
 
+## Client API
+
+- **CLIENT-117** MUST — Name the endpoint builders `openai.moderations` and `gemini.generateContent`, `embedContent` and `countTokens`, the Gemini ones taking `model(..)`, with `countTokens().model(m).reply(total[, cached])`. Outside Java the provider groups of CLIENT-27 are properties and the endpoints stay methods, as in `openai.chat()`. (later)
+- **CLIENT-119** MUST — Make `replyError` on a provider stub register that provider's error kind (SRV-187) with its `status`, so the server builds the error body. A provider error reply has `message` (required), `type` and `retryAfter`, but no `json`; Ollama's has no `type`. A plain HTTP error reply has exactly one of `message` or `json`, and `retryAfter`, but no `type`. (later)
+- **CLIENT-120** MUST — Remove the builder methods `toolCall`, `part`, `usage`, `safetyRating`, `category`, `finishReason`, `messageId`, `delay` and `delayBetweenChunks` and the replies `replyToolCalls`, `replyParts`, `replyBlocked`, `replyBlockedStream`, `replyFlagged` and `replyTokenCount`, whose data moves to the reply types: `replyBlocked` and `replyBlockedStream` become `reply` and `replyStream` with `blockReason`; `replyParts` becomes `reply` with `part`; `replyFlagged` becomes `reply` with `flagged` and `category`; `replyTokenCount` becomes `countTokens().model(m).reply(total[, cached])`; and `replyToolCalls` becomes `reply` with `toolCall` and no text, or `replyStream` with no chunks and `toolCall`. Stream and WebSocket scripts carry `chunkDelay`. (later)
+
 ## Wire formats
 
 - **SRV-80** MUST — Encode `openai.chat` and `openai.chat.stream` in the OpenAI Chat Completions format; a stream ends with `[DONE]`.
@@ -31,3 +37,28 @@ Both clients take JSON for low-level MCP and A2A results. Kotlin also exposes th
 - **SRV-89** MUST — Send `a2a.stream` events without the JSON-RPC envelope when `bare` is true.
 - **SRV-77** MUST — End an `a2a.stream` with a JSON-RPC error response carrying the request `id` (or the pinned one, SRV-88) when `error` (`code`, `message`, optional `data`) is set, after the `events`; reject `error` together with `bare` at registration.
 - **SRV-79** MUST — Send `openai.responses.stream` `chunks` as Responses SSE events named by their `type`, in order: `response.created`, `response.in_progress`, `response.output_item.added`, `response.content_part.added`, one `response.output_text.delta` per chunk, `response.output_text.done`, `response.content_part.done`, `response.output_item.done`, then `response.completed` with the joined text. Every event carries a `sequence_number` counting from 0. Each tool call (SRV-85) follows the message as `response.output_item.added`, one `response.function_call_arguments.delta`, `response.function_call_arguments.done` and `response.output_item.done`, before `response.completed`.
+
+## Error replies
+
+- **SRV-187** MUST — Accept the kinds `openai.error`, `anthropic.error`, `gemini.error` and `ollama.error` with a required `status` (400 to 599) and `message` and an optional string `type`, rejected for `ollama.error`, and reject a `status` outside that range at registration. Reply with that status, `content-type: application/json` and the body: OpenAI `{"error":{"message","type","param":null,"code":null}}`, Anthropic `{"type":"error","error":{"type","message"}}`, Gemini `{"error":{"code":status,"message","status":type}}`, Ollama `{"error":message}`. A missing `type` follows the table below. (later)
+
+| Status | `openai.error` | `anthropic.error` | `gemini.error` |
+|---|---|---|---|
+| 400 | `invalid_request_error` | `invalid_request_error` | `INVALID_ARGUMENT` |
+| 401 | `invalid_request_error` | `authentication_error` | `UNAUTHENTICATED` |
+| 402 | `invalid_request_error` | `billing_error` | `INVALID_ARGUMENT` |
+| 403 | `invalid_request_error` | `permission_error` | `PERMISSION_DENIED` |
+| 404 | `invalid_request_error` | `not_found_error` | `NOT_FOUND` |
+| 409 | `invalid_request_error` | `conflict_error` | `ABORTED` |
+| 413 | `invalid_request_error` | `request_too_large` | `INVALID_ARGUMENT` |
+| 429 | `rate_limit_error` | `rate_limit_error` | `RESOURCE_EXHAUSTED` |
+| 499 | `invalid_request_error` | `invalid_request_error` | `CANCELLED` |
+| 500 | `server_error` | `api_error` | `INTERNAL` |
+| 501 | `server_error` | `api_error` | `UNIMPLEMENTED` |
+| 503 | `service_unavailable_error` | `api_error` | `UNAVAILABLE` |
+| 504 | `server_error` | `timeout_error` | `DEADLINE_EXCEEDED` |
+| 529 | `server_error` | `overloaded_error` | `INTERNAL` |
+| other 4xx | `invalid_request_error` | `invalid_request_error` | `INVALID_ARGUMENT` |
+| other 5xx | `server_error` | `api_error` | `INTERNAL` |
+
+The `openai.error` defaults for [400](https://developers.openai.com/api/docs/guides/error-codes#fix-http-400-errors), [429](https://developers.openai.com/api/docs/guides/error-codes) and [503](https://developers.openai.com/api/docs/guides/error-codes#model-overload) come from OpenAI's documentation; every other cell of that column is our convention.

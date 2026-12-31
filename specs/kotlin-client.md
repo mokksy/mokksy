@@ -23,6 +23,8 @@ These requirements cover `jvm/mokksy-client-kotlin`. The shared client contract 
 - **KT-33** MUST — Throw `IllegalArgumentException` when an Ollama reply block sets `finishReason` or `messageId`.
 - **KT-34** MUST — In a request spec block, let the last assignment of a property win.
 
+- **KT-84** MUST — Set matchers only inside a stub's block, and narrow a shared prefix with `prefix { }`, which returns a new builder; there is no parallel fluent form. (later)
+
 ## A2A DSL
 
 - **KT-40** MUST — Provide typed A2A 1.0.0 replies for sending and streaming messages, getting, cancelling and subscribing to tasks, push notification configs, and agent cards.
