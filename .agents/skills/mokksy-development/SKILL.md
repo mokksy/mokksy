@@ -14,6 +14,11 @@ Read [AGENTS.md](../../../AGENTS.md) first. Write the requirement with the
 
 **One concept has one name, for every provider and in all four clients.** A user who knows one builder knows the others.
 
+A stub reads in one order: where (`openai.chat()`, `post(path)`), which requests (matchers, all optional), a `reply*`
+call, which registers it, then `verify`. Builders are immutable. `reply` declares what answers a match; `send` transmits
+one message. Reply data (`toolCall`, `delay`, `finishReason`) belongs to the reply, never to the builder. Write matcher
+values qualified: `Match.contains`.
+
 ## Name
 
 1. Search the sibling builders for the concept, not for the word: `rg -i 'token|limit' jvm/mokksy-client{,-kotlin}/src python/src typescript/mokksy/src`.
