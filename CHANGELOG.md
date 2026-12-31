@@ -33,11 +33,44 @@
   event suppressed by a reset. `Engine::serve` returns a `Miss` on failure, and
   `Engine::serve_message` takes the handshake's exchange. `command_of` returns a `Step` in place of `Command`.
 
+- **TypeScript client API reshaped.** No old name is kept. Java, Kotlin and Python follow.
+  - `MokksyClient` -> `Mokksy`; `scope()` returns a `MokksyScope`, which has no `scope()`. `Mokksy.start()` is new.
+  - `openaiChat()`, `openaiResponses()`, `openaiEmbeddings()`, `openaiModeration()` -> `openai.chat()`, `responses()`,
+    `embeddings()`, `moderations()`; `anthropicMessages()` -> `anthropic.messages()`; `ollamaChat()`, `ollamaGenerate()`,
+    `ollamaEmbed()` -> `ollama.chat()`, `generate()`, `embed()`.
+  - `gemini(model, apiVersion, {project, location})` -> `gemini.vertex(project, location).generateContent(apiVersion).model(model)`;
+    `geminiEmbed(model)` -> `gemini.embedContent().model(model)`; `replyTokenCount(n)` -> `gemini.countTokens().model(model).reply(n)`;
+    `geminiPath` and the `gemini` override of a subclass -> override `get gemini()` with a subclass of `Gemini`.
+  - `matchEquals(p, v)`, `matchContains(p, s)`, `matchNear(p, x)` -> `body(p, v)`, `body(p, Match.contains(s))`,
+    `body(p, Match.near(x))`, on stubs and `EventQuery`. A `null` value is rejected.
+  - Builder `delay`, `delayBetweenChunks`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`, `safetyRating`, `category`,
+    `responseId` -> fields of the reply: `delayMs`, `chunkDelayMs`, `toolCall`, `finishReason`, `messageId`, `usage`, `part`,
+    `safetyRating`, `category`, `responseId`. `chunkDelayMs` of a script goes to `new StreamScript({ chunkDelayMs })`.
+  - `replyToolCalls()` -> `reply({ toolCall })` or `replyStream([], { toolCall })`; `replyParts()` -> `reply({ part })`;
+    `replyBlocked(r)`, `replyBlockedStream(r)` -> `reply({ blockReason: r })`, `replyStream([], { blockReason: r })`;
+    `replyFlagged(f)` -> `moderations().reply({ flagged: f })`.
+  - `replyError(status, body, contentType)` -> `replyError(status, { message, type?, retryAfterMs? })`, which sends the
+    provider's error body; MCP, A2A, stream, HTTP and WebSocket stubs take `{ message }` or `{ json }`. A custom error
+    body goes through `post(path)` with matchers at least as specific as the competing reply's, such as
+    `.body("/stream", false)` for a client that sends the flag, then `replyError(status, { json })`. A `replyError` now
+    has priority 1 on every stub.
+  - `StreamScript.chunk`, `chunkBytes`, `delay` -> `send`, `sendBytes`, `delayMs`; `LiveStream.chunk` -> `send`. A negative
+    delay or a fractional one fails in the client. A script is immutable: each step returns a new one. After `close` or
+    `abort` a script has no further steps. `LiveStream.send(data, event)` -> `send(data, { event })`.
+  - `toolCall` takes one call or a non-empty list, and a Gemini `blockReason` goes with no content.
+  - `webSocket(p).onOpen(script).replyWebSocket()` -> `webSocket(p).onOpen().reply(script)`;
+    `webSocketMessage(p)...replyMessages(script)` -> `webSocket(p).onMessage()...reply(script)`.
+  - `verify({ times: n })` -> `verify(n)`; `verifyAtLeast` and `verifyNever` are new.
+  - Closing a scope fails when one of its stub builders was neither extended nor answered.
+  - A subclass of `Stub` registers with `answer(kind, fields, route)` in place of `reply(..)`, and takes `replyError` from
+    `PlainStub` or `ProviderStub`.
 - **`once` wins a tie.** Among matching stubs that tie on scope, conditions, `priority` and path exactness, a `once`
   stub now beats one that is not, even if registered later. Raise the other stub's `priority` to keep it first.
 
 ### Added
 
+- **TypeScript.** `get`, `post`, `put`, `patch`, `delete`, `head` and `options(path)` stubs; `query`, `bodyContains`,
+  `priority` and `named` on every stub builder.
 - **Provider error replies.** The kinds `openai.error`, `anthropic.error`, `gemini.error` and `ollama.error` take
   `status`, `message` and an optional `type` (not Ollama), and reply with the provider's error body. Add
   `retry-after` with `headers`.

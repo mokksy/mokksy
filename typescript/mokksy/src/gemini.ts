@@ -1,6 +1,11 @@
-import type { ChatApi } from "./chat.ts";
+import { ChatStub, ProviderStub, type ChatApi, type ChatContent, type ChatOptions } from "./chat.ts";
 import type { JsonObject } from "./journal.ts";
-import { Stub, type Fields, type StubRegistry } from "./stub.ts";
+import { Match } from "./match.ts";
+import {
+  defined, embeddingsArgs, requireCount, toList, toolCallsOf,
+  type AtLeastOne, type OneOrMany, type ProviderError, type ReplyOptions, type StreamOptions,
+} from "./reply.ts";
+import type { RegisteredStub, Route, StubRegistry } from "./stub.ts";
 
 /** A Gemini `Part`, sent as given, e.g. `{ inlineData: { mimeType, data } }`. */
 export type GeminiPart = JsonObject;
@@ -13,114 +18,146 @@ export type GeminiUsage = {
   readonly toolUsePromptTokenCount?: number;
   readonly totalTokenCount?: number;
 };
+/** A `SafetyRating` of the candidate, or of `promptFeedback` of a blocked prompt. */
+export type GeminiSafetyRating = { category: string; probability: string };
 /** Selects the Vertex AI routes. */
 export type GeminiVertex = { readonly project: string; readonly location: string };
 
-/** The route of `model`; `apiVersion` defaults to the official SDK's: `v1`, or `v1beta1` on Vertex AI. */
-export function geminiPath(model: string, apiVersion?: string, vertex?: GeminiVertex): string {
-  const resource = vertex ? `/projects/${vertex.project}/locations/${vertex.location}/publishers/google` : "";
-  return `/${apiVersion ?? (vertex ? "v1beta1" : "v1")}${resource}/models/${model}`;
+export type GeminiOptions = ChatOptions & {
+  usage?: GeminiUsage;
+  safetyRating?: OneOrMany<GeminiSafetyRating>;
+};
+type GeminiContent = ChatContent & {
+  /** Raw `Part` objects, sent before the text, e.g. `inlineData` or a `thoughtSignature`. */
+  part: OneOrMany<GeminiPart>;
+};
+/** A blocked prompt: no candidates, so no content; `promptFeedback.blockReason` is set, e.g. `SAFETY`. */
+type Blocked = { blockReason: string; text?: never; toolCall?: never; part?: never };
+export type GeminiReply = GeminiOptions & (AtLeastOne<GeminiContent> & { blockReason?: never } | Blocked);
+export type GeminiTextOptions = GeminiOptions & Partial<Pick<GeminiContent, "toolCall" | "part">>;
+export type GeminiStreamOptions = GeminiTextOptions & StreamOptions & { blockReason?: never };
+/** For `replyStream([], ..)`. */
+export type GeminiBlockedStreamOptions = GeminiOptions & StreamOptions & Blocked;
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The route of `verb` under `.../models/`, on any model unless one is given; a `(a|b)` verb answers either. */
+function route(models: string, model: string | undefined, verb: string): Route {
+  if (model !== undefined && !verb.startsWith("(")) return { path: `${models}${model}:${verb}` };
+  return { path: `${escape(models)}${model === undefined ? "[^/:]+" : escape(model)}:${verb}`, pathIsRegex: true };
 }
 
-/** Gemini `generateContent`, `streamGenerateContent` and `countTokens`; the model is part of the path. */
-export class GeminiStub extends Stub implements ChatApi {
-  private readonly model: string;
-  private readonly finish: Fields = {};
-  private readonly usageFields: Fields = {};
-  private readonly ratings: readonly { category: string; probability: string }[] = [];
-  private readonly parts: readonly GeminiPart[] = [];
+/** Gemini `generateContent` and `streamGenerateContent`; the model is part of the path. */
+export class GeminiStub extends ChatStub<GeminiReply, GeminiTextOptions, GeminiStreamOptions>
+  implements ChatApi {
+  protected readonly provider = "gemini";
+  protected readonly kind = "gemini.generate";
+  protected readonly paths = {
+    temperature: "/generationConfig/temperature", topP: "/generationConfig/topP",
+    maxOutputTokens: "/generationConfig/maxOutputTokens", userMessage: "/contents/[role=user]/parts",
+    systemMessage: "/systemInstruction", toolResult: "/contents/*/parts/*/functionResponse/response",
+  };
+  private readonly modelName?: string;
 
-  constructor(client: StubRegistry, path: string, model: string) {
-    super(client, path);
-    this.model = model;
-  }
+  /** `models` is the route up to the model name, such as `/v1/models/`. */
+  constructor(registry: StubRegistry, models: string) { super(registry, models); }
 
-  temperature(v: number) { return this.matchNear("/generationConfig/temperature", v); }
-  topP(v: number) { return this.matchNear("/generationConfig/topP", v); }
-  topK(v: number) { return this.matchNear("/generationConfig/topK", v); }
-  seed(v: number) { return this.matchEquals("/generationConfig/seed", v); }
-  maxOutputTokens(v: number) { return this.matchEquals("/generationConfig/maxOutputTokens", v); }
-  systemMessageContains(text: string) { return this.matchContains("/systemInstruction", text); }
-  userMessageContains(text: string) { return this.matchContains("/contents/[role=user]/parts", text); }
+  /** The model of the route, also the model version of the reply; any model unless set. */
+  override model(name: string): this { return this.copy({ modelName: name }); }
+  topK(v: number) { return this.body("/generationConfig/topK", Match.near(v)); }
+  seed(v: number) { return this.body("/generationConfig/seed", v); }
   /** The history holds a result of the function `name`. It stays there on later turns, so consider `once()`. */
-  toolResult(name: string) { return this.matchEquals("/contents/*/parts/*/functionResponse/name", name); }
-  /** The history holds a function result containing `text`. */
-  toolResultContains(text: string) { return this.matchContains("/contents/*/parts/*/functionResponse/response", text); }
-  /** `STOP` by default; any other `FinishReason` name, e.g. `MAX_TOKENS`. */
-  finishReason(v: string) { return this.copy({ finish: { finishReason: v } }); }
-  usage(usage: GeminiUsage) { return this.copy({ usageFields: { usage } }); }
-  /** Adds a `SafetyRating` to the candidate, or to `promptFeedback` of a blocked prompt. */
-  safetyRating(category: string, probability: string) { return this.copy({ ratings: [...this.ratings, { category, probability }] }); }
+  toolResult(name: string) { return this.body("/contents/*/parts/*/functionResponse/name", name); }
 
-  /** Adds a function call to the reply. */
-  toolCall(name: string, args: JsonObject = {}, id?: string) { return this.addToolCall(name, args, id); }
-  /** Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`. */
-  part(part: GeminiPart) { return this.copy({ parts: [...this.parts, part] }); }
-
-  replyText(text: string) { return this.generate({ text }); }
-  async replyToolCalls() { this.requireToolCalls(); return this.generate({}); }
-  /** Replies with the parts added by `part`; rejects if there are none. */
-  async replyParts() {
-    if (this.parts.length === 0) throw new Error("call part(...) before replyParts()");
-    return this.generate({});
-  }
-  /** Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`. */
-  replyBlocked(blockReason: string) {
-    return this.generate({ blockReason });
-  }
-  /** Answers `countTokens`. */
-  replyTokenCount(totalTokens: number, cachedContentTokenCount?: number) {
-    return this.reply("raw", { body: JSON.stringify({ totalTokens, cachedContentTokenCount }) }, ":countTokens");
-  }
-  /** Answers `generateContent` and its stream; priority 1 wins against an equally specific reply. */
-  override replyError(status: number, body: string, contentType = "application/json") {
-    return this.reply("raw", {
-      ...(status !== 200 && { status }), body, ...(contentType !== "application/json" && { contentType }),
-    }, ":(generateContent|streamGenerateContent)", [], 1);
-  }
-  /** The final frame carries the finish reason, any function calls and any parts. */
-  replyStream(chunks: readonly string[]) { return this.streamed({ chunks }); }
-  /** `replyBlocked` for `streamGenerateContent`. */
-  replyBlockedStream(blockReason: string) {
-    return this.streamed({ blockReason });
+  override replyStream(chunks: readonly [], options: GeminiBlockedStreamOptions): Promise<RegisteredStub>;
+  override replyStream(chunks: readonly string[], options?: GeminiStreamOptions): Promise<RegisteredStub>;
+  override replyStream(chunks: readonly string[], options?: GeminiStreamOptions | GeminiBlockedStreamOptions) {
+    return this.generate(true, { chunks, ...options });
   }
 
-  private generate(fields: Fields) {
-    return this.reply("gemini.generate", { ...fields, ...this.options() }, ":generateContent");
+  override replyError(status: number, error: ProviderError) {
+    return this.fail(status, error, route(this.path, this.modelName, "(generateContent|streamGenerateContent)"));
   }
 
-  private streamed(fields: Fields) {
-    return this.reply("gemini.generate.stream", { ...fields, ...this.options() }, ":streamGenerateContent");
-  }
-
-  private options(): Fields {
-    return {
-      model: this.model, ...this.finish, ...this.usageFields, ...this.toolCallFields(),
-      ...(this.parts.length > 0 && { parts: this.parts }),
-      ...(this.ratings.length > 0 && { safetyRatings: this.ratings }),
-    };
+  protected override generate(stream: boolean, reply: object): Promise<RegisteredStub> {
+    const { toolCall, part, safetyRating, ...fields } = reply as Partial<GeminiContent> & GeminiOptions;
+    return this.answer(stream ? "gemini.generate.stream" : "gemini.generate", defined({
+      ...fields, model: this.modelName, toolCalls: toolCallsOf(toolCall), parts: toList(part), safetyRatings: toList(safetyRating),
+    }), route(this.path, this.modelName, stream ? "streamGenerateContent" : "generateContent"));
   }
 }
 
-const EMBED_ROUTES = ":(embedContent|batchEmbedContents|predict)";
+/** A Gemini endpoint other than generation, on the model in its path. */
+abstract class GeminiModelStub extends ProviderStub {
+  protected readonly provider = "gemini";
+  /** The verb after the model, or several as `(a|b)`. */
+  protected abstract readonly verbs: string;
+  private readonly modelName?: string;
+
+  constructor(registry: StubRegistry, models: string) { super(registry, models); }
+
+  model(name: string): this { return this.copy({ modelName: name }); }
+  override replyError(status: number, error: ProviderError) { return this.fail(status, error, this.modelRoute()); }
+  protected modelRoute(): Route { return route(this.path, this.modelName, this.verbs); }
+}
 
 /** Gemini embeddings: one stub for `embedContent`, `batchEmbedContents` and Vertex AI `predict`. */
-export class GeminiEmbedStub extends Stub {
+export class GeminiEmbedStub extends GeminiModelStub {
+  protected readonly verbs = "(embedContent|batchEmbedContents|predict)";
+
   /** E.g. `RETRIEVAL_QUERY`. */
-  taskType(v: string) { return this.matchEquals("/**/{taskType,task_type}", v); }
-  outputDimensionality(v: number) { return this.matchEquals("/**/outputDimensionality", v); }
+  taskType(v: string) { return this.body("/**/{taskType,task_type}", v); }
+  outputDimensionality(v: number) { return this.body("/**/outputDimensionality", v); }
   /** Some input contains `text`. */
-  inputContains(text: string) { return this.matchContains("/**/{parts,instances}/*/{text,content}", text); }
+  inputContains(text: string) { return this.body("/**/{parts,instances}/*/{text,content}", Match.contains(text)); }
 
   /** One vector per input, in order. */
-  replyEmbeddings(first: number[], ...rest: number[][]) {
-    return this.reply("gemini.embed", { embeddings: [first, ...rest] }, EMBED_ROUTES);
+  replyEmbeddings(...args: [first: number[], ...rest: number[][]]
+    | [first: number[], ...rest: number[][], options: ReplyOptions]): Promise<RegisteredStub> {
+    const [embeddings, options] = embeddingsArgs(args);
+    return this.answer("gemini.embed", { ...options, embeddings }, this.modelRoute());
+  }
+}
+
+/** Gemini `countTokens`. */
+export class GeminiCountTokensStub extends GeminiModelStub {
+  protected readonly verbs = "countTokens";
+
+  async reply(totalTokens: number, cachedContentTokenCount?: number, options?: ReplyOptions): Promise<RegisteredStub> {
+    requireCount(totalTokens, "totalTokens");
+    if (cachedContentTokenCount !== undefined) requireCount(cachedContentTokenCount, "cachedContentTokenCount");
+    const body = JSON.stringify({ totalTokens, cachedContentTokenCount });
+    return this.answer("raw", { ...options, body }, this.modelRoute());
+  }
+}
+
+/**
+ * The Gemini endpoints, `mokksy.gemini`: the Developer API, or Vertex AI after `vertex`. `apiVersion` is the SDK's,
+ * `v1` by default, or `v1beta1` on Vertex AI. A subclass returns its own stubs by overriding these methods.
+ */
+export class Gemini {
+  protected readonly registry: StubRegistry;
+  protected readonly target?: GeminiVertex;
+
+  constructor(registry: StubRegistry, target?: GeminiVertex) {
+    this.registry = registry;
+    this.target = target;
   }
 
-  /** Priority 1 wins against an equally specific reply. */
-  override replyError(status: number, body: string, contentType = "application/json") {
-    return this.reply("raw", {
-      ...(status !== 200 && { status }), body, ...(contentType !== "application/json" && { contentType }),
-    }, EMBED_ROUTES, [], 1);
+  vertex(project: string, location: string): this {
+    return new (this.constructor as new (registry: StubRegistry, target: GeminiVertex) => this)(this.registry, { project, location });
+  }
+
+  generateContent(apiVersion?: string): GeminiStub { return new GeminiStub(this.registry, this.models(apiVersion)); }
+  embedContent(apiVersion?: string): GeminiEmbedStub { return new GeminiEmbedStub(this.registry, this.models(apiVersion)); }
+  countTokens(apiVersion?: string): GeminiCountTokensStub {
+    return new GeminiCountTokensStub(this.registry, this.models(apiVersion));
+  }
+
+  /** The route up to the model name. */
+  protected models(apiVersion?: string): string {
+    const vertex = this.target;
+    const resource = vertex ? `/projects/${vertex.project}/locations/${vertex.location}/publishers/google` : "";
+    return `/${apiVersion ?? (vertex ? "v1beta1" : "v1")}${resource}/models/`;
   }
 }

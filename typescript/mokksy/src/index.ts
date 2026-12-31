@@ -1,17 +1,32 @@
 export { MokksyServer } from "./server.ts";
-export { MokksyClient, type ClientClass } from "./client.ts";
-export { ChatStub, type ChatApi } from "./chat.ts";
+export { Mokksy, type ClientClass, type MokksyScope } from "./client.ts";
+export { Match } from "./match.ts";
+export { RegisteredStub, Stub, type Route, type StubAdmin, type StubRegistry } from "./stub.ts";
+export { HttpStub, PlainStub, type HttpOptions, type HttpReply } from "./http.ts";
+export {
+  ChatStub, GenerationStub, ProviderStub, type ChatApi, type ChatContent, type ChatOptions, type ChatPaths,
+  type ChatReply, type ChatStreamOptions, type ChatTextOptions, type CommonReply, type CommonStreamOptions,
+  type CommonTextOptions, type SamplingPaths,
+} from "./chat.ts";
+export type {
+  AtLeastOne, HttpError, OneOrMany, ProviderError, ReplyOptions, StreamOptions, ToolCall, ToolCalls, FinishReason,
+} from "./reply.ts";
+export {
+  EmbeddingsStub, ModerationStub, OpenAIChatStub, ResponsesStub, type ModerationCategory, type ModerationReply,
+} from "./openai.ts";
 export { AnthropicMessagesStub } from "./anthropic.ts";
 export {
-  GeminiEmbedStub, geminiPath, GeminiStub, type GeminiPart, type GeminiUsage, type GeminiVertex,
+  OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub, type OllamaChatReply, type OllamaError,
+  type OllamaGenerateReply, type OllamaOptions, type OllamaTextOptions,
+} from "./ollama.ts";
+export {
+  Gemini, GeminiCountTokensStub, GeminiEmbedStub, GeminiStub, type GeminiOptions, type GeminiPart, type GeminiReply,
+  type GeminiSafetyRating, type GeminiStreamOptions, type GeminiBlockedStreamOptions, type GeminiTextOptions, type GeminiUsage, type GeminiVertex,
 } from "./gemini.ts";
 export { McpStub } from "./mcp.ts";
-export { A2AStub } from "./a2a.ts";
-export { OpenAIChatStub, ResponsesStub, EmbeddingsStub, ModerationStub } from "./openai.ts";
-export { OllamaChatStub, OllamaGenerateStub, OllamaEmbedStub } from "./ollama.ts";
-export { RegisteredStub, Stub, type StubAdmin, type StubRegistry } from "./stub.ts";
-export { LiveStream, StreamScript, StreamStub } from "./streams.ts";
-export { WebSocketConnection, WebSocketMessageStub, WebSocketStub } from "./websockets.ts";
+export { A2AStub, type A2AOptions, type A2AStreamOptions } from "./a2a.ts";
+export { EndedScript, LiveStream, StreamScript, StreamStub } from "./streams.ts";
+export { WebSocketConnection, WebSocketMessageStub, WebSocketStub, type WebSocketOpen } from "./websockets.ts";
 export {
   ConnectionEvent, Event, EventQuery, MessageEvent, RequestEvent, ResponseEvent, WebhookReplyEvent,
 } from "./events.ts";

@@ -6,7 +6,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  EventQuery, MokksyClient, MokksyServer, RequestEvent, ResponseEvent, StreamScript,
+  EventQuery, Match, Mokksy, MokksyServer, RequestEvent, ResponseEvent, StreamScript, type MokksyScope,
 } from "../src/index.ts";
 
 let server: MokksyServer;
@@ -16,8 +16,8 @@ after(() => server.close());
 
 type Post = (path: string, body: object) => Promise<void>;
 
-async function scoped(block: (mokksy: MokksyClient, post: Post, pay: string, ship: string) => Promise<void>) {
-  const mokksy = new MokksyClient(server.baseUrl).scope();
+async function scoped(block: (mokksy: MokksyScope, post: Post, pay: string, ship: string) => Promise<void>) {
+  const mokksy = new Mokksy(server.baseUrl).scope();
   const post: Post = async (path, body) => {
     await (await fetch(mokksy.baseUrl + path, { method: "POST", body: JSON.stringify(body) })).arrayBuffer();
   };
@@ -38,9 +38,9 @@ test("events are filtered by path, stub, matchers, position and predicate", () =
   const all = (await mokksy.events(EventQuery.any())).filter((e) => e instanceof RequestEvent);
   assert.deepEqual(all.map((e) => e.request.path), [pay, pay, ship]);
   const seqs = async (query: EventQuery) => (await mokksy.events(query)).map((e) => e.seq);
-  assert.deepEqual(await seqs(EventQuery.request(pay).matchEquals("/amount", 20)), [all[1].seq]);
-  assert.deepEqual(await seqs(EventQuery.any().matchContains("/note", "first")), [all[0].seq]);
-  assert.deepEqual(await seqs(EventQuery.any().matchNear("/amount", 10)), [all[0].seq]);
+  assert.deepEqual(await seqs(EventQuery.request(pay).body("/amount", 20)), [all[1].seq]);
+  assert.deepEqual(await seqs(EventQuery.any().body("/note", Match.contains("first"))), [all[0].seq]);
+  assert.deepEqual(await seqs(EventQuery.any().body("/amount", Match.near(10))), [all[0].seq]);
   assert.deepEqual((await mokksy.events(EventQuery.any().stub(stub))).map((e) => e.type),
     ["request", "response", "request", "response"]);
   const after = await seqs(EventQuery.any().after(all[1]));
@@ -93,7 +93,7 @@ test("awaitRequests waits for the stub to serve", () => scoped(async (mokksy, po
 }));
 
 /** A server whose event queries report a drop and find the event on the third, or never answer. */
-async function fakeServer(stall: boolean, block: (mokksy: MokksyClient) => Promise<void>) {
+async function fakeServer(stall: boolean, block: (mokksy: Mokksy) => Promise<void>) {
   let queries = 0;
   const fake = createServer((request, response) => {
     if (request.url === "/__mokksy/stubs") return void response.writeHead(201).end(JSON.stringify({ id: "s" }));
@@ -109,7 +109,7 @@ async function fakeServer(stall: boolean, block: (mokksy: MokksyClient) => Promi
   fake.listen(0, "127.0.0.1");
   await once(fake, "listening");
   try {
-    await block(new MokksyClient(`http://127.0.0.1:${(fake.address() as AddressInfo).port}`));
+    await block(new Mokksy(`http://127.0.0.1:${(fake.address() as AddressInfo).port}`));
   } finally {
     fake.closeAllConnections();
     fake.close();
@@ -153,7 +153,7 @@ test("a slow server cannot stretch a wait past a second after its timeout", asyn
   });
   slow.listen(0, "127.0.0.1");
   await once(slow, "listening");
-  const mokksy = new MokksyClient(`http://127.0.0.1:${(slow.address() as AddressInfo).port}`);
+  const mokksy = new Mokksy(`http://127.0.0.1:${(slow.address() as AddressInfo).port}`);
   try {
     for (const wait of [() => mokksy.awaitEvent(EventQuery.any(), 50), () => mokksy.verifyNoEvents(EventQuery.any(), 50)]) {
       const started = performance.now();
@@ -177,7 +177,7 @@ test("a large result does not break a wait", async () => {
   large.listen(0, "127.0.0.1");
   await once(large, "listening");
   try {
-    const mokksy = new MokksyClient(`http://127.0.0.1:${(large.address() as AddressInfo).port}`);
+    const mokksy = new Mokksy(`http://127.0.0.1:${(large.address() as AddressInfo).port}`);
     const events = await mokksy.awaitEvents(EventQuery.any().where(() => true), 2);
     assert.deepEqual(events.map((e) => e.seq), [1, 2]);
   } finally {
@@ -189,7 +189,7 @@ test("a large result does not break a wait", async () => {
 test("a query does not share its matcher values", () => {
   // [CLIENT-80]
   const codes = ["EUR"];
-  const query = EventQuery.any().matchEquals("/codes", codes);
+  const query = EventQuery.any().body("/codes", codes);
   codes.push("USD");
   assert.deepEqual(query.toWire(0, 0), { afterSeq: 0, match: [{ path: "/codes", equals: ["EUR"] }] });
 });
@@ -213,7 +213,7 @@ test("typed queries return the events of an exchange", () => scoped(async (mokks
 
 test("a streamed reply has chunks and an end", () => scoped(async (mokksy, post, pay) => {
   // [CLIENT-89, CLIENT-90, CLIENT-92]
-  await mokksy.stream(pay).recordResponse(true).replyScript(new StreamScript().chunk("a").abort(10));
+  await mokksy.stream(pay).recordResponse(true).replyScript(new StreamScript().send("a").abort({ delayMs: 10 }));
   const sent = post(pay, {}).catch(() => {});
 
   const close = await mokksy.awaitEvent(EventQuery.connectionClosed().path(pay));
@@ -260,7 +260,7 @@ test("the queries of an order share one timeout", async () => {
   });
   await once(slow.listen(0, "127.0.0.1"), "listening");
   try {
-    const mokksy = new MokksyClient(`http://127.0.0.1:${(slow.address() as AddressInfo).port}`);
+    const mokksy = new Mokksy(`http://127.0.0.1:${(slow.address() as AddressInfo).port}`);
     await assert.rejects(mokksy.awaitOrder([EventQuery.any(), EventQuery.any()], 100), AssertionError);
   } finally {
     slow.closeAllConnections();

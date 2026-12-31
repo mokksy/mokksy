@@ -1,6 +1,6 @@
 // snips-start: ts_first_integration
 import assert from "node:assert/strict";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 function riskClient(baseUrl: string) {
   return {
@@ -15,7 +15,7 @@ function riskClient(baseUrl: string) {
 }
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 
 const stub = await mokksy.register({
   method: "POST",

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer, type MokksyScope } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const root = new MokksyClient(server.baseUrl);
-let mokksy: MokksyClient;
+const root = new Mokksy(server.baseUrl);
+let mokksy: MokksyScope;
 
 beforeEach(() => {
   mokksy = root.scope();

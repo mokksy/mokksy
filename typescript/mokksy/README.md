@@ -18,10 +18,10 @@ npm install --save-dev openai
 
 ```ts
 import OpenAI from "openai";
-import { MokksyClient } from "@mokksy/mokksy";
+import { Mokksy } from "@mokksy/mokksy";
 
-const mokksy = await MokksyClient.open();
-await mokksy.openaiChat().userMessageContains("hello").replyStream(["Hi ", "there"]);
+const mokksy = await Mokksy.open();
+await mokksy.openai.chat().userMessageContains("hello").replyStream(["Hi ", "there"]);
 
 const openai = new OpenAI({ baseURL: `${mokksy.baseUrl}/v1`, apiKey: "test-key" });
 const stream = await openai.chat.completions.create({
@@ -34,26 +34,65 @@ for await (const chunk of stream) process.stdout.write(chunk.choices[0]?.delta.c
 await mokksy.close();
 ```
 
-`MokksyClient.open()` connects to `MOKKSY_URL` when set. Otherwise it starts a local server from `MOKKSY_BIN`, the
-bundled binary, or `mokksy` on `PATH`, in that order. Pass `{ url, binary }` to override. Closing the client stops only
-a server it started.
+`Mokksy.open()` connects to `MOKKSY_URL` when set. Otherwise it starts a local server from `MOKKSY_BIN`, the
+bundled binary, or `mokksy` on `PATH`, in that order. Pass `{ url, binary }` to override. `Mokksy.start()` always starts a
+local server, and `Mokksy.connect(url)` always connects. Closing the handle stops only a server it started.
+
+## Stubs
+
+A stub reads in one order: where (`openai.chat()`, `get(path)`), which requests (matchers, in any order, all optional),
+then a `reply*` call, which registers it and returns a `RegisteredStub`.
+
+```ts
+import { Match } from "@mokksy/mokksy";
+
+// plain HTTP: get, post, put, patch, delete, head, options
+await mokksy.get("/accounts/42").replyJson({ id: "42" });
+await mokksy.post("/orders").body("/total", Match.near(9.99)).query("dryRun", "true").replyStatus(204);
+
+// a rate limit on the first call, then the answer
+const tallinn = () => mokksy.openai.chat().model("gpt-4o").userMessageContains("Tallinn");
+await tallinn().once().replyError(429, { message: "Slow down", retryAfterMs: 1_000 });
+const answer = await tallinn().replyText("Snowy", { delayMs: 50 });
+// ...the code under test calls twice...
+await answer.verify(1); // also: verifyAtLeast, verifyNever, requests, awaitRequests, remove
+```
+
+`replyError` of a provider stub builds the provider's own body. For another body, such as an OpenAI `code`, use
+`post(path)` with at least as many conditions as the competing reply has, counting the `stream` condition a chat reply
+adds by itself. `.body("/stream", false)` matches only a request that sends the flag, which the OpenAI SDK omits:
+
+```ts
+await mokksy.post("/v1/chat/completions").body("/model", "gpt-4o").body("/messages/0/role", "user")
+  .replyError(400, { json: { error: { message: "too long", code: "context_length_exceeded" } } });
+```
+
+`body(pointer, value)` requires equality; `Match.contains`, `Match.matches` and `Match.near` express the rest.
+
+A `scope()` has stubs and a request log of its own. Closing it removes them, and fails if a builder was neither extended
+nor answered, naming the line that created it:
+
+```ts
+await using scope = mokksy.scope();
+await scope.openai.chat().replyText("Hello");
+```
 
 ## WebSockets
 
-`webSocket(path)` scripts what the server sends and `webSocketMessage(path)` answers messages;
-`awaitWebSocket(path, timeout)` drives an open socket from the test:
+WebSocket messaging is experimental. `webSocket(path).onOpen()` scripts what the server sends first,
+`webSocket(path).onMessage()` answers messages, and `awaitWebSocket(path, timeout)` drives an open socket from the test:
 
 ```ts
 import { StreamScript } from "@mokksy/mokksy";
 
-await mokksy.webSocket("/realtime").onOpen(new StreamScript().chunk({ type: "session.created" })).replyWebSocket();
-const reply = await mokksy.webSocketMessage("/realtime")
-  .matchEquals("/type", "response.create")
-  .replyMessages(new StreamScript().chunk({ type: "response.done" }));
+await mokksy.webSocket("/realtime").onOpen().reply(new StreamScript().send({ type: "session.created" }));
+const reply = await mokksy.webSocket("/realtime").onMessage()
+  .body("/type", "response.create")
+  .reply(new StreamScript().send({ type: "response.done" }));
 // ...the code under test connects and sends a message...
 const connection = await mokksy.awaitWebSocket("/realtime", 5_000);
 (await connection.awaitMessage()).body("/type"); // "response.create"; .binary is false for a text frame
-await reply.verify({ times: 1 });
+await reply.verify(1);
 await connection.close(1000, "done"); // also: send, sendBytes, abort
 ```
 

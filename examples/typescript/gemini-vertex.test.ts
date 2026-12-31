@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 after(() => server.close());
 
 // snips-start: ts_gemini_vertex_client
@@ -26,8 +26,8 @@ test("Vertex AI", async () => {
   // [GEMINI-2, GEMINI-3]
 // snips-start: ts_gemini_vertex
 const model = "gemini-2.0-flash";
-const vertex = { project: "my-project", location: "us-central1" };
-await mokksy.gemini(model, undefined, vertex).userMessageContains("say 'Hello!'").replyText("Hello!");
+const vertex = mokksy.gemini.vertex("my-project", "us-central1");
+await vertex.generateContent().model(model).userMessageContains("say 'Hello!'").replyText("Hello!");
 
 const response = await client.models.generateContent({ model, contents: "Just say 'Hello!'" });
 console.log(response.text); // Hello!
@@ -39,11 +39,10 @@ test("streaming", async () => {
   // [GEMINI-2, GEMINI-3]
 // snips-start: ts_gemini_stream
 const model = "gemini-2.0-flash";
-const vertex = { project: "my-project", location: "us-central1" };
-await mokksy.gemini(model, undefined, vertex)
+const vertex = mokksy.gemini.vertex("my-project", "us-central1");
+await vertex.generateContent().model(model)
   .userMessageContains("count")
-  .delayBetweenChunks(50)
-  .replyStream(["One", ", two", ", three"]);
+  .replyStream(["One", ", two", ", three"], { chunkDelayMs: 50 });
 
 const stream = await client.models.generateContentStream({ model, contents: "count to three" });
 for await (const chunk of stream) {

@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/events",
+  "reply": {
+    "kind": "stream",
+    "chunkDelayMs": 5,
+    "steps": [
+      {"action": "send", "data": "Hel"},
+      {"action": "send", "data": {"delta": "lo"}, "delayMs": 10, "event": "delta"},
+      {"action": "error", "data": "upstream failed"},
+      {"action": "abort"}
+    ]
+  }
+}

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 after(() => server.close());
 
 test("delays", async () => {
@@ -81,11 +81,11 @@ test("wrong data", async () => {
   // [SRV-145, CLIENT-23]
 // snips-start: ts_wrong_data
 const model = "gpt-6-luna";
-await mokksy.openaiChat().model(model).replyError(200, JSON.stringify({
+await mokksy.post("/v1/chat/completions").body("/model", model).replyJson({
   id: "c", object: "chat.completion", created: 0, model,
   choices: [{ index: 0, finish_reason: "tool_calls", message: { role: "assistant", content: null,
     tool_calls: [{ id: "call-1", type: "function", function: { name: "get_weather", arguments: '{"city":' } }] } }],
-}));
+});
 // snips-end: ts_wrong_data
   const response = await fetch(`${mokksy.baseUrl}/v1/chat/completions`, {
     method: "POST",

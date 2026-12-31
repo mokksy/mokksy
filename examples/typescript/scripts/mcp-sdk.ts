@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 const path = "/mcp";
 
 await mokksy.mcp(path).method("initialize").replyResult({
@@ -14,7 +14,7 @@ await mokksy.mcp(path).method("initialize").replyResult({
   capabilities: { tools: {} },
   serverInfo: { name: "test-server", version: "1.0.0" },
 });
-await mokksy.mcp(path).method("notifications/initialized").replyError(202, "");
+await mokksy.post(path).body("/method", "notifications/initialized").replyStatus(202);
 await mokksy.register({ method: "GET", path, reply: { kind: "raw", status: 405 } });
 await mokksy.mcp(path).method("tools/call").toolName("weather").replyToolText("Sunny");
 

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { EventQuery, MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { EventQuery, Mokksy, MokksyServer, type MokksyScope } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const root = new MokksyClient(server.baseUrl);
-let mokksy: MokksyClient;
+const root = new Mokksy(server.baseUrl);
+let mokksy: MokksyScope;
 
 beforeEach(() => {
   mokksy = root.scope();
@@ -14,8 +14,8 @@ test.after(() => server.close());
 
 describe("verification lifecycle", () => {
 // snips-start: ts_lifecycle
-const sharedMokksy = new MokksyClient(server.baseUrl);
-let scoped: MokksyClient;
+const sharedMokksy = new Mokksy(server.baseUrl);
+let scoped: MokksyScope;
 
 beforeEach(() => {
   scoped = sharedMokksy.scope();

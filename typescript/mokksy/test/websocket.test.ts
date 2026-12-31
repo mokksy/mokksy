@@ -1,18 +1,18 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { AssertionError } from "node:assert";
-import { EventQuery, MessageEvent, MokksyClient, StreamScript, WebSocketConnection } from "../src/index.ts";
+import { EventQuery, Match, MessageEvent, Mokksy, StreamScript, WebSocketConnection, type MokksyScope } from "../src/index.ts";
 
 // the server at MOKKSY_URL, or one started for this file
-let server: MokksyClient;
+let server: Mokksy;
 
-before(async () => { server = await MokksyClient.open(); });
+before(async () => { server = await Mokksy.open(); });
 after(() => server.close());
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 /** A client socket and what it saw: `text:…`, `binary:…`, `close:code reason`. */
-function connect(mokksy: MokksyClient, path: string, protocols?: string[]) {
+function connect(mokksy: MokksyScope, path: string, protocols?: string[]) {
   const socket = new WebSocket(mokksy.baseUrl.replace(/^http/, "ws") + path, protocols);
   socket.binaryType = "arraybuffer";
   const seen: string[] = [];
@@ -38,8 +38,8 @@ function connect(mokksy: MokksyClient, path: string, protocols?: string[]) {
   return { socket, opened, next };
 }
 
-async function scoped(block: (mokksy: MokksyClient, path: string) => Promise<void>) {
-  const mokksy = new MokksyClient(server.baseUrl).scope();
+async function scoped(block: (mokksy: MokksyScope, path: string) => Promise<void>) {
+  const mokksy = new Mokksy(server.baseUrl).scope();
   try {
     await block(mokksy, `/ws-${crypto.randomUUID()}`);
   } finally {
@@ -48,22 +48,21 @@ async function scoped(block: (mokksy: MokksyClient, path: string) => Promise<voi
 }
 
 test("open script plays text, binary and close", () => scoped(async (mokksy, path) => {
-  // [CLIENT-84]
+  // [CLIENT-84, CLIENT-114]
   const stub = await mokksy.webSocket(path)
-    .onOpen(new StreamScript().chunk("hello").chunkBytes(bytes("raw")).close({ code: 4001, reason: "done" }))
-    .replyWebSocket();
+    .onOpen().reply(new StreamScript().send("hello").sendBytes(bytes("raw")).close({ code: 4001, reason: "done" }));
 
   const client = connect(mokksy, path);
 
   assert.equal(await client.next(), "text:hello");
   assert.equal(await client.next(), "binary:raw");
   assert.equal(await client.next(), "close:4001 done");
-  await stub.verify({ times: 1 });
+  await stub.verify(1);
 }));
 
 test("replyHeader is sent with a refused handshake", () => scoped(async (mokksy, path) => {
   // [CLIENT-84]
-  await mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401, "no", "text/plain");
+  await mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401, { message: "no" });
 
   const response = await fetch(mokksy.baseUrl + path);
 
@@ -73,7 +72,7 @@ test("replyHeader is sent with a refused handshake", () => scoped(async (mokksy,
 
 test("replyHeader chooses the subprotocol", () => scoped(async (mokksy, path) => {
   // [CLIENT-84]
-  await mokksy.webSocket(path).replyHeader("Sec-WebSocket-Protocol", "realtime").replyWebSocket();
+  await mokksy.webSocket(path).replyHeader("Sec-WebSocket-Protocol", "realtime").onOpen().reply(new StreamScript());
 
   const client = connect(mokksy, path, ["realtime"]);
   await client.opened;
@@ -83,11 +82,11 @@ test("replyHeader chooses the subprotocol", () => scoped(async (mokksy, path) =>
 
 test("a message stub answers matching messages once and is verified", () => scoped(async (mokksy, path) => {
   // [CLIENT-84, SRV-171, SRV-176]
-  await mokksy.webSocket(path).replyWebSocket();
-  const first = await mokksy.webSocketMessage(path).matchEquals("/type", "ping").once()
-    .replyMessages(new StreamScript().chunk("first"));
-  const rest = await mokksy.webSocketMessage(path).matchEquals("/type", "ping")
-    .replyMessages(new StreamScript().chunk("again").close());
+  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
+  const first = await mokksy.webSocket(path).onMessage().body("/type", "ping").once()
+    .reply(new StreamScript().send("first"));
+  const rest = await mokksy.webSocket(path).onMessage().body("/type", "ping")
+    .reply(new StreamScript().send("again").close());
   const client = connect(mokksy, path);
   await client.opened;
 
@@ -97,31 +96,31 @@ test("a message stub answers matching messages once and is verified", () => scop
   assert.equal(await client.next(), "text:again");
   assert.equal(await client.next(), "close:1005 ");
 
-  await first.verify({ times: 1 });
+  await first.verify(1);
   await rest.awaitRequests(1);
   assert.deepEqual((await rest.requests()).map((r) => r.body("/n")), [2]);
 }));
 
 test("a verification failure lists the messages that came close", () => scoped(async (mokksy, path) => {
   // [CLIENT-34, SRV-143]
-  await mokksy.webSocket(path).replyWebSocket();
-  const stub = await mokksy.webSocketMessage(path).matchContains("", "ping")
-    .replyMessages(new StreamScript().chunk("pong"));
+  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
+  const stub = await mokksy.webSocket(path).onMessage().body("", Match.contains("ping"))
+    .reply(new StreamScript().send("pong"));
   const client = connect(mokksy, path);
   await client.opened;
 
   client.socket.send('"pang"');
   await (await mokksy.awaitWebSocket(path, 5_000)).awaitMessage();
 
-  await assert.rejects(stub.verify({ times: 1 }),
+  await assert.rejects(stub.verify(1),
     (e: Error) => e instanceof AssertionError && e.message.includes("Unmatched requests that came closest")
       && e.message.includes("ping"));
 }));
 
 test("unexpected messages fail verification", () => scoped(async (mokksy, path) => {
   // [CLIENT-87]
-  await mokksy.webSocket(path).replyWebSocket();
-  await mokksy.webSocketMessage(path).matchEquals("/type", "ping").replyMessages(new StreamScript().chunk("pong"));
+  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
+  await mokksy.webSocket(path).onMessage().body("/type", "ping").reply(new StreamScript().send("pong"));
   const client = connect(mokksy, path);
   await client.opened;
   const connection = await mokksy.awaitWebSocket(path, 5_000);
@@ -137,7 +136,7 @@ test("unexpected messages fail verification", () => scoped(async (mokksy, path) 
 
 test("a connection sends and awaits messages in order", () => scoped(async (mokksy, path) => {
   // [CLIENT-80, CLIENT-85, CLIENT-86]
-  await mokksy.webSocket(path).replyWebSocket();
+  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
   const client = connect(mokksy, path);
   await client.opened;
   client.socket.send('{"n":1}');
@@ -167,7 +166,7 @@ test("a connection sends and awaits messages in order", () => scoped(async (mokk
 
 test("each open connection is handed out once, oldest first", () => scoped(async (mokksy, path) => {
   // [CLIENT-85]
-  await mokksy.webSocket(path).replyWebSocket();
+  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
   const older = connect(mokksy, path);
   await older.opened;
   const newer = connect(mokksy, path);
@@ -185,7 +184,7 @@ test("each open connection is handed out once, oldest first", () => scoped(async
 
 test("a connection closes without a code, or aborts without a close frame", () => scoped(async (mokksy, path) => {
   // [CLIENT-85]
-  await mokksy.webSocket(path).replyWebSocket();
+  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
 
   const closed = connect(mokksy, path);
   await closed.opened;
@@ -215,9 +214,8 @@ test("HTTP only features fail", () => scoped(async (mokksy, path) => {
   // [CLIENT-84]
   const error = new StreamScript().error("boom");
 
-  await assert.rejects(mokksy.webSocket(path).onOpen(error).replyWebSocket(), /no WebSocket form/);
-  await assert.rejects(mokksy.webSocketMessage(path).replyMessages(error), /no WebSocket form/);
-  await assert.rejects(mokksy.webSocketMessage(path).replyError(500, "x", "text/plain"), /no HTTP response/);
+  await assert.rejects(mokksy.webSocket(path).onOpen().reply(error), /no WebSocket form/);
+  await assert.rejects(mokksy.webSocket(path).onMessage().reply(error), /no WebSocket form/);
 }));
 
 test("awaitMessage rejects a stream chunk without a WebSocket handshake", async () => {

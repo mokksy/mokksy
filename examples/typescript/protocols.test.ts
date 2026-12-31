@@ -1,8 +1,8 @@
 import { after, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 after(() => server.close());
 
 test("A2A", async () => {
@@ -22,8 +22,7 @@ await mokksy.a2a().method("GetTask").replyRpcError(-32001, "Task not found");
 // snips-start: ts_a2a_stream
 await mokksy.a2a()
   .method("SendStreamingMessage")
-  .delayBetweenChunks(50)
-  .replyEvents([{ statusUpdate: { taskId: "t1" } }]);
+  .replyEvents([{ statusUpdate: { taskId: "t1" } }], { chunkDelayMs: 50 });
 // snips-end: ts_a2a_stream
 });
 

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 after(() => server.close());
 
 // snips-start: ts_anthropic_client
@@ -18,7 +18,7 @@ const client = new Anthropic({
 test("messages", async () => {
   // [SRV-82]
 // snips-start: ts_anthropic_messages
-await mokksy.anthropicMessages()
+await mokksy.anthropic.messages()
   .model("claude-sonnet-4-5")
   .userMessageContains("say 'Hello!'")
   .replyText("Hello!");
@@ -37,15 +37,13 @@ console.log(text?.text); // Hello!
 test("stream and errors", async () => {
   // [SRV-82, CLIENT-23]
 // snips-start: ts_anthropic_stream
-await mokksy.anthropicMessages()
+await mokksy.anthropic.messages()
   .userMessageContains("count")
-  .delayBetweenChunks(50)
-  .replyStream(["One", ", two", ", three"]);
+  .replyStream(["One", ", two", ", three"], { chunkDelayMs: 50 });
 // snips-end: ts_anthropic_stream
 
 // snips-start: ts_anthropic_errors
-const error = { type: "overloaded_error", message: "Overloaded" };
-await mokksy.anthropicMessages().userMessageContains("boom")
-  .replyError(529, JSON.stringify({ type: "error", error }));
+await mokksy.anthropic.messages().userMessageContains("boom")
+  .replyError(529, { type: "overloaded_error", message: "Overloaded" });
 // snips-end: ts_anthropic_errors
 });

@@ -1,59 +1,68 @@
-import type { ChatApi } from "./chat.ts";
-import type { JsonObject } from "./journal.ts";
-import { Stub, streamIs, type Fields, type StubRegistry } from "./stub.ts";
+import { ChatStub, EmbedStub, GenerationStub, type ChatApi } from "./chat.ts";
+import { Match } from "./match.ts";
+import {
+  type AtLeastOne, type FinishReason, type ProviderError, type ReplyOptions, type StreamOptions, type ToolCalls,
+} from "./reply.ts";
+import type { StubRegistry } from "./stub.ts";
 
-/** Ollama chat and generate: `replyText` answers `stream: false`, `replyStream` answers `stream: true` or omitted. */
-abstract class OllamaStub extends Stub {
-  private readonly kind: string;
-  protected override errorPriority = 1;
+/** Ollama's error body has no `type`. */
+export type OllamaError = Omit<ProviderError, "type">;
+export type OllamaOptions = ReplyOptions & { finishReason?: FinishReason };
+export type OllamaGenerateReply = OllamaOptions & { text: string };
+export type OllamaChatReply = OllamaOptions & AtLeastOne<{ text: string; toolCall: ToolCalls }>;
+export type OllamaTextOptions = OllamaOptions & { toolCall?: ToolCalls };
 
-  constructor(client: StubRegistry, path: string, kind: string) {
-    super(client, path);
-    this.kind = kind;
-  }
+const sampling = {
+  temperature: "/options/temperature", topP: "/options/top_p", maxOutputTokens: "/options/num_predict",
+};
 
-  model(v: string) { return this.matchEquals("/model", v); }
-  temperature(v: number) { return this.matchNear("/options/temperature", v); }
-  topP(v: number) { return this.matchNear("/options/top_p", v); }
-  topK(v: number) { return this.matchEquals("/options/top_k", v); }
-  seed(v: number) { return this.matchEquals("/options/seed", v); }
-  maxOutputTokens(v: number) { return this.matchEquals("/options/num_predict", v); }
+/** Ollama `/api/chat`: a buffered reply answers `stream: false`; `replyStream` answers `stream: true` or omitted. */
+export class OllamaChatStub
+  extends ChatStub<OllamaChatReply, OllamaTextOptions, OllamaTextOptions & StreamOptions, OllamaError>
+  implements ChatApi {
+  protected readonly provider = "ollama";
+  protected readonly kind = "ollama.chat";
+  protected override readonly streamsByDefault = true;
+  protected readonly paths = {
+    ...sampling, userMessage: "/messages/[role=user]/content", systemMessage: "/messages/[role=system]/content",
+    toolResult: "/messages/[role=tool]/content",
+  };
 
-  replyText(text: string) { return this.replyBuffered({ text }); }
-  protected replyBuffered(fields: Fields) {
-    return this.reply(this.kind, { ...fields, ...this.toolCallFields() }, "", [streamIs(false, true)]);
-  }
-  /** NDJSON: one line per chunk, then a final line with `done: true`. */
-  replyStream(chunks: readonly string[]) {
-    return this.reply(`${this.kind}.stream`, { chunks, ...this.toolCallFields() }, "", [streamIs(true, true)]);
-  }
-}
+  constructor(registry: StubRegistry) { super(registry, "/api/chat"); }
 
-/** Ollama `/api/chat`. */
-export class OllamaChatStub extends OllamaStub implements ChatApi {
-  userMessageContains(text: string) { return this.matchContains("/messages/[role=user]/content", text); }
-  systemMessageContains(text: string) { return this.matchContains("/messages/[role=system]/content", text); }
+  topK(v: number) { return this.body("/options/top_k", v); }
+  seed(v: number) { return this.body("/options/seed", v); }
   /** The history holds a result of the tool `name`. */
-  toolResult(name: string) { return this.matchEquals("/messages/[role=tool]/tool_name", name); }
-  /** A tool result in the history contains `text`. */
-  toolResultContains(text: string) { return this.matchContains("/messages/[role=tool]/content", text); }
-  /** Adds a native tool call (`arguments` is an object); sent with the reply, or before the final line of a stream. */
-  toolCall(name: string, args: JsonObject = {}, id?: string) { return this.addToolCall(name, args, id); }
-  /** Answers only `stream: false`; for a stream, use `replyStream([])`. */
-  async replyToolCalls() { this.requireToolCalls(); return this.replyBuffered({}); }
+  toolResult(name: string) { return this.body("/messages/[role=tool]/tool_name", name); }
 }
 
-/** Ollama `/api/generate`. */
-export class OllamaGenerateStub extends OllamaStub {
-  promptContains(text: string) { return this.matchContains("/prompt", text); }
-  systemContains(text: string) { return this.matchContains("/system", text); }
+/** Ollama `/api/generate`; streams as {@link OllamaChatStub} does. */
+export class OllamaGenerateStub
+  extends GenerationStub<OllamaGenerateReply, OllamaOptions, OllamaOptions & StreamOptions, OllamaError> {
+  protected readonly provider = "ollama";
+  protected readonly kind = "ollama.generate";
+  protected override readonly streamsByDefault = true;
+  protected readonly paths = sampling;
+
+  constructor(registry: StubRegistry) { super(registry, "/api/generate"); }
+
+  topK(v: number) { return this.body("/options/top_k", v); }
+  seed(v: number) { return this.body("/options/seed", v); }
+  promptContains(text: string) { return this.body("/prompt", Match.contains(text)); }
+  systemContains(text: string) { return this.body("/system", Match.contains(text)); }
 }
 
-/** Ollama `/api/embed`. */
-export class OllamaEmbedStub extends Stub {
-  model(v: string) { return this.matchEquals("/model", v); }
-  inputContains(text: string) { return this.matchContains("/input", text); }
+/** Ollama `/api/embed`: the vectors are `embeddings`. */
+export class OllamaEmbedStub extends EmbedStub<OllamaError> {
+  protected readonly provider = "ollama";
+  protected readonly verb = "embed";
 
-  /** Replies with these vectors in order as `embeddings`. */
-  replyEmbeddings(...vectors: number[][]) { return this.reply("ollama.embed", { embeddings: vectors }); }
+  constructor(registry: StubRegistry) { super(registry, "/api/embed"); }
 }
+
+/** The Ollama endpoints, `mokksy.ollama`. */
+export const ollama = (registry: StubRegistry) => ({
+  chat: () => new OllamaChatStub(registry),
+  generate: () => new OllamaGenerateStub(registry),
+  embed: () => new OllamaEmbedStub(registry),
+});

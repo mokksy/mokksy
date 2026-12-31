@@ -1,68 +1,65 @@
-import { ChatStub, type ChatApi, type ChatWire } from "./chat.ts";
-import type { JsonObject } from "./journal.ts";
-import { Stub, streamIs, type Fields } from "./stub.ts";
-
-/** OpenAI chat completions, served by {@link ChatStub}. */
-export const openaiChatWire: ChatWire = {
-  kind: "openai.chat", finishKey: "finishReason",
-  systemPath: "/messages/[role=system]/content", maxTokensPath: "/max_completion_tokens",
-};
+import { ChatStub, EmbedStub, ModelInputStub, type ChatApi, type CommonReply, type CommonStreamOptions, type CommonTextOptions } from "./chat.ts";
+import { toList, type AtLeastOne, type OneOrMany, type ReplyOptions } from "./reply.ts";
+import type { RegisteredStub, StubRegistry } from "./stub.ts";
 
 /** OpenAI chat completions; unlike other {@link ChatStub}s it can match `seed`. */
-export class OpenAIChatStub extends ChatStub {
-  seed(v: number) { return this.matchEquals("/seed", v); }
-  /** A tool result in the history contains `text`. */
-  toolResultContains(text: string) { return this.matchContains("/messages/[role=tool]/content", text); }
+export class OpenAIChatStub extends ChatStub implements ChatApi {
+  protected readonly provider = "openai";
+  protected readonly kind = "openai.chat";
+  protected readonly paths = {
+    temperature: "/temperature", topP: "/top_p", maxOutputTokens: "/max_completion_tokens",
+    userMessage: "/messages/[role=user]/content", systemMessage: "/messages/[role=system]/content",
+    toolResult: "/messages/[role=tool]/content",
+  };
+
+  constructor(registry: StubRegistry) { super(registry, "/v1/chat/completions"); }
+
+  seed(v: number) { return this.body("/seed", v); }
 }
 
 /** OpenAI Responses API. */
-export class ResponsesStub extends Stub implements ChatApi {
-  protected override errorPriority = 1;
-  model(v: string) { return this.matchEquals("/model", v); }
-  temperature(v: number) { return this.matchNear("/temperature", v); }
-  topP(v: number) { return this.matchNear("/top_p", v); }
-  maxOutputTokens(v: number) { return this.matchEquals("/max_output_tokens", v); }
-  instructionsContains(text: string) { return this.matchContains("/instructions", text); }
-  /** Same as `instructionsContains`. */
-  systemMessageContains(text: string) { return this.instructionsContains(text); }
-  /** Any string under `input` matches: text, image URL, file id or name. */
-  inputContains(text: string) { return this.matchContains("/input", text); }
-  userMessageContains(text: string) { return this.inputContains(text); }
-  /** A tool result in the history contains `text`. */
-  toolResultContains(text: string) { return this.matchContains("/input/[type=function_call_output]/output", text); }
+export class ResponsesStub extends ChatStub<CommonReply, CommonTextOptions, CommonStreamOptions>
+  implements ChatApi {
+  protected readonly provider = "openai";
+  protected readonly kind = "openai.responses";
+  protected readonly paths = {
+    temperature: "/temperature", topP: "/top_p", maxOutputTokens: "/max_output_tokens",
+    userMessage: "/input", systemMessage: "/instructions", toolResult: "/input/[type=function_call_output]/output",
+  };
 
-  /** Adds a `function_call` output item to the reply. */
-  toolCall(name: string, args: JsonObject = {}, id?: string) { return this.addToolCall(name, args, id); }
+  constructor(registry: StubRegistry) { super(registry, "/v1/responses"); }
 
-  /** Buffered JSON; answers when `stream` is false or omitted. */
-  replyText(text: string) { return this.replyAs("openai.responses", { text }, false); }
-  async replyToolCalls() { this.requireToolCalls(); return this.replyAs("openai.responses", {}, false); }
-  /** SSE events (`response.output_text.delta` per chunk); answers only `stream: true`. */
-  replyStream(chunks: readonly string[]) { return this.replyAs("openai.responses.stream", { chunks }, true); }
+  instructionsContains(text: string) { return this.systemMessageContains(text); }
+  /** Any string under `input` matches: text, image URL, file id or name. Same as `userMessageContains`. */
+  inputContains(text: string) { return this.userMessageContains(text); }
+}
 
-  private replyAs(kind: string, fields: Fields, stream: boolean) {
-    return this.reply(kind, { ...fields, ...this.toolCallFields() }, "", [streamIs(stream, false)]);
+/** OpenAI embeddings: the vectors are `data[i].embedding`, base64-encoded if the request asks for it, else floats. */
+export class EmbeddingsStub extends EmbedStub {
+  protected readonly provider = "openai";
+  protected readonly verb = "embeddings";
+
+  constructor(registry: StubRegistry) { super(registry, "/v1/embeddings"); }
+}
+
+export type ModerationCategory = { name: string; score: number; inputTypes?: string[] };
+export type ModerationReply = ReplyOptions & AtLeastOne<{ flagged: boolean; category: OneOrMany<ModerationCategory> }>;
+
+/** OpenAI moderation: the categories given are reported; the rest are not. */
+export class ModerationStub extends ModelInputStub {
+  protected readonly provider = "openai";
+
+  constructor(registry: StubRegistry) { super(registry, "/v1/moderations"); }
+
+  reply({ category, flagged, ...options }: ModerationReply): Promise<RegisteredStub> {
+    return this.answer("openai.moderation", { ...options, flagged: flagged || undefined, categories: toList(category) ?? [] });
   }
 }
 
-/** OpenAI embeddings. */
-export class EmbeddingsStub extends Stub {
-  model(v: string) { return this.matchEquals("/model", v); }
-  inputContains(text: string) { return this.matchContains("/input", text); }
-
-  /** Replies with these vectors in order as `data[i].embedding`; base64-encoded if the request asks for it, else floats. */
-  replyEmbeddings(...vectors: number[][]) { return this.reply("openai.embeddings", { embeddings: vectors }); }
-}
-
-/** OpenAI moderation: the categories given are flagged; the rest are not. */
-export class ModerationStub extends Stub {
-  private readonly categories: readonly object[] = [];
-
-  model(v: string) { return this.matchEquals("/model", v); }
-  inputContains(text: string) { return this.matchContains("/input", text); }
-  category(name: string, score: number, inputTypes?: string[]) {
-    return this.copy({ categories: [...this.categories, { name, score, ...(inputTypes && { inputTypes }) }] });
-  }
-
-  replyFlagged(flagged: boolean) { return this.reply("openai.moderation", { ...(flagged ? { flagged } : {}), categories: this.categories }); }
-}
+/** The OpenAI endpoints, `mokksy.openai`. */
+export const openai = (registry: StubRegistry) => ({
+  chat: () => new OpenAIChatStub(registry),
+  responses: () => new ResponsesStub(registry),
+  embeddings: () => new EmbeddingsStub(registry),
+  moderations: () => new ModerationStub(registry),
+});

@@ -1,0 +1,5 @@
+{
+  "method": "POST",
+  "path": "/payments",
+  "reply": {"kind": "raw", "status": 201, "body": {"id": "pay_1", "status": "pending"}}
+}

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 after(() => server.close());
 
 // snips-start: ts_openai_client
@@ -18,7 +18,7 @@ const client = new OpenAI({
 test("chat", async () => {
   // [SRV-80]
 // snips-start: ts_openai_chat
-await mokksy.openaiChat()
+await mokksy.openai.chat()
   .model("gpt-6-luna")
   .userMessageContains("say 'Hello!'")
   .replyText("Hello!");
@@ -35,10 +35,9 @@ console.log(result.choices[0].message.content); // Hello!
 test("streaming", async () => {
   // [SRV-80, SRV-71]
 // snips-start: ts_openai_stream
-await mokksy.openaiChat()
+await mokksy.openai.chat()
   .userMessageContains("count")
-  .delayBetweenChunks(50)
-  .replyStream(["One", ", two", ", three"]);
+  .replyStream(["One", ", two", ", three"], { chunkDelayMs: 50 });
 
 const stream = await client.chat.completions.create({
   model: "gpt-6-luna",
@@ -54,29 +53,27 @@ for await (const chunk of stream) {
 test("other endpoints", async () => {
   // [CLIENT-20, CLIENT-23]
 // snips-start: ts_openai_errors
-const error = { message: "The server had an error", type: "server_error" };
-await mokksy.openaiChat().userMessageContains("boom").replyError(500, JSON.stringify({ error }));
+await mokksy.openai.chat().userMessageContains("boom")
+  .replyError(500, { message: "The server had an error", type: "server_error" });
 // snips-end: ts_openai_errors
 
 // snips-start: ts_openai_responses
-await mokksy.openaiResponses().userMessageContains("weather").replyText("Sunny");
+await mokksy.openai.responses().userMessageContains("weather").replyText("Sunny");
 // snips-end: ts_openai_responses
 
 // snips-start: ts_openai_tool_calls
-await mokksy.openaiResponses()
+await mokksy.openai.responses()
   .userMessageContains("weather")
-  .toolCall("get_weather", { city: "Tallinn" })
-  .replyToolCalls();                       // streaming: replyStream([])
+  .reply({ toolCall: { name: "get_weather", arguments: { city: "Tallinn" } } }); // streaming: replyStream([], ..)
 // snips-end: ts_openai_tool_calls
 
 // snips-start: ts_openai_embeddings
-await mokksy.openaiEmbeddings().inputContains("fox").replyEmbeddings([0.1, 0.2, 0.3]);
+await mokksy.openai.embeddings().inputContains("fox").replyEmbeddings([0.1, 0.2, 0.3]);
 // snips-end: ts_openai_embeddings
 
 // snips-start: ts_openai_moderations
-await mokksy.openaiModeration()
+await mokksy.openai.moderations()
   .inputContains("attack")
-  .category("violence", 0.98, ["text"])
-  .replyFlagged(true);
+  .reply({ flagged: true, category: { name: "violence", score: 0.98, inputTypes: ["text"] } });
 // snips-end: ts_openai_moderations
 });

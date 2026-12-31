@@ -1,54 +1,63 @@
+import { PlainStub } from "./http.ts";
 import type { JsonValue } from "./journal.ts";
-import { Stub, type RegisteredStub, type StubRegistry } from "./stub.ts";
+import { requireCount, type ReplyOptions } from "./reply.ts";
+import type { RegisteredStub, StubRegistry } from "./stub.ts";
 
 type Framing = "sse" | "ndjson" | "raw";
-type DelayOptions = { delay?: number };
-type ChunkOptions = DelayOptions & { event?: string };
+
+/** A script after `close` or `abort`: ready to reply with, with no further steps. */
+export abstract class EndedScript {
+  protected readonly recorded: readonly Record<string, unknown>[] = [];
+  /** The pause between two steps. */
+  readonly chunkDelayMs?: number;
+
+  constructor({ chunkDelayMs }: { chunkDelayMs?: number } = {}) {
+    if (chunkDelayMs !== undefined) requireCount(chunkDelayMs, "chunkDelayMs");
+    this.chunkDelayMs = chunkDelayMs;
+  }
+
+  steps(): object[] { return this.recorded.map((step) => ({ ...step })); }
+}
 
 /**
- * Chunks, errors and an optional abort, each after its own delay in milliseconds.
+ * Messages, errors and how it ends, each step after its own `delayMs`. Immutable: every step returns a new script.
  *
- * On a WebSocket a chunk is a text frame, `chunkBytes` a binary one, `close` sends the close frame and `error` is
+ * On a WebSocket `send` is a text frame, `sendBytes` a binary one, `close` sends the close frame and `error` is
  * rejected.
  */
-export class StreamScript {
-  #steps: Record<string, unknown>[] = [];
-
-  chunk(data: JsonValue, { delay = 0, event }: ChunkOptions = {}): this {
-    return this.#step({ action: "send", data }, delay, event);
-  }
-
-  error(message: string, { delay = 0 }: DelayOptions = {}): this {
-    return this.#step({ action: "error", data: message }, delay);
-  }
-
-  abort({ delay = 0 }: DelayOptions = {}): this {
-    return this.#step({ action: "abort" }, delay);
+export class StreamScript extends EndedScript {
+  send(data: JsonValue, { delayMs, event }: ReplyOptions & { event?: string } = {}): this {
+    return this.step({ action: "send", data }, delayMs, event);
   }
 
   /** Sends `data` as it is; a binary frame on a WebSocket. */
-  chunkBytes(data: Uint8Array, { delay = 0 }: DelayOptions = {}): this {
-    return this.#step({ action: "send", dataBase64: Buffer.from(data).toString("base64") }, delay);
+  sendBytes(data: Uint8Array, { delayMs }: ReplyOptions = {}): this {
+    return this.step({ action: "send", dataBase64: Buffer.from(data).toString("base64") }, delayMs);
   }
 
-  /** Closes a WebSocket, with an optional code and reason; later steps are never sent. HTTP streams reject it. */
-  close({ code, reason, delay = 0 }: DelayOptions & { code?: number; reason?: string } = {}): this {
-    return this.#step({ action: "close", code, reason }, delay);
+  error(message: string, { delayMs }: ReplyOptions = {}): this {
+    return this.step({ action: "error", data: message }, delayMs);
   }
 
-  steps(): object[] { return this.#steps.map((step) => ({ ...step })); }
+  /** Closes a WebSocket, with an optional code and reason. HTTP streams reject it. */
+  close({ code, reason, delayMs }: ReplyOptions & { code?: number; reason?: string } = {}): EndedScript {
+    return this.step({ action: "close", code, reason }, delayMs);
+  }
 
-  #step(step: Record<string, unknown>, delay: number, event?: string): this {
-    if (!Number.isFinite(delay)) throw new RangeError("delay must be finite");
-    if (delay !== 0) step.delayMs = delay;
+  abort({ delayMs }: ReplyOptions = {}): EndedScript {
+    return this.step({ action: "abort" }, delayMs);
+  }
+
+  private step(step: Record<string, unknown>, delayMs = 0, event?: string): this {
+    requireCount(delayMs, "delayMs");
+    if (delayMs !== 0) step.delayMs = delayMs;
     if (event !== undefined) step.event = event;
-    this.#steps.push(step);
-    return this;
+    return Object.assign(Object.create(Object.getPrototypeOf(this)), this, { recorded: [...this.recorded, step] });
   }
 }
 
 /** A streaming POST stub: a scripted stream or a live one driven from the test. */
-export class StreamStub extends Stub {
+export class StreamStub extends PlainStub {
   private readonly frame: Framing = "sse";
 
   constructor(registry: StubRegistry, path: string) {
@@ -57,13 +66,16 @@ export class StreamStub extends Stub {
 
   framing(framing: Framing): this { return this.copy({ frame: framing }); }
 
-  replyScript(script: StreamScript): Promise<RegisteredStub> {
-    return this.reply("stream", { steps: script.steps(), ...this.framingFields() });
+  replyScript(script: EndedScript, options?: ReplyOptions): Promise<RegisteredStub> {
+    return this.answer("stream",
+      { ...options, chunkDelayMs: script.chunkDelayMs, steps: script.steps(), ...this.framingFields() });
   }
 
-  replyLive(): Promise<RegisteredStub> { return this.reply("live", this.framingFields()); }
+  replyLive(options?: ReplyOptions): Promise<RegisteredStub> {
+    return this.answer("live", { ...options, ...this.framingFields() });
+  }
 
-  private framingFields(): Record<string, unknown> {
+  private framingFields() {
     return this.frame !== "sse" ? { framing: this.frame } : {};
   }
 }
@@ -82,7 +94,7 @@ export class LiveStream {
     this.id = id;
   }
 
-  async chunk(data: JsonValue, event?: string): Promise<this> {
+  async send(data: JsonValue, { event }: { event?: string } = {}): Promise<this> {
     await this.#sender.sendStreamCommand(this.id, "send", data, event);
     return this;
   }

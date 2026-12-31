@@ -1,4 +1,4 @@
-import type { MokksyClient } from "@mokksy/mokksy";
+import type { MokksyScope } from "@mokksy/mokksy";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -7,7 +7,7 @@ import { ErrorCode, LATEST_PROTOCOL_VERSION, McpError, ToolListChangedNotificati
 import { test } from "./mokksy.ts";
 
 // Stubs are immutable on a shared server, so each test uses its own path and handshake.
-async function connect(mokksy: MokksyClient, t: TestContext) {
+async function connect(mokksy: MokksyScope, t: TestContext) {
   const path = `/mcp-${crypto.randomUUID()}`;
   await mokksy.mcp(path).method("initialize").replyResult({
     protocolVersion: LATEST_PROTOCOL_VERSION,
@@ -15,7 +15,7 @@ async function connect(mokksy: MokksyClient, t: TestContext) {
     serverInfo: { name: "mokksy", version: "1.2.3" },
   });
   // a notification has no id: acknowledge with 202 Accepted
-  await mokksy.mcp(path).method("notifications/initialized").replyError(202, "");
+  await mokksy.post(path).body("/method", "notifications/initialized").replyStatus(202);
   // SDK may open a GET SSE stream; 405 = none
   await mokksy.register({ method: "GET", path, reply: { kind: "raw", status: 405 } });
   const client = new Client({ name: "test", version: "1.0.0" });
@@ -39,14 +39,14 @@ test("the official SDK receives a notification on its open GET stream", async (m
     capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
     serverInfo: { name: "mokksy", version: "1.2.3" },
   });
-  await mokksy.mcp(path).method("notifications/initialized").replyError(202, "");
+  await mokksy.post(path).body("/method", "notifications/initialized").replyStatus(202);
   await mokksy.register({ method: "GET", path, reply: { kind: "live" } });
   const client = new Client({ name: "test", version: "1.0.0" });
   t.after(() => client.close());
   const changed = new Promise((resolve) => client.setNotificationHandler(ToolListChangedNotificationSchema, resolve));
   await client.connect(new StreamableHTTPClientTransport(new URL(`${mokksy.baseUrl}${path}`)), { timeout: 5_000 });
   const live = await mokksy.awaitLiveStream(path, 2_000);
-  await live.chunk({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
+  await live.send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("no notification within 2s")), 2_000); });
   t.after(() => clearTimeout(timer));
@@ -159,7 +159,7 @@ test("ping resolves with an empty result", async (mokksy, t) => {
 test("an HTTP 500 rejects the call with StreamableHTTPError", async (mokksy, t) => {
   // [SRV-88, CLIENT-20]
   const { client, mcp } = await connect(mokksy, t);
-  await mcp().method("tools/call").toolName("down").replyError(500, "upstream down", "text/plain");
+  await mcp().method("tools/call").toolName("down").replyError(500, { message: "upstream down" });
 
   await assert.rejects(
     client.callTool({ name: "down", arguments: {} }),
@@ -169,10 +169,10 @@ test("an HTTP 500 rejects the call with StreamableHTTPError", async (mokksy, t) 
 
 test("a reply slower than the request timeout rejects with RequestTimeout", async (mokksy, t) => {
   // [SRV-70, CLIENT-20]
-  const { client, mcp } = await connect(mokksy, t);
-  await mcp().method("tools/call").toolName("slow").delay(500).replyToolText("late");
+  const { client, mcp, path } = await connect(mokksy, t);
+  await mcp().method("tools/call").toolName("slow").replyToolText("late", { delayMs: 500 });
   // on timeout the SDK sends a notification/cancelled
-  await mcp().method("notifications/cancelled").replyError(202, "");
+  await mokksy.post(path).body("/method", "notifications/cancelled").replyStatus(202);
 
   await assert.rejects(
     client.callTool({ name: "slow", arguments: {} }, undefined, { timeout: 50 }),

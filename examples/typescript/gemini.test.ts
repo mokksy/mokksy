@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer, type MokksyScope } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const root = new MokksyClient(server.baseUrl);
-let mokksy: MokksyClient;
+const root = new Mokksy(server.baseUrl);
+let mokksy: MokksyScope;
 
 beforeEach(() => {
   mokksy = root.scope();
@@ -26,9 +26,10 @@ test("function calling", async () => {
   // [GEMINI-4, GEMINI-10]
 // snips-start: ts_gemini_function_calling
 const model = "gemini-2.0-flash";
-await mokksy.gemini(model).toolCall("get_weather", { city: "Tallinn" }).replyToolCalls();
+await mokksy.gemini.generateContent().model(model)
+  .reply({ toolCall: { name: "get_weather", arguments: { city: "Tallinn" } } });
 // wins once the history holds the result of the function
-await mokksy.gemini(model).toolResult("get_weather").replyText("It is sunny.");
+await mokksy.gemini.generateContent().model(model).toolResult("get_weather").replyText("It is sunny.");
 
 const call = await post(`/v1/models/${model}:generateContent`, question);
 const answer = await post(`/v1/models/${model}:generateContent`, {
@@ -48,8 +49,9 @@ test("blocked prompt and token count", async () => {
   // [GEMINI-7, GEMINI-10]
 // snips-start: ts_gemini_blocked
 const model = "gemini-2.0-flash";
-await mokksy.gemini(model).safetyRating("HARM_CATEGORY_HARASSMENT", "HIGH").replyBlocked("SAFETY");
-await mokksy.gemini(model).replyTokenCount(1234);
+await mokksy.gemini.generateContent().model(model)
+  .reply({ blockReason: "SAFETY", safetyRating: { category: "HARM_CATEGORY_HARASSMENT", probability: "HIGH" } });
+await mokksy.gemini.countTokens().model(model).reply(1234);
 
 const blocked = await post(`/v1/models/${model}:generateContent`, question);
 const count = await post(`/v1/models/${model}:countTokens`, question);
@@ -64,8 +66,8 @@ test("embeddings on Vertex AI", async () => {
   // [GEMINI-2, GEMINI-9, GEMINI-11]
 // snips-start: ts_gemini_embeddings
 const model = "gemini-embedding-001";
-const vertex = { project: "my-project", location: "us-central1" };
-await mokksy.geminiEmbed(model, undefined, vertex).taskType("RETRIEVAL_QUERY").replyEmbeddings([0.25, 0.5]);
+const vertex = mokksy.gemini.vertex("my-project", "us-central1");
+await vertex.embedContent().model(model).taskType("RETRIEVAL_QUERY").replyEmbeddings([0.25, 0.5]);
 
 const path = `/v1beta1/projects/my-project/locations/us-central1/publishers/google/models/${model}:embedContent`;
 const response = await post(path, {

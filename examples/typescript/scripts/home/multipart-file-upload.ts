@@ -1,8 +1,8 @@
 // snips-start: ts_home_multipart_file_upload
-import { MokksyClient, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
-const mokksy = new MokksyClient(server.baseUrl);
+const mokksy = new Mokksy(server.baseUrl);
 
 await mokksy.register({
   method: "POST",
