@@ -3,7 +3,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mokksy import MokksyClient
+from mokksy import Mokksy
 from mokksy._server import _resolve_binary
 
 SRC = str(Path(__file__).resolve().parents[1] / "src")
@@ -31,11 +31,11 @@ def test_spec_example_passes_verbatim(inner: pytest.Pytester) -> None:
         """
         import httpx
 
-        from mokksy import MokksyClient
+        from mokksy import MokksyScope
 
 
-        def test_inventory(mokksy: MokksyClient) -> None:
-            inventory = mokksy.stub("GET", "/inventory").reply_json({"available": 3})
+        def test_inventory(mokksy: MokksyScope) -> None:
+            inventory = mokksy.get("/inventory").reply_json({"available": 3})
 
             with httpx.Client(base_url=mokksy.base_url) as client:
                 response = client.get("/inventory")
@@ -59,7 +59,7 @@ def test_scope_is_reset_even_when_test_fails(inner: pytest.Pytester) -> None:
 
         def test_a_fails(mokksy):
             scopes.append(mokksy)
-            mokksy.stub("GET", "/x").reply_json({})
+            mokksy.get("/x").reply_json({})
             httpx.get(f"{mokksy.base_url}/x")
             assert len(mokksy.requests()) == 1
             raise RuntimeError("intended")
@@ -79,7 +79,7 @@ def test_nothing_starts_unless_requested(inner: pytest.Pytester) -> None:
     # [PY-60]
     inner.makeconftest(
         """
-        from mokksy import MokksyServer
+        from mokksy import Mokksy
 
         pytest_plugins = ["mokksy.pytest_plugin"]
 
@@ -88,7 +88,7 @@ def test_nothing_starts_unless_requested(inner: pytest.Pytester) -> None:
             raise RuntimeError("server started")
 
 
-        MokksyServer.start = fail
+        Mokksy.start = fail
         """
     )
     inner.makepyfile(
@@ -107,7 +107,7 @@ def test_nothing_starts_unless_requested(inner: pytest.Pytester) -> None:
 
 
 def test_session_fixture_connects_to_mokksy_url_without_owning_it(
-    inner: pytest.Pytester, mokksy_server: MokksyClient, monkeypatch: pytest.MonkeyPatch
+    inner: pytest.Pytester, mokksy_server: Mokksy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # [PY-60, CLIENT-12]
     monkeypatch.setenv("MOKKSY_URL", mokksy_server.base_url)
@@ -150,3 +150,79 @@ def test_each_xdist_worker_has_its_own_server(inner: pytest.Pytester) -> None:
     assert len(urls_by_worker) == 2
     assert all(len(urls) == 1 for urls in urls_by_worker.values())
     assert len({url for urls in urls_by_worker.values() for url in urls}) == 2
+
+
+def test_a_failed_test_keeps_its_failure_over_an_unfinished_stub(inner: pytest.Pytester) -> None:
+    # [CLIENT-111]
+    inner.makepyfile(
+        """
+        def test_fails(mokksy):
+            mokksy.get("/unfinished")
+            assert False, "the real failure"
+
+        def test_passes(mokksy):
+            mokksy.get("/unfinished")
+        """
+    )
+    result = inner.runpytest_subprocess(timeout=60)
+    result.assert_outcomes(failed=1, passed=1, errors=1)  # the passing one errors at teardown
+    result.stdout.fnmatch_lines(["*Unfinished stub*"])
+
+
+def test_an_unfinished_stub_is_only_logged_when_setup_fails_or_the_test_skips(inner: pytest.Pytester) -> None:
+    # [CLIENT-111]
+    inner.makepyfile(
+        """
+        import pytest
+
+        @pytest.fixture
+        def broken(mokksy):
+            mokksy.get("/unfinished")
+            raise RuntimeError("setup")
+
+        def test_setup_fails(broken):
+            pass
+
+        def test_skips(mokksy):
+            mokksy.get("/unfinished")
+            pytest.skip("later")
+        """
+    )
+    result = inner.runpytest_subprocess(timeout=60)
+    result.assert_outcomes(errors=1, skipped=1)
+    result.stdout.no_fnmatch_line("*MokksyError*")
+
+
+def test_a_rerun_whose_setup_fails_does_not_inherit_the_earlier_pass(inner: pytest.Pytester) -> None:
+    # [CLIENT-111]
+    inner.makeconftest(
+        """
+        from _pytest.runner import runtestprotocol
+
+        pytest_plugins = ["mokksy.pytest_plugin"]
+
+        def pytest_runtest_protocol(item, nextitem):
+            for _ in range(2):  # as pytest-rerunfailures does
+                runtestprotocol(item, nextitem=nextitem)
+            return True
+        """
+    )
+    inner.makepyfile(
+        """
+        import pytest
+
+        runs = []
+
+        @pytest.fixture
+        def flaky(mokksy):
+            if runs:
+                mokksy.get("/unfinished")
+                raise RuntimeError("setup")
+
+        def test_reruns(flaky):
+            runs.append(1)
+        """
+    )
+    result = inner.runpytest_subprocess(timeout=60)
+    result.assert_outcomes(passed=1, errors=1)
+    result.stdout.no_fnmatch_line("*MokksyError*")

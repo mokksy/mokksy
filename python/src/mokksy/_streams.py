@@ -1,11 +1,12 @@
+import copy
 from base64 import b64encode
-from collections.abc import Mapping
-from enum import Enum, StrEnum
+from enum import StrEnum
 from typing import Literal, Protocol, Self
 
 from mokksy._duration import to_ms
 from mokksy._json import JsonValue
-from mokksy._stub import RegisteredStub, Stub, StubAdmin
+from mokksy._reply import NO_DATA, Absent, require_int
+from mokksy._stub import PlainStub, RegisteredStub, StubAdmin
 
 
 class Framing(StrEnum):
@@ -16,67 +17,77 @@ class Framing(StrEnum):
     RAW = "raw"
 
 
-class Absent(Enum):
-    """No payload, so an empty frame; `None` is a payload, sent as JSON `null`."""
+class EndedScript:
+    """A script after `close` or `abort`: ready to reply with, with no further steps."""
 
-    DATA = 0
+    def __init__(self, *, chunk_delay: float = 0) -> None:
+        to_ms(chunk_delay)
+        self._chunk_delay = chunk_delay
+        self._steps: tuple[dict[str, JsonValue], ...] = ()
+
+    @property
+    def chunk_delay(self) -> float:
+        """The pause between two steps, in seconds."""
+        return self._chunk_delay
+
+    def steps(self) -> list[JsonValue]:
+        return [copy.deepcopy(step) for step in self._steps]
 
 
-NO_DATA = Absent.DATA
-
-
-class StreamScript:
-    """Chunks, errors and an optional abort, each after its own delay in seconds.
+class StreamScript(EndedScript):
+    """Messages, errors and how it ends, each step after its own delay in seconds. Immutable: every step returns a new
+    script.
 
     ```python
-    StreamScript().chunk("hello").chunk({"n": 1}, delay=0.1).error("boom").abort(delay=0.2)
+    StreamScript().send("hello").send({"n": 1}, delay=0.1).error("boom").abort(delay=0.2)
     ```
 
-    A string chunk is sent as is, any other JSON value as compact JSON.
+    A string is sent as is, any other JSON value as compact JSON.
 
-    On a WebSocket a chunk is a text frame, `chunk_bytes` a binary one, `close` sends the close frame and `error` is
+    On a WebSocket `send` is a text frame, `send_bytes` a binary one, `close` sends the close frame and `error` is
     rejected.
     """
 
-    def __init__(self) -> None:
-        self._steps: list[JsonValue] = []
-
-    def chunk(self, data: JsonValue, *, delay: float = 0, event: str | None = None) -> Self:
+    def send(self, data: JsonValue, *, delay: float = 0, event: str | None = None) -> Self:
         """Sends `data` (an SSE `data:` line, an NDJSON line or raw bytes, depending on the framing)."""
-        return self._step({"action": "send", "data": data}, delay, event)
+        return self._step({"action": "send", "data": copy.deepcopy(data)}, delay, event)
+
+    def send_bytes(self, data: bytes, *, delay: float = 0) -> Self:
+        """Sends `data` as it is; a binary frame on a WebSocket."""
+        return self._step({"action": "send", "dataBase64": b64encode(data).decode("ascii")}, delay)
 
     def error(self, message: str, *, delay: float = 0) -> Self:
         """Sends an error frame (SSE `event: error`) and keeps streaming."""
         return self._step({"action": "error", "data": message}, delay)
 
-    def abort(self, *, delay: float = 0) -> Self:
-        """Drops the connection mid-body; later steps are never sent."""
-        return self._step({"action": "abort"}, delay)
+    def close(self, code: int | None = None, reason: str | None = None, *, delay: float = 0) -> EndedScript:
+        """Closes a WebSocket, with an optional code and reason. HTTP streams reject it."""
+        return self._end({"action": "close", **close_fields(code, reason)}, delay)
 
-    def chunk_bytes(self, data: bytes, *, delay: float = 0) -> Self:
-        """Sends `data` as it is; a binary frame on a WebSocket."""
-        return self._step({"action": "send", "dataBase64": b64encode(data).decode("ascii")}, delay)
+    def abort(self, *, delay: float = 0) -> EndedScript:
+        """Drops the connection mid-body."""
+        return self._end({"action": "abort"}, delay)
 
-    def close(self, code: int | None = None, reason: str | None = None, *, delay: float = 0) -> Self:
-        """Closes a WebSocket, with an optional code and reason; later steps are never sent. HTTP streams reject it."""
-        return self._step({"action": "close", **close_fields(code, reason)}, delay)
-
-    def steps(self) -> list[JsonValue]:
-        return list(self._steps)
+    def _end(self, step: dict[str, JsonValue], delay: float) -> EndedScript:
+        ended = EndedScript(chunk_delay=self._chunk_delay)
+        ended._steps = self._step(step, delay)._steps
+        return ended
 
     def _step(self, step: dict[str, JsonValue], delay: float, event: str | None = None) -> Self:
         if (delay_ms := to_ms(delay)) > 0:
             step["delayMs"] = delay_ms
         if event is not None:
             step["event"] = event
-        self._steps.append(step)
-        return self
+        script = copy.copy(self)
+        script._steps = (*self._steps, step)
+        return script
 
 
 def close_fields(code: int | None, reason: str | None) -> dict[str, JsonValue]:
     """The fields of a `close` step or command that were given."""
     fields: dict[str, JsonValue] = {}
     if code is not None:
+        require_int(code, "code")
         fields["code"] = code
     if reason is not None:
         fields["reason"] = reason
@@ -102,7 +113,7 @@ class LiveStream:
     def id(self) -> str:
         return self._id
 
-    def chunk(self, data: JsonValue, *, event: str | None = None) -> Self:
+    def send(self, data: JsonValue, *, event: str | None = None) -> Self:
         """Sends a frame; a string is sent as is, anything else as compact JSON."""
         self._admin.stream_command(self._id, "send", data, event)
         return self
@@ -121,24 +132,22 @@ class LiveStream:
         self._admin.stream_command(self._id, "abort")
 
 
-class StreamStub(Stub):
+class StreamStub(PlainStub):
     """A streaming `POST` stub: a [StreamScript] or a [LiveStream] driven from the test."""
 
-    def __init__(self, admin: StubAdmin, path: str) -> None:
-        super().__init__(admin, "POST", path)
-        self._framing = Framing.SSE
+    _framing = Framing.SSE
 
     def framing(self, framing: Framing | Literal["sse", "ndjson", "raw"]) -> Self:
         """Sets the framing; an unknown value raises `ValueError` before any request."""
         return self._copy(_framing=Framing(framing))
 
-    def reply_script(self, script: StreamScript) -> RegisteredStub:
-        fields: Mapping[str, JsonValue] = {
-            "steps": script.steps(),
-            **({"framing": self._framing.value} if self._framing != Framing.SSE else {}),
-        }
-        return self._reply("stream", fields)
+    def reply_script(self, script: EndedScript, *, delay: float = 0) -> RegisteredStub:
+        fields: dict[str, JsonValue] = {"steps": script.steps(), **self._framing_fields()}
+        return self._answer("stream", fields, delay=delay, chunk_delay=script.chunk_delay)
 
-    def reply_live(self) -> RegisteredStub:
+    def reply_live(self, *, delay: float = 0) -> RegisteredStub:
         """Holds the connection open; call `await_live_stream` once the client has connected."""
-        return self._reply("live", {"framing": self._framing.value} if self._framing != Framing.SSE else {})
+        return self._answer("live", self._framing_fields(), delay=delay)
+
+    def _framing_fields(self) -> dict[str, JsonValue]:
+        return {"framing": self._framing.value} if self._framing != Framing.SSE else {}

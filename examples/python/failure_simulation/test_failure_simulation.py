@@ -3,13 +3,13 @@ from pathlib import Path
 
 import httpx
 import pytest
-from mokksy import MokksyClient
+from mokksy import MokksyScope
 
 
 # [CLIENT-21, SRV-70]
 # snips-start: failure_simulation_delay
-def test_delay(mokksy: MokksyClient) -> None:
-    mokksy.stub("GET", "/slow").delay(2).reply_text("eventually-ok")
+def test_delay(mokksy: MokksyScope) -> None:
+    mokksy.get("/slow").reply_text("eventually-ok", delay=2)
 
     with pytest.raises(httpx.ReadTimeout):
         httpx.get(f"{mokksy.base_url}/slow", timeout=0.2)
@@ -18,7 +18,7 @@ def test_delay(mokksy: MokksyClient) -> None:
 
 # [SRV-75]
 # snips-start: failure_simulation_chunks
-def test_delayed_chunks(mokksy: MokksyClient) -> None:
+def test_delayed_chunks(mokksy: MokksyScope) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/slow-stream",
@@ -31,7 +31,7 @@ def test_delayed_chunks(mokksy: MokksyClient) -> None:
 
 # [SRV-76]
 # snips-start: failure_simulation_hang
-def test_hanging_stream(mokksy: MokksyClient) -> None:
+def test_hanging_stream(mokksy: MokksyScope) -> None:
     mokksy.register({"method": "GET", "path": "/never-finishes", "reply": {"kind": "live", "framing": "sse"}})
 
     with pytest.raises(httpx.ReadTimeout):
@@ -41,8 +41,8 @@ def test_hanging_stream(mokksy: MokksyClient) -> None:
 
 # [SRV-72, SRV-73]
 # snips-start: failure_simulation_rate_limit
-def test_rate_limit(mokksy: MokksyClient) -> None:
-    mokksy.stub("POST", "/payments").reply_json({"error": "rate_limited"}, status=429, headers={"Retry-After": "30"})
+def test_rate_limit(mokksy: MokksyScope) -> None:
+    mokksy.post("/payments").reply_json({"error": "rate_limited"}, status=429, headers={"Retry-After": "30"})
 
     response = httpx.post(f"{mokksy.base_url}/payments")
 
@@ -53,7 +53,7 @@ def test_rate_limit(mokksy: MokksyClient) -> None:
 
 # [SRV-76, SRV-145]
 # snips-start: failure_simulation_malformed
-def test_malformed_sse(mokksy: MokksyClient) -> None:
+def test_malformed_sse(mokksy: MokksyScope) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/malformed-sse",
@@ -71,7 +71,7 @@ def test_malformed_sse(mokksy: MokksyClient) -> None:
 
 # [SRV-75]
 # snips-start: failure_simulation_partial
-def test_partial_failure(mokksy: MokksyClient) -> None:
+def test_partial_failure(mokksy: MokksyScope) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/partial-stream",

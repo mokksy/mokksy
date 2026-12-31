@@ -11,15 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
-from mokksy import (
-    Event,
-    EventQuery,
-    JsonValue,
-    MokksyClient,
-    RequestEvent,
-    ResponseEvent,
-    StreamScript,
-)
+from mokksy import Event, EventQuery, JsonValue, Match, Mokksy, MokksyScope, RequestEvent, ResponseEvent, StreamScript
 
 
 @pytest.fixture
@@ -27,18 +19,18 @@ def paths() -> tuple[str, str]:
     return f"/pay-{uuid.uuid4()}", f"/ship-{uuid.uuid4()}"
 
 
-def post(mokksy: MokksyClient, path: str, body: object) -> None:
+def post(mokksy: MokksyScope, path: str, body: object) -> None:
     httpx.post(mokksy.base_url + path, json=body)
 
 
-def post_later(mokksy: MokksyClient, path: str, body: object) -> threading.Timer:
+def post_later(mokksy: MokksyScope, path: str, body: object) -> threading.Timer:
     timer = threading.Timer(0.1, post, (mokksy, path, body))
     timer.start()
     return timer
 
 
 def test_events_are_filtered_by_path_stub_matchers_position_and_predicate(
-    mokksy: MokksyClient, paths: tuple[str, str]
+    mokksy: MokksyScope, paths: tuple[str, str]
 ) -> None:
     # [CLIENT-80]
     pay, ship = paths
@@ -54,20 +46,20 @@ def test_events_are_filtered_by_path_stub_matchers_position_and_predicate(
     def seqs(query: EventQuery[Any]) -> list[int]:
         return [e.seq for e in mokksy.events(query)]
 
-    assert seqs(EventQuery.request(pay).match_equals("/amount", 20)) == [second]
-    assert seqs(EventQuery.any().match_contains("/note", "first")) == [first]
-    assert seqs(EventQuery.any().match_near("/amount", 10)) == [first]
+    assert seqs(EventQuery.request(pay).body("/amount", 20)) == [second]
+    assert seqs(EventQuery.any().body("/note", Match.contains("first"))) == [first]
+    assert seqs(EventQuery.any().body("/amount", Match.near(10))) == [first]
     assert [e.type for e in mokksy.events(EventQuery.any().stub(stub))] == ["request", "response"] * 2
     after = seqs(EventQuery.any().after(everything[1]))
     assert third in after
     assert all(seq > second for seq in after)
     assert seqs(EventQuery.any().where(lambda e: e.body("/amount") == 20)) == [second]
     with pytest.raises(ValueError):
-        EventQuery.any().match_equals("/amount", None)
+        EventQuery.any().body("/amount", None)
 
 
 def test_await_waits_for_later_arrivals_and_lists_what_came_on_timeout(
-    mokksy: MokksyClient, paths: tuple[str, str]
+    mokksy: MokksyScope, paths: tuple[str, str]
 ) -> None:
     # [CLIENT-80]
     pay, ship = paths
@@ -90,7 +82,7 @@ def test_await_waits_for_later_arrivals_and_lists_what_came_on_timeout(
         mokksy.await_event(EventQuery.request(pay), -1)
 
 
-def test_counts_absence_and_order_are_verified(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+def test_counts_absence_and_order_are_verified(mokksy: MokksyScope, paths: tuple[str, str]) -> None:
     # [CLIENT-81]
     pay, ship = paths
     post(mokksy, pay, {})
@@ -107,7 +99,7 @@ def test_counts_absence_and_order_are_verified(mokksy: MokksyClient, paths: tupl
         mokksy.verify_order(EventQuery.request(ship), EventQuery.request(pay))
 
 
-def test_typed_queries_return_the_events_of_an_exchange(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+def test_typed_queries_return_the_events_of_an_exchange(mokksy: MokksyScope, paths: tuple[str, str]) -> None:
     # [CLIENT-88, CLIENT-89, CLIENT-90, CLIENT-92]
     pay, _ = paths
     reply: dict[str, JsonValue] = {
@@ -129,7 +121,7 @@ def test_typed_queries_return_the_events_of_an_exchange(mokksy: MokksyClient, pa
     assert [type(e) for e in mokksy.events(EventQuery.any().exchange(request))] == [RequestEvent, ResponseEvent]
 
 
-def test_a_webhook_reply_keeps_the_webhook_as_its_request(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+def test_a_webhook_reply_keeps_the_webhook_as_its_request(mokksy: MokksyScope, paths: tuple[str, str]) -> None:
     # [CLIENT-88, CLIENT-89]
     pay, ship = paths
     then: list[JsonValue] = [{"action": "webhook", "url": mokksy.base_url + ship}]
@@ -156,10 +148,10 @@ def test_an_event_of_an_unknown_type_is_a_plain_event(dropped: str) -> None:
     assert (event.stream, event.status, event.body_dropped, event.request) == ("s-1", 7, dropped, None)
 
 
-def test_a_streamed_reply_has_chunks_and_an_end(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+def test_a_streamed_reply_has_chunks_and_an_end(mokksy: MokksyScope, paths: tuple[str, str]) -> None:
     # [CLIENT-89, CLIENT-90, CLIENT-92]
     pay, _ = paths
-    mokksy.stream(pay).record_response(True).reply_script(StreamScript().chunk("a").abort(delay=0.01))
+    mokksy.stream(pay).record_response(True).reply_script(StreamScript().send("a").abort(delay=0.01))
     with contextlib.suppress(httpx.HTTPError):
         post(mokksy, pay, {})
 
@@ -173,7 +165,7 @@ def test_a_streamed_reply_has_chunks_and_an_end(mokksy: MokksyClient, paths: tup
     assert chunk.handshake is None
 
 
-def test_await_order_waits_for_each_query_in_turn(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+def test_await_order_waits_for_each_query_in_turn(mokksy: MokksyScope, paths: tuple[str, str]) -> None:
     # [CLIENT-91]
     pay, ship = paths
     mokksy.register({"path": pay, "reply": {"kind": "raw"}})
@@ -221,7 +213,7 @@ def test_the_queries_of_an_order_share_one_timeout() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with MokksyClient(f"http://127.0.0.1:{server.server_port}") as client, pytest.raises(AssertionError):
+        with MokksyScope(f"http://127.0.0.1:{server.server_port}") as client, pytest.raises(AssertionError):
             client.await_order(EventQuery.any(), EventQuery.any(), timeout=0.1)
     finally:
         server.shutdown()
@@ -238,7 +230,7 @@ def test_an_order_not_found_after_a_drop_is_unknown() -> None:
     assert "result is unknown" in str(failure.value)
 
 
-def test_await_requests_waits_for_the_stub_to_serve(mokksy: MokksyClient, paths: tuple[str, str]) -> None:
+def test_await_requests_waits_for_the_stub_to_serve(mokksy: MokksyScope, paths: tuple[str, str]) -> None:
     # [CLIENT-82]
     pay, _ = paths
     stub = mokksy.register({"path": pay, "reply": {"kind": "raw"}})
@@ -250,7 +242,7 @@ def test_await_requests_waits_for_the_stub_to_serve(mokksy: MokksyClient, paths:
 
 
 @contextmanager
-def fake_server(stall: float = 0) -> Generator[MokksyClient]:
+def fake_server(stall: float = 0) -> Generator[MokksyScope]:
     """A server whose event queries report a drop and find the event on the third, after `stall` seconds."""
     queries: list[None] = []
     released = threading.Event()
@@ -296,7 +288,7 @@ def fake_server(stall: float = 0) -> Generator[MokksyClient]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        yield MokksyClient.connect(f"http://127.0.0.1:{server.server_port}")
+        yield Mokksy.connect(f"http://127.0.0.1:{server.server_port}")
     finally:
         released.set()
         server.shutdown()
@@ -356,7 +348,7 @@ def test_a_slow_server_cannot_stretch_a_wait_past_a_second_after_its_timeout() -
     server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        mokksy = MokksyClient.connect(f"http://127.0.0.1:{server.server_port}")
+        mokksy = Mokksy.connect(f"http://127.0.0.1:{server.server_port}")
         for wait in (mokksy.await_event, mokksy.verify_no_events):
             started = time.monotonic()
             with pytest.raises(AssertionError):
@@ -368,11 +360,11 @@ def test_a_slow_server_cannot_stretch_a_wait_past_a_second_after_its_timeout() -
 
 
 @contextmanager
-def handled_by(handler: type[BaseHTTPRequestHandler]) -> Generator[MokksyClient]:
+def handled_by(handler: type[BaseHTTPRequestHandler]) -> Generator[MokksyScope]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        yield MokksyClient.connect(f"http://127.0.0.1:{server.server_port}")
+        yield Mokksy.connect(f"http://127.0.0.1:{server.server_port}")
     finally:
         server.shutdown()
         server.server_close()
@@ -443,7 +435,7 @@ def test_a_failed_lookup_for_the_message_does_not_replace_the_assertion() -> Non
 def test_a_query_does_not_share_its_matcher_values() -> None:
     # [CLIENT-80]
     codes: list[JsonValue] = ["EUR"]
-    query = EventQuery.any().match_equals("/codes", codes)
+    query = EventQuery.any().body("/codes", codes)
     saved = json.dumps(query.to_wire(0, 0))
     codes.append("USD")
     wire = query.to_wire(0, 0)

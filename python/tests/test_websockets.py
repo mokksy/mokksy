@@ -9,7 +9,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import ClientConnection, connect
 from websockets.typing import Subprotocol
 
-from mokksy import EventQuery, MessageEvent, MokksyClient, MokksyError, StreamScript, WebSocketConnection
+from mokksy import EventQuery, MessageEvent, Mokksy, MokksyError, MokksyScope, StreamScript, WebSocketConnection
 
 
 @pytest.fixture
@@ -18,15 +18,13 @@ def path() -> str:
 
 
 @pytest.fixture
-def sockets(mokksy: MokksyClient) -> Iterator[ExitStack]:
+def sockets(mokksy: MokksyScope) -> Iterator[ExitStack]:
     # depends on `mokksy` so the sockets close before its scope is reset
     with ExitStack() as stack:
         yield stack
 
 
-def open_socket(
-    mokksy: MokksyClient, path: str, sockets: ExitStack, subprotocol: str | None = None
-) -> ClientConnection:
+def open_socket(mokksy: MokksyScope, path: str, sockets: ExitStack, subprotocol: str | None = None) -> ClientConnection:
     return sockets.enter_context(
         connect(
             mokksy.base_url.replace("http", "ws", 1) + path,
@@ -47,10 +45,10 @@ def closed(socket: ClientConnection) -> tuple[int, str] | None:
     return None if received is None else (received.code, received.reason)
 
 
-def test_open_script_plays_text_binary_and_close(mokksy: MokksyClient, path: str, sockets: ExitStack) -> None:
+def test_open_script_plays_text_binary_and_close(mokksy: MokksyScope, path: str, sockets: ExitStack) -> None:
     # [CLIENT-84]
-    script = StreamScript().chunk("hello").chunk_bytes(b"raw").close(4001, "done")
-    stub = mokksy.web_socket(path).on_open(script).reply_web_socket()
+    script = StreamScript().send("hello").send_bytes(b"raw").close(4001, "done")
+    stub = mokksy.web_socket(path).on_open().reply(script)
 
     socket = open_socket(mokksy, path, sockets)
 
@@ -60,9 +58,9 @@ def test_open_script_plays_text_binary_and_close(mokksy: MokksyClient, path: str
     stub.verify(1)
 
 
-def test_reply_header_is_sent_with_a_refused_handshake(mokksy: MokksyClient, path: str) -> None:
+def test_reply_header_is_sent_with_a_refused_handshake(mokksy: MokksyScope, path: str) -> None:
     # [CLIENT-84]
-    mokksy.web_socket(path).reply_header("WWW-Authenticate", "Bearer").reply_error(401, "no", "text/plain")
+    mokksy.web_socket(path).reply_header("WWW-Authenticate", "Bearer").reply_error(401, message="no")
 
     response = httpx.get(mokksy.base_url + path)
 
@@ -70,9 +68,9 @@ def test_reply_header_is_sent_with_a_refused_handshake(mokksy: MokksyClient, pat
     assert response.headers["www-authenticate"] == "Bearer"
 
 
-def test_reply_header_chooses_the_subprotocol(mokksy: MokksyClient, path: str, sockets: ExitStack) -> None:
+def test_reply_header_chooses_the_subprotocol(mokksy: MokksyScope, path: str, sockets: ExitStack) -> None:
     # [CLIENT-84]
-    mokksy.web_socket(path).reply_header("Sec-WebSocket-Protocol", "realtime").reply_web_socket()
+    mokksy.web_socket(path).reply_header("Sec-WebSocket-Protocol", "realtime").on_open().reply(StreamScript())
 
     socket = open_socket(mokksy, path, sockets, "realtime")
 
@@ -80,21 +78,12 @@ def test_reply_header_chooses_the_subprotocol(mokksy: MokksyClient, path: str, s
 
 
 def test_message_stub_answers_matching_messages_once_and_is_verified(
-    mokksy: MokksyClient, path: str, sockets: ExitStack
+    mokksy: MokksyScope, path: str, sockets: ExitStack
 ) -> None:
     # [CLIENT-84, SRV-171, SRV-176]
-    mokksy.web_socket(path).reply_web_socket()
-    first = (
-        mokksy.web_socket_message(path)
-        .match_equals("/type", "ping")
-        .once()
-        .reply_messages(StreamScript().chunk("first"))
-    )
-    rest = (
-        mokksy.web_socket_message(path)
-        .match_equals("/type", "ping")
-        .reply_messages(StreamScript().chunk("again").close())
-    )
+    mokksy.web_socket(path).on_open().reply(StreamScript())
+    first = mokksy.web_socket(path).on_message().body("/type", "ping").once().reply(StreamScript().send("first"))
+    rest = mokksy.web_socket(path).on_message().body("/type", "ping").reply(StreamScript().send("again").close())
     socket = open_socket(mokksy, path, sockets)
 
     socket.send('{"type":"ping","n":1}')
@@ -109,11 +98,11 @@ def test_message_stub_answers_matching_messages_once_and_is_verified(
 
 
 def test_verification_failure_lists_the_messages_that_came_close(
-    mokksy: MokksyClient, path: str, sockets: ExitStack
+    mokksy: MokksyScope, path: str, sockets: ExitStack
 ) -> None:
     # [CLIENT-34, SRV-143]
-    mokksy.web_socket(path).reply_web_socket()
-    stub = mokksy.web_socket_message(path).body_contains("ping").reply_messages(StreamScript().chunk("pong"))
+    mokksy.web_socket(path).on_open().reply(StreamScript())
+    stub = mokksy.web_socket(path).on_message().body_contains("ping").reply(StreamScript().send("pong"))
     socket = open_socket(mokksy, path, sockets)
 
     socket.send("pang")
@@ -123,10 +112,10 @@ def test_verification_failure_lists_the_messages_that_came_close(
         stub.verify(1)
 
 
-def test_unexpected_messages_fail_verification(mokksy: MokksyClient, path: str, sockets: ExitStack) -> None:
+def test_unexpected_messages_fail_verification(mokksy: MokksyScope, path: str, sockets: ExitStack) -> None:
     # [CLIENT-87]
-    mokksy.web_socket(path).reply_web_socket()
-    mokksy.web_socket_message(path).body_contains("ping").reply_messages(StreamScript().chunk("pong"))
+    mokksy.web_socket(path).on_open().reply(StreamScript())
+    mokksy.web_socket(path).on_message().body_contains("ping").reply(StreamScript().send("pong"))
     socket = open_socket(mokksy, path, sockets)
     connection = mokksy.await_web_socket(path, 5)
     socket.send("ping")
@@ -140,9 +129,9 @@ def test_unexpected_messages_fail_verification(mokksy: MokksyClient, path: str, 
         mokksy.verify_no_unexpected_messages()
 
 
-def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyClient, path: str, sockets: ExitStack) -> None:
+def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyScope, path: str, sockets: ExitStack) -> None:
     # [CLIENT-80, CLIENT-85, CLIENT-86]
-    mokksy.web_socket(path).reply_web_socket()
+    mokksy.web_socket(path).on_open().reply(StreamScript())
     socket = open_socket(mokksy, path, sockets)
     socket.send('{"n":1}')
     socket.send(bytes([0, 255]))
@@ -169,10 +158,10 @@ def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyClient, pat
 
 
 def test_each_open_connection_is_handed_out_once_oldest_first(
-    mokksy: MokksyClient, path: str, sockets: ExitStack
+    mokksy: MokksyScope, path: str, sockets: ExitStack
 ) -> None:
     # [CLIENT-85]
-    mokksy.web_socket(path).reply_web_socket()
+    mokksy.web_socket(path).on_open().reply(StreamScript())
     older = open_socket(mokksy, path, sockets)
     newer = open_socket(mokksy, path, sockets)
     older.send('"older"')
@@ -188,10 +177,10 @@ def test_each_open_connection_is_handed_out_once_oldest_first(
 
 
 def test_connection_closes_without_a_code_or_aborts_without_a_close_frame(
-    mokksy: MokksyClient, path: str, sockets: ExitStack
+    mokksy: MokksyScope, path: str, sockets: ExitStack
 ) -> None:
     # [CLIENT-85]
-    mokksy.web_socket(path).reply_web_socket()
+    mokksy.web_socket(path).on_open().reply(StreamScript())
 
     socket = open_socket(mokksy, path, sockets)
     mokksy.await_web_socket(path, 5).close()
@@ -202,7 +191,7 @@ def test_connection_closes_without_a_code_or_aborts_without_a_close_frame(
     assert closed(socket) is None
 
 
-def test_awaiting_a_connection_ignores_http_streams_and_times_out(mokksy: MokksyClient, path: str) -> None:
+def test_awaiting_a_connection_ignores_http_streams_and_times_out(mokksy: MokksyScope, path: str) -> None:
     # [CLIENT-85, CLIENT-62]
     mokksy.stream(path).reply_live()
     with httpx.Client() as http, http.stream("POST", mokksy.base_url + path) as response:
@@ -215,16 +204,15 @@ def test_awaiting_a_connection_ignores_http_streams_and_times_out(mokksy: Mokksy
         response.read()
 
 
-def test_http_only_features_fail(mokksy: MokksyClient, path: str) -> None:
+def test_http_only_features_fail(mokksy_server: Mokksy, path: str) -> None:
     # [CLIENT-84]
     error = StreamScript().error("boom")
 
     with pytest.raises(MokksyError, match="no WebSocket form"):
-        mokksy.web_socket(path).on_open(error).reply_web_socket()
+        mokksy_server.web_socket(path).on_open().reply(error)
     with pytest.raises(MokksyError, match="no WebSocket form"):
-        mokksy.web_socket_message(path).reply_messages(error)
-    with pytest.raises(NotImplementedError):
-        mokksy.web_socket_message(path).reply_error(500, "x", "text/plain")
+        mokksy_server.web_socket(path).on_message().reply(error)
+    assert not hasattr(mokksy_server.web_socket(path).on_message(), "reply_error")
 
 
 def test_await_message_rejects_a_chunk_without_a_websocket_handshake() -> None:

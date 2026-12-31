@@ -1,4 +1,6 @@
+import json
 from collections.abc import Mapping
+from typing import Any
 
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
@@ -31,3 +33,8 @@ class FakeAdmin:
 
     def remove_stub(self, id: str) -> bool:
         return True
+
+
+def payloads(admin: FakeAdmin) -> list[Any]:
+    """The registered payloads as plain JSON, for indexing in assertions."""
+    return json.loads(json.dumps(admin.registered))

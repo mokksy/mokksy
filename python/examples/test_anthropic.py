@@ -1,4 +1,3 @@
-import json
 from collections.abc import Iterator
 from typing import cast
 
@@ -8,14 +7,14 @@ from _helpers import SDK_TIMEOUT, SHORT_TIMEOUT, SLOW_REPLY, new_model
 from anthropic import Anthropic
 from anthropic.types import MessageParam, TextBlock, TextBlockParam, ToolUseBlock
 
-from mokksy import MokksyClient
+from mokksy import MokksyScope, ToolCall
 
 SYSTEM: list[TextBlockParam] = [{"type": "text", "text": "Talk like a pirate", "cache_control": {"type": "ephemeral"}}]
 USER_HI: list[MessageParam] = [{"role": "user", "content": "hi"}]
 WEATHER = {"city": "Tallinn"}
 
 
-def anthropic_at(mokksy: MokksyClient, timeout: float = SDK_TIMEOUT) -> Anthropic:
+def anthropic_at(mokksy: MokksyScope, timeout: float = SDK_TIMEOUT) -> Anthropic:
     return Anthropic(base_url=mokksy.base_url, api_key="test-key", max_retries=0, timeout=timeout)
 
 
@@ -25,13 +24,13 @@ def model() -> str:
 
 
 @pytest.fixture
-def client(mokksy: MokksyClient) -> Iterator[Anthropic]:
+def client(mokksy: MokksyScope) -> Iterator[Anthropic]:
     with anthropic_at(mokksy) as client:
         yield client
 
 
 def test_message_text_stop_reason_output_tokens_and_model_echo(
-    mokksy: MokksyClient, client: Anthropic, model: str
+    mokksy: MokksyScope, client: Anthropic, model: str
 ) -> None:
     # [PY-70, SRV-84]
     stub = mokksy.anthropic.messages().model(model).user_message_contains("say hello").reply_text("Hello there world")
@@ -50,7 +49,7 @@ def test_message_text_stop_reason_output_tokens_and_model_echo(
 
 
 def test_system_prompt_temperature_and_max_tokens_matchers_accept_the_sdk_request(
-    mokksy: MokksyClient, client: Anthropic, model: str
+    mokksy: MokksyScope, client: Anthropic, model: str
 ) -> None:
     # [PY-70, SRV-84]
     stub = (
@@ -76,9 +75,9 @@ def test_system_prompt_temperature_and_max_tokens_matchers_accept_the_sdk_reques
     stub.verify(times=1)
 
 
-def test_custom_finish_reason_becomes_stop_reason(mokksy: MokksyClient, client: Anthropic, model: str) -> None:
+def test_custom_finish_reason_becomes_stop_reason(mokksy: MokksyScope, client: Anthropic, model: str) -> None:
     # [PY-70, SRV-84]
-    stub = mokksy.anthropic.messages().model(model).finish_reason("max_tokens").reply_text("cut o")
+    stub = mokksy.anthropic.messages().model(model).reply_text("cut o", finish_reason="max_tokens")
 
     message = client.messages.create(model=model, max_tokens=100, messages=USER_HI)
 
@@ -86,9 +85,9 @@ def test_custom_finish_reason_becomes_stop_reason(mokksy: MokksyClient, client: 
     stub.verify(times=1)
 
 
-def test_tool_call(mokksy: MokksyClient, client: Anthropic, model: str) -> None:
+def test_tool_call(mokksy: MokksyScope, client: Anthropic, model: str) -> None:
     # [PY-70, SRV-84, SRV-85]
-    stub = mokksy.anthropic.messages().model(model).tool_call("get_weather", WEATHER).reply_tool_calls()
+    stub = mokksy.anthropic.messages().model(model).reply(tool_call=ToolCall("get_weather", WEATHER))
 
     message = client.messages.create(model=model, max_tokens=100, messages=USER_HI)
 
@@ -99,9 +98,9 @@ def test_tool_call(mokksy: MokksyClient, client: Anthropic, model: str) -> None:
     stub.verify(times=1)
 
 
-def test_streams_text_deltas_and_final_usage(mokksy: MokksyClient, client: Anthropic, model: str) -> None:
+def test_streams_text_deltas_and_final_usage(mokksy: MokksyScope, client: Anthropic, model: str) -> None:
     # [PY-70, SRV-84, SRV-130]
-    stub = mokksy.anthropic.messages().model(model).delay_between_chunks(0.005).reply_stream(["1", "2", "3"])
+    stub = mokksy.anthropic.messages().model(model).reply_stream(["1", "2", "3"], chunk_delay=0.005)
 
     with client.messages.stream(model=model, max_tokens=100, messages=USER_HI) as stream:
         deltas = list(stream.text_stream)
@@ -114,9 +113,13 @@ def test_streams_text_deltas_and_final_usage(mokksy: MokksyClient, client: Anthr
     stub.verify(times=1)
 
 
-def test_streams_text_then_a_tool_call(mokksy: MokksyClient, client: Anthropic, model: str) -> None:
+def test_streams_text_then_a_tool_call(mokksy: MokksyScope, client: Anthropic, model: str) -> None:
     # [PY-70, SRV-84, SRV-85]
-    stub = mokksy.anthropic.messages().model(model).tool_call("get_weather", WEATHER).reply_stream(["Let me ", "check"])
+    stub = (
+        mokksy.anthropic.messages()
+        .model(model)
+        .reply_stream(["Let me ", "check"], tool_call=ToolCall("get_weather", WEATHER))
+    )
 
     with client.messages.stream(model=model, max_tokens=100, messages=USER_HI) as stream:
         message = stream.get_final_message()
@@ -131,15 +134,13 @@ def test_streams_text_then_a_tool_call(mokksy: MokksyClient, client: Anthropic, 
 
 
 def test_streams_two_tool_calls_the_sdk_assembles_from_input_json_delta(
-    mokksy: MokksyClient, client: Anthropic, model: str
+    mokksy: MokksyScope, client: Anthropic, model: str
 ) -> None:
     # [PY-70, SRV-84, SRV-85]
     stub = (
         mokksy.anthropic.messages()
         .model(model)
-        .tool_call("get_weather", WEATHER)
-        .tool_call("get_time", {"zone": "EET"})
-        .reply_stream([])
+        .reply_stream([], tool_call=(ToolCall("get_weather", WEATHER), ToolCall("get_time", {"zone": "EET"})))
     )
 
     with client.messages.stream(model=model, max_tokens=100, messages=USER_HI) as stream:
@@ -161,7 +162,7 @@ def test_streams_two_tool_calls_the_sdk_assembles_from_input_json_delta(
     ],
 )
 def test_http_error_becomes_sdk_exception(
-    mokksy: MokksyClient,
+    mokksy: MokksyScope,
     client: Anthropic,
     model: str,
     status: int,
@@ -169,11 +170,7 @@ def test_http_error_becomes_sdk_exception(
     error: type[anthropic.APIStatusError],
 ) -> None:
     # [PY-70, PY-71, SRV-73, CLIENT-23]
-    stub = (
-        mokksy.anthropic.messages()
-        .model(model)
-        .reply_error(status, json.dumps({"type": "error", "error": {"type": error_type, "message": "nope"}}))
-    )
+    stub = mokksy.anthropic.messages().model(model).reply_error(status, message="nope", type=error_type)
 
     with pytest.raises(error) as raised:
         client.messages.create(model=model, max_tokens=100, messages=USER_HI)
@@ -184,9 +181,9 @@ def test_http_error_becomes_sdk_exception(
     stub.verify(times=1)
 
 
-def test_reply_slower_than_the_sdk_timeout_raises_timeout_error(mokksy: MokksyClient, model: str) -> None:
+def test_reply_slower_than_the_sdk_timeout_raises_timeout_error(mokksy: MokksyScope, model: str) -> None:
     # [PY-70, PY-71, SRV-70]
-    mokksy.anthropic.messages().model(model).delay(SLOW_REPLY).reply_text("too late")
+    mokksy.anthropic.messages().model(model).reply_text("too late", delay=SLOW_REPLY)
 
     with pytest.raises(anthropic.APITimeoutError), anthropic_at(mokksy, timeout=SHORT_TIMEOUT) as client:
         client.messages.create(model=model, max_tokens=100, messages=USER_HI)

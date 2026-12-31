@@ -1,8 +1,8 @@
 """Snippets of the Ollama page, run top to bottom by its test."""
 
-from mokksy import MokksyServer
+from mokksy import Mokksy
 
-mokksy = MokksyServer.start()
+mokksy = Mokksy.start()
 
 # snips-start: python_ollama_chat
 mokksy.ollama.chat().model("llama3").user_message_contains("say hello").reply_text("Hello!")
@@ -15,10 +15,9 @@ mokksy.ollama.generate().model("llama3").prompt_contains("sky").reply_text("Blue
 # snips-start: python_ollama_stream
 (
     mokksy.ollama.chat()
-    .match_equals("/stream", True)
+    .body("/stream", True)
     .user_message_contains("count")
-    .delay_between_chunks(0.05)
-    .reply_stream(["One", ", two", ", three"])
+    .reply_stream(["One", ", two", ", three"], chunk_delay=0.05)
 )
 # snips-end: python_ollama_stream
 

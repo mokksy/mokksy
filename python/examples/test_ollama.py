@@ -9,13 +9,13 @@ import pytest
 from _helpers import SDK_TIMEOUT, SHORT_TIMEOUT, SLOW_REPLY, new_model
 from ollama import ChatResponse, Client, Message
 
-from mokksy import MokksyClient
+from mokksy import MokksyScope, ToolCall
 
 USER_HI = [Message(role="user", content="hi")]
 WEATHER = {"city": "Tallinn"}
 
 
-def ollama_at(mokksy: MokksyClient, timeout: float = SDK_TIMEOUT) -> Client:
+def ollama_at(mokksy: MokksyScope, timeout: float = SDK_TIMEOUT) -> Client:
     return Client(host=mokksy.base_url, timeout=timeout)
 
 
@@ -37,12 +37,12 @@ def model() -> str:
 
 
 @pytest.fixture
-def client(mokksy: MokksyClient) -> Iterator[Client]:
+def client(mokksy: MokksyScope) -> Iterator[Client]:
     with closing(ollama_at(mokksy)) as client:  # Client.__enter__ is untyped
         yield client
 
 
-def test_chat_text(mokksy: MokksyClient, client: Client, model: str) -> None:
+def test_chat_text(mokksy: MokksyScope, client: Client, model: str) -> None:
     # [PY-70, SRV-86]
     stub = mokksy.ollama.chat().model(model).user_message_contains("say hello").reply_text("Hello!")
 
@@ -55,9 +55,9 @@ def test_chat_text(mokksy: MokksyClient, client: Client, model: str) -> None:
     stub.verify(times=1)
 
 
-def test_chat_streams_ndjson_ending_in_done(mokksy: MokksyClient, client: Client, model: str) -> None:
+def test_chat_streams_ndjson_ending_in_done(mokksy: MokksyScope, client: Client, model: str) -> None:
     # [PY-70, SRV-86]
-    stub = mokksy.ollama.chat().model(model).delay_between_chunks(0.005).reply_stream(["1", "2", "3"])
+    stub = mokksy.ollama.chat().model(model).reply_stream(["1", "2", "3"], chunk_delay=0.005)
 
     parts = chat_stream(client, model)
 
@@ -66,7 +66,7 @@ def test_chat_streams_ndjson_ending_in_done(mokksy: MokksyClient, client: Client
     stub.verify(times=1)
 
 
-def test_overlapping_stubs_serve_their_own_stream_modes(mokksy: MokksyClient, client: Client, model: str) -> None:
+def test_overlapping_stubs_serve_their_own_stream_modes(mokksy: MokksyScope, client: Client, model: str) -> None:
     # [PY-70, SRV-60]
     options = {"temperature": 0.5}
     streaming = (
@@ -93,9 +93,9 @@ def test_overlapping_stubs_serve_their_own_stream_modes(mokksy: MokksyClient, cl
     streaming.verify(times=2)
 
 
-def test_chat_native_tool_call(mokksy: MokksyClient, client: Client, model: str) -> None:
+def test_chat_native_tool_call(mokksy: MokksyScope, client: Client, model: str) -> None:
     # [PY-70, SRV-86]
-    stub = mokksy.ollama.chat().model(model).tool_call("get_weather", WEATHER).reply_tool_calls()
+    stub = mokksy.ollama.chat().model(model).reply(tool_call=ToolCall("get_weather", WEATHER))
 
     message = chat(client, model).message
 
@@ -105,11 +105,9 @@ def test_chat_native_tool_call(mokksy: MokksyClient, client: Client, model: str)
     stub.verify(times=1)
 
 
-def test_chat_streamed_tool_call_arrives_before_the_final_line(
-    mokksy: MokksyClient, client: Client, model: str
-) -> None:
+def test_chat_streamed_tool_call_arrives_before_the_final_line(mokksy: MokksyScope, client: Client, model: str) -> None:
     # [PY-70, SRV-86]
-    stub = mokksy.ollama.chat().model(model).tool_call("get_weather", WEATHER).reply_stream([])
+    stub = mokksy.ollama.chat().model(model).reply_stream([], tool_call=ToolCall("get_weather", WEATHER))
 
     parts = chat_stream(client, model)
 
@@ -121,7 +119,7 @@ def test_chat_streamed_tool_call_arrives_before_the_final_line(
     stub.verify(times=1)
 
 
-def test_generate_text(mokksy: MokksyClient, client: Client, model: str) -> None:
+def test_generate_text(mokksy: MokksyScope, client: Client, model: str) -> None:
     # [PY-70, SRV-86]
     stub = mokksy.ollama.generate().model(model).prompt_contains("sky").reply_text("Blue")
 
@@ -132,9 +130,9 @@ def test_generate_text(mokksy: MokksyClient, client: Client, model: str) -> None
     stub.verify(times=1)
 
 
-def test_generate_streams_ndjson_ending_in_done(mokksy: MokksyClient, client: Client, model: str) -> None:
+def test_generate_streams_ndjson_ending_in_done(mokksy: MokksyScope, client: Client, model: str) -> None:
     # [PY-70, SRV-86]
-    stub = mokksy.ollama.generate().model(model).delay_between_chunks(0.005).reply_stream(["a", "b"])
+    stub = mokksy.ollama.generate().model(model).reply_stream(["a", "b"], chunk_delay=0.005)
 
     parts = list(client.generate(model=model, prompt="x", stream=True))
 
@@ -143,7 +141,7 @@ def test_generate_streams_ndjson_ending_in_done(mokksy: MokksyClient, client: Cl
     stub.verify(times=1)
 
 
-def test_embed(mokksy: MokksyClient, client: Client, model: str) -> None:
+def test_embed(mokksy: MokksyScope, client: Client, model: str) -> None:
     # [PY-70, SRV-86]
     stub = mokksy.ollama.embed().model(model).input_contains("fox").reply_embeddings([0.25, 0.5], [0.75, 1])
 
@@ -154,9 +152,9 @@ def test_embed(mokksy: MokksyClient, client: Client, model: str) -> None:
 
 
 @pytest.mark.parametrize("status", [400, 404, 429, 500])
-def test_http_error_becomes_response_error(mokksy: MokksyClient, client: Client, model: str, status: int) -> None:
+def test_http_error_becomes_response_error(mokksy: MokksyScope, client: Client, model: str, status: int) -> None:
     # [PY-70, PY-71, SRV-73, CLIENT-23]
-    stub = mokksy.ollama.chat().model(model).reply_error(status, '{"error":"model not found"}')
+    stub = mokksy.ollama.chat().model(model).reply_error(status, message="model not found")
 
     with pytest.raises(ollama.ResponseError) as raised:
         chat(client, model)
@@ -166,9 +164,9 @@ def test_http_error_becomes_response_error(mokksy: MokksyClient, client: Client,
     stub.verify(times=1)
 
 
-def test_reply_slower_than_the_client_timeout_raises_timeout_error(mokksy: MokksyClient, model: str) -> None:
+def test_reply_slower_than_the_client_timeout_raises_timeout_error(mokksy: MokksyScope, model: str) -> None:
     # [PY-70, PY-71, SRV-70]
-    mokksy.ollama.chat().model(model).delay(SLOW_REPLY).reply_text("too late")
+    mokksy.ollama.chat().model(model).reply_text("too late", delay=SLOW_REPLY)
 
     with pytest.raises(httpx.TimeoutException), closing(ollama_at(mokksy, timeout=SHORT_TIMEOUT)) as client:
         chat(client, model)

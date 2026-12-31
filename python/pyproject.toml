@@ -12,6 +12,9 @@ license = "Apache-2.0"
 classifiers = ["Typing :: Typed"]
 dynamic = ["version"]
 
+[project.optional-dependencies]
+pytest = ["pytest>=8"]  # the plugin's `wrapper=True` hook needs pluggy 1.1, which pytest 8 brings
+
 [project.urls]
 Homepage = "https://mokksy.dev"
 Repository = "https://github.com/mokksy/mokksy"

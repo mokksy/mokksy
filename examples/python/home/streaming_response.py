@@ -1,8 +1,8 @@
 # snips-start: python_home_streaming_response
 import httpx
-from mokksy import MokksyServer
+from mokksy import Mokksy
 
-with MokksyServer.start() as mokksy:
+with Mokksy.start() as mokksy:
     mokksy.register({
         "method": "GET",
         "path": "/stream",

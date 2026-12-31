@@ -1031,6 +1031,11 @@ dependencies = [
     { name = "httpx" },
 ]
 
+[package.optional-dependencies]
+pytest = [
+    { name = "pytest" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "pyright" },
@@ -1054,7 +1059,11 @@ generate = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "httpx", specifier = ">=0.27" }]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pytest", marker = "extra == 'pytest'", specifier = ">=8" },
+]
+provides-extras = ["pytest"]
 
 [package.metadata.requires-dev]
 dev = [

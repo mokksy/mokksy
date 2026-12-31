@@ -64,7 +64,7 @@ def test_installed_executable_reports_cargo_version(venv_python: Path, tmp_path:
 
 def test_server_starts_from_installed_wheel_without_pytest_or_mokksy_bin(venv_python: Path, tmp_path: Path) -> None:
     # [PY-12, PY-60]
-    run(venv_python, "-c", "from mokksy import MokksyServer; MokksyServer.start().close()", cwd=tmp_path)
+    run(venv_python, "-c", "from mokksy import Mokksy; Mokksy.start().close()", cwd=tmp_path)
 
 
 def test_pytest_plugin_registered_as_entry_point(venv_python: Path, tmp_path: Path) -> None:

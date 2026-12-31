@@ -1,7 +1,7 @@
 # [CLIENT-40, SRV-47]
 # snips-start: first_integration_python
 import httpx
-from mokksy import MokksyClient
+from mokksy import MokksyScope
 
 
 def check_risk(base_url: str, customer_id: int, amount: int) -> httpx.Response:
@@ -11,11 +11,11 @@ def check_risk(base_url: str, customer_id: int, amount: int) -> httpx.Response:
     )
 
 
-def test_risk_check(mokksy: MokksyClient) -> None:
+def test_risk_check(mokksy: MokksyScope) -> None:
     stub = (
-        mokksy.stub("POST", "/risk/check")
-        .match_equals("/customerId", 123)
-        .match_equals("/amount", 2500)
+        mokksy.post("/risk/check")
+        .body("/customerId", 123)
+        .body("/amount", 2500)
         .reply_json({"decision": "review"}, status=202)
     )
 

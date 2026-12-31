@@ -1,16 +1,16 @@
 import httpx
-from mokksy import MokksyClient
+from mokksy import Match, MokksyScope
 
 
 # [SRV-52]
 # snips-start: multipart_upload
-def test_upload(mokksy: MokksyClient) -> None:
+def test_upload(mokksy: MokksyScope) -> None:
     (
-        mokksy.stub("POST", "/upload")
-        .match_equals("/description", "Mokksy upload")
-        .match_equals("/avatar/filename", "photo.bin")
-        .match_equals("/avatar/contentType", "application/octet-stream")
-        .match_equals("/avatar/text", "expected")
+        mokksy.post("/upload")
+        .body("/description", "Mokksy upload")
+        .body("/avatar/filename", "photo.bin")
+        .body("/avatar/contentType", "application/octet-stream")
+        .body("/avatar/text", "expected")
         .reply_text("file-upload-ok")
     )
 
@@ -26,11 +26,11 @@ def test_upload(mokksy: MokksyClient) -> None:
 
 # [SRV-52, SRV-138]
 # snips-start: multipart_encoding
-def test_multipart_only(mokksy: MokksyClient) -> None:
+def test_multipart_only(mokksy: MokksyScope) -> None:
     (
-        mokksy.stub("POST", "/multipart-only")
-        .match_contains("header:content-type", "multipart/form-data")
-        .match_equals("/key", "value")
+        mokksy.post("/multipart-only")
+        .body("header:content-type", Match.contains("multipart/form-data"))
+        .body("/key", "value")
         .reply_text("multipart-only-ok")
     )
     url = f"{mokksy.base_url}/multipart-only"
@@ -42,13 +42,13 @@ def test_multipart_only(mokksy: MokksyClient) -> None:
 
 # [SRV-52, SRV-138]
 # snips-start: multipart_mixed
-def test_multipart_mixed(mokksy: MokksyClient) -> None:
+def test_multipart_mixed(mokksy: MokksyScope) -> None:
     (
-        mokksy.stub("POST", "/multipart-mixed")
-        .match_contains("header:content-type", "multipart/mixed")
-        .match_equals("/metadata/contentType", "application/json")
-        .match_contains("/metadata/text", "Ktor logo")
-        .match_equals("/image/contentType", "image/png")
+        mokksy.post("/multipart-mixed")
+        .body("header:content-type", Match.contains("multipart/mixed"))
+        .body("/metadata/contentType", "application/json")
+        .body("/metadata/text", Match.contains("Ktor logo"))
+        .body("/image/contentType", "image/png")
         .reply_text("multipart-mixed-ok")
     )
     body = (

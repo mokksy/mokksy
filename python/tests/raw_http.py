@@ -5,10 +5,10 @@ from typing import Any
 
 import httpx
 
-from mokksy import MokksyClient
+from mokksy import MokksyScope
 
 
-def post(mokksy: MokksyClient, path: str, body: dict[str, Any]) -> httpx.Response:
+def post(mokksy: MokksyScope, path: str, body: dict[str, Any]) -> httpx.Response:
     return httpx.post(f"{mokksy.base_url}{path}", json=body, timeout=10)
 
 

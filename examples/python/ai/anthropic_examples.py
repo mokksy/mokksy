@@ -1,8 +1,8 @@
 """Snippets of the Anthropic page, run top to bottom by its test."""
 
-from mokksy import MokksyServer
+from mokksy import Mokksy
 
-mokksy = MokksyServer.start()
+mokksy = Mokksy.start()
 
 # snips-start: python_anthropic_client
 from anthropic import Anthropic
@@ -26,16 +26,12 @@ assert next(part.text for part in message.content if part.type == "text") == "He
 (
     mokksy.anthropic.messages()
     .user_message_contains("count")
-    .delay_between_chunks(0.05)
-    .reply_stream(["One", ", two", ", three"])
+    .reply_stream(["One", ", two", ", three"], chunk_delay=0.05)
 )
 # snips-end: python_anthropic_stream
 
 # snips-start: python_anthropic_errors
-import json
-
-error = {"type": "overloaded_error", "message": "Overloaded"}
-mokksy.anthropic.messages().user_message_contains("boom").reply_error(529, json.dumps({"type": "error", "error": error}))
+mokksy.anthropic.messages().user_message_contains("boom").reply_error(529, message="Overloaded", type="overloaded_error")
 # snips-end: python_anthropic_errors
 
 mokksy.close()

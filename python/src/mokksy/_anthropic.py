@@ -1,26 +1,26 @@
 from typing import Self
 
-from mokksy._chat import ChatStub
+from mokksy._chat import MessageChatStub
+from mokksy._reply import require_int
 from mokksy._stub import StubAdmin
 
 
-class AnthropicMessagesStub(ChatStub):
+class AnthropicMessagesStub(MessageChatStub):
     """Anthropic messages; unlike OpenAI chat it can match `top_k`."""
 
+    _provider = "anthropic"
     _kind = "anthropic.messages"
-    _system_path = "/system"
-    _max_tokens_path = "/max_tokens"
+    _max_tokens = "/max_tokens"
+    _system_message = "/system"
+    _tool_result = "/messages/*/content/[type=tool_result]/content"
 
     def top_k(self, value: int) -> Self:
-        return self.match_equals("/top_k", value)
-
-    def tool_result_contains(self, text: str) -> Self:
-        """A tool result in the history contains `text`."""
-        return self.match_contains("/messages/*/content/[type=tool_result]/content", text)
+        require_int(value, "top_k")
+        return self.body("/top_k", value)
 
 
 class Anthropic:
-    """The Anthropic endpoints of a client: `client.anthropic.messages()`."""
+    """The Anthropic endpoints, `mokksy.anthropic`."""
 
     def __init__(self, admin: StubAdmin) -> None:
         self._admin = admin

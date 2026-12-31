@@ -8,23 +8,23 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mokksy import FieldInfo, MokksyClient, StubInfo, _admin_models
+from mokksy import FieldInfo, MokksyScope, StubInfo, _admin_models
 from mokksy._admin_models import RequestEvent
 from mokksy._admin_wire import _camel, from_wire
 
 
-def test_stubs_lists_registered_stub_with_match_count(mokksy: MokksyClient) -> None:
+def test_stubs_lists_registered_stub_with_match_count(mokksy: MokksyScope) -> None:
     # [SRV-91]
     path = f"/stubs-{uuid.uuid4()}"
-    stub = mokksy.stub("GET", path).reply_text("x")
+    stub = mokksy.get(path).reply_text("x")
     assert mokksy.stubs() == [StubInfo(id=stub.id, path=path, method="GET", match_count=0)]
     httpx.get(f"{mokksy.base_url}{path}")
     assert [s.match_count for s in mokksy.stubs()] == [1]
 
 
-def test_get_stub_returns_stub_or_none_when_gone(mokksy: MokksyClient) -> None:
+def test_get_stub_returns_stub_or_none_when_gone(mokksy: MokksyScope) -> None:
     # [SRV-142]
-    stub = mokksy.stub("GET", f"/get-{uuid.uuid4()}").reply_text("x")
+    stub = mokksy.get(f"/get-{uuid.uuid4()}").reply_text("x")
     found = mokksy.get_stub(stub.id)
     assert found is not None
     assert found.id == stub.id
@@ -32,7 +32,7 @@ def test_get_stub_returns_stub_or_none_when_gone(mokksy: MokksyClient) -> None:
     assert mokksy.get_stub(stub.id) is None
 
 
-def test_kinds_lists_fields_with_common_ones(mokksy: MokksyClient) -> None:
+def test_kinds_lists_fields_with_common_ones(mokksy: MokksyScope) -> None:
     # [SRV-132]
     kinds = {k.kind: k for k in mokksy.kinds()}
     assert {"raw", "sse"} <= kinds.keys()

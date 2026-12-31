@@ -4,19 +4,17 @@ from concurrent.futures import ThreadPoolExecutor
 import time
 
 import httpx
-from mokksy import MokksyClient
+from mokksy import MokksyScope
 
-def run(mokksy: MokksyClient) -> None:
+def run(mokksy: MokksyScope) -> None:
     # snips-start: clients_errors_python
-    import json
-
     error = {"message": "Rate limit reached", "type": "rate_limit_error"}
-    mokksy.openai.chat().user_message_contains("boom").reply_error(429, json.dumps({"error": error}))
+    mokksy.openai.chat().user_message_contains("boom").reply_error(429, message=error["message"], type=error["type"])
     # snips-end: clients_errors_python
 
     question = {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "boom"}]}
     response = httpx.post(f"{mokksy.base_url}/v1/chat/completions", json=question)
-    assert (response.status_code, response.json()) == (429, {"error": error})
+    assert (response.status_code, response.json()) == (429, {"error": {**error, "param": None, "code": None}})
 
     # snips-start: clients_raw_python
     mokksy.register({"method": "GET", "path": "/ping", "reply": {"kind": "raw", "body": "pong"}})
@@ -29,7 +27,7 @@ def run(mokksy: MokksyClient) -> None:
 
     mokksy.stream("/events").reply_script(
         StreamScript()
-        .chunk("hello")
+        .send("hello")
         .error("upstream failed", delay=0.2)
         .abort(delay=0.05)
     )
@@ -57,7 +55,7 @@ def run(mokksy: MokksyClient) -> None:
         mokksy.stream("/live").reply_live()
         # your client sends POST /live and starts reading, then:
         live = mokksy.await_live_stream("/live", 5)
-        live.chunk("hello")
+        live.send("hello")
         live.close()
         # snips-end: clients_live_python
         assert "data: hello" in reader.result()

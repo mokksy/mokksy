@@ -4,7 +4,7 @@ from mokksy._a2a import A2AStub
 from mokksy._admin_models import ClosestStub, FieldInfo, KindInfo, StubInfo
 from mokksy._anthropic import Anthropic, AnthropicMessagesStub
 from mokksy._chat import ChatApi
-from mokksy._client import MokksyClient
+from mokksy._client import Mokksy, MokksyScope
 from mokksy._errors import MokksyError
 from mokksy._events import (
     ConnectionEvent,
@@ -15,16 +15,38 @@ from mokksy._events import (
     ResponseEvent,
     WebhookReplyEvent,
 )
-from mokksy._gemini import Gemini, GeminiEmbedStub, GeminiPart, GeminiStub, GeminiUsage
+from mokksy._gemini import (
+    Gemini,
+    GeminiCountTokensStub,
+    GeminiEmbedStub,
+    GeminiPart,
+    GeminiStub,
+    GeminiUsage,
+    SafetyRating,
+)
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
+from mokksy._match import Match
 from mokksy._mcp import McpStub
 from mokksy._ollama import Ollama, OllamaChatStub, OllamaEmbedStub, OllamaGenerateStub
-from mokksy._openai import EmbeddingsStub, ModerationStub, OpenAI, OpenAIChatStub, ResponsesStub
-from mokksy._server import MokksyServer
-from mokksy._streams import Framing, LiveStream, StreamScript, StreamStub
-from mokksy._stub import HttpStub, Method, RegisteredStub, Stub
-from mokksy._websockets import WebSocketConnection, WebSocketMessageStub, WebSocketStub
+from mokksy._openai import (
+    EmbeddingsStub,
+    ModerationCategory,
+    ModerationStub,
+    OpenAI,
+    OpenAIChatStub,
+    ResponsesStub,
+)
+from mokksy._reply import ToolCall
+from mokksy._streams import EndedScript, Framing, LiveStream, StreamScript, StreamStub
+from mokksy._stub import HttpStub, RegisteredStub, Stub
+from mokksy._websockets import (
+    WebSocketConnection,
+    WebSocketHandshakeStub,
+    WebSocketMessageStub,
+    WebSocketOpen,
+    WebSocketStub,
+)
 
 __all__ = [
     "A2AStub",
@@ -34,11 +56,13 @@ __all__ = [
     "ClosestStub",
     "ConnectionEvent",
     "EmbeddingsStub",
+    "EndedScript",
     "Event",
     "EventQuery",
     "FieldInfo",
     "Framing",
     "Gemini",
+    "GeminiCountTokensStub",
     "GeminiEmbedStub",
     "GeminiPart",
     "GeminiStub",
@@ -47,13 +71,14 @@ __all__ = [
     "JsonValue",
     "KindInfo",
     "LiveStream",
+    "Match",
     "McpStub",
     "MessageEvent",
-    "Method",
+    "ModerationCategory",
     "ModerationStub",
-    "MokksyClient",
+    "Mokksy",
     "MokksyError",
-    "MokksyServer",
+    "MokksyScope",
     "Ollama",
     "OllamaChatStub",
     "OllamaEmbedStub",
@@ -65,12 +90,16 @@ __all__ = [
     "RequestEvent",
     "ResponseEvent",
     "ResponsesStub",
+    "SafetyRating",
     "StreamScript",
     "StreamStub",
     "Stub",
     "StubInfo",
+    "ToolCall",
     "WebSocketConnection",
+    "WebSocketHandshakeStub",
     "WebSocketMessageStub",
+    "WebSocketOpen",
     "WebSocketStub",
     "WebhookReplyEvent",
 ]

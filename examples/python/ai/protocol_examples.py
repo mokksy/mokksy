@@ -1,8 +1,8 @@
 """Snippets of the A2A and MCP pages, run top to bottom by its test."""
 
-from mokksy import MokksyServer
+from mokksy import Mokksy
 
-mokksy = MokksyServer.start()
+mokksy = Mokksy.start()
 
 # snips-start: python_a2a_message
 mokksy.a2a().method("SendMessage").reply_result({"task": {"id": "t1"}})
@@ -20,8 +20,7 @@ mokksy.a2a().method("GetTask").reply_rpc_error(-32001, "Task not found")
 (
     mokksy.a2a()
     .method("SendStreamingMessage")
-    .delay_between_chunks(0.05)
-    .reply_events([{"statusUpdate": {"taskId": "t1"}}])
+    .reply_events([{"statusUpdate": {"taskId": "t1"}}], chunk_delay=0.05)
 )
 # snips-end: python_a2a_stream
 

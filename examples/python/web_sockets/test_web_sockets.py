@@ -2,14 +2,14 @@ import json
 from collections.abc import Iterator
 
 import pytest
-from mokksy import MokksyClient, StreamScript
+from mokksy import MokksyScope, StreamScript
 from websockets.sync.client import ClientConnection, connect
 
 
 @pytest.fixture
-def socket(mokksy: MokksyClient) -> Iterator[ClientConnection]:
+def socket(mokksy: MokksyScope) -> Iterator[ClientConnection]:
     """Stands in for the code under test."""
-    mokksy.web_socket("/chat").on_open(StreamScript().chunk({"type": "ready"})).reply_web_socket()
+    mokksy.web_socket("/chat").on_open().reply(StreamScript().send({"type": "ready"}))
     with connect(mokksy.base_url.replace("http", "ws", 1) + "/chat") as client:
         yield client
 
@@ -19,13 +19,13 @@ def read(socket: ClientConnection) -> object:
 
 
 # [CLIENT-84, CLIENT-87]
-def test_reply(mokksy: MokksyClient, socket: ClientConnection) -> None:
+def test_reply(mokksy: MokksyScope, socket: ClientConnection) -> None:
     # snips-start: websockets_reply
     # mokksy.web_socket("/chat") is already registered with an `open` message
     pings = (
-        mokksy.web_socket_message("/chat")
-        .match_equals("/type", "ping")
-        .reply_messages(StreamScript().chunk({"type": "pong"}))
+        mokksy.web_socket("/chat").on_message()
+        .body("/type", "ping")
+        .reply(StreamScript().send({"type": "pong"}))
     )
 
     assert read(socket) == {"type": "ready"}
@@ -38,7 +38,7 @@ def test_reply(mokksy: MokksyClient, socket: ClientConnection) -> None:
 
 
 # [CLIENT-85]
-def test_drive(mokksy: MokksyClient, socket: ClientConnection) -> None:
+def test_drive(mokksy: MokksyScope, socket: ClientConnection) -> None:
     assert read(socket) == {"type": "ready"}
     socket.send('{"type": "subscribe", "topic": "prices"}')
 

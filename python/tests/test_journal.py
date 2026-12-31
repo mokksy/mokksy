@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from mokksy import MokksyClient, RecordedRequest
+from mokksy import Mokksy, RecordedRequest
 
 BODY = {"a": [{"b": 1}], "arr": [1, 2], "k/e~y": "v", "": "empty-key"}
 
@@ -92,11 +92,11 @@ def test_dropped_unmatched_entries_fail_the_unexpected_requests_check() -> None:
     try:
         url = f"http://127.0.0.1:{server.server_port}"
         with (
-            MokksyClient.connect(url) as client,
+            Mokksy.connect(url) as client,
             pytest.raises(AssertionError, match="3 unmatched requests were dropped"),
         ):
             client.verify_no_unexpected_requests()
-        with MokksyClient.connect(url) as client:
+        with Mokksy.connect(url) as client:
             stub = client.register({"path": "/p", "reply": {"kind": "raw"}})
             with pytest.raises(AssertionError, match="3 unmatched requests were dropped"):
                 stub.verify(times=1)

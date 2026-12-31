@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import socket
@@ -10,7 +11,7 @@ from contextlib import suppress
 from functools import partial
 from types import TracebackType
 from typing import Any, Self
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import httpx
 
@@ -27,15 +28,13 @@ from mokksy._json import JsonValue
 from mokksy._mcp import McpStub
 from mokksy._ollama import Ollama
 from mokksy._openai import OpenAI
-from mokksy._streams import NO_DATA, Absent, LiveStream, StreamStub
-from mokksy._stub import HttpStub, Method, RegisteredStub
-from mokksy._websockets import WebSocketConnection, WebSocketMessageStub, WebSocketStub
+from mokksy._reply import NO_DATA, Absent, require_count
+from mokksy._server import launch, require_http_url
+from mokksy._streams import LiveStream, StreamStub
+from mokksy._stub import HttpStub, RegisteredStub, Stub
+from mokksy._websockets import WebSocketConnection, WebSocketStub
 
-
-def require_http_url(url: str) -> None:
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.netloc:
-        raise ValueError(f"Not an absolute http(s) URL: {url!r}")
+_log = logging.getLogger("mokksy")
 
 
 def _require_ok(response: httpx.Response, what: str, *, also: tuple[int, ...] = ()) -> None:
@@ -43,23 +42,14 @@ def _require_ok(response: httpx.Response, what: str, *, also: tuple[int, ...] = 
         raise MokksyError(f"{what}: {response.status_code} {response.text}")
 
 
-class MokksyClient:
-    """Registers stubs and reads the request journal of a running `mokksy`.
-
-    A client is the root of a server (it owns the process when it launched one) or a [scope] of it.
-
-    ```python
-    with MokksyClient.open() as mokksy:
-        mokksy.stub("GET", "/inventory").reply_json({"available": 3})
-        httpx.get(f"{mokksy.base_url}/inventory")
-    ```
-
-    Do not construct it directly: use [connect], [open], [MokksyServer.start] or [scope].
+class MokksyScope:
+    """A view of a server with stubs and a request journal of its own, from [Mokksy.scope]; a [Mokksy] can be used
+    wherever one is expected.
     """
 
     def __init__(
         self,
-        root: str,
+        base_url: str,
         *,
         scope: str | None = None,
         http: httpx.Client | None = None,
@@ -68,61 +58,49 @@ class MokksyClient:
         # the WebSocket connections await_web_socket has returned
         self._handed_out: set[str] = set()
         self._hand_out = threading.Lock()
-        self._root = root.rstrip("/")
+        self._root = base_url.rstrip("/")
         self._scope = scope
         self._http = http or httpx.Client(timeout=30)
         self._stop = stop
         self._closed = False
+        # the stub builders of a scope that are neither extended nor answered, each with where it was created
+        self._unfinished: dict[Stub, str] | None = {} if scope else None
 
     @property
     def base_url(self) -> str:
         """Where to point the SDK under test."""
         return f"{self._root}/__scope/{self._scope}" if self._scope else self._root
 
-    @classmethod
-    def connect(cls, url: str) -> "MokksyClient":
-        """Connects to a running server, failing with [MokksyError] unless its health check answers within 5 s."""
-        require_http_url(url)
-        client = MokksyClient(url)
-        try:
-            health = client._http.get(f"{client._root}/__mokksy/health", timeout=5)
-        except httpx.HTTPError as e:
-            client._http.close()
-            raise MokksyError(f"Cannot reach mokksy at {url}: {e!r}") from e
-        if not health.is_success:
-            client._http.close()
-            raise MokksyError(f"Cannot reach mokksy at {url}: health check returned {health.status_code}")
-        return client
+    def get(self, path: str) -> HttpStub:
+        """An HTTP stub: the verb and the exact path, without the query string."""
+        return HttpStub(self, path, "GET")
 
-    @classmethod
-    def open(cls, *, url: str | None = None, binary: str | os.PathLike[str] | None = None) -> "MokksyClient":
-        """Connects to `url` (else `MOKKSY_URL`), or launches a local server. Explicit settings beat the environment."""
-        target = url if url is not None else os.environ.get("MOKKSY_URL") or None  # empty env counts as unset
-        if target is not None:
-            return MokksyClient.connect(target)
-        from mokksy._server import MokksyServer  # imported late: MokksyServer subclasses this class
+    def post(self, path: str) -> HttpStub:
+        return HttpStub(self, path, "POST")
 
-        return MokksyServer.start(binary=binary)
+    def put(self, path: str) -> HttpStub:
+        return HttpStub(self, path, "PUT")
 
-    def scope(self) -> "MokksyClient":
-        """A private view of the same server: its stubs answer only requests sent to its `base_url`, and its
-        journal and verifications cover only those. Closing it resets the scope."""
-        return MokksyClient(self._root, scope=str(uuid.uuid4()), http=self._http)
+    def patch(self, path: str) -> HttpStub:
+        return HttpStub(self, path, "PATCH")
 
-    def stub(self, method: Method, path: str) -> HttpStub:
-        return HttpStub(self, method, path)
+    def delete(self, path: str) -> HttpStub:
+        return HttpStub(self, path, "DELETE")
+
+    def head(self, path: str) -> HttpStub:
+        return HttpStub(self, path, "HEAD")
+
+    def options(self, path: str) -> HttpStub:
+        return HttpStub(self, path, "OPTIONS")
 
     def stream(self, path: str) -> StreamStub:
         """A streaming `POST` stub: a scripted stream or a live one driven from the test."""
         return StreamStub(self, path)
 
     def web_socket(self, path: str) -> WebSocketStub:
-        """A WebSocket endpoint, e.g. `web_socket("/realtime").on_open(script).reply_web_socket()`."""
+        """A WebSocket endpoint: `web_socket(path).on_open().reply(script)` and
+        `web_socket(path).on_message().reply(script)`."""
         return WebSocketStub(self, path)
-
-    def web_socket_message(self, path: str) -> WebSocketMessageStub:
-        """A reply to the messages of WebSockets on `path`, e.g. `web_socket_message(path).reply_messages(script)`."""
-        return WebSocketMessageStub(self, path)
 
     def await_web_socket(self, path: str, timeout: float) -> WebSocketConnection:
         """Waits up to `timeout` seconds until a WebSocket is open on `path`; raises [MokksyError] on expiry.
@@ -223,7 +201,10 @@ class MokksyClient:
 
     def agent_card(self, card: Mapping[str, JsonValue], *, prefix: str = "", delay: float = 0) -> RegisteredStub:
         """Serves the agent card at `<prefix>/.well-known/agent-card.json`; raises `ValueError` for NaN or infinity."""
-        reply: dict[str, JsonValue] = {"kind": "raw", "body": json.dumps(dict(card), allow_nan=False)}
+        reply: dict[str, JsonValue] = {
+            "kind": "raw",
+            "body": json.dumps(dict(card), allow_nan=False, separators=(",", ":")),
+        }
         if (delay_ms := to_ms(delay)) > 0:
             reply["delayMs"] = delay_ms
         return self.register({"method": "GET", "path": f"{prefix}/.well-known/agent-card.json", "reply": reply})
@@ -284,6 +265,7 @@ class MokksyClient:
 
         Raises `AssertionError` listing the latest events when the timeout passes.
         """
+        require_count(count, "count")
         if count < 1:
             raise ValueError(f"count must be positive, got {count}")
         to_ms(timeout)  # validates before any request
@@ -295,8 +277,7 @@ class MokksyClient:
 
     def verify_events(self, query: EventQuery[Any], times: int) -> None:
         """Raises `AssertionError` on another count of events, or if events that could meet the query were dropped."""
-        if times < 0:
-            raise ValueError(f"times must be non-negative, got {times}")
+        require_count(times, "times")
         events, _, note = self._query_events(query, query.after_seq, 0)
         if len(events) != times or note:
             raise AssertionError(f"Events {query}: expected {times}, found {len(events)}{event_lines(events)}{note}")
@@ -456,9 +437,17 @@ class MokksyClient:
             raise AssertionError("Stubs that matched no request:\n" + "\n".join(lines))
 
     def close(self) -> None:
-        """Resets a scope. On the root, stops a server this client launched and leaves a connected one running."""
+        """Resets a scope. On a root, stops a server this client launched and leaves a connected one running.
+
+        A scope with an unfinished stub builder is reset first, then raises [MokksyError] naming where it was created.
+        """
         if self._closed:
             return
+        self._release()
+        if unfinished := self._unfinished_message():
+            raise MokksyError(unfinished)
+
+    def _release(self) -> None:
         if self._scope:
             self.reset()
         else:
@@ -469,18 +458,30 @@ class MokksyClient:
                 self._http.close()
         self._closed = True
 
+    def _unfinished_message(self) -> str | None:
+        if not self._unfinished:
+            return None
+        lines = "".join(f"\n  {created}" for created in self._unfinished.values())
+        return f"Unfinished stub: a builder was neither extended nor answered, created{lines}"
+
     def __enter__(self) -> Self:
         return self
 
     def __exit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
     ) -> None:
+        if self._closed:
+            return
         try:
-            self.close()
+            self._release()
         except Exception as e:
             if exc is None:
                 raise
             exc.add_note(f"close() also failed: {e!r}")  # the body's exception stays the primary one
+        if unfinished := self._unfinished_message():
+            if exc is None:
+                raise MokksyError(unfinished)
+            _log.warning(unfinished)
 
     def _journal(self, endpoint: str, stub_id: str | None = None) -> list[RecordedRequest]:
         return self._journal_page(endpoint, stub_id)[0]
@@ -552,3 +553,53 @@ class MokksyClient:
         except httpx.HTTPError as e:
             # await_live_stream relies on this `__cause__` chain to tell timeouts from other failures
             raise MokksyError(f"{method} {path} failed: {e!r}") from e
+
+
+class Mokksy(MokksyScope):
+    """Registers stubs and reads the request journal of a running `mokksy`.
+
+    ```python
+    with Mokksy.open() as mokksy:
+        mokksy.get("/inventory").reply_json({"available": 3})
+        httpx.get(f"{mokksy.base_url}/inventory")
+    ```
+
+    Create it with [start], [connect] or [open].
+    """
+
+    @classmethod
+    def start(cls, *, binary: str | os.PathLike[str] | None = None, timeout: float = 10.0) -> Self:
+        """Launches a local server on an ephemeral port and waits up to `timeout` seconds for its readiness line.
+        Closing the client stops it.
+
+        The executable is `binary`, else `MOKKSY_BIN`, else a Cargo build under `rust/target` found from the working
+        directory upwards, the wheel's executable, or `mokksy` on `PATH`.
+        """
+        root, stop = launch(binary, timeout)
+        return cls(root, stop=stop)
+
+    @classmethod
+    def connect(cls, url: str) -> Self:
+        """Connects to a running server, failing with [MokksyError] unless its health check answers within 5 s."""
+        require_http_url(url)
+        client = cls(url)
+        try:
+            health = client._http.get(f"{client._root}/__mokksy/health", timeout=5)
+        except httpx.HTTPError as e:
+            client._http.close()
+            raise MokksyError(f"Cannot reach mokksy at {url}: {e!r}") from e
+        if not health.is_success:
+            client._http.close()
+            raise MokksyError(f"Cannot reach mokksy at {url}: health check returned {health.status_code}")
+        return client
+
+    @classmethod
+    def open(cls, *, url: str | None = None, binary: str | os.PathLike[str] | None = None) -> Self:
+        """Connects to `url` (else `MOKKSY_URL`), or launches a local server. Explicit settings beat the environment."""
+        target = url if url is not None else os.environ.get("MOKKSY_URL") or None  # empty env counts as unset
+        return cls.connect(target) if target is not None else cls.start(binary=binary)
+
+    def scope(self) -> MokksyScope:
+        """A private view of the same server: its stubs answer only requests sent to its `base_url`, and its
+        journal and verifications cover only those. Closing it resets the scope."""
+        return MokksyScope(self._root, scope=str(uuid.uuid4()), http=self._http)
