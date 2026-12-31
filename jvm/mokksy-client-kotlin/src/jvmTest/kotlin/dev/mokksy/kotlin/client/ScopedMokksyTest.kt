@@ -5,7 +5,7 @@ import org.junit.jupiter.api.AfterEach
 
 /** Keeps registrations, SDK requests and teardown verification in the same scope. */
 internal abstract class ScopedMokksyTest {
-    protected val mokksy: MokksyServer = sharedMokksy.scope()
+    protected val mokksy: MokksyScope = sharedMokksy.scope()
 
     @AfterEach
     suspend fun afterEach() {

@@ -25,9 +25,12 @@ internal class OpenaiChatTest : AbstractOpenaiTest() {
         // [KT-30, SRV-70, CLIENT-21, CLIENT-27]
         val testSeed = seedValue
         val testModel = modelName
-        mokksy.openai().chat()
-            .model(testModel).seed(testSeed).temperature(temperatureValue)
-            .userMessageContains("say hello") responds {
+        mokksy.openai.chat {
+            model = testModel
+            seed = testSeed.toLong()
+            temperature = temperatureValue
+            userMessageContains("say hello")
+        } reply {
             text = "Hello"
             finishReason = "stop"
             delay = 200.milliseconds
@@ -45,10 +48,10 @@ internal class OpenaiChatTest : AbstractOpenaiTest() {
     suspend fun `should stream chat completion`() {
         // [KT-30, CLIENT-27]
         val testModel = modelName
-        mokksy.openai().chat().model(testModel).userMessageContains("stream me") respondsStream {
+        mokksy.openai.chat { model = testModel; userMessageContains("stream me") } replyStream {
             chunks = listOf("All", " we", " need", " is", " Love")
             finishReason = "stop"
-            delayBetweenChunks = 10.milliseconds
+            chunkDelay = 10.milliseconds
         }
 
         val sb = StringBuilder()
@@ -64,15 +67,13 @@ internal class OpenaiChatTest : AbstractOpenaiTest() {
 
     @Test
     suspend fun `should respond with error 500`() {
-        // [KT-30, CLIENT-23, CLIENT-27]
+        // [KT-30, CLIENT-119, CLIENT-27]
         val testModel = modelName
-        mokksy.openai().chat().model(testModel).userMessageContains("explode") respondsError {
-            status = 500
-            body = """{"error":{"type":"server_error","code":"ERR_SOMETHING","message":"boom","param":"foo"}}"""
+        mokksy.openai.chat { model = testModel; userMessageContains("explode") }.replyError(500) {
+            message = "boom"
         }
 
         val e = shouldThrow<InternalServerException> { client.chat().completions().create(params("explode")) }
-        e.code().orElseThrow() shouldBe "ERR_SOMETHING"
-        e.param().orElseThrow() shouldBe "foo"
+        e.type().orElseThrow() shouldBe "server_error"
     }
 }

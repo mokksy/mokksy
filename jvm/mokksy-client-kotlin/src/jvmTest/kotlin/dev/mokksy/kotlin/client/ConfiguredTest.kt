@@ -15,19 +15,19 @@ internal class ConfiguredTest {
     @Test
     suspend fun `open connects to an explicit URL without owning the server`() {
         // [CLIENT-12]
-        MokksyServer.start().use { local ->
-            MokksyServer.open(url = local.baseUrl(), binary = "/no/such/mokksy").use { remote ->
+        Mokksy.start().use { local ->
+            Mokksy.open(local.baseUrl(), "/no/such/mokksy").use { remote ->
                 remote.baseUrl() shouldBe local.baseUrl()
             }
-            MokksyServer.connect(local.baseUrl()).close()
+            Mokksy.connect(local.baseUrl()).close()
         }
     }
 
     @Test
     suspend fun `shared views use one server and closing one leaves it running`() {
         // [CLIENT-65]
-        val first = MokksyServer.shared()
-        val second = MokksyServer.shared()
+        val first = Mokksy.shared()
+        val second = Mokksy.shared()
         second.baseUrl() shouldBe first.baseUrl()
         first.close()
         second.scope().use { it.stream("/shared-${first.baseUrl().hashCode()}").replyLive() }
@@ -46,7 +46,7 @@ internal class ConfiguredTest {
             "http://:8080",
             "http:// bad",
         ).forEach { url ->
-            shouldThrow<IllegalArgumentException> { MokksyServer.open(url = url) }
+            shouldThrow<IllegalArgumentException> { Mokksy.open(url) }
         }
     }
 
@@ -54,14 +54,14 @@ internal class ConfiguredTest {
     fun `start fails when the explicit executable is missing`() {
         // [CLIENT-13]
         val binary = "/no/such/mokksy"
-        shouldThrow<IllegalStateException> { MokksyServer.start(binary) }.message shouldContain binary
+        shouldThrow<IllegalStateException> { Mokksy.start(binary) }.message shouldContain binary
     }
 
     @Test
     suspend fun `closing a connected client leaves the remote server running`() {
         // [CLIENT-11]
-        MokksyServer.start().use { local ->
-            MokksyServer.connect(local.baseUrl()).close()
+        Mokksy.start().use { local ->
+            Mokksy.connect(local.baseUrl()).close()
 
             HttpClient().use { it.get("${local.baseUrl()}/__mokksy/health").status.value shouldBe 200 }
         }
@@ -70,7 +70,7 @@ internal class ConfiguredTest {
     @Test
     suspend fun `closing a started client stops the server`() {
         // [CLIENT-11]
-        val local = MokksyServer.start()
+        val local = Mokksy.start()
         val url = local.baseUrl()
         local.close()
 
@@ -84,8 +84,8 @@ internal class ConfiguredTest {
         mokksy.withScope { scope ->
             scope.stream(path).replyScript(
                 StreamScript()
-                    .chunk("one")
-                    .chunkJson("""{"n":2}""", 30.milliseconds)
+                    .send("one")
+                    .send(mapOf("n" to 2)) { delay = 30.milliseconds }
                     .error("boom"),
             )
 

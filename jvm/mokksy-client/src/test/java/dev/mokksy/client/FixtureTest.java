@@ -20,7 +20,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** The stub payloads must equal the minimal ones of {@code rust/crates/mokksy-client/fixtures}. */
@@ -243,12 +242,9 @@ class FixtureTest {
     var covered = Set.of("openai-chat-text", "openai-chat-stream", "anthropic-text", "mcp-tool-text", "a2a-result",
         "ollama-chat-stream", "gemini-generate-text", "http-get-raw", "stream-script", "http-post-json",
         "http-body-matchers", "openai-chat-once-error", "openai-chat-tool-call");
-    // a raw error body from before the error kinds, which only the Kotlin client still builds
-    var skipped = Set.of("openai-chat-error-429");
     try (var files = Files.list(FIXTURES)) {
       var names = files.map(f -> f.getFileName().toString().replace(".json", "")).collect(Collectors.toSet());
-      assertThat(names).containsExactlyInAnyOrderElementsOf(
-          Stream.concat(covered.stream(), skipped.stream()).toList());
+      assertThat(names).containsExactlyInAnyOrderElementsOf(covered);
     }
   }
 

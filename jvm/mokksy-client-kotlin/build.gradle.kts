@@ -34,7 +34,7 @@ kotlin {
         }
         jvmMain {
             dependencies {
-                // launches a local server for MokksyServer.start()
+                // launches a local server for Mokksy.start()
                 api(project(":mokksy-server"))
                 implementation(libs.ktor.client.java)
             }

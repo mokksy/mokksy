@@ -1,10 +1,7 @@
 package dev.mokksy.kotlin.client
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.reflect.KClass
@@ -26,7 +23,7 @@ private data class Criteria(
  * [E] is the type of the events the query returns.
  *
  * ```kotlin
- * val paid = EventQuery.request("/payments").matchEquals("/status", "\"paid\"")
+ * val paid = EventQuery.request("/payments").body("/status", "paid")
  * mokksy.awaitEvent(paid, 5.seconds)
  * ```
  */
@@ -58,23 +55,11 @@ public class EventQuery<E : Event> private constructor(
 
     internal fun after(seq: Long): EventQuery<E> = with(criteria.copy(afterSeq = seq))
 
-    /** Requires the body value at [jsonPath] to equal the given JSON literal, as on a stub. */
-    public fun matchEquals(
-        jsonPath: String,
-        jsonLiteral: String,
-    ): EventQuery<E> = match(jsonPath, "equals", Json.parseToJsonElement(jsonLiteral))
-
-    /** Requires the (stringified) body value at [jsonPath] to contain [text]. */
-    public fun matchContains(
-        jsonPath: String,
-        text: String,
-    ): EventQuery<E> = match(jsonPath, "contains", JsonPrimitive(text))
-
-    /** Requires the body number at [jsonPath] to be within 1e-6 of [value]. */
-    public fun matchNear(
-        jsonPath: String,
-        value: Double,
-    ): EventQuery<E> = match(jsonPath, "near", JsonPrimitive(value))
+    /** Requires the body value at [pointer] to equal a native value or to meet a [Match], as on a stub. */
+    public fun body(
+        pointer: String,
+        value: Any,
+    ): EventQuery<E> = with(criteria.copy(matchers = criteria.matchers + matcher(pointer, value)))
 
     /**
      * Requires the event to pass [condition], for what the matchers cannot express. It runs in the test process,
@@ -86,12 +71,6 @@ public class EventQuery<E : Event> private constructor(
      */
     public fun where(condition: (E) -> Boolean): EventQuery<E> =
         EventQuery(eventClass, criteria, conditions + condition)
-
-    private fun match(
-        jsonPath: String,
-        condition: String,
-        value: JsonElement,
-    ) = with(criteria.copy(matchers = criteria.matchers + matcher(jsonPath, condition, value)))
 
     private fun with(criteria: Criteria) = EventQuery(eventClass, criteria, conditions)
 

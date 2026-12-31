@@ -47,9 +47,9 @@ internal class StreamingConformanceTest : AbstractA2aConformanceTest() {
 
     @Test
     suspend fun `SendStreamingMessage delivers every event in order`() {
-        a2aServer.sendMessageStreaming() responds {
+        a2aServer.sendMessageStreaming() reply {
             responseFlow = flow { events.forEach { emit(it) } }
-            delayBetweenChunks = 20.milliseconds
+            chunkDelay = 20.milliseconds
         }
 
         val received =
@@ -60,7 +60,7 @@ internal class StreamingConformanceTest : AbstractA2aConformanceTest() {
 
     @Test
     suspend fun `SubscribeToTask delivers every event in order`() {
-        a2aServer.subscribeToTask() responds { responseFlow = flow { events.forEach { emit(it) } } }
+        a2aServer.subscribeToTask() reply { responseFlow = flow { events.forEach { emit(it) } } }
 
         client.subscribeToTask(taskId).toList() shouldBe events
     }

@@ -3,7 +3,6 @@ package dev.mokksy.kotlin.client.anthropic
 import com.anthropic.core.JsonValue
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.Metadata
-import dev.mokksy.kotlin.client.responds
 import io.kotest.matchers.shouldBe
 import kotlin.jvm.optionals.getOrNull
 import org.junit.jupiter.api.Test
@@ -15,7 +14,7 @@ internal class AnthropicSdkMessagesTest : AbstractAnthropicTest() {
         // [CLIENT-27]
         val messageIdValue = "msg_" + System.currentTimeMillis()
 
-        mokksy.anthropic().messages {
+        mokksy.anthropic.messages {
             temperature = temperatureValue
             model = modelName
             maxOutputTokens = maxTokensValue
@@ -24,7 +23,7 @@ internal class AnthropicSdkMessagesTest : AbstractAnthropicTest() {
             topK = 100500
             systemMessageContains("You are witch $seedValue")
             userMessageContains("say 'He-he!'")
-        } responds {
+        } reply {
             messageId = messageIdValue
             text = "He-he!"
             delay = 50.milliseconds
@@ -47,8 +46,7 @@ internal class AnthropicSdkMessagesTest : AbstractAnthropicTest() {
         println("params = $params")
 
         val result =
-            client
-                .messages()
+            client.messages()
                 .create(params)
 
         val message = result.validate()

@@ -1,6 +1,6 @@
 # Client contracts
 
-The shared requirements apply to Java and Kotlin. TypeScript and Python adopt them as their specs and tags state. The [reshaped client API](#client-api) is moving in one client at a time: TypeScript, Python and Java have it; Kotlin does not yet, and until then keep the older names that a requirement gives beside the new ones (such as `stub(method, path)`, `matchEquals` and `chunk`). [Java client](java-client.md) · [Kotlin client](kotlin-client.md) · [Python client](python-client.md) · [Server contract](mokksy.md)
+The shared requirements apply to Java and Kotlin. TypeScript and Python adopt them as their specs and tags state. All four have the [client API](#client-api). [Java client](java-client.md) · [Kotlin client](kotlin-client.md) · [Python client](python-client.md) · [Server contract](mokksy.md)
 
 ## Start and connect
 
@@ -16,11 +16,11 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 
 ## HTTP stubs
 
-- **CLIENT-26** MUST — Offer HTTP stubs for GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS: by the methods of CLIENT-95 in TypeScript, Python and Java, `stub(method, path)` in Kotlin. Support a 200 text reply, a status-only reply, and a body reply with a content type and optional headers (SRV-72, SRV-73). Body replies require a status that permits content.
-- **CLIENT-21** MUST — Expose `header`, `bodyContains` and `once` on HTTP, stream and provider builders. TypeScript, Python and Java take body conditions with `body` (CLIENT-97) and delays as reply options (CLIENT-101); Kotlin has `delay` on the builder, and `matchEquals` takes a JSON literal, `matchContains` searches selected scalar leaves and `matchNear` compares numbers.
-- **CLIENT-93** MUST — Stub builders are immutable: every method that returns a builder returns a copy of the same class with the change and leaves the receiver unchanged, and no `reply*` method changes its builder. A Kotlin request-spec block returns the builder holding everything set in it.
+- **CLIENT-26** MUST — Offer HTTP stubs for GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS: by the methods of CLIENT-95. Support a 200 text reply, a status-only reply, and a body reply with a content type and optional headers (SRV-72, SRV-73). Body replies require a status that permits content.
+- **CLIENT-21** MUST — Expose `header`, `bodyContains` and `once` on HTTP, stream and provider builders. Take body conditions with `body` (CLIENT-97) and delays as reply options (CLIENT-101). Kotlin sets all matchers inside a block (KT-84).
+- **CLIENT-93** MUST — Stub builders are immutable: every method that returns a builder returns a copy of the same class with the change and leaves the receiver unchanged, and no `reply*` method changes its builder. Invoking a Kotlin builder with a block returns a copy holding everything set in it as well.
 - **CLIENT-22** MUST — `register(json)` submits raw stub JSON for server validation, including deliberately malformed payloads. Return a `RegisteredStub` on success, as `agentCard` does, or throw `IllegalStateException` with the server's response on rejection.
-- **CLIENT-23** MUST — In Kotlin `replyError` replies with the given status, body and content type. In TypeScript, Python and Java `replyError` takes a status and the error (CLIENT-104, CLIENT-119); a given body and content type go through `reply` or `replyText` of an HTTP stub.
+- **CLIENT-23** MUST — `replyError` takes a status and the error (CLIENT-104, CLIENT-119); a given body and content type go through `reply` or `replyText` of an HTTP stub.
 
 ## Registration and verification
 
@@ -36,7 +36,7 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 - **CLIENT-81** MUST — `verifyEvents(query, times)` checks the exact count and `verifyNoEvents(query, during)` that none appears within `during`; both throw `AssertionError` when events that could match were dropped (SRV-150). `verifyOrder(queries...)` throws `AssertionError` unless each query has an event after the one matched by the previous query; other events may come between.
 - **CLIENT-82** MUST — `RegisteredStub.awaitRequests(times, timeout)` returns once the stub has served at least `times` requests, or throws `AssertionError` as CLIENT-34 does.
 - **CLIENT-42** MUST — `reset()` removes stubs and requests, and throws `IllegalStateException` when the server refuses.
-- **CLIENT-66** MUST — Omit from the stub payload every field equal to its OpenAPI default (SRV-144), and send the minimal payloads of `rust/crates/mokksy-client/fixtures/` for the same calls. A client that does not have the API of a fixture yet lists it as pending; TypeScript, Python and Java skip `openai-chat-error-429`, whose `raw` error body they no longer send (CLIENT-119).
+- **CLIENT-66** MUST — Omit from the stub payload every field equal to its OpenAPI default (SRV-144), and send the minimal payloads of `rust/crates/mokksy-client/fixtures/` for the same calls. A client that does not have the API of a fixture yet lists it as pending.
 
 ## Scopes
 
@@ -45,14 +45,14 @@ The shared requirements apply to Java and Kotlin. TypeScript and Python adopt th
 
 ## Scripted and live streams
 
-- **CLIENT-60** MUST — `replyScript` sends the messages, errors and aborts of a `StreamScript` with their delays; the step that sends a message is `send` in TypeScript, Python and Java (CLIENT-112) and `chunk` in Kotlin. TypeScript delays are milliseconds.
+- **CLIENT-60** MUST — `replyScript` sends the messages, errors and aborts of a `StreamScript` with their delays; the step that sends a message is `send` (CLIENT-112). TypeScript delays are milliseconds.
 - **CLIENT-61** MUST — `awaitLiveStream(path, timeout)` returns a handle once a stream is open on `path`.
 - **CLIENT-62** MUST — `awaitLiveStream(path, timeout)` throws `IllegalStateException` (TypeScript `Error`) when the deadline expires. The timeout covers the entire wait, including a stalled server response. TypeScript timeouts are milliseconds.
-- **CLIENT-63** MUST — `LiveStream` has the methods `send` (TypeScript, Python and Java; `chunk` in Kotlin), `error`, `close` and `abort`, and throws `IllegalStateException` (TypeScript `Error`) when the server rejects the command.
+- **CLIENT-63** MUST — `LiveStream` has the methods `send`, `error`, `close` and `abort`, and throws `IllegalStateException` (TypeScript `Error`) when the server rejects the command.
 
 ## WebSockets
 
-- **CLIENT-84** MUST — `webSocket(path)` offers the HTTP matchers and `replyHeader(name, value)` for the handshake response (the `101`, such as its subprotocol, or the `replyError` refusal). Message stubs offer the HTTP matchers and `once`. TypeScript, Python and Java stub both as CLIENT-114 says, a script carries `chunkDelayMs` (Python `chunk_delay`, Java `new StreamScript(chunkDelay)`), and a message stub has no `replyError`. Kotlin has `onOpen(script)`, `delayBetweenChunks` (also on message stubs) and `replyWebSocket()`, and `webSocketMessage(path)` with `replyMessages(script)`, which throws for `replyError`, as that would register an HTTP stub. A script sends binary frames (`sendBytes` in TypeScript and Java, `send_bytes` in Python, `chunkBytes` in Kotlin) and closes with an optional code and reason (`close`). `error` steps are rejected at registration like any other stub the server refuses.
+- **CLIENT-84** MUST — `webSocket(path)` offers the HTTP matchers and `replyHeader(name, value)` for the handshake response (the `101`, such as its subprotocol, or the `replyError` refusal). Message stubs offer the HTTP matchers and `once`. Stub both as CLIENT-114 says, a script carries `chunkDelayMs` (Python `chunk_delay`, Java `new StreamScript(chunkDelay)`, Kotlin `StreamScript(chunkDelay)`), and a message stub has no `replyError`. A script sends binary frames (`sendBytes`, Python `send_bytes`) and closes with an optional code and reason (`close`). `error` steps are rejected at registration like any other stub the server refuses.
 - **CLIENT-85** MUST — `awaitWebSocket(path, timeout)` returns a connection once a WebSocket is open on `path`, failing as CLIENT-62 does. A client returns each connection once, the oldest open one first; a client of the whole server also gets those of every scope. It offers `send`, `sendBytes`, `close`, `abort`, which throw as CLIENT-63 does, and `awaitMessage(timeout)` and `awaitMessageEvent(timeout)` (Python `await_message` and `await_message_event`). Both share one cursor and return the next received message, skipping messages the journal dropped, or throw `AssertionError` once the timeout passes. The former returns a `RecordedRequest` with the message body and handshake metadata, and the latter returns a `MessageEvent`. Both expose the exact bytes in `bodyBytes()`.
 - **CLIENT-86** MUST — Events and recorded requests expose the journal's `binary` (SRV-160) as `binary`: whether the frame of a `received` or `sent` message was binary, and no value (`null`, Python `None`) on other entries.
 

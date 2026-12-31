@@ -1,6 +1,5 @@
 package dev.mokksy.docs.mokksy.ktorintegration
 
-import dev.mokksy.kotlin.client.HttpStub
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -19,8 +18,8 @@ class RiskAppTest {
         runBlocking {
 // snips-start: ktor_test
 sharedMokksy.withScope { mokksy ->
-    mokksy.stub(HttpStub.Method.GET, "/risk/42")
-        .reply("""{"decision":"approve"}""", contentType = "application/json")
+    mokksy.get("/risk/42")
+        .reply { body = """{"decision":"approve"}""" }
 
     testApplication {
         application { riskModule(riskApiUrl = mokksy.baseUrl()) }
@@ -42,7 +41,7 @@ sharedMokksy.withScope { mokksy ->
         runBlocking {
 // snips-start: ktor_failure
 sharedMokksy.withScope { mokksy ->
-    mokksy.stub(HttpStub.Method.GET, "/risk/42").reply(status = 503)
+    mokksy.get("/risk/42").replyStatus(503)
 
     testApplication {
         application { riskModule(riskApiUrl = mokksy.baseUrl()) }
@@ -59,7 +58,7 @@ sharedMokksy.withScope { mokksy ->
         // [CLIENT-40]
         runBlocking {
             sharedMokksy.withScope { mokksy ->
-                mokksy.stub(HttpStub.Method.GET, "/risk/42").reply("ok")
+                mokksy.get("/risk/42").replyText("ok")
                 HttpClient().use { shared ->
                     testApplication {
                         application { riskModule(mokksy.baseUrl(), shared) }

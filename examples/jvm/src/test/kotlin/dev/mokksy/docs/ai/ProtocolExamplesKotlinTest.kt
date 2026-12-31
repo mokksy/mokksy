@@ -35,7 +35,7 @@ class ProtocolExamplesKotlinTest {
 val a2a = A2aMock(mokksy)
 // a2a.baseUrl() is the agent's URL
 
-a2a.sendMessage() responds {
+a2a.sendMessage() reply {
     message(Message("m-2", Role.AGENT, listOf(Part.text("Hello from the agent"))))
 }
 
@@ -50,7 +50,7 @@ a2a.verifyNoUnexpectedRequests()
 // snips-end: kotlin_a2a_message
 
 // snips-start: kotlin_a2a_card
-a2a.agentCard() responds {
+a2a.agentCard() reply {
     card {
         name = "Test agent"
         url = a2a.baseUrl()
@@ -59,18 +59,18 @@ a2a.agentCard() responds {
 // snips-end: kotlin_a2a_card
 
 // snips-start: kotlin_a2a_errors
-a2a.getTask() responds {
+a2a.getTask() reply {
     error = JsonRpcError(ErrorCodes.TASK_NOT_FOUND, "Task not found")
 }
 // snips-end: kotlin_a2a_errors
 
 // snips-start: kotlin_a2a_stream
-a2a.sendMessageStreaming() responds {
+a2a.sendMessageStreaming() reply {
     responseFlow = flowOf(
         StreamResponse.of(TaskStatusUpdateEvent("task-1", "ctx-1", TaskStatus(TaskState.TASK_STATE_WORKING))),
         StreamResponse.of(TaskStatusUpdateEvent("task-1", "ctx-1", TaskStatus(TaskState.TASK_STATE_COMPLETED))),
     )
-    delayBetweenChunks = 50.milliseconds
+    chunkDelay = 50.milliseconds
 }
 // snips-end: kotlin_a2a_stream
         }
@@ -81,9 +81,9 @@ a2a.sendMessageStreaming() responds {
         // [CLIENT-20]
         runBlocking {
 // snips-start: kotlin_mcp_stubs
-mokksy.mcp().method("tools/call").toolName("weather").replyToolText("Sunny")
-mokksy.mcp().method("tools/list").replyResult("""{"tools":[]}""")
-mokksy.mcp().method("resources/read").resourceUri("file:///x").replyRpcError(-32002, "Resource not found")
+mokksy.mcp { method = "tools/call"; toolName = "weather" }.replyToolText("Sunny")
+mokksy.mcp { method = "tools/list" }.replyResult(mapOf("tools" to emptyList<Any>()))
+mokksy.mcp { method = "resources/read"; resourceUri = "file:///x" }.replyRpcError(-32002, "Resource not found")
 // snips-end: kotlin_mcp_stubs
         }
     }

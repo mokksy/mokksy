@@ -1,70 +1,116 @@
 package dev.mokksy.kotlin.client.mcp
 
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.Definition
+import dev.mokksy.kotlin.client.Matched
+import dev.mokksy.kotlin.client.MokksyClient
+import dev.mokksy.kotlin.client.PlainStub
 import dev.mokksy.kotlin.client.RegisteredStub
-import dev.mokksy.kotlin.client.Stub
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.buildJsonObject
+import dev.mokksy.kotlin.client.ReplyOptions
+import dev.mokksy.kotlin.client.RequestSpec
+import dev.mokksy.kotlin.client.jsonOf
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
+
+/** A JSON-RPC request of MCP. */
+public class McpSpec internal constructor(
+    definition: Definition,
+) : RequestSpec(definition) {
+    /** JSON-RPC method, e.g. `tools/list`, `tools/call`, `resources/read`, `server/discover`. */
+    public var method: String? by Matched("/method")
+
+    /** A request names a tool or a prompt, not both. */
+    public var toolName: String?
+        get() = definition.values["toolName"] as String?
+        set(value): Unit = name("toolName", "promptName", value)
+
+    public var promptName: String?
+        get() = definition.values["promptName"] as String?
+        set(value): Unit = name("promptName", "toolName", value)
+
+    public var resourceUri: String? by Matched("/params/uri")
+
+    private fun name(
+        property: String,
+        other: String,
+        value: String?,
+    ) {
+        if (other in definition.values) {
+            require(value == null) { "Set $property or $other, not both" }
+        } else {
+            property(property, "/params/name", value)
+        }
+    }
+}
 
 /**
  * MCP stubs: stateless JSON-RPC replies that echo the request `id`. Match a method and its params,
  * then supply the `result`; the server is not tied to a protocol revision.
  *
  * ```kotlin
- * mokksy.mcp().method("tools/call").toolName("weather").replyToolText("Sunny")
+ * mokksy.mcp {
+ *     method = "tools/call"
+ *     toolName = "weather"
+ * }.replyToolText("Sunny")
  * ```
  */
 public class McpStub internal constructor(
-    server: MokksyServer,
+    client: MokksyClient,
     path: String,
-) : Stub<McpStub>(server, path) {
-    override fun newInstance(): Stub<McpStub> = McpStub(server, path)
+) : PlainStub<McpStub, McpSpec>(client, path, "POST") {
+    override fun newInstance(): McpStub = McpStub(client, path)
 
-    /** JSON-RPC method, e.g. `tools/list`, `tools/call`, `resources/read`, `server/discover`. */
-    public fun method(value: String): McpStub = matchValue("/method", value)
+    override fun spec(definition: Definition): McpSpec = McpSpec(definition)
 
-    public fun toolName(value: String): McpStub = matchValue("/params/name", value)
+    /**
+     * Replies with this JSON-RPC `result`.
+     *
+     * [result] is any JSON value: a map, list, array, primitive, `null` or `JsonElement`; a `String` is a JSON string.
+     */
+    public suspend infix fun replyResult(result: Any?): RegisteredStub = replyResult(result) {}
 
-    public fun promptName(value: String): McpStub = matchValue("/params/name", value)
+    public suspend fun replyResult(
+        result: Any?,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub = result("mcp.result", result, block)
 
-    public fun resourceUri(value: String): McpStub = matchValue("/params/uri", value)
+    /** As [replyResult], delivered as a single SSE `message` event (Streamable HTTP). */
+    public suspend infix fun replyResultAsSse(result: Any?): RegisteredStub = replyResultAsSse(result) {}
 
-    /** Replies with the given JSON as the JSON-RPC `result`. */
-    public suspend fun replyResult(resultJson: String): RegisteredStub {
-        return send("mcp.result") { put("result", Json.parseToJsonElement(resultJson)) }
-    }
-
-    /** Same as [replyResult] but delivered as a single SSE `message` event (Streamable HTTP). */
-    public suspend fun replyResultAsSse(resultJson: String): RegisteredStub {
-        return send("mcp.result.sse") { put("result", Json.parseToJsonElement(resultJson)) }
-    }
+    public suspend fun replyResultAsSse(
+        result: Any?,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub = result("mcp.result.sse", result, block)
 
     /** Replies to `tools/call` with one text content block. */
-    public suspend fun replyToolText(text: String): RegisteredStub {
-        return replyResult(
-            buildJsonObject {
-                putJsonArray("content") {
-                    addJsonObject {
-                        put("type", "text")
-                        put("text", text)
-                    }
-                }
-                put("isError", false)
-            }.toString(),
-        )
-    }
+    public suspend infix fun replyToolText(text: String): RegisteredStub = replyToolText(text) {}
+
+    public suspend fun replyToolText(
+        text: String,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub =
+        replyResult(mapOf("content" to listOf(mapOf("type" to "text", "text" to text)), "isError" to false), block)
 
     /** Replies with a JSON-RPC error. */
     public suspend fun replyRpcError(
         code: Int,
         message: String,
-    ): RegisteredStub {
-        return send("mcp.error") {
+    ): RegisteredStub = replyRpcError(code, message) {}
+
+    public suspend fun replyRpcError(
+        code: Int,
+        message: String,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub =
+        answer("mcp.error", ReplyOptions().apply(block)) {
             put("code", code)
             put("message", message)
         }
+
+    private suspend fun result(
+        kind: String,
+        result: Any?,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub {
+        val json = jsonOf(result)
+        return answer(kind, ReplyOptions().apply(block)) { put("result", json) }
     }
 }

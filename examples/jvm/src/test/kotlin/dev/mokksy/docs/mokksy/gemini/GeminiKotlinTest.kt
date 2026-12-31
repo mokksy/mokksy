@@ -35,9 +35,10 @@ class GeminiKotlinTest {
         // [GEMINI-8, GEMINI-10]
         runBlocking {
 // snips-start: kotlin_gemini_parts
-val model = mokksy.gemini().model("gemini-2.0-flash")
-model.part("""{"inlineData":{"mimeType":"image/png","data":"AA=="}}""").replyParts()
-model.replyTokenCount(totalTokens = 1234)
+mokksy.gemini.generateContent { model = "gemini-2.0-flash" } reply {
+    part(mapOf("inlineData" to mapOf("mimeType" to "image/png", "data" to "AA==")))
+}
+mokksy.gemini.countTokens { model = "gemini-2.0-flash" }.reply(1234)
 
 post("/v1/models/gemini-2.0-flash:generateContent", "{}") shouldContain "image/png"
 post("/v1/models/gemini-2.0-flash:countTokens", "{}") shouldContain "1234"
@@ -50,10 +51,10 @@ post("/v1/models/gemini-2.0-flash:countTokens", "{}") shouldContain "1234"
         // [GEMINI-9, GEMINI-11]
         runBlocking {
 // snips-start: kotlin_gemini_embeddings
-mokksy.gemini()
-    .embed("gemini-embedding-001")
-    .inputContains("Tallinn")
-    .replyEmbeddings(floatArrayOf(0.25f, 0.5f))
+mokksy.gemini.embedContent {
+    model = "gemini-embedding-001"
+    inputContains("Tallinn")
+}.replyEmbeddings(floatArrayOf(0.25f, 0.5f))
 
 val response = post(
     "/v1/models/gemini-embedding-001:batchEmbedContents",

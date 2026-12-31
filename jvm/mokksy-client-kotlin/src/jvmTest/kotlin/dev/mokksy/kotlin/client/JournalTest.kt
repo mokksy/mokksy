@@ -67,7 +67,7 @@ internal class JournalTest {
     @Test
     suspend fun `a journal entry has typed fields`() {
         // [CLIENT-35, CLIENT-31]
-        val stub = server.stub(HttpStub.Method.POST, path).reply("ok")
+        val stub = server.post(path).replyText("ok")
         post("$path?a=1&b=2")
 
         val requests = stub.requests()
@@ -89,7 +89,7 @@ internal class JournalTest {
     @Test
     suspend fun `body reads JSON pointers as JSON elements`() {
         // [CLIENT-35]
-        val stub = server.stub(HttpStub.Method.POST, path).reply("ok")
+        val stub = server.post(path).replyText("ok")
         post(path)
 
         val request = stub.requests().single()
@@ -110,7 +110,7 @@ internal class JournalTest {
     @Test
     suspend fun `body gives null for a missing value`() {
         // [CLIENT-35]
-        val stub = server.stub(HttpStub.Method.POST, path).reply("ok")
+        val stub = server.post(path).replyText("ok")
         post(path)
 
         val request = stub.requests().single()
@@ -129,7 +129,7 @@ internal class JournalTest {
     @Test
     suspend fun `a request without a body has a JSON null body`() {
         // [CLIENT-35]
-        val stub = server.stub(HttpStub.Method.GET, path).reply("ok")
+        val stub = server.get(path).replyText("ok")
         get(path)
 
         val request = stub.requests().single()
@@ -141,7 +141,7 @@ internal class JournalTest {
     @Test
     suspend fun `an unmatched request names its closest stub`() {
         // [CLIENT-35]
-        val stub = server.stub(HttpStub.Method.POST, path).header("x-need", "yes").reply("ok")
+        val stub = server.post(path) { header("x-need", "yes") }.replyText("ok")
         post(path) shouldBe 404
 
         val unmatched = server.unmatchedRequests()
@@ -180,7 +180,7 @@ internal class JournalTest {
     @Test
     suspend fun `verify passes on the exact count`() {
         // [CLIENT-34]
-        val stub = server.stub(HttpStub.Method.GET, path).reply("ok")
+        val stub = server.get(path).replyText("ok")
         stub.verify(0)
         get(path)
         get(path)
@@ -191,7 +191,7 @@ internal class JournalTest {
     @Test
     suspend fun `verify counts a consumed once stub`() {
         // [CLIENT-34]
-        val stub = server.stub(HttpStub.Method.GET, path).once().reply("ok")
+        val stub = server.get(path).once().replyText("ok")
         get(path) shouldBe 200
         get(path) shouldBe 404
 
@@ -201,7 +201,7 @@ internal class JournalTest {
     @Test
     suspend fun `verify lists the near misses on a mismatch`() {
         // [CLIENT-34]
-        val stub = server.stub(HttpStub.Method.POST, path).header("x-need", "yes").reply("ok")
+        val stub = server.post(path) { header("x-need", "yes") }.replyText("ok")
         post("$path?q=1")
 
         val failure = shouldThrow<AssertionError> { stub.verify(1) }
@@ -213,7 +213,7 @@ internal class JournalTest {
     @Test
     suspend fun `verify reports when no request came close`() {
         // [CLIENT-34]
-        val stub = server.stub(HttpStub.Method.GET, path).reply("ok")
+        val stub = server.get(path).replyText("ok")
         get(path)
 
         val failure = shouldThrow<AssertionError> { stub.verify(2) }
@@ -225,7 +225,7 @@ internal class JournalTest {
     @Test
     suspend fun `verify rejects a negative count`() {
         // [CLIENT-34]
-        val stub = server.stub(HttpStub.Method.GET, path).reply("ok")
+        val stub = server.get(path).replyText("ok")
 
         shouldThrow<IllegalArgumentException> { stub.verify(-1) }
     }
@@ -274,7 +274,7 @@ internal class JournalTest {
         }
         refusing.start()
         try {
-            MokksyServer.connect("http://127.0.0.1:${refusing.address.port}").use { client ->
+            Mokksy.connect("http://127.0.0.1:${refusing.address.port}").use { client ->
                 shouldThrow<IllegalStateException> { client.requests() }.message shouldContain "500"
                 shouldThrow<IllegalStateException> { client.unmatchedRequests() }.message shouldContain "500"
                 shouldThrow<IllegalStateException> { RegisteredStub(client, "gone").requests() }

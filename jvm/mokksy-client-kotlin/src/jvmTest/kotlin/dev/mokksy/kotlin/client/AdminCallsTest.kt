@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 
 internal class AdminCallsTest {
     /** Looks healthy and holds one live stream, but refuses every other admin call. */
-    private suspend fun withRefusingServer(block: suspend (MokksyServer) -> Unit) {
+    private suspend fun withRefusingServer(block: suspend (MokksyClient) -> Unit) {
         val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         http.createContext("/") { exchange ->
             val path = exchange.requestURI.path
@@ -34,7 +34,7 @@ internal class AdminCallsTest {
         }
         http.start()
         try {
-            MokksyServer.connect("http://127.0.0.1:${http.address.port}").use { block(it) }
+            Mokksy.connect("http://127.0.0.1:${http.address.port}").use { block(it) }
         } finally {
             http.stop(0)
         }
@@ -44,7 +44,7 @@ internal class AdminCallsTest {
     suspend fun `reset removes stubs and requests`() {
         // [CLIENT-42, CLIENT-35]
         // own server: reset covers every client of it
-        MokksyServer.start().use { server ->
+        Mokksy.start().use { server ->
             server.register("""{"path":"/ping","reply":{"kind":"raw","body":"hi"}}""")
             HttpClient().use { http ->
                 http.post("${server.baseUrl()}/ping").bodyAsText() shouldBe "hi"
@@ -76,7 +76,7 @@ internal class AdminCallsTest {
             coroutineScope {
                 val body = async { http.post(scope.baseUrl() + path).bodyAsText() }
 
-                scope.awaitLiveStream(path, 5.seconds).chunk("a").error("boom").close()
+                scope.awaitLiveStream(path, 5.seconds).send("a").error("boom").close()
 
                 withTimeout(5.seconds) { body.await() } shouldBe "data: a\n\nevent: error\ndata: boom\n\n"
             }
@@ -102,7 +102,7 @@ internal class AdminCallsTest {
     @Test
     suspend fun `close releases the HTTP client`() {
         // [KT-13]
-        val client = MokksyServer.connect(mokksy.baseUrl())
+        val client = Mokksy.connect(mokksy.baseUrl())
 
         client.close()
 
@@ -125,7 +125,7 @@ internal class AdminCallsTest {
         withRefusingServer { server ->
             val live = server.awaitLiveStream("/events", 5.seconds)
 
-            shouldThrow<IllegalStateException> { live.chunk("x") }
+            shouldThrow<IllegalStateException> { live.send("x") }
             shouldThrow<IllegalStateException> { live.error("x") }
             shouldThrow<IllegalStateException> { live.close() }
             shouldThrow<IllegalStateException> { live.abort() }
@@ -147,7 +147,7 @@ internal class AdminCallsTest {
         }
         http.start()
         try {
-            MokksyServer.connect("http://127.0.0.1:${http.address.port}").use { client ->
+            Mokksy.connect("http://127.0.0.1:${http.address.port}").use { client ->
                 shouldThrow<AssertionError> { client.verifyNoUnexpectedRequests() }
                     .message shouldContain "3 unmatched requests were dropped"
                 shouldThrow<AssertionError> { A2aMock(client).verifyNoUnexpectedRequests() }

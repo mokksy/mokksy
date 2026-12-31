@@ -1,7 +1,6 @@
 package dev.mokksy.docs.mokksy.verification
 
 import dev.mokksy.docs.mokksy.sharedMokksy
-import dev.mokksy.kotlin.client.HttpStub
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -30,7 +29,7 @@ suspend fun afterEach() {
     fun `verifies matched requests after test`() {
         // [CLIENT-40, CLIENT-41]
         runBlocking {
-            mokksy.stub(HttpStub.Method.GET, "/ping").reply("pong")
+            mokksy.get("/ping").replyText("pong")
             HttpClient().use { client ->
                 client.get("${mokksy.baseUrl()}/ping").bodyAsText() shouldBe "pong"
             }
@@ -41,7 +40,7 @@ suspend fun afterEach() {
     fun `resets scope even when verification fails`() {
         // [CLIENT-41, SRV-94]
         runBlocking {
-            mokksy.stub(HttpStub.Method.GET, "/unused").reply("unused")
+            mokksy.get("/unused").replyText("unused")
             shouldThrow<AssertionError> { afterEach() }
             mokksy.verifyNoUnmatchedStubs()
         }

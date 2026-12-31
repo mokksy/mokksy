@@ -50,9 +50,6 @@ for (const [name, build] of Object.entries(builders)) {
   });
 }
 
-// the `raw` error of the clients not yet reshaped; this one sends `openai.error`, see openai-chat-once-error
-const skipped = ["openai-chat-error-429"];
-
 const chatBuilders: Record<string, (m: Mokksy) => ChatApi> = {
   "openai.chat": (m) => m.openai.chat().temperature(0.5).topP(0.9),
   "openai.responses": (m) => m.openai.responses().temperature(0.5).topP(0.9),
@@ -143,10 +140,10 @@ test("Gemini routes follow the model, the API version and Vertex AI", async () =
   ]);
 });
 
-test("every fixture has a builder or an explicit skip", () => {
+test("every fixture has a builder", () => {
   // [CLIENT-66]
   const names = readdirSync(fixtures).filter((f) => f.endsWith(".json")).map((f) => f.replace(".json", ""));
-  assert.deepEqual(names.sort(), [...Object.keys(builders), ...skipped].sort());
+  assert.deepEqual(names.sort(), Object.keys(builders).sort());
 });
 
 test("values that types cannot check fail before any request", async () => {

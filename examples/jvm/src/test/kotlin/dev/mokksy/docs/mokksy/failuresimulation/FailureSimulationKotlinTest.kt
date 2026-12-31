@@ -1,7 +1,5 @@
 package dev.mokksy.docs.mokksy.failuresimulation
 
-import dev.mokksy.kotlin.client.HttpStub
-import dev.mokksy.kotlin.client.respondsError
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -34,9 +32,7 @@ class FailureSimulationKotlinTest {
         // [CLIENT-21, SRV-70]
         runBlocking {
 // snips-start: failure_simulation_delay
-mokksy.stub(HttpStub.Method.GET, "/slow")
-    .delay(2.seconds)
-    .reply("eventually-ok")
+mokksy.get("/slow").replyText("eventually-ok") { delay = 2.seconds }
 
 shouldThrow<TimeoutCancellationException> {
     withTimeout(200.milliseconds) { client.get("${mokksy.baseUrl()}/slow") }
@@ -76,12 +72,11 @@ shouldThrow<TimeoutCancellationException> {
         // [SRV-72, SRV-73]
         runBlocking {
 // snips-start: failure_simulation_rate_limit
-mokksy.stub(HttpStub.Method.POST, "/payments").reply(
-    """{"error":"rate_limited"}""",
-    status = HttpStub.BodyStatus(429),
-    contentType = "application/json",
-    headers = mapOf("Retry-After" to "30"),
-)
+mokksy.post("/payments") reply {
+    body = """{"error":"rate_limited"}"""
+    status = 429
+    header("Retry-After", "30")
+}
 
 val response = client.post("${mokksy.baseUrl()}/payments")
 
@@ -120,8 +115,7 @@ shouldThrow<IOException> { client.get("${mokksy.baseUrl()}/partial-stream").body
         // [SRV-145, CLIENT-23]
         runBlocking {
 // snips-start: kotlin_failure_simulation_wrong_data
-mokksy.openai().chat().model("gpt-6-luna") respondsError {
-    status = 200
+mokksy.post("/v1/chat/completions") reply {
     body = """
     {"id": "c", "object": "chat.completion", "created": 0, "model": "gpt-6-luna",
      "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": null,

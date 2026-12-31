@@ -23,11 +23,11 @@ Read [AGENTS.md](../../../AGENTS.md) first. Write the requirement with the
 | Concept | Name | Not |
 |---|---|---|
 | Output token limit | `maxOutputTokens` | `maxTokens`, `numPredict` |
-| Tool or function call in the reply | `toolCall`, then `replyToolCalls` | `functionCall`, `toolCalls(json)` |
+| Tool or function call in the reply | `toolCall` on the reply | `functionCall`, `toolCalls(json)` |
 | Reply text in the Kotlin DSL | `text` | `assistantContent`, `content` |
 
-Only casing and idiom differ per language: Python `max_output_tokens`, keyword arguments and seconds; Java overloads where
-Kotlin has default arguments.
+Only casing and idiom differ per language: Python `max_output_tokens`, keyword arguments and seconds; Java and Kotlin use
+overloads.
 
 ## Place
 
@@ -46,9 +46,8 @@ Check the installed official SDK and the provider docs, not memory: providers dr
 Mokksy is a simulator: a test must be able to send any data, wrong data included, to see how the system under test
 handles it (SRV-145).
 
-- Provider replies (`replyText`, `replyStream`, `replyToolCalls`) keep the provider's wire format. Do not add an option
-  whose only purpose is to break it. Wrong data goes through `replyError(status, body)` (Java and Kotlin also take the
-  content type), which takes any status from 200, and through `register(json)` with the `raw`, `sse` or `stream` kinds,
+- Provider replies (`reply`, `replyText`, `replyStream`) keep the provider's wire format. Do not add an option
+  whose only purpose is to break it. Wrong data goes through a plain HTTP stub, which takes any final status, and through `register(json)` with the `raw`, `sse` or `stream` kinds,
   which can also drop the connection.
 - Values of the right type still reach the wire as given. Don't restrict them to the values the provider documents: any
   finish reason, model, tool name or argument object must be accepted by the client and the server.

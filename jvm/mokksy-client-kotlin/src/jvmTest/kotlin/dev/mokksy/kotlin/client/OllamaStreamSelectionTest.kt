@@ -12,29 +12,29 @@ import java.util.UUID
 
 internal class OllamaStreamSelectionTest : ScopedMokksyTest() {
     private suspend fun chat(
-        model: String,
+        modelId: String,
         stream: String,
     ) = HttpClient().use { http ->
         http
             .post(mokksy.baseUrl() + "/api/chat") {
                 header("content-type", "application/json")
-                setBody("""{"model":"$model",$stream"messages":[{"role":"user","content":"x"}]}""")
+                setBody("""{"model":"$modelId",$stream"messages":[{"role":"user","content":"x"}]}""")
             }.bodyAsText()
     }
 
     @Test
     suspend fun `replyText, replyStream and replyError select by stream flag`() {
         // [CLIENT-36]
-        val model = "llama-${UUID.randomUUID()}"
-        mokksy.ollama().chat().model(model).replyText("buffered")
-        mokksy.ollama().chat().model(model).replyStream(listOf("a", "b"))
+        val modelId = "llama-${UUID.randomUUID()}"
+        mokksy.ollama.chat { model = modelId }.replyText("buffered")
+        mokksy.ollama.chat { model = modelId }.replyStream(listOf("a", "b"))
 
-        chat(model, """"stream":false,""") shouldContain "buffered"
-        chat(model, """"stream":true,""").trim().lines().size shouldBe 4
-        chat(model, "").trim().lines().size shouldBe 4
+        chat(modelId, """"stream":false,""") shouldContain "buffered"
+        chat(modelId, """"stream":true,""").trim().lines().size shouldBe 4
+        chat(modelId, "").trim().lines().size shouldBe 4
 
-        mokksy.ollama().chat().model(model).replyError(500, """{"error":"boom"}""", "application/json")
-        chat(model, """"stream":false,""") shouldContain "boom"
-        chat(model, """"stream":true,""") shouldContain "boom"
+        mokksy.ollama.chat { model = modelId }.replyError(500) { message = "boom" }
+        chat(modelId, """"stream":false,""") shouldContain "boom"
+        chat(modelId, """"stream":true,""") shouldContain "boom"
     }
 }

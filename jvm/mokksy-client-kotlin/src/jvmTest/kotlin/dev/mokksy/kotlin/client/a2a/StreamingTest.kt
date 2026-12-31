@@ -48,9 +48,9 @@ internal class StreamingTest : AbstractTest() {
     @Test
     suspend fun `Should stream task events for SendStreamingMessage`() {
         // [KT-40]
-        a2aServer.sendMessageStreaming() responds {
+        a2aServer.sendMessageStreaming() reply {
             responseFlow = events
-            delayBetweenChunks = 5.milliseconds
+            chunkDelay = 5.milliseconds
         }
 
         val received =
@@ -69,7 +69,7 @@ internal class StreamingTest : AbstractTest() {
     @Test
     suspend fun `Should stream through a custom HttpClient without a default URL`() {
         // [KT-40, CLIENT-20]
-        a2aServer.subscribeToTask() responds { responseFlow = events }
+        a2aServer.subscribeToTask() reply { responseFlow = events }
         val httpClient =
             HttpClient {
                 install(SSE)
@@ -83,7 +83,7 @@ internal class StreamingTest : AbstractTest() {
     @Test
     suspend fun `Should stream task events for SubscribeToTask`() {
         // [KT-40]
-        a2aServer.subscribeToTask() responds { responseFlow = events }
+        a2aServer.subscribeToTask() reply { responseFlow = events }
 
         client.subscribeToTask(taskId).toList() shouldHaveSize 4
     }

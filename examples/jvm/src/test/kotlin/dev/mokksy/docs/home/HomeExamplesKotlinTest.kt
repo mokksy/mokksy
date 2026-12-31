@@ -2,11 +2,9 @@ package dev.mokksy.docs.home
 
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
-import dev.mokksy.kotlin.client.HttpStub
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.kotlin.client.StreamScript
 import dev.mokksy.kotlin.client.StreamStub
-import dev.mokksy.kotlin.client.responds
 import dev.mokksy.kotlin.client.shared
 import dev.mokksy.kotlin.client.start
 import io.kotest.matchers.shouldBe
@@ -24,15 +22,12 @@ class HomeExamplesKotlinTest {
         // [SRV-73]
         runBlocking {
 // snips-start: kotlin_home_simple_post
-MokksyServer.start().use { mokksy ->
-    mokksy.stub(HttpStub.Method.POST, "/items")
-        .bodyContains("widget")
-        .reply(
-            """{"id":"42"}""",
-            status = HttpStub.BodyStatus(201),
-            contentType = "application/json",
-            headers = mapOf("Location" to "/items/42"),
-        )
+Mokksy.start().use { mokksy ->
+    mokksy.post("/items") { bodyContains("widget") } reply {
+        body = """{"id":"42"}"""
+        status = 201
+        header("Location", "/items/42")
+    }
 
     val request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/items"))
         .header("Content-Type", "application/json")
@@ -50,13 +45,13 @@ MokksyServer.start().use { mokksy ->
         // [SRV-75, SRV-76]
         runBlocking {
 // snips-start: kotlin_home_streaming_response
-MokksyServer.start().use { mokksy ->
+Mokksy.start().use { mokksy ->
     mokksy.stream("/stream")
         .framing(StreamStub.Framing.RAW)
         .replyScript(
             StreamScript()
-                .chunk("Hello")
-                .chunk(" World", 50.milliseconds),
+                .send("Hello")
+                .send(" World") { delay = 50.milliseconds },
         )
 
     val request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/stream"))
@@ -73,11 +68,11 @@ MokksyServer.start().use { mokksy ->
         // [CLIENT-20]
         runBlocking {
 // snips-start: kotlin_home_multipart_file_upload
-MokksyServer.start().use { mokksy ->
-    mokksy.stub(HttpStub.Method.POST, "/upload")
-        .matchEquals("/description", "\"Mokksy upload\"")
-        .matchEquals("/avatar/filename", "\"photo.bin\"")
-        .reply("file-upload-ok")
+Mokksy.start().use { mokksy ->
+    mokksy.post("/upload") {
+        body("/description", "Mokksy upload")
+        body("/avatar/filename", "photo.bin")
+    } replyText "file-upload-ok"
 
     val boundary = "mokksy-upload"
     val form = listOf(
@@ -104,13 +99,12 @@ MokksyServer.start().use { mokksy ->
         // [SRV-72, SRV-73]
         runBlocking {
 // snips-start: kotlin_home_failure_simulation
-MokksyServer.start().use { mokksy ->
-    mokksy.stub(HttpStub.Method.POST, "/payments").reply(
-        """{"error":"rate_limited"}""",
-        status = HttpStub.BodyStatus(429),
-        contentType = "application/json",
-        headers = mapOf("Retry-After" to "30"),
-    )
+Mokksy.start().use { mokksy ->
+    mokksy.post("/payments") reply {
+        body = """{"error":"rate_limited"}"""
+        status = 429
+        header("Retry-After", "30")
+    }
 
     val request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/payments"))
         .POST(HttpRequest.BodyPublishers.noBody()).build()
@@ -127,11 +121,9 @@ MokksyServer.start().use { mokksy ->
         runBlocking {
 // snips-start: kotlin_home_openai_chat_completion
 // The suite shares the server. Closing this scope removes only this test’s stubs.
-MokksyServer.shared().scope().use { mokksy ->
+Mokksy.shared().scope().use { mokksy ->
     // Stub a chat completion
-    mokksy.openai().chat()
-        .model("gpt-6-luna")
-        .userMessageContains("say 'Hello!'") responds {
+    mokksy.openai.chat { model = "gpt-6-luna"; userMessageContains("say 'Hello!'") } reply {
         text = "Hello!"
     }
 

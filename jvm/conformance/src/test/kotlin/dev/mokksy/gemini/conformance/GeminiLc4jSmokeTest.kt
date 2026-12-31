@@ -5,7 +5,6 @@ import dev.langchain4j.data.segment.TextSegment
 import dev.langchain4j.model.chat.request.ChatRequest
 import dev.langchain4j.model.googleai.GoogleAiEmbeddingModel
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel
-import dev.mokksy.kotlin.client.gemini.responds
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -19,7 +18,7 @@ internal class GeminiLc4jSmokeTest {
 
     @Test
     suspend fun `should respond to chat`() {
-        mokksy.gemini().model(modelName, "v1beta") responds { text = "Hello" }
+        mokksy.gemini.generateContent("v1beta") { model = modelName } reply { text = "Hello" }
         val model = GoogleAiGeminiChatModel.builder().baseUrl(mokksy.baseUrl() + "/v1beta").apiKey("foo").build()
 
         val request = ChatRequest.builder().modelName(modelName).messages(userMessage("Say Hello")).build()
@@ -32,9 +31,7 @@ internal class GeminiLc4jSmokeTest {
         // [GEMINI-9, GEMINI-11]
         val embeddingModel = "gemini-embedding-001-${UUID.randomUUID()}"
         mokksy
-            .gemini()
-            .embed(embeddingModel, "v1beta")
-            .inputContains("first")
+            .gemini.embedContent("v1beta") { model = embeddingModel; inputContains("first") }
             .replyEmbeddings(floatArrayOf(0f, 0.5f), floatArrayOf(1f, 0.5f))
         val model =
             GoogleAiEmbeddingModel
@@ -53,7 +50,7 @@ internal class GeminiLc4jSmokeTest {
     suspend fun `should embed one text on embedContent`() {
         // [GEMINI-9, GEMINI-11]
         val embeddingModel = "gemini-embedding-001-${UUID.randomUUID()}"
-        mokksy.gemini().embed(embeddingModel, "v1beta").replyEmbeddings(floatArrayOf(0.5f, 1f))
+        mokksy.gemini.embedContent("v1beta") { model = embeddingModel }.replyEmbeddings(floatArrayOf(0.5f, 1f))
         val model =
             GoogleAiEmbeddingModel
                 .builder()

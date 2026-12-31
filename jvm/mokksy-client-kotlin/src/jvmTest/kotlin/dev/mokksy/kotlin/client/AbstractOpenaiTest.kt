@@ -7,7 +7,7 @@ import org.junit.jupiter.api.BeforeEach
 import kotlin.random.Random
 
 /** Shared server for JVM tests that use separate scopes. */
-internal val mokksy: MokksyServer by lazy { runBlocking { MokksyServer.shared() } }
+internal val mokksy: Mokksy by lazy { runBlocking { Mokksy.shared() } }
 
 internal abstract class AbstractOpenaiTest : ScopedMokksyTest() {
     protected val client: OpenAIClient =

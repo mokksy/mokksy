@@ -9,7 +9,6 @@ import com.openai.models.responses.ResponseInputText
 import io.kotest.matchers.string.shouldContainIgnoringCase
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import dev.mokksy.kotlin.client.openai.responds
 import org.junit.jupiter.api.TestInstance
 import java.util.UUID
 import kotlin.time.measureTimedValue
@@ -26,9 +25,9 @@ internal class ResponsesFileInputTest : AbstractOpenaiResponsesTest() {
             temperature = temperatureValue
             model = modelName
 
-            containsInputFileWithNamed(filename)
-            containsInputFileWithId(fileId)
-        } responds {
+            inputContains(filename)
+            inputContains(fileId)
+        } reply {
             text = "The file is an image."
         }
     }

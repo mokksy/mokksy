@@ -3,7 +3,6 @@ package dev.mokksy.kotlin.client.anthropic
 import com.anthropic.core.JsonValue
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.Metadata
-import dev.mokksy.kotlin.client.respondsStream
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.channels.Channel
@@ -17,16 +16,16 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
     suspend fun `Should respond to Streaming Messages Completion with chunk list`() {
         // [CLIENT-27]
         val tokens = listOf("All", " we", " need", " is", " Love")
-        mokksy.anthropic().messages {
+        mokksy.anthropic.messages {
             temperature = temperatureValue
             model = modelName
             userId = userIdValue
             systemMessageContains("You are a person from 60s $seedValue")
             userMessageContains("do all need")
-        } respondsStream {
+        } replyStream {
             chunks = tokens
             delay = 50.milliseconds
-            delayBetweenChunks = 10.milliseconds
+            chunkDelay = 10.milliseconds
             finishReason = "end_turn"
         }
 
@@ -54,12 +53,12 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
                 " change.",
                 " ✌️☮️🪷",
             )
-        mokksy.anthropic().messages {
+        mokksy.anthropic.messages {
             temperature = temperatureValue
             model = modelName
             userId = userIdValue
             systemMessageContains(seedValue)
-        } respondsStream {
+        } replyStream {
             responseFlow =
                 flow {
                     tokens.forEach {
@@ -68,7 +67,7 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
                     }
                 }.buffer(Channel.UNLIMITED)
             delay = 60.milliseconds
-            delayBetweenChunks = 10.milliseconds
+            chunkDelay = 10.milliseconds
             finishReason = "end_turn"
         }
 
@@ -89,8 +88,7 @@ internal class AnthropicSdkStreamingMessagesTest : AbstractAnthropicTest() {
                 .build()
 
         val buffer = mutableListOf<String>()
-        client
-            .messages()
+        client.messages()
             .createStreaming(params)
             .use { streamResponse ->
                 streamResponse

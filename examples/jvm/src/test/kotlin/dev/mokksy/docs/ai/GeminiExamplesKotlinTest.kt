@@ -6,8 +6,6 @@ import com.google.genai.Client
 import com.google.genai.types.HttpOptions
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel
 import dev.mokksy.docs.mokksy.sharedMokksy
-import dev.mokksy.kotlin.client.gemini.responds
-import dev.mokksy.kotlin.client.gemini.respondsStream
 import io.kotest.matchers.shouldBe
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.runBlocking
@@ -41,8 +39,10 @@ val client = Client.builder()
         runBlocking {
 vertexClient().use { client ->
 // snips-start: kotlin_gemini_vertex
-mokksy.gemini().vertex("my-project", "us-central1").model("gemini-2.0-flash")
-    .userMessageContains("say 'Hello!'") responds {
+mokksy.gemini.vertex("my-project", "us-central1").generateContent {
+    model = "gemini-2.0-flash"
+    userMessageContains("say 'Hello!'")
+} reply {
     text = "Hello!"
 }
 
@@ -60,10 +60,12 @@ response.text() shouldBe "Hello!"
         runBlocking {
 vertexClient().use { client ->
 // snips-start: kotlin_gemini_stream
-mokksy.gemini().vertex("my-project", "us-central1").model("gemini-2.0-flash")
-    .userMessageContains("count") respondsStream {
+mokksy.gemini.vertex("my-project", "us-central1").generateContent {
+    model = "gemini-2.0-flash"
+    userMessageContains("count")
+} replyStream {
     chunks = listOf("One", ", two", ", three")
-    delayBetweenChunks = 50.milliseconds
+    chunkDelay = 50.milliseconds
 }
 
 client.models.generateContentStream("gemini-2.0-flash", "count to three", null).use { stream ->
@@ -84,7 +86,7 @@ val client = Client.builder()
     .httpOptions(HttpOptions.builder().baseUrl(mokksy.baseUrl()).build())
     .build()
 
-mokksy.gemini().model("gemini-2.0-flash").userMessageContains("say hello") responds {
+mokksy.gemini.generateContent { model = "gemini-2.0-flash"; userMessageContains("say hello") } reply {
     text = "Hello!"
 }
 
@@ -101,7 +103,7 @@ client.close()
         // [GEMINI-1]
         runBlocking {
 // snips-start: kotlin_gemini_api_version
-mokksy.gemini().model("gemini-2.0-flash", "v1beta") responds {
+mokksy.gemini.generateContent("v1beta") { model = "gemini-2.0-flash" } reply {
     text = "Hello!"
 }
 // snips-end: kotlin_gemini_api_version
@@ -113,10 +115,10 @@ mokksy.gemini().model("gemini-2.0-flash", "v1beta") responds {
         // [GEMINI-3]
         runBlocking {
 // snips-start: kotlin_gemini_langchain4j
-mokksy.gemini().generate("/models/gemini-2.5-flash:generateContent") responds { text = "Hello" }
+mokksy.gemini.generateContent("v1beta") { model = "gemini-2.5-flash" } replyText "Hello"
 
 val model = GoogleAiGeminiChatModel.builder()
-    .baseUrl(mokksy.baseUrl())
+    .baseUrl("${mokksy.baseUrl()}/v1beta")
     .apiKey("test-key")
     .modelName("gemini-2.5-flash")
     .build()

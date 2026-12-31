@@ -8,10 +8,7 @@ import com.google.genai.types.Content
 import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
-import dev.mokksy.kotlin.client.MokksyServer
-import dev.mokksy.kotlin.client.gemini.GeminiStub
-import dev.mokksy.kotlin.client.gemini.responds
-import dev.mokksy.kotlin.client.gemini.respondsStream
+import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.kotlin.client.start
 import io.kotest.assertions.throwables.shouldThrowExactly
 import io.kotest.matchers.shouldBe
@@ -26,8 +23,8 @@ import kotlin.time.Duration.Companion.milliseconds
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 internal class ChatCompletionGeminiNegativeTest {
     // Negative scenarios produce unmatched requests, so this test owns an isolated server.
-    private val mock = MokksyServer.start()
-    private val gemini = mock.gemini()
+    private val mock = Mokksy.start()
+    private val gemini = mock.gemini
 
     private val projectId = "1234567890"
     private val locationId = "amsterdam-central1"
@@ -78,14 +75,17 @@ internal class ChatCompletionGeminiNegativeTest {
     ) {
         val systemMessage = "You are a helpful pirate."
         gemini
-            .generate(GeminiStub.vertexPath("v1beta1", projectId, locationId, modelName, "generateContent"))
-            .temperature(temperatureValue)
-            .seed(seedValue.toLong())
-            .topK(topKValue.toDouble())
-            .topP(topPValue)
-            .maxOutputTokens(maxCompletionTokensValue)
-            .systemMessageContains(systemMessage)
-            .userMessageContains("Just say 'Hello!'") responds {
+            .vertex(projectId, locationId)
+            .generateContent {
+                model = modelName
+                temperature = temperatureValue
+                seed = seedValue.toLong()
+                topK = topKValue.toDouble()
+                topP = topPValue
+                maxOutputTokens = maxCompletionTokensValue
+                systemMessageContains(systemMessage)
+                userMessageContains("Just say 'Hello!'")
+            } reply {
             text = "Ahoy there, matey! Hello!"
             delay = 60.milliseconds
         }
@@ -109,11 +109,9 @@ internal class ChatCompletionGeminiNegativeTest {
 
         val exception =
             shouldThrowExactly<ClientException> {
-                client.models.generateContent(
-                    modelName,
+                client.models.generateContent(modelName,
                     "Just say 'Hello!'",
-                    configBuilder.build(),
-                )
+                    configBuilder.build(),)
             }
         exception.code() shouldBe 404
     }

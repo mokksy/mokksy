@@ -64,13 +64,10 @@ BUILDERS: dict[str, Callable[[Mokksy], RegisteredStub]] = {
     ),
 }
 
-# the `raw` error of the clients not yet reshaped; this one sends `openai.error`, see openai-chat-once-error
-SKIPPED = {"openai-chat-error-429"}
-
 
 def test_every_fixture_has_a_builder() -> None:
     # [CLIENT-66]
-    assert {p.stem for p in FIXTURES.glob("*.json")} == set(BUILDERS) | SKIPPED
+    assert {p.stem for p in FIXTURES.glob("*.json")} == set(BUILDERS)
 
 
 @pytest.mark.parametrize("name", sorted(BUILDERS))

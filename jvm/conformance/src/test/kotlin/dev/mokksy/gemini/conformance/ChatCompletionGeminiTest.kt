@@ -1,8 +1,6 @@
 package dev.mokksy.gemini.conformance
 
 import io.kotest.matchers.shouldBe
-import dev.mokksy.kotlin.client.gemini.responds
-import dev.mokksy.kotlin.client.gemini.respondsStream
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -14,26 +12,25 @@ internal class ChatCompletionGeminiTest : AbstractGeminiTest() {
     @Test
     suspend fun `Should respond with stream to generateContent`() {
         val systemMessage = "You are a helpful pirate."
-        gemini
-            .generate(vertexPath("generateContent"))
-            .temperature(temperatureValue)
-            .seed(seedValue.toLong())
-            .topK(topKValue.toDouble())
-            .topP(topPValue)
-            .maxOutputTokens(maxCompletionTokensValue)
-            .systemMessageContains(systemMessage)
-            .userMessageContains("Just say 'Hello!'") responds {
+        vertex.generateContent {
+                model = modelName
+                temperature = temperatureValue
+                seed = seedValue.toLong()
+                topK = topKValue.toDouble()
+                topP = topPValue
+                maxOutputTokens = maxCompletionTokensValue
+                systemMessageContains(systemMessage)
+                userMessageContains("Just say 'Hello!'")
+            } reply {
             text = "Ahoy there, matey! Hello!"
             delay = 60.milliseconds
         }
 
         val response =
-            client.models.generateContent(
-                modelName,
+            client.models.generateContent(modelName,
                 "Just say 'Hello!' as you do it",
                 generateContentConfig(systemMessage)
-                    .build(),
-            )
+                    .build(),)
 
         response.text() shouldBe "Ahoy there, matey! Hello!"
     }

@@ -3,8 +3,6 @@ package dev.mokksy.gemini.conformance
 import io.kotest.assertions.assertSoftly
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
-import dev.mokksy.kotlin.client.gemini.responds
-import dev.mokksy.kotlin.client.gemini.respondsStream
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.measureTimedValue
@@ -18,21 +16,22 @@ internal class StreamingChatCompletionGeminiTest : AbstractGeminiTest() {
     suspend fun `Should respond with stream to generateContentStream`() {
         val systemMessage = "You are a helpful pirate."
         val initialDelay = 60.milliseconds
-        val delayBetweenChunks = 40.milliseconds
+        val gap = 40.milliseconds
         val tokens = listOf("Ahoy", " there,", " matey!", " Hello!")
-        gemini
-            .stream(vertexPath("streamGenerateContent"))
-            .temperature(temperatureValue)
-            .maxOutputTokens(maxCompletionTokensValue)
-            .seed(seedValue.toLong())
-            .systemMessageContains(systemMessage)
-            .topK(topKValue.toDouble())
-            .topP(topPValue)
-            .userMessageContains("Just say 'Hello!'") respondsStream {
+        vertex.generateContent {
+                model = modelName
+                temperature = temperatureValue
+                seed = seedValue.toLong()
+                topK = topKValue.toDouble()
+                topP = topPValue
+                maxOutputTokens = maxCompletionTokensValue
+                systemMessageContains(systemMessage)
+                userMessageContains("Just say 'Hello!'")
+            } replyStream {
             // A pre-registered stub cannot replay timing inside a flow, so the gap becomes a uniform chunk delay.
             chunks = tokens
             delay = initialDelay
-            this.delayBetweenChunks = delayBetweenChunks
+            chunkDelay = gap
         }
 
         val timedValue =
@@ -46,7 +45,7 @@ internal class StreamingChatCompletionGeminiTest : AbstractGeminiTest() {
                     ).toList()
             }
 
-        val expectedMinDuration = initialDelay + delayBetweenChunks * (tokens.size - 1)
+        val expectedMinDuration = initialDelay + gap * (tokens.size - 1)
         assertSoftly(timedValue) {
             val chunkTexts = value.mapNotNull { chunk -> chunk.text() }
             chunkTexts shouldContainExactly listOf("Ahoy", " there,", " matey!", " Hello!", "")

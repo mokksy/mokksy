@@ -2,7 +2,6 @@ package dev.mokksy.kotlin.client
 
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.params.ParameterizedTest
@@ -11,16 +10,15 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import kotlin.time.Duration.Companion.milliseconds
 
 @Suppress("unused")
 internal enum class ChatProvider(
-    val chat: MokksyServer.() -> ChatApi<*>,
+    val chat: MokksyClient.() -> ChatApi<*, *, *, *>,
     val path: String,
     val request: String,
 ) {
     OPENAI_CHAT(
-        { openai().chat().temperature(0.5).topP(0.9) },
+        { openai.chat { temperature = 0.5; topP = 0.9 } },
         "/v1/chat/completions",
         """
             {"temperature":0.5,"top_p":0.8999999761581421,"max_completion_tokens":7,"messages":[{"role":"system","content":"Be brief"},
@@ -28,7 +26,7 @@ internal enum class ChatProvider(
         """,
     ),
     OPENAI_RESPONSES(
-        { openai().responses().temperature(0.5).topP(0.9) },
+        { openai.responses { temperature = 0.5; topP = 0.9 } },
         "/v1/responses",
         """
             {"temperature":0.5,"top_p":0.8999999761581421,"max_output_tokens":7,"instructions":"Be brief",
@@ -36,7 +34,7 @@ internal enum class ChatProvider(
         """,
     ),
     ANTHROPIC(
-        { anthropic().messages().temperature(0.5).topP(0.9) },
+        { anthropic.messages { temperature = 0.5; topP = 0.9 } },
         "/v1/messages",
         """
             {"temperature":0.5,"top_p":0.8999999761581421,"max_tokens":7,"system":"Be brief","messages":[{"role":"user","content":"weather?"},
@@ -44,7 +42,7 @@ internal enum class ChatProvider(
         """,
     ),
     GEMINI(
-        { gemini().model("m").temperature(0.5).topP(0.9) },
+        { gemini.generateContent { model = "m"; temperature = 0.5; topP = 0.9 } },
         "/v1/models/m:generateContent",
         """
             {"generationConfig":{"temperature":0.5,"topP":0.8999999761581421,"maxOutputTokens":7},"systemInstruction":{"parts":[{"text":"Be brief"}]},
@@ -53,7 +51,7 @@ internal enum class ChatProvider(
         """,
     ),
     OLLAMA(
-        { ollama().chat().temperature(0.5).topP(0.9) },
+        { ollama.chat { temperature = 0.5; topP = 0.9 } },
         "/api/chat",
         """
             {"stream":false,"options":{"temperature":0.5,"top_p":0.8999999761581421,"num_predict":7},"messages":[{"role":"system","content":"Be brief"},
@@ -63,23 +61,24 @@ internal enum class ChatProvider(
 }
 
 /** The same calls on the chat builder of every provider; the provider tests cover the replies with the official SDKs. */
-internal class ChatApiTest : AbstractOpenaiTest() {
+internal class ChatApiTest {
     @ParameterizedTest
     @EnumSource
     suspend fun `should match and reply with tool calls`(provider: ChatProvider) {
         // [CLIENT-68, CLIENT-24, SRV-85]
         val scope = mokksy.scope()
+        val chat =
+            provider.chat(scope).invoke {
+                maxOutputTokens = 7
+                userMessageContains("weather")
+                systemMessageContains("brief")
+                toolResultContains("sunny")
+            }
         val stub =
-            provider
-                .chat(scope)
-                .maxOutputTokens(7)
-                .userMessageContains("weather")
-                .systemMessageContains("brief")
-                .toolResultContains("sunny")
-                .delayBetweenChunks(5.milliseconds)
-                .toolCall("get_weather", """{"city":"Tallinn"}""", "call-1")
-                .toolCall("get_time")
-                .replyToolCalls()
+            chat reply {
+                toolCall("get_weather", mapOf("city" to "Tallinn"), "call-1")
+                toolCall("get_time")
+            }
 
         assertSoftly(post(scope.baseUrl() + provider.path, provider.request).body()) {
             this shouldContain "get_weather"
@@ -106,12 +105,5 @@ internal class ChatApiTest : AbstractOpenaiTest() {
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build()
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
-    }
-
-    @ParameterizedTest
-    @EnumSource
-    suspend fun `should need a tool call to reply with tool calls`(provider: ChatProvider) {
-        // [CLIENT-24]
-        shouldThrow<IllegalStateException> { provider.chat(mokksy).replyToolCalls() }.message shouldContain "toolCall"
     }
 }

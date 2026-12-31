@@ -1,7 +1,6 @@
 package dev.mokksy.docs.ai
 
-import dev.mokksy.kotlin.client.MokksyServer
-import dev.mokksy.kotlin.client.responds
+import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.kotlin.client.start
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
@@ -15,9 +14,9 @@ class SpringAiExamplesKotlinTest {
     fun `Spring AI`() {
         // [SRV-80]
         runBlocking {
-            MokksyServer.start().use { mokksy ->
+            Mokksy.start().use { mokksy ->
 // snips-start: kotlin_openai_spring_ai
-mokksy.openai().chat().userMessageContains("Spring AI") responds { text = "Hello" }
+mokksy.openai.chat { userMessageContains("Spring AI") } reply { text = "Hello" }
 
 val options = OpenAiChatOptions.builder()
     .apiKey("test-key")

@@ -1,5 +1,6 @@
 package dev.mokksy.kotlin.client.responses
 
+import dev.mokksy.kotlin.client.openai.inputContainsImage
 import com.openai.models.responses.EasyInputMessage
 import com.openai.models.responses.EasyInputMessage.Content.Companion.ofResponseInputMessageContentList
 import com.openai.models.responses.ResponseCreateParams
@@ -10,8 +11,6 @@ import com.openai.models.responses.ResponseInputItem.Companion.ofEasyInputMessag
 import com.openai.models.responses.ResponseInputText
 import io.kotest.matchers.resource.resourceAsBytes
 import io.kotest.matchers.string.shouldContainIgnoringCase
-import dev.mokksy.kotlin.client.openai.containsInputImageWithUrl
-import dev.mokksy.kotlin.client.openai.responds
 import org.junit.jupiter.api.Test
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -38,10 +37,10 @@ internal class ResponsesImageInputTest : AbstractOpenaiResponsesTest() {
             model = modelName
             instructionsContains(instructions)
             userMessageContains(userInput)
-            containsInputImageWithUrl(base64ImageUrl)
-            containsInputImageWithUrl(WIKIPEDIA_IMAGE_URL)
-            containsInputImageWithUrl(imageResource)
-        } responds {
+            inputContains(base64ImageUrl)
+            inputContains(WIKIPEDIA_IMAGE_URL)
+            inputContainsImage(imageResource)
+        } reply {
             text = """
                     The image depicts a cute, cartoonish creature resembling a small,
                     fluffy animal, possibly inspired by a bear or a similar character.

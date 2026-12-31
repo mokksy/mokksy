@@ -7,7 +7,6 @@ import com.google.genai.types.Content
 import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
-import dev.mokksy.kotlin.client.gemini.GeminiStub
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -36,7 +35,7 @@ internal val geminiModels = arrayOf(
 )
 
 internal abstract class AbstractGeminiTest {
-    protected val gemini = mokksy.gemini()
+    protected val vertex get() = mokksy.gemini.vertex(projectId, locationId)
     protected val logger = KotlinLogging.logger(name = javaClass.canonicalName!!)
     protected val projectId: String = "1234567890"
     protected val locationId: String = "amsterdam-central1"
@@ -63,9 +62,6 @@ internal abstract class AbstractGeminiTest {
 
     @AfterEach
     suspend fun afterEach() = mokksy.verifyNoUnexpectedRequests()
-
-    protected fun vertexPath(action: String): String =
-        GeminiStub.vertexPath("v1beta1", projectId, locationId, modelName, action)
 
     protected fun generateContentConfig(systemPrompt: String): GenerateContentConfig.Builder =
         GenerateContentConfig

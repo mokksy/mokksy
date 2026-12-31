@@ -10,20 +10,20 @@ These requirements cover `jvm/mokksy-client-kotlin`. The shared client contract 
 
 ## Start and connect
 
-- **KT-10** MUST — On the JVM, `MokksyServer.start()` launches a local server, finding the binary as in JAVA-11.
+- **KT-10** MUST — On the JVM, `Mokksy.start()` launches a local server, finding the binary as in JAVA-11.
 - **KT-12** MUST — Release the HTTP client when `connect` fails or is cancelled. (manual)
 - **KT-13** MUST — `close()` also releases the HTTP client (CLIENT-11).
 - **KT-14** MUST — Time out an admin call after 10 s. (manual)
 
 ## DSL
 
-- **KT-30** MUST — Offer `responds`, `respondsStream` and `respondsError` blocks that register the stub.
-- **KT-31** MUST — Start a reply block with the delays already set on the builder; a value assigned in the block, zero included, overrides them. The agent card block, which has no builder, starts at zero.
+- **KT-30** MUST — Offer `reply`, `replyStream` and `replyError` blocks that register the stub, each with its own reply type, and `replyText` as an infix function.
+- ~~**KT-31** MUST — Start a reply block with the delays already set on the builder; a value assigned in the block, zero included, overrides them. The agent card block, which has no builder, starts at zero.~~ Retired: builders have no delays; a delay is set on the reply (CLIENT-101).
 - **KT-32** MUST — Collect a `responseFlow` completely at registration.
-- **KT-33** MUST — Throw `IllegalArgumentException` when an Ollama reply block sets `finishReason` or `messageId`.
-- **KT-34** MUST — In a request spec block, let the last assignment of a property win.
+- ~~**KT-33** MUST — Throw `IllegalArgumentException` when an Ollama reply block sets `finishReason` or `messageId`.~~ Retired: the Ollama reply types have no `messageId`, and `finishReason` becomes `done_reason` (SRV-85).
+- **KT-34** MUST — Inside a stub's block, let the last assignment of a property win.
 
-- **KT-84** MUST — Set matchers only inside a stub's block, and narrow a shared prefix with `prefix { }`, which returns a new builder; there is no parallel fluent form. (later)
+- **KT-84** MUST — Set matchers only inside a stub's block, and narrow a shared prefix with `prefix { }`, which returns a new builder; there is no parallel fluent form. The serving policy (`once`, `priority`, `named`, `recordResponse`) stays on the builder.
 
 ## A2A DSL
 

@@ -10,118 +10,135 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Duration
 
 /**
- * A WebSocket endpoint: the matchers select the handshake, [replyError] refuses it.
- *
- * ```kotlin
- * mokksy.webSocket("/realtime")
- *     .onOpen(StreamScript().chunk("""{"type":"session.created"}"""))
- *     .replyWebSocket()
- * ```
+ * What a WebSocket endpoint offers: the matchers select the handshake, [replyError] refuses it and [onOpen] answers.
+ * Messaging is experimental in 1.0.
  */
-public class WebSocketStub internal constructor(
-    server: MokksyServer,
+public abstract class AbstractWebSocketStub<S : AbstractWebSocketStub<S>> internal constructor(
+    client: MokksyClient,
     path: String,
-) : Stub<WebSocketStub>(server, path, "GET") {
-    override fun newInstance(): Stub<WebSocketStub> = WebSocketStub(server, path)
-
-    /** What to play once the connection is open; it then stays open unless the script closes or aborts it. */
-    public fun onOpen(script: StreamScript): WebSocketStub = derive { copy(openSteps = script.steps.toList()) }
+) : PlainStub<S, RequestSpec>(client, path, "GET") {
+    override fun spec(definition: Definition): RequestSpec = RequestSpec(definition)
 
     /**
-     * Adds a header to the handshake response, such as the subprotocol the client asked for.
-     *
-     * ```kotlin
-     * mokksy.webSocket("/realtime").replyHeader("Sec-WebSocket-Protocol", "realtime").replyWebSocket()
-     * ```
+     * Adds a header to the handshake response, such as the subprotocol the client asked for. A message has no handshake
+     * to answer, so the result has no `onMessage`.
      */
     public fun replyHeader(
         name: String,
         value: String,
-    ): WebSocketStub = derive { copy(replyHeaders = replyHeaders + (name to value)) }
+    ): WebSocketHandshakeStub {
+        val next = WebSocketHandshakeStub(client, path)
+        next.extend(this)
+        return next.derive { it.copy(replyHeaders = it.replyHeaders + (name to value)) }
+    }
 
-    /** Waits this long between the `open` steps. */
-    public fun delayBetweenChunks(value: Duration): WebSocketStub = derive { copy(chunkDelay = value) }
-
-    public suspend fun replyWebSocket(): RegisteredStub =
-        send("websocket") {
-            put("open", JsonArray(definition.openSteps))
-            putChunkDelay(chunkDelay)
-            putHeaders(definition.replyHeaders)
-        }
-
-    override suspend fun replyError(
-        status: Int,
-        body: String,
-        contentType: String,
-    ): RegisteredStub = raw(status, body, contentType, definition.replyHeaders)
+    /** What to play once the connection is open. */
+    public fun onOpen(): WebSocketOpen = WebSocketOpen(derive { it })
 }
 
 /**
- * Answers WebSocket messages: the matchers see the handshake's path and headers, with the message as body.
+ * A WebSocket endpoint.
  *
  * ```kotlin
- * mokksy.webSocketMessage("/realtime")
- *     .matchEquals("/type", "\"ping\"")
- *     .replyMessages(StreamScript().chunk("""{"type":"pong"}"""))
+ * mokksy.webSocket("/realtime").onOpen().reply(StreamScript().send(mapOf("type" to "session.created")))
+ * mokksy.webSocket("/realtime").onMessage { body("/type", "ping") }.reply(StreamScript().send("pong"))
  * ```
  */
-public class WebSocketMessageStub internal constructor(
-    server: MokksyServer,
+public class WebSocketStub internal constructor(
+    client: MokksyClient,
     path: String,
-) : Stub<WebSocketMessageStub>(server, path, "GET") {
-    override fun newInstance(): Stub<WebSocketMessageStub> = WebSocketMessageStub(server, path)
+) : AbstractWebSocketStub<WebSocketStub>(client, path) {
+    override fun newInstance(): WebSocketStub = WebSocketStub(client, path)
 
-    /** Waits this long between the `steps`. */
-    public fun delayBetweenChunks(value: Duration): WebSocketMessageStub =
-        derive { copy(chunkDelay = value) }
+    /** Answers the messages of connections whose handshake meets the matchers set so far; then match the message. */
+    public fun onMessage(): WebSocketMessageStub = WebSocketMessageStub(client, path).also { it.extend(this) }
 
-    public suspend fun replyMessages(script: StreamScript): RegisteredStub =
-        send("websocketMessage") {
-            put("steps", JsonArray(script.steps))
-            putChunkDelay(chunkDelay)
-        }
+    /** [onMessage] with the message matchers: `onMessage { bodyContains("ping") }`. */
+    public fun onMessage(block: RequestSpec.() -> Unit): WebSocketMessageStub = onMessage()(block)
+}
 
-    /**
-     * A message has no HTTP response: script a `close` with a code instead.
-     *
-     * @throws UnsupportedOperationException always
-     */
-    override suspend fun replyError(
-        status: Int,
-        body: String,
-        contentType: String,
+/** A WebSocket endpoint with handshake response headers. */
+public class WebSocketHandshakeStub internal constructor(
+    client: MokksyClient,
+    path: String,
+) : AbstractWebSocketStub<WebSocketHandshakeStub>(client, path) {
+    override fun newInstance(): WebSocketHandshakeStub = WebSocketHandshakeStub(client, path)
+}
+
+/** What answers once a WebSocket is open; the connection stays open unless the script closes or aborts it. */
+public class WebSocketOpen internal constructor(
+    private val stub: AbstractWebSocketStub<*>,
+) {
+    /** An empty script sends nothing. */
+    public suspend infix fun reply(script: EndedScript): RegisteredStub = reply(script) {}
+
+    public suspend fun reply(
+        script: EndedScript,
+        block: ReplyOptions.() -> Unit,
     ): RegisteredStub =
-        throw UnsupportedOperationException("A WebSocket message has no HTTP response; script a close instead")
+        stub.answer("websocket", ReplyOptions().apply(block)) {
+            putMillis("chunkDelayMs", script.chunkDelay)
+            put("open", JsonArray(script.steps))
+        }
 }
 
 /**
- * One open WebSocket of the server, returned by [MokksyServer.awaitWebSocket]. Every method acts on this
+ * Answers WebSocket messages, from `webSocket(path).onMessage()`: the matchers see the handshake's path and headers,
+ * with the message as body.
+ */
+public class WebSocketMessageStub internal constructor(
+    client: MokksyClient,
+    path: String,
+) : Stub<WebSocketMessageStub, RequestSpec>(client, path, "GET") {
+    override fun newInstance(): WebSocketMessageStub = WebSocketMessageStub(client, path)
+
+    override fun spec(definition: Definition): RequestSpec = RequestSpec(definition)
+
+    public suspend infix fun reply(script: EndedScript): RegisteredStub = reply(script) {}
+
+    public suspend fun reply(
+        script: EndedScript,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub =
+        answer("websocketMessage", ReplyOptions().apply(block)) {
+            putMillis("chunkDelayMs", script.chunkDelay)
+            put("steps", JsonArray(script.steps))
+        }
+}
+
+/**
+ * One open WebSocket of the server, returned by [MokksyClient.awaitWebSocket]. Every method acts on this
  * connection only and throws [IllegalStateException] when the server rejects it, such as after it closed.
  *
  * ```kotlin
  * val connection = mokksy.awaitWebSocket("/realtime", 5.seconds)
  * connection.awaitMessage().body("/type")
- * connection.send("""{"type":"done"}""").close(1000, "bye")
+ * connection.send(mapOf("type" to "done")).close(1000, "bye")
  * ```
  */
 public class WebSocketConnection internal constructor(
-    private val server: MokksyServer,
+    private val client: MokksyClient,
     public val id: String,
 ) {
     private var lastMessage = 0L
 
-    /** Sends a text frame. */
-    public suspend fun send(text: String): WebSocketConnection = command("send") { put("data", text) }
+    /** Sends a text frame: a string as it is, a map or a list as JSON. */
+    public suspend fun send(data: Any): WebSocketConnection = command("send") { put("data", jsonOf(data)) }
 
     /** Sends a binary frame. */
     @OptIn(ExperimentalEncodingApi::class)
     public suspend fun sendBytes(data: ByteArray): WebSocketConnection =
         command("send") { put("dataBase64", Base64.encode(data)) }
 
-    /** Sends a close frame, with a code and reason if given. */
+    /** Sends a close frame. */
+    public suspend fun close() {
+        command("close") {}
+    }
+
+    /** Sends a close frame with a code and, unless `null`, a reason. */
     public suspend fun close(
-        code: Int? = null,
-        reason: String? = null,
+        code: Int,
+        reason: String?,
     ) {
         command("close") { putCloseStatus(code, reason) }
     }
@@ -132,8 +149,9 @@ public class WebSocketConnection internal constructor(
     }
 
     /** Returns the next message with the handshake metadata, sharing the cursor with [awaitMessageEvent]. */
-    public suspend fun awaitMessage(timeout: Duration = DEFAULT_AWAIT): RecordedRequest =
-        awaitMessageEvent(timeout).data
+    public suspend fun awaitMessage(): RecordedRequest = awaitMessage(DEFAULT_AWAIT)
+
+    public suspend fun awaitMessage(timeout: Duration): RecordedRequest = awaitMessageEvent(timeout).data
 
     /**
      * The next message the client sent on this connection that this function has not returned yet, waiting for it.
@@ -143,8 +161,10 @@ public class WebSocketConnection internal constructor(
      *
      * @throws AssertionError listing the latest events when the timeout passes
      */
-    public suspend fun awaitMessageEvent(timeout: Duration = DEFAULT_AWAIT): MessageEvent {
-        val event = server.awaitEvent(EventQuery.messageReceived().stream(id).after(lastMessage), timeout)
+    public suspend fun awaitMessageEvent(): MessageEvent = awaitMessageEvent(DEFAULT_AWAIT)
+
+    public suspend fun awaitMessageEvent(timeout: Duration): MessageEvent {
+        val event = client.awaitEvent(EventQuery.messageReceived().stream(id).after(lastMessage), timeout)
         lastMessage = event.seq
         return event
     }
@@ -158,7 +178,7 @@ public class WebSocketConnection internal constructor(
                 put("action", action)
                 members()
             }
-        server.streamCommand(id, command.toString())
+        client.streamCommand(id, command.toString())
         return this
     }
 }

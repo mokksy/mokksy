@@ -1,6 +1,5 @@
 package dev.mokksy.kotlin.client
 
-import dev.mokksy.kotlin.client.openai.responds
 import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.openai.errors.NotFoundException
 import com.openai.models.embeddings.EmbeddingCreateParams
@@ -14,10 +13,11 @@ internal class EmbeddingsNegativeTest {
     suspend fun `should respond 404 to embeddings request when input not matched`() {
         // [CLIENT-27]
         // Unmatched requests would fail verifyNoUnexpectedRequests on the shared server, so this test owns one.
-        MokksyServer.start().use { server ->
-            server.openai().embeddings().model("text-embedding-3-small").inputContains("Hello2") responds {
-                embeddings(listOf(0.1f, 0.2f, 0.3f))
-            }
+        Mokksy.start().use { server ->
+            server.openai.embeddings {
+                model = "text-embedding-3-small"
+                inputContains("Hello2")
+            }.replyEmbeddings(floatArrayOf(0.1f, 0.2f, 0.3f))
             val client = OpenAIOkHttpClient.builder().apiKey("dummy").baseUrl("${server.baseUrl()}/v1").build()
             val params =
                 EmbeddingCreateParams.builder().model("text-embedding-3-small")

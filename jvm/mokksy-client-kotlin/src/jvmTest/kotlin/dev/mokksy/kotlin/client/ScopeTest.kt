@@ -24,7 +24,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Test
-import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
@@ -43,7 +42,7 @@ internal class ScopeTest {
         }
     }
 
-    private fun ask(server: MokksyServer): String {
+    private fun ask(server: MokksyClient): String {
         val client = OpenAIOkHttpClient.builder().apiKey("x").baseUrl("${server.baseUrl()}/v1").build()
         val params = ChatCompletionCreateParams.builder().model("gpt-6-luna").addUserMessage("hi").build()
         val completion = client.chat().completions().create(params)
@@ -56,7 +55,7 @@ internal class ScopeTest {
         // [CLIENT-50, CLIENT-30]
         mokksy.withScope { scope ->
             val reply = "reply of ${scope.baseUrl()}"
-            val stub = scope.openai().chat().model("gpt-6-luna") responds { text = reply }
+            val stub = scope.openai.chat { model = "gpt-6-luna" } replyText reply
 
             ask(scope) shouldBe reply
             stub.matchCount() shouldBe 1
@@ -69,9 +68,15 @@ internal class ScopeTest {
     suspend fun `a generic POST serves the matched error once and retains its history`() {
         // [CLIENT-21, CLIENT-26, CLIENT-31, CLIENT-32, SRV-42]
         mokksy.withScope { scope ->
-            val stub = scope.stub(HttpStub.Method.POST, "/work").header("X-Team", "blue").matchEquals("/id", "7")
-                .matchNear("/ratio", 0.5).bodyContains("submit").once()
-                .reply("try later", status = HttpStub.BodyStatus(409))
+            val stub =
+                scope
+                    .post("/work") {
+                        header("X-Team", "blue")
+                        body("/id", 7)
+                        body("/ratio", Match.near(0.5))
+                        bodyContains("submit")
+                    }.once()
+                    .replyText("try later") { status = 409 }
             HttpClient().use { http ->
                 suspend fun submit(team: String) = http.post(scope.baseUrl() + "/work") {
                     header("x-team", team)
@@ -93,12 +98,9 @@ internal class ScopeTest {
     @Test
     suspend fun `status-only replies and malformed payloads can be tested independently`() {
         // [CLIENT-26]
-        for (code in listOf(199, 204, 205, 304, 600)) {
-            shouldThrow<IllegalArgumentException> { HttpStub.BodyStatus(code) }
-        }
         mokksy.withScope { scope ->
-            scope.stub(HttpStub.Method.POST, "/empty").reply(status = 204)
-            scope.stub(HttpStub.Method.POST, "/bad").reply("{", contentType = "application/json")
+            scope.post("/empty").replyStatus(204)
+            scope.post("/bad") reply { body = "{" }
             HttpClient().use { http ->
                 val empty = http.post(scope.baseUrl() + "/empty")
                 empty.status.value shouldBe 204
@@ -114,10 +116,10 @@ internal class ScopeTest {
     @Test
     suspend fun `withScope clears registered stubs and journal after cancellation`(): Unit = coroutineScope {
         // [KT-71]
-        val active = CompletableDeferred<Pair<MokksyServer, RegisteredStub>>()
+        val active = CompletableDeferred<Pair<MokksyScope, RegisteredStub>>()
         val job = launch {
             mokksy.withScope { scope ->
-                val stub = scope.stream("/work").replyError(503, "busy", "text/plain")
+                val stub = scope.stream("/work").replyError(503) { message = "busy" }
                 HttpClient().use { it.post(scope.baseUrl() + "/work").status.value shouldBe 503 }
                 stub.matchCount() shouldBe 1
                 active.complete(scope to stub)
@@ -163,31 +165,12 @@ internal class ScopeTest {
     }
 
     @Test
-    suspend fun `replies inherit fluent timing and can explicitly override it with zero`() {
-        // [KT-31]
+    suspend fun `a delay belongs to one reply`() {
+        // [CLIENT-101]
         mokksy.withScope { scope ->
-            val chat = scope.openai().chat().delay(2.seconds).delayBetweenChunks(1.seconds)
-            chat responds {
-                delay shouldBe 2.seconds
-                text = "hello"
-            }
-            chat respondsStream {
-                delay shouldBe 2.seconds
-                delayBetweenChunks shouldBe 1.seconds
-                delay = ZERO
-                delayBetweenChunks = ZERO
-                chunks = listOf("hello")
-            }
-            // the blocks reply from copies
-            chat.initialDelay shouldBe 2.seconds
-            chat.chunkDelay shouldBe 1.seconds
-        }
-        mokksy.withScope { scope ->
-            val chat = scope.openai().chat().delay(5.seconds)
-            chat responds {
-                delay = ZERO
-                text = "hello"
-            }
+            val chat = scope.openai.chat()
+            chat.replyText("hello") { delay = 5.seconds }
+            chat.priority(1).replyText("hello")
 
             measureTime { ask(scope) shouldBe "hello" } shouldBeLessThan 5.seconds
         }
@@ -196,16 +179,16 @@ internal class ScopeTest {
     @Test
     suspend fun `closing a scope removes its stubs`() {
         // [CLIENT-51]
-        val stub = mokksy.scope().use { it.openai().chat().replyText("gone") }
+        val stub = mokksy.scope().use { it.openai.chat().replyText("gone") }
 
         stub.remove() shouldBe false
     }
 
     @Test
-    suspend fun `replyError uses the given status, body and content type`() {
-        // [CLIENT-23]
+    suspend fun `replyError on a plain stub sends the message as text`() {
+        // [CLIENT-104]
         mokksy.withScope { scope ->
-            scope.stream("/broken").replyError(418, "short and stout", "text/plain")
+            scope.stream("/broken").replyError(418) { message = "short and stout" }
 
             HttpClient().use { http ->
                 val reply = http.post(scope.baseUrl() + "/broken")
