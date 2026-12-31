@@ -103,7 +103,7 @@ await mokksy.openaiChat()
   .userMessageContains("hello")
   .replyText("Hi there");
 // point the OpenAI SDK at server.baseUrl + "/v1"
-server.close();
+await server.close();
 ```
 
 **Python**

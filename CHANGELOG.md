@@ -4,6 +4,16 @@
 
 ### Breaking changes
 
+- **Immutable stub builders.** In all four clients every builder method, such as a matcher, `once`, `delay` or
+  `toolCall`, returns a changed copy and leaves the builder as it was. Code that discards the result now has no
+  effect: chain the calls or keep the returned builder. This applies inside a Kotlin `messages { }` or
+  `responses { }` block too, where `userMessageContains("x")` still counts but `.once()` on its result does not.
+  A TypeScript subclass must keep what its builder methods set in ordinary properties, not `#private` ones, and
+  change them through `copy`. A Java subclass of `Stub` with its own mutable collection must replace it, not
+  mutate it, because copies are shallow.
+- **TypeScript `close()` is asynchronous.** `await` it, or use `await using`; `[Symbol.dispose]` is gone from
+  `MokksyClient` and `MokksyServer`. Closing a `scope()` now removes its stubs and requests. `close()` sends `SIGKILL` to a server that has not exited
+  after 5 s.
 - **Journal API.** The OpenAPI `JournalEntry` schema is now `Event`. Rename `receivedAtMs` to `timestampMs`
   in wire readers and on `RecordedRequest` (Python `timestamp_ms`).
 - **Client events.** `EventQuery` is generic over the event it selects. Only request, webhook, and webhook reply

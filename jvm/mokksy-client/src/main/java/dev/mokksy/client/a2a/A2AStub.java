@@ -27,12 +27,24 @@ public final class A2AStub extends Stub<A2AStub> {
   public A2AStub method(String v) { return matchEquals("/method", json(v)); }
 
   /** Pins the response {@code id} (JSON literal); by default the request id is echoed. */
-  public A2AStub responseId(String jsonLiteral) { this.id = jsonLiteral; return this; }
+  public A2AStub responseId(String jsonLiteral) {
+    var next = copy();
+    next.id = jsonLiteral;
+    return next;
+  }
 
   /** Streams events without the JSON-RPC envelope. */
-  public A2AStub bareEvents() { this.bare = true; return this; }
+  public A2AStub bareEvents() {
+    var next = copy();
+    next.bare = true;
+    return next;
+  }
 
-  public A2AStub delayBetweenChunks(Duration d) { this.chunkDelay = d; return this; }
+  public A2AStub delayBetweenChunks(Duration d) {
+    var next = copy();
+    next.chunkDelay = d;
+    return next;
+  }
 
   public RegisteredStub replyResult(String resultJson) {
     return send("a2a.result", idField() + "\"result\":" + resultJson);

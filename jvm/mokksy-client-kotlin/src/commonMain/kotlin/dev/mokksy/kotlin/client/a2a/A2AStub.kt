@@ -22,20 +22,17 @@ public class A2AStub internal constructor(
     server: MokksyServer,
     path: String,
 ) : Stub<A2AStub>(server, path) {
-    private var id: String? = null
-    private var bare = false
-    internal var chunkDelay = Duration.ZERO
-        private set
+    override fun newInstance(): Stub<A2AStub> = A2AStub(server, path)
 
     public fun method(value: String): A2AStub = matchValue("/method", value)
 
     /** Pins the response `id` (JSON literal); by default the request id is echoed. */
-    public fun responseId(jsonLiteral: String): A2AStub = apply { id = jsonLiteral }
+    public fun responseId(jsonLiteral: String): A2AStub = derive { copy(responseId = jsonLiteral) }
 
     /** Streams events without the JSON-RPC envelope. */
-    public fun bareEvents(): A2AStub = apply { bare = true }
+    public fun bareEvents(): A2AStub = derive { copy(bareEvents = true) }
 
-    public fun delayBetweenChunks(value: Duration): A2AStub = apply { chunkDelay = value }
+    public fun delayBetweenChunks(value: Duration): A2AStub = derive { copy(chunkDelay = value) }
 
     public suspend fun replyResult(resultJson: String): RegisteredStub {
         return send("a2a.result") {
@@ -59,13 +56,13 @@ public class A2AStub internal constructor(
     public suspend fun replyEvents(eventsJson: List<String>): RegisteredStub {
         return send("a2a.stream") {
             putId()
-            if (bare) put("bare", true)
+            if (definition.bareEvents) put("bare", true)
             putChunkDelay(chunkDelay)
             put("events", JsonArray(eventsJson.map(Json::parseToJsonElement)))
         }
     }
 
     private fun JsonObjectBuilder.putId() {
-        id?.let { put("id", Json.parseToJsonElement(it)) }
+        definition.responseId?.let { put("id", Json.parseToJsonElement(it)) }
     }
 }

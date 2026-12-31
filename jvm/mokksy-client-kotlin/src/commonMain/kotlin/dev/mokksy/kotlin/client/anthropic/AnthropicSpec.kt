@@ -1,7 +1,7 @@
 package dev.mokksy.kotlin.client.anthropic
 
 /** Legacy-style `anthropic.messages { } responds { }` request spec. */
-public class AnthropicSpec internal constructor(internal val stub: AnthropicMessagesStub) {
+public class AnthropicSpec internal constructor(internal var stub: AnthropicMessagesStub) {
     public var model: String? = null
     public var temperature: Double? = null
     public var maxOutputTokens: Long? = null
@@ -10,19 +10,23 @@ public class AnthropicSpec internal constructor(internal val stub: AnthropicMess
     public var userId: String? = null
 
     // applied once, after the block, so that the last assignment wins
-    internal fun applyProperties() {
-        model?.let(stub::model)
-        temperature?.let(stub::temperature)
-        maxOutputTokens?.let(stub::maxOutputTokens)
-        topP?.let(stub::topP)
-        topK?.let(stub::topK)
-        userId?.let(stub::userId)
+    internal fun applyProperties(): AnthropicMessagesStub {
+        model?.let { update { model(it) } }
+        temperature?.let { update { temperature(it) } }
+        maxOutputTokens?.let { update { maxOutputTokens(it) } }
+        topP?.let { update { topP(it) } }
+        topK?.let { update { topK(it) } }
+        userId?.let { update { userId(it) } }
+        return stub
     }
 
-    public fun systemMessageContains(text: String): AnthropicMessagesStub = stub.systemMessageContains(text)
+    private fun update(change: AnthropicMessagesStub.() -> AnthropicMessagesStub): AnthropicMessagesStub =
+        stub.change().also { stub = it }
 
-    public fun userMessageContains(text: String): AnthropicMessagesStub = stub.userMessageContains(text)
+    public fun systemMessageContains(text: String): AnthropicMessagesStub = update { systemMessageContains(text) }
+
+    public fun userMessageContains(text: String): AnthropicMessagesStub = update { userMessageContains(text) }
 }
 
 public fun Anthropic.messages(block: AnthropicSpec.() -> Unit): AnthropicMessagesStub =
-    messages().also { AnthropicSpec(it).apply(block).applyProperties() }
+    AnthropicSpec(messages()).apply(block).applyProperties()

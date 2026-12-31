@@ -29,8 +29,9 @@ public abstract class OllamaStub<S extends OllamaStub<S>> extends Stub<S> {
   public S stream(boolean v) { return matchEquals("/stream", String.valueOf(v)); }
 
   public S delayBetweenChunks(Duration v) {
-    this.chunkDelay = v;
-    return self();
+    OllamaStub<S> next = copy();
+    next.chunkDelay = v;
+    return next.self();
   }
 
   /** Answers {@code stream: false} only; a request without the flag streams (Ollama default). */

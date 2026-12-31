@@ -130,8 +130,7 @@ class StreamStub(Stub):
 
     def framing(self, framing: Framing | Literal["sse", "ndjson", "raw"]) -> Self:
         """Sets the framing; an unknown value raises `ValueError` before any request."""
-        self._framing = Framing(framing)
-        return self
+        return self._copy(_framing=Framing(framing))
 
     def reply_script(self, script: StreamScript) -> RegisteredStub:
         fields: Mapping[str, JsonValue] = {

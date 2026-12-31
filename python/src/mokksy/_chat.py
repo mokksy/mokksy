@@ -104,19 +104,17 @@ class StreamAwareStub(ModelStub):
         return self._reply(kind, {**fields, **self._fields()}, [stream_is(stream, self._stream_default)])
 
 
-class ToolCalls:
+class ToolCalls(Stub):
     """The tool calls of a [ChatApi] builder."""
 
-    def __init__(self) -> None:
-        self._tool_calls: list[JsonValue] = []
+    _tool_calls: tuple[JsonValue, ...] = ()
 
     def tool_call(self, name: str, arguments: Mapping[str, JsonValue] | None = None, *, id: str | None = None) -> Self:
         """Adds a tool call to the reply."""
         call: dict[str, JsonValue] = {"name": name, "arguments": dict(arguments or {})}
         if id is not None:
             call["id"] = id
-        self._tool_calls.append(call)
-        return self
+        return self._copy(_tool_calls=(*self._tool_calls, call))
 
     def _tool_call_fields(self) -> dict[str, JsonValue]:
         return {"toolCalls": [*self._tool_calls]} if self._tool_calls else {}
@@ -128,10 +126,6 @@ class ToolCalls:
 
 class ToolCallsStub(ToolCalls, StreamAwareStub):
     """A [StreamAwareStub] that replies with tool calls."""
-
-    def __init__(self, admin: StubAdmin, path: str) -> None:
-        ToolCalls.__init__(self)
-        StreamAwareStub.__init__(self, admin, path)
 
     def reply_tool_calls(self) -> RegisteredStub:
         """Replies with the tool calls and no text; raises [MokksyError] if there are none."""
@@ -169,8 +163,7 @@ class ChatStub(ToolCallsStub, ChatApi):
 
     def finish_reason(self, value: str) -> Self:
         """Overrides the finish reason, which otherwise follows from the reply."""
-        self._finish = value
-        return self
+        return self._copy(_finish=value)
 
     def _fields(self) -> dict[str, JsonValue]:
         return super()._fields() | ({"finishReason": self._finish} if self._finish is not None else {})

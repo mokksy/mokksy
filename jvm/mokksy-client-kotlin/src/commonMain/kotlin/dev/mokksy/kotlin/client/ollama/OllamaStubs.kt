@@ -27,15 +27,12 @@ public class Ollama internal constructor(
  * Shared matchers and replies of the Ollama `/api/chat` and `/api/generate` stubs (streams as NDJSON).
  * Use [OllamaChatStub], [OllamaGenerateStub] or, for `/api/embed`, [OllamaEmbedStub].
  */
-@Suppress("UNCHECKED_CAST", "AbstractClassCanBeConcreteClass")
+@Suppress("AbstractClassCanBeConcreteClass")
 public abstract class OllamaStub<S : OllamaStub<S>> internal constructor(
     server: MokksyServer,
     path: String,
     private val kind: String,
 ) : Stub<S>(server, path) {
-    internal var chunkDelay = Duration.ZERO
-        private set
-
     public fun model(value: String): S = matchValue("/model", value)
 
     public fun temperature(value: Double): S = matchNear("/options/temperature", value)
@@ -50,10 +47,7 @@ public abstract class OllamaStub<S : OllamaStub<S>> internal constructor(
 
     public fun stream(value: Boolean): S = matchEquals("/stream", value.toString())
 
-    public fun delayBetweenChunks(value: Duration): S {
-        chunkDelay = value
-        return this as S
-    }
+    public fun delayBetweenChunks(value: Duration): S = derive { copy(chunkDelay = value) }
 
     init {
         errorPriority = 1
@@ -90,6 +84,8 @@ public class OllamaChatStub internal constructor(
     server: MokksyServer,
 ) : OllamaStub<OllamaChatStub>(server, "/api/chat", "ollama.chat"),
     ChatApi<OllamaChatStub> {
+    override fun newInstance(): Stub<OllamaChatStub> = OllamaChatStub(server)
+
     override fun userMessageContains(text: String): OllamaChatStub =
         matchContains("/messages/[role=user]/content", text)
 
@@ -124,6 +120,8 @@ public class OllamaChatStub internal constructor(
 public class OllamaGenerateStub internal constructor(
     server: MokksyServer,
 ) : OllamaStub<OllamaGenerateStub>(server, "/api/generate", "ollama.generate") {
+    override fun newInstance(): Stub<OllamaGenerateStub> = OllamaGenerateStub(server)
+
     public fun promptContains(text: String): OllamaGenerateStub = matchContains("/prompt", text)
 
     public fun systemContains(text: String): OllamaGenerateStub = matchContains("/system", text)
@@ -133,6 +131,8 @@ public class OllamaGenerateStub internal constructor(
 public class OllamaEmbedStub internal constructor(
     server: MokksyServer,
 ) : Stub<OllamaEmbedStub>(server, "/api/embed") {
+    override fun newInstance(): Stub<OllamaEmbedStub> = OllamaEmbedStub(server)
+
     public fun model(value: String): OllamaEmbedStub = matchValue("/model", value)
 
     public fun inputContains(text: String): OllamaEmbedStub = matchContains("/input", text)

@@ -37,11 +37,6 @@ public abstract class ChatStub<S : ChatStub<S>> internal constructor(
     private val maxTokensPath: String,
 ) : Stub<S>(server, path),
     ChatApi<S> {
-    private var finishReason: String? = null
-    private var messageId: String? = null
-    internal var chunkDelay = Duration.ZERO
-        private set
-
     public fun model(value: String): S = matchValue("/model", value)
 
     public fun temperature(value: Double): S = matchNear("/temperature", value)
@@ -55,20 +50,11 @@ public abstract class ChatStub<S : ChatStub<S>> internal constructor(
     override fun systemMessageContains(text: String): S = matchContains(systemPath, text)
 
     /** Pins the id of the reply (Anthropic message id, OpenAI completion id). */
-    public fun messageId(value: String): S {
-        messageId = value
-        return self()
-    }
+    public fun messageId(value: String): S = derive { copy(messageId = value) }
 
-    public fun finishReason(value: String): S {
-        finishReason = value
-        return self()
-    }
+    public fun finishReason(value: String): S = derive { copy(finishReason = value) }
 
-    override fun delayBetweenChunks(value: Duration): S {
-        chunkDelay = value
-        return self()
-    }
+    override fun delayBetweenChunks(value: Duration): S = derive { copy(chunkDelay = value) }
 
     /**
      * Adds a tool call to the reply; [arguments] is a JSON object. The finish reason becomes
@@ -112,7 +98,7 @@ public abstract class ChatStub<S : ChatStub<S>> internal constructor(
 
     private fun JsonObjectBuilder.putOptions() {
         putToolCalls()
-        finishReason?.let { put(finishKey, it) }
-        messageId?.let { put("messageId", it) }
+        definition.finishReason?.let { put(finishKey, it) }
+        definition.messageId?.let { put("messageId", it) }
     }
 }

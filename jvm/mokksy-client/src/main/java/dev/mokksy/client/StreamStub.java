@@ -12,8 +12,9 @@ public final class StreamStub extends Stub<StreamStub> {
   }
 
   public StreamStub framing(Framing framing) {
-    this.framing = framing;
-    return this;
+    var next = copy();
+    next.framing = framing;
+    return next;
   }
 
   public RegisteredStub replyScript(StreamScript script) {

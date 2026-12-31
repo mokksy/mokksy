@@ -167,12 +167,12 @@ private suspend fun <T : Any> A2AStub.reply(
     result: T?,
     serializer: KSerializer<T>,
 ): RegisteredStub {
-    delay(r.delay)
-    r.id?.let { responseId(if (it is String) Json.encodeToString(it) else it.toString()) }
+    val delayed = delay(r.delay)
+    val stub = r.id?.let { delayed.responseId(if (it is String) Json.encodeToString(it) else it.toString()) } ?: delayed
     val error = r.error
     return if (error != null) {
-        replyRpcError(error.code, error.message)
+        stub.replyRpcError(error.code, error.message)
     } else {
-        replyResult(json.encodeToString(serializer, requireNotNull(result) { "result or error is required" }))
+        stub.replyResult(json.encodeToString(serializer, requireNotNull(result) { "result or error is required" }))
     }
 }

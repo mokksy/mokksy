@@ -11,6 +11,8 @@ private val contentlessCodes =
 /** An HTTP endpoint, for example `server.stub(HttpStub.Method.GET, "/health").reply("ok")`. */
 public class HttpStub internal constructor(server: MokksyServer, method: Method, path: String) :
     Stub<HttpStub>(server, path, method.name) {
+    override fun newInstance(): Stub<HttpStub> = HttpStub(server, Method.valueOf(method), path)
+
     /** HTTP methods supported by the fluent builder. */
     public enum class Method { GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS }
 

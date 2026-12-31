@@ -21,6 +21,8 @@ public class McpStub internal constructor(
     server: MokksyServer,
     path: String,
 ) : Stub<McpStub>(server, path) {
+    override fun newInstance(): Stub<McpStub> = McpStub(server, path)
+
     /** JSON-RPC method, e.g. `tools/list`, `tools/call`, `resources/read`, `server/discover`. */
     public fun method(value: String): McpStub = matchValue("/method", value)
 

@@ -24,15 +24,15 @@ export function geminiPath(model: string, apiVersion?: string, vertex?: GeminiVe
 
 /** Gemini `generateContent`, `streamGenerateContent` and `countTokens`; the model is part of the path. */
 export class GeminiStub extends Stub implements ChatApi {
-  #model: string;
-  #finish: Fields = {};
-  #usage: Fields = {};
-  #ratings: { category: string; probability: string }[] = [];
-  #parts: GeminiPart[] = [];
+  private readonly model: string;
+  private readonly finish: Fields = {};
+  private readonly usageFields: Fields = {};
+  private readonly ratings: readonly { category: string; probability: string }[] = [];
+  private readonly parts: readonly GeminiPart[] = [];
 
   constructor(client: StubRegistry, path: string, model: string) {
     super(client, path);
-    this.#model = model;
+    this.model = model;
   }
 
   temperature(v: number) { return this.matchNear("/generationConfig/temperature", v); }
@@ -47,26 +47,26 @@ export class GeminiStub extends Stub implements ChatApi {
   /** The history holds a function result containing `text`. */
   toolResultContains(text: string) { return this.matchContains("/contents/*/parts/*/functionResponse/response", text); }
   /** `STOP` by default; any other `FinishReason` name, e.g. `MAX_TOKENS`. */
-  finishReason(v: string) { this.#finish = { finishReason: v }; return this; }
-  usage(usage: GeminiUsage) { this.#usage = { usage }; return this; }
+  finishReason(v: string) { return this.copy({ finish: { finishReason: v } }); }
+  usage(usage: GeminiUsage) { return this.copy({ usageFields: { usage } }); }
   /** Adds a `SafetyRating` to the candidate, or to `promptFeedback` of a blocked prompt. */
-  safetyRating(category: string, probability: string) { this.#ratings.push({ category, probability }); return this; }
+  safetyRating(category: string, probability: string) { return this.copy({ ratings: [...this.ratings, { category, probability }] }); }
 
   /** Adds a function call to the reply. */
   toolCall(name: string, args: JsonObject = {}, id?: string) { return this.addToolCall(name, args, id); }
   /** Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`. */
-  part(part: GeminiPart) { this.#parts.push(part); return this; }
+  part(part: GeminiPart) { return this.copy({ parts: [...this.parts, part] }); }
 
-  replyText(text: string) { return this.#generate({ text }); }
-  async replyToolCalls() { this.requireToolCalls(); return this.#generate({}); }
+  replyText(text: string) { return this.generate({ text }); }
+  async replyToolCalls() { this.requireToolCalls(); return this.generate({}); }
   /** Replies with the parts added by `part`; rejects if there are none. */
   async replyParts() {
-    if (this.#parts.length === 0) throw new Error("call part(...) before replyParts()");
-    return this.#generate({});
+    if (this.parts.length === 0) throw new Error("call part(...) before replyParts()");
+    return this.generate({});
   }
   /** Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`. */
   replyBlocked(blockReason: string) {
-    return this.#generate({ blockReason });
+    return this.generate({ blockReason });
   }
   /** Answers `countTokens`. */
   replyTokenCount(totalTokens: number, cachedContentTokenCount?: number) {
@@ -79,25 +79,25 @@ export class GeminiStub extends Stub implements ChatApi {
     }, ":(generateContent|streamGenerateContent)", [], 1);
   }
   /** The final frame carries the finish reason, any function calls and any parts. */
-  replyStream(chunks: readonly string[]) { return this.#stream({ chunks }); }
+  replyStream(chunks: readonly string[]) { return this.streamed({ chunks }); }
   /** `replyBlocked` for `streamGenerateContent`. */
   replyBlockedStream(blockReason: string) {
-    return this.#stream({ blockReason });
+    return this.streamed({ blockReason });
   }
 
-  #generate(fields: Fields) {
-    return this.reply("gemini.generate", { ...fields, ...this.#options() }, ":generateContent");
+  private generate(fields: Fields) {
+    return this.reply("gemini.generate", { ...fields, ...this.options() }, ":generateContent");
   }
 
-  #stream(fields: Fields) {
-    return this.reply("gemini.generate.stream", { ...fields, ...this.#options() }, ":streamGenerateContent");
+  private streamed(fields: Fields) {
+    return this.reply("gemini.generate.stream", { ...fields, ...this.options() }, ":streamGenerateContent");
   }
 
-  #options(): Fields {
+  private options(): Fields {
     return {
-      model: this.#model, ...this.#finish, ...this.#usage, ...this.toolCallFields(),
-      ...(this.#parts.length > 0 && { parts: this.#parts }),
-      ...(this.#ratings.length > 0 && { safetyRatings: this.#ratings }),
+      model: this.model, ...this.finish, ...this.usageFields, ...this.toolCallFields(),
+      ...(this.parts.length > 0 && { parts: this.parts }),
+      ...(this.ratings.length > 0 && { safetyRatings: this.ratings }),
     };
   }
 }

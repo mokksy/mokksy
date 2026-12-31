@@ -9,5 +9,5 @@ await mokksy.openaiChat().model("gpt-6-luna").userMessageContains("hello").reply
 // Point the OpenAI SDK at `${mokksy.baseUrl}/v1` and run your code.
 
 await mokksy.verifyNoUnexpectedRequests();
-server.close();
+await server.close();
 // snips-end: ts_clients_first

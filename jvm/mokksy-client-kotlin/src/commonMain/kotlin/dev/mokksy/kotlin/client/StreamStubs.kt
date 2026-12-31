@@ -20,20 +20,25 @@ public class StreamStub internal constructor(
     /** Wire framing of the chunks. */
     public enum class Framing { SSE, NDJSON, RAW }
 
-    private var framing = Framing.SSE
+    override fun newInstance(): Stub<StreamStub> = StreamStub(server, path)
 
-    public fun framing(value: Framing): StreamStub = apply { framing = value }
+    public fun framing(value: Framing): StreamStub = derive { copy(framing = value) }
 
     public suspend fun replyScript(script: StreamScript): RegisteredStub {
         return send("stream") {
-            if (framing != Framing.SSE) put("framing", framing.name.lowercase())
+            putFraming()
             put("steps", JsonArray(script.steps))
         }
     }
 
     /** Holds the connection open; call [MokksyServer.awaitLiveStream] once the client has connected. */
     public suspend fun replyLive(): RegisteredStub {
-        return send("live") { if (framing != Framing.SSE) put("framing", framing.name.lowercase()) }
+        return send("live") { putFraming() }
+    }
+
+    private fun JsonObjectBuilder.putFraming() {
+        val framing = definition.framing
+        if (framing != Framing.SSE) put("framing", framing.name.lowercase())
     }
 }
 

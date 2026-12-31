@@ -20,5 +20,5 @@ const response = await fetch(`${mokksy.baseUrl}/items`, {
   body: JSON.stringify({ name: "widget" }),
 });
 console.log(await response.json()); // { id: "42" }
-server.close();
+await server.close();
 // snips-end: ts_home_simple_post

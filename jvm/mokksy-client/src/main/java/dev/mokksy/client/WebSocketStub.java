@@ -12,7 +12,7 @@ import java.time.Duration;
  * }</pre>
  */
 public final class WebSocketStub extends Stub<WebSocketStub> {
-  private StreamScript open = new StreamScript();
+  private String open = "[]";
   private Duration chunkDelay = Duration.ZERO;
 
   WebSocketStub(MokksyServer server, String path) {
@@ -21,8 +21,9 @@ public final class WebSocketStub extends Stub<WebSocketStub> {
 
   /** What to play once the connection is open; it then stays open unless the script closes or aborts it. */
   public WebSocketStub onOpen(StreamScript script) {
-    this.open = script;
-    return this;
+    var next = copy();
+    next.open = script.stepsJson();
+    return next;
   }
 
   /**
@@ -33,18 +34,18 @@ public final class WebSocketStub extends Stub<WebSocketStub> {
    * }</pre>
    */
   public WebSocketStub replyHeader(String name, String value) {
-    replyHeaders.put(name, value);
-    return this;
+    return withReplyHeader(name, value);
   }
 
   /** Waits this long between the {@code open} steps. */
   public WebSocketStub delayBetweenChunks(Duration delay) {
-    this.chunkDelay = delay;
-    return this;
+    var next = copy();
+    next.chunkDelay = delay;
+    return next;
   }
 
   public RegisteredStub replyWebSocket() {
-    return send("websocket", "\"open\":" + open.stepsJson() + chunkDelayField(chunkDelay)
+    return send("websocket", "\"open\":" + open + chunkDelayField(chunkDelay)
         + headersField(replyHeaders));
   }
 }

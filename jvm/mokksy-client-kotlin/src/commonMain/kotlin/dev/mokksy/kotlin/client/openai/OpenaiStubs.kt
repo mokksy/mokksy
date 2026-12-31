@@ -9,7 +9,6 @@ import dev.mokksy.kotlin.client.matcher
 import dev.mokksy.kotlin.client.rows
 import dev.mokksy.kotlin.client.strings
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -41,6 +40,8 @@ public class OpenaiChatStub internal constructor(
         "/messages/[role=system]/content",
         "/max_completion_tokens",
     ) {
+    override fun newInstance(): Stub<OpenaiChatStub> = OpenaiChatStub(server)
+
     public fun seed(value: Int): OpenaiChatStub = matchValue("/seed", value)
 
     /** A tool result in the history contains `text`. */
@@ -62,8 +63,7 @@ public class ResponsesStub internal constructor(
     server: MokksyServer,
 ) : Stub<ResponsesStub>(server, "/v1/responses"),
     ChatApi<ResponsesStub> {
-    internal var chunkDelay = Duration.ZERO
-        private set
+    override fun newInstance(): Stub<ResponsesStub> = ResponsesStub(server)
 
     init {
         // Specificity is compared before priority: an always-true condition offsets the `stream`
@@ -94,10 +94,7 @@ public class ResponsesStub internal constructor(
     override fun toolResultContains(text: String): ResponsesStub =
         matchContains("/input/[type=function_call_output]/output", text)
 
-    override fun delayBetweenChunks(value: Duration): ResponsesStub {
-        chunkDelay = value
-        return this
-    }
+    override fun delayBetweenChunks(value: Duration): ResponsesStub = derive { copy(chunkDelay = value) }
 
     /** Adds a `function_call` output item to the reply; [arguments] is a JSON object, [id] becomes the `call_id`. */
     override fun toolCall(
@@ -136,6 +133,8 @@ public class ResponsesStub internal constructor(
 public class EmbeddingsStub internal constructor(
     server: MokksyServer,
 ) : Stub<EmbeddingsStub>(server, "/v1/embeddings") {
+    override fun newInstance(): Stub<EmbeddingsStub> = EmbeddingsStub(server)
+
     public fun model(value: String): EmbeddingsStub = matchValue("/model", value)
 
     public fun inputContains(text: String): EmbeddingsStub = matchContains("/input", text)
@@ -150,7 +149,7 @@ public class EmbeddingsStub internal constructor(
 public class ModerationStub internal constructor(
     server: MokksyServer,
 ) : Stub<ModerationStub>(server, "/v1/moderations") {
-    private val categories = mutableListOf<JsonObject>()
+    override fun newInstance(): Stub<ModerationStub> = ModerationStub(server)
 
     public fun model(value: String): ModerationStub = matchValue("/model", value)
 
@@ -161,20 +160,20 @@ public class ModerationStub internal constructor(
         name: String,
         score: Double,
         vararg inputTypes: String,
-    ): ModerationStub =
-        apply {
-            categories +=
-                buildJsonObject {
-                    put("name", name)
-                    put("score", score)
-                    putJsonArray("inputTypes") { inputTypes.forEach { add(it) } }
-                }
-        }
+    ): ModerationStub {
+        val category =
+            buildJsonObject {
+                put("name", name)
+                put("score", score)
+                putJsonArray("inputTypes") { inputTypes.forEach { add(it) } }
+            }
+        return derive { copy(categories = categories + category) }
+    }
 
     public suspend fun replyFlagged(flagged: Boolean): RegisteredStub {
         return send("openai.moderation") {
             if (flagged) put("flagged", true)
-            put("categories", JsonArray(categories))
+            put("categories", JsonArray(definition.categories))
         }
     }
 }

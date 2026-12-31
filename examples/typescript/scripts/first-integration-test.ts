@@ -33,5 +33,5 @@ assert.equal(response.status, 202);
 assert.deepEqual(await response.json(), { decision: "review" });
 await mokksy.verifyNoUnexpectedRequests();
 assert.equal((await stub.requests()).length, 1);
-server.close();
+await server.close();
 // snips-end: ts_first_integration

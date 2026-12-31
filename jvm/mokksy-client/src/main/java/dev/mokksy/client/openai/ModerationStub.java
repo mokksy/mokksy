@@ -4,12 +4,11 @@ import dev.mokksy.client.MokksyServer;
 import dev.mokksy.client.RegisteredStub;
 import dev.mokksy.client.Stub;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** OpenAI {@code /v1/moderations} stubs. */
 public final class ModerationStub extends Stub<ModerationStub> {
-  private final List<String> categories = new ArrayList<>();
+  private List<String> categories = List.of();
 
   ModerationStub(MokksyServer server) {
     super(server, "/v1/moderations");
@@ -21,8 +20,9 @@ public final class ModerationStub extends Stub<ModerationStub> {
   /** Marks a category as triggered with the given score and applied input types (e.g. "text", "image"). */
   public ModerationStub category(String name, double score, String... inputTypes) {
     var types = json(List.of(inputTypes));
-    categories.add("{\"name\":" + json(name) + ",\"score\":" + score + ",\"inputTypes\":" + types + "}");
-    return this;
+    var next = copy();
+    next.categories = append(categories, "{\"name\":" + json(name) + ",\"score\":" + score + ",\"inputTypes\":" + types + "}");
+    return next;
   }
 
   public RegisteredStub replyFlagged(boolean flagged) {

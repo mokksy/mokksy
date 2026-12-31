@@ -49,22 +49,22 @@ export class StreamScript {
 
 /** A streaming POST stub: a scripted stream or a live one driven from the test. */
 export class StreamStub extends Stub {
-  #framing: Framing = "sse";
+  private readonly frame: Framing = "sse";
 
   constructor(registry: StubRegistry, path: string) {
     super(registry, path);
   }
 
-  framing(framing: Framing): this { this.#framing = framing; return this; }
+  framing(framing: Framing): this { return this.copy({ frame: framing }); }
 
   replyScript(script: StreamScript): Promise<RegisteredStub> {
-    return this.reply("stream", { steps: script.steps(), ...this.#framingFields() });
+    return this.reply("stream", { steps: script.steps(), ...this.framingFields() });
   }
 
-  replyLive(): Promise<RegisteredStub> { return this.reply("live", this.#framingFields()); }
+  replyLive(): Promise<RegisteredStub> { return this.reply("live", this.framingFields()); }
 
-  #framingFields(): Record<string, unknown> {
-    return this.#framing !== "sse" ? { framing: this.#framing } : {};
+  private framingFields(): Record<string, unknown> {
+    return this.frame !== "sse" ? { framing: this.frame } : {};
   }
 }
 

@@ -22,17 +22,16 @@ class GeminiUsage(TypedDict, total=False):
     totalTokenCount: int
 
 
-class GeminiStub(ToolCalls, Stub, ChatApi):
+class GeminiStub(ToolCalls, ChatApi):
     """Gemini `generateContent`, `streamGenerateContent` and `countTokens`; the model is part of the path."""
 
     def __init__(self, admin: StubAdmin, path: str, model: str) -> None:
-        ToolCalls.__init__(self)
-        Stub.__init__(self, admin, "POST", path)
+        super().__init__(admin, "POST", path)
         self._model = model
         self._finish: str | None = None
         self._usage: GeminiUsage | None = None
-        self._ratings: list[JsonValue] = []
-        self._parts: list[JsonValue] = []
+        self._ratings: tuple[JsonValue, ...] = ()
+        self._parts: tuple[JsonValue, ...] = ()
 
     def temperature(self, value: float) -> Self:
         return self.match_near("/generationConfig/temperature", value)
@@ -65,22 +64,18 @@ class GeminiStub(ToolCalls, Stub, ChatApi):
 
     def finish_reason(self, value: str) -> Self:
         """`STOP` by default; any other `FinishReason` name, e.g. `MAX_TOKENS`."""
-        self._finish = value
-        return self
+        return self._copy(_finish=value)
 
     def usage(self, usage: GeminiUsage) -> Self:
-        self._usage = usage
-        return self
+        return self._copy(_usage=usage)
 
     def safety_rating(self, category: str, probability: str) -> Self:
         """Adds a `SafetyRating` to the candidate, or to `promptFeedback` of a blocked prompt."""
-        self._ratings.append({"category": category, "probability": probability})
-        return self
+        return self._copy(_ratings=(*self._ratings, {"category": category, "probability": probability}))
 
     def part(self, part: GeminiPart) -> Self:
         """Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`."""
-        self._parts.append(dict(part))
-        return self
+        return self._copy(_parts=(*self._parts, dict(part)))
 
     def reply_text(self, text: str) -> RegisteredStub:
         return self._generate({"text": text})

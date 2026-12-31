@@ -126,10 +126,73 @@ before(async () => {
 });
 after(() => server.close());
 
+test("builder methods return copies, so a prefix can be reused", async () => {
+  // [CLIENT-93]
+  const sent: any[] = [];
+  const registry = { register: async (value: object) => { sent.push(structuredClone(value)); return {} as RegisteredStub; } };
+  const payloads = async (prefix: any, derive: (p: any) => any, reply: (p: any) => Promise<unknown>) => {
+    await reply(prefix);
+    await reply(derive(prefix));
+    await reply(prefix);
+    const [before, derived, after] = sent.splice(0);
+    assert.notDeepEqual(derived, before);
+    assert.deepEqual(after, before);
+  };
+  const client = new MokksyClient("http://mokksy.invalid");
+  const register = client.register;
+  client.register = registry.register;
+  try {
+    const text = (p: any) => p.replyText("x");
+    await payloads(client.openaiChat().model("m"), (p) => p.once().header("h", "1").userMessageContains("u")
+      .toolCall("t").finishReason("length").delay(1).delayBetweenChunks(1).recordResponse(true), text);
+    await payloads(client.gemini("m").toolCall("a"),
+      (p) => p.toolCall("b").part({ text: "p" }).safetyRating("c", "LOW").usage({ totalTokenCount: 1 }).finishReason("MAX_TOKENS"), text);
+    await payloads(client.openaiModeration().category("a", 1), (p) => p.category("b", 1), (p) => p.replyFlagged(true));
+    await payloads(client.webSocket("/ws").replyHeader("a", "1"),
+      (p) => p.replyHeader("b", "2").onOpen(new StreamScript().chunk("hi")), (p) => p.replyWebSocket());
+    await payloads(client.stream("/s"), (p) => p.framing("ndjson"), (p) => p.replyLive());
+    await payloads(client.a2a(), (p) => p.responseId(1).method("m"), (p) => p.replyResult({}));
+  } finally {
+    client.register = register;
+  }
+  class OwnStub extends GeminiStub {}
+  assert.ok(new OwnStub(registry, "/m", "m").once().temperature(1) instanceof OwnStub);
+});
+
+test("closing a scope removes its stubs and journal, and leaves the server running", async () => {
+  // [CLIENT-51]
+  const s = mokksy.scope();
+  const stub = await s.openaiChat().model("closed").replyText("x");
+  await chat(s.baseUrl, "closed", "hi");
+  await s.close();
+  await s.close();
+  assert.equal(await stub.remove(), false);
+  assert.deepEqual(await s.requests(), []);
+  assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
+});
+
+// Node 22 cannot parse `await using`, so the statement is compiled at run time
+test("await using closes a scope", { skip: Number(process.versions.node.split(".")[0]) < 24 }, async () => {
+  // [CLIENT-51]
+  const s = mokksy.scope();
+  const stub = await s.openaiChat().replyText("x");
+  const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (scope: MokksyClient) => Promise<void>;
+  await new AsyncFunction("scope", "await using used = scope;")(s);
+  assert.equal(await stub.remove(), false);
+});
+
+test("closing a client that owns a server resolves once the process has exited", async () => {
+  // [CLIENT-11]
+  const own = await MokksyClient.open({ binary: BIN });
+  await own[Symbol.asyncDispose]();
+  await assert.rejects(fetch(`${own.baseUrl}/__mokksy/health`));
+  await own.close();
+});
+
 test("open connects to an explicit URL and does not own it", async () => {
   // [CLIENT-12]
   const client = await MokksyClient.open({ url: server.baseUrl, binary: "/no/such/mokksy" });
-  client.close();
+  await client.close();
   assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
 });
 
@@ -143,7 +206,7 @@ test("open reads environment settings and explicit URL wins", async () => {
   const moduleUrl = new URL("../src/client.ts", import.meta.url).href;
   const script = `import { MokksyClient } from ${JSON.stringify(moduleUrl)};
     const client = await MokksyClient.open({ url: process.argv[1] });
-    console.log(client.baseUrl); client.close();`;
+    console.log(client.baseUrl); await client.close();`;
   const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script, server.baseUrl], {
     env: { ...process.env, MOKKSY_URL: "http://127.0.0.1:1", MOKKSY_BIN: "/no/such/mokksy" },
   });
@@ -170,7 +233,7 @@ test("open explicit binary overrides the environment binary and owns the process
       const response = await fetch(client.baseUrl + "/__mokksy/health");
       assert.equal(response.status, 200);
     } finally {
-      client.close();
+      await client.close();
     }`;
   const env: NodeJS.ProcessEnv = { ...process.env, MOKKSY_BIN: "/no/such/mokksy" };
   delete env.MOKKSY_URL;
@@ -275,7 +338,7 @@ test("unmatched stubs are reported", async () => {
     await fetch(`${isolated.baseUrl}/ping`);
     await isolated.verifyNoUnmatchedStubs();
   } finally {
-    own.close();
+    await own.close();
   }
 });
 
@@ -491,7 +554,7 @@ test("shared reuses one server until stopShared", async () => {
   const first = await MokksyClient.shared({ url: server.baseUrl });
   const second = await MokksyClient.shared();
   assert.equal(second.baseUrl, first.baseUrl);
-  first.close();
+  await first.close();
   assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
   await MokksyClient.stopShared();
 });
@@ -542,7 +605,7 @@ test("closing a launcher sends EOF to its Mokksy child", { skip: process.platfor
     const health = await fetch(`${wrapped.baseUrl}/__mokksy/health`);
     await health.body?.cancel();
     assert.equal(health.status, 200);
-    wrapped.close();
+    await wrapped.close();
     const deadline = Date.now() + 2000;
     while (Date.now() < deadline) {
       try {
@@ -566,6 +629,22 @@ test("closing a launcher sends EOF to its Mokksy child", { skip: process.platfor
   }
 });
 
+test("close kills a process that ignores SIGTERM", { skip: process.platform === "win32", timeout: 15_000 }, async () => {
+  // [CLIENT-11]
+  const directory = await mkdtemp(join(tmpdir(), "mokksy-stubborn-"));
+  const binary = join(directory, "stubborn");
+  try {
+    // ignores both SIGTERM and stdin EOF
+    await writeFile(binary, "#!/bin/sh\ntrap '' TERM\necho 'MOKKSY_LISTENING http://127.0.0.1:1'\nexec sleep 30\n", { mode: 0o700 });
+    const server = await MokksyServer.start(binary);
+    const started = performance.now();
+    await server.close();
+    assert.ok(performance.now() - started >= 4_000, "the process ended before the forced kill");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("a subclass gets its own type and binary from every factory", async () => {
   // [CLIENT-69]
   const { MOKKSY_URL } = process.env;
@@ -577,7 +656,7 @@ test("a subclass gets its own type and binary from every factory", async () => {
       assert.equal(opened.scope().custom(), "custom");
       assert.equal((await CustomClient.connect(opened.baseUrl)).custom(), "custom");
     } finally {
-      opened.close();
+      await opened.close();
     }
     await assert.rejects(CustomClient.open({ binary: "/no/such/mokksy" }), /ENOENT/);
   } finally {
@@ -619,7 +698,7 @@ test("each class shares its own server", async () => {
   } finally {
     await CustomClient.stopShared();
     await MokksyClient.stopShared();
-    other.close();
+    await other.close();
   }
 });
 
@@ -631,11 +710,11 @@ test("subclass factories prefer the explicit binary and environment over their d
   delete process.env.MOKKSY_URL;
   process.env.MOKKSY_BIN = "environment";
   try {
-    (await CustomClient.open({ binary: "explicit" })).close();
+    await (await CustomClient.open({ binary: "explicit" })).close();
     await CustomClient.shared();
     await CustomClient.stopShared();
     delete process.env.MOKKSY_BIN;
-    (await CustomClient.open()).close();
+    await (await CustomClient.open()).close();
     assert.deepEqual(start.mock.calls.map(({ arguments: args }) => args), [["explicit"], ["environment"], [BIN]]);
   } finally {
     await CustomClient.stopShared();
@@ -658,7 +737,7 @@ test("shared startup reserves the child before subclass code and owns its teardo
       nested = SharedClient.shared({ binary: "nested" });
       return BIN;
     }
-    override close() { throw new Error("subclass cleanup failed"); }
+    override close(): never { throw new Error("subclass cleanup failed"); }
   }
   try {
     const client = await SharedClient.shared();
@@ -740,7 +819,7 @@ test("a client subclass returns its own GeminiStub type on Developer and Vertex 
 test("closing a client connected to a remote server leaves it running", async () => {
   // [CLIENT-11]
   const remote = await MokksyClient.connect(server.baseUrl);
-  remote.close();
+  await remote.close();
   assert.equal((await fetch(`${server.baseUrl}/__mokksy/health`)).status, 200);
 });
 

@@ -26,7 +26,7 @@ if [ "${MOKKSY_PACKAGE_TEST:-0}" = 1 ] || [ -f "$pkg/binaries/$platform/$exe" ];
       const response = await fetch(`${server.baseUrl}/__mokksy/health`);
       if (!response.ok) throw new Error(`Health check failed: ${response.status}`);
     } finally {
-      server.close();
+      await server.close();
     }
   '
 fi

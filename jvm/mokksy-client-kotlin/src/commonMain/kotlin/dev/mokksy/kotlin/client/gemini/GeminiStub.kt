@@ -9,7 +9,6 @@ import dev.mokksy.kotlin.client.Stub
 import dev.mokksy.kotlin.client.strings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
@@ -80,19 +79,12 @@ public class GeminiStub internal constructor(
     private val model: String? = null,
 ) : Stub<GeminiStub>(server, path),
     ChatApi<GeminiStub> {
-    private var finishReason: String? = null
-    private var modelVersion: String? = model
-    private val parts = mutableListOf<JsonElement>()
-    private val safetyRatings = mutableListOf<JsonObject>()
-    private var usage: JsonObject? = null
+    override fun newInstance(): Stub<GeminiStub> = GeminiStub(server, path, model)
 
     init {
         errorPriority = 1
         errorPathSuffix = suffix(":(generateContent|streamGenerateContent)")
     }
-    internal var chunkDelay = Duration.ZERO
-        private set
-
     public fun temperature(value: Double): GeminiStub = matchNear("/generationConfig/temperature", value)
 
     public fun topP(value: Double): GeminiStub = matchNear("/generationConfig/topP", value)
@@ -119,30 +111,34 @@ public class GeminiStub internal constructor(
         matchContains("/contents/*/parts/*/functionResponse/response", text)
 
     /** `usageMetadata` fields that replace the computed counts, e.g. `thoughtsTokenCount`. */
-    public fun usage(value: JsonObject): GeminiStub = apply { usage = value }
+    public fun usage(value: JsonObject): GeminiStub = derive { copy(usage = value) }
 
     /** Adds a `SafetyRating` to the candidate, or to `promptFeedback` of a blocked prompt. */
     public fun safetyRating(
         category: String,
         probability: String,
-    ): GeminiStub = apply {
-        safetyRatings +=
+    ): GeminiStub {
+        val rating =
             buildJsonObject {
                 put("category", category)
                 put("probability", probability)
             }
+        return derive { copy(safetyRatings = safetyRatings + rating) }
     }
 
     /**
      * Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`.
      */
-    public fun part(json: String): GeminiStub = apply { parts += Json.parseToJsonElement(json) }
+    public fun part(json: String): GeminiStub {
+        val part = Json.parseToJsonElement(json)
+        return derive { copy(parts = parts + part) }
+    }
 
-    public fun finishReason(value: String): GeminiStub = apply { finishReason = value }
+    public fun finishReason(value: String): GeminiStub = derive { copy(finishReason = value) }
 
-    public fun modelVersion(value: String): GeminiStub = apply { modelVersion = value }
+    public fun modelVersion(value: String): GeminiStub = derive { copy(modelVersion = value) }
 
-    override fun delayBetweenChunks(value: Duration): GeminiStub = apply { chunkDelay = value }
+    override fun delayBetweenChunks(value: Duration): GeminiStub = derive { copy(chunkDelay = value) }
 
     override fun toolCall(
         name: String,
@@ -157,7 +153,7 @@ public class GeminiStub internal constructor(
 
     /** Replies with the parts added by [part]. */
     public suspend fun replyParts(): RegisteredStub {
-        check(parts.isNotEmpty()) { "call part(...) before replyParts()" }
+        check(definition.parts.isNotEmpty()) { "call part(...) before replyParts()" }
         return generate {}
     }
 
@@ -204,11 +200,13 @@ public class GeminiStub internal constructor(
 
     private fun JsonObjectBuilder.putOptions() {
         putToolCalls()
-        if (parts.isNotEmpty()) put("parts", JsonArray(parts))
-        if (safetyRatings.isNotEmpty()) put("safetyRatings", JsonArray(safetyRatings))
-        usage?.let { put("usage", it) }
-        finishReason?.let { put("finishReason", it) }
-        modelVersion?.let { put("model", it) }
+        with(definition) {
+            if (parts.isNotEmpty()) put("parts", JsonArray(parts))
+            if (safetyRatings.isNotEmpty()) put("safetyRatings", JsonArray(safetyRatings))
+            usage?.let { put("usage", it) }
+            finishReason?.let { put("finishReason", it) }
+        }
+        (definition.modelVersion ?: model)?.let { put("model", it) }
     }
 
     public companion object {

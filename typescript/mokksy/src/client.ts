@@ -30,6 +30,7 @@ export class MokksyClient implements StubAdmin {
   #root: string;
   #scope: string | undefined;
   #ownedServer: MokksyServer | undefined;
+  #closed = false;
   /** The WebSocket connections `awaitWebSocket` has returned. */
   #handedOut = new Set<string>();
 
@@ -43,7 +44,7 @@ export class MokksyClient implements StubAdmin {
 
   /**
    * A private view of the same server: its stubs answer only requests sent to its `baseUrl`, and its request
-   * log, verifications and `reset` cover only those. Call `reset` on it when done.
+   * log, verifications and `reset` cover only those. `close` it when done.
    */
   scope(): this {
     const scope = crypto.randomUUID();
@@ -87,7 +88,7 @@ export class MokksyClient implements StubAdmin {
       client.#ownedServer = server;
       return client;
     } catch (error) {
-      server.close();
+      await server.close();
       throw error;
     }
   }
@@ -119,7 +120,7 @@ export class MokksyClient implements StubAdmin {
       if (!MokksyClient.#exitHook) {
         MokksyClient.#exitHook = true;
         // sync: only a kill can run in an exit handler
-        process.once("exit", () => MokksyClient.#sharedOwners.forEach((owner) => owner.#closeOwnedServer()));
+        process.once("exit", () => MokksyClient.#sharedOwners.forEach((owner) => void owner.#closeOwnedServer()));
       }
       starting.then(
         (owner) => {
@@ -138,21 +139,28 @@ export class MokksyClient implements StubAdmin {
     MokksyClient.#shared.delete(type);
     MokksyClient.#sharedOwners.delete(type);
     const client = await owner?.catch(() => undefined);
-    if (client !== undefined) client.#closeOwnedServer();
+    await (client && client.#closeOwnedServer());
   }
 
-  /** Stops the server started by `open`; remote servers remain running. A no-op on scopes: close the parent. */
-  close(): void {
-    this.#closeOwnedServer();
+  /**
+   * On a scope, removes its stubs and requests. On a client returned by `open`, stops the server it started and
+   * resolves once that process has exited, killing it forcibly after 5 s. Does nothing on a connected or shared client. `await using` calls it.
+   * Closing again does nothing, so stubs registered through an already closed scope are not removed; use `reset`.
+   */
+  async close(): Promise<void> {
+    if (this.#closed) return;
+    if (this.#scope) await this.reset();
+    else await this.#closeOwnedServer();
+    this.#closed = true;
   }
 
-  #closeOwnedServer(): void {
-    this.#ownedServer?.close();
-    this.#ownedServer = undefined;
+  // kills before its first await, as the process exit hook needs
+  #closeOwnedServer(): Promise<void> | undefined {
+    return this.#ownedServer?.close();
   }
 
-  [Symbol.dispose](): void {
-    this.close();
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.close();
   }
 
   openaiChat(): OpenAIChatStub {

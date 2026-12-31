@@ -45,10 +45,22 @@ public abstract class ChatStub<S extends ChatStub<S>> extends Stub<S> implements
   public S systemMessageContains(String text) { return matchContains(systemPath, text); }
 
   /** Pins the id of the reply (Anthropic message id, OpenAI completion id). */
-  public S messageId(String v) { this.messageId = v; return self(); }
+  public S messageId(String v) {
+    ChatStub<S> next = copy();
+    next.messageId = v;
+    return next.self();
+  }
 
-  public S finishReason(String v) { this.finishReason = v; return self(); }
-  public S delayBetweenChunks(Duration v) { this.chunkDelay = v; return self(); }
+  public S finishReason(String v) {
+    ChatStub<S> next = copy();
+    next.finishReason = v;
+    return next.self();
+  }
+  public S delayBetweenChunks(Duration v) {
+    ChatStub<S> next = copy();
+    next.chunkDelay = v;
+    return next.self();
+  }
 
   /**
    * Adds a tool call to the reply; {@code argumentsJson} is a JSON object and {@code id} may be null. The finish reason becomes

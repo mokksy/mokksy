@@ -20,8 +20,9 @@ public final class WebSocketMessageStub extends Stub<WebSocketMessageStub> {
 
   /** Waits this long between the {@code steps}. */
   public WebSocketMessageStub delayBetweenChunks(Duration delay) {
-    this.chunkDelay = delay;
-    return this;
+    var next = copy();
+    next.chunkDelay = delay;
+    return next;
   }
 
   public RegisteredStub replyMessages(StreamScript script) {

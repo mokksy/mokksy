@@ -35,12 +35,12 @@ export class ResponsesStub extends Stub implements ChatApi {
   toolCall(name: string, args: JsonObject = {}, id?: string) { return this.addToolCall(name, args, id); }
 
   /** Buffered JSON; answers when `stream` is false or omitted. */
-  replyText(text: string) { return this.#reply("openai.responses", { text }, false); }
-  async replyToolCalls() { this.requireToolCalls(); return this.#reply("openai.responses", {}, false); }
+  replyText(text: string) { return this.replyAs("openai.responses", { text }, false); }
+  async replyToolCalls() { this.requireToolCalls(); return this.replyAs("openai.responses", {}, false); }
   /** SSE events (`response.output_text.delta` per chunk); answers only `stream: true`. */
-  replyStream(chunks: readonly string[]) { return this.#reply("openai.responses.stream", { chunks }, true); }
+  replyStream(chunks: readonly string[]) { return this.replyAs("openai.responses.stream", { chunks }, true); }
 
-  #reply(kind: string, fields: Fields, stream: boolean) {
+  private replyAs(kind: string, fields: Fields, stream: boolean) {
     return this.reply(kind, { ...fields, ...this.toolCallFields() }, "", [streamIs(stream, false)]);
   }
 }
@@ -56,14 +56,13 @@ export class EmbeddingsStub extends Stub {
 
 /** OpenAI moderation: the categories given are flagged; the rest are not. */
 export class ModerationStub extends Stub {
-  #categories: object[] = [];
+  private readonly categories: readonly object[] = [];
 
   model(v: string) { return this.matchEquals("/model", v); }
   inputContains(text: string) { return this.matchContains("/input", text); }
   category(name: string, score: number, inputTypes?: string[]) {
-    this.#categories.push({ name, score, ...(inputTypes && { inputTypes }) });
-    return this;
+    return this.copy({ categories: [...this.categories, { name, score, ...(inputTypes && { inputTypes }) }] });
   }
 
-  replyFlagged(flagged: boolean) { return this.reply("openai.moderation", { ...(flagged ? { flagged } : {}), categories: this.#categories }); }
+  replyFlagged(flagged: boolean) { return this.reply("openai.moderation", { ...(flagged ? { flagged } : {}), categories: this.categories }); }
 }
