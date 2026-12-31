@@ -191,8 +191,9 @@ async fn chunk_delay_separates_the_chunks_of_a_script_but_not_live_commands() {
     // [SRV-71]
     let c = client().await;
     let gap = Duration::from_millis(400);
-    let frames = json!([{"data": "1"}, {"data": "2"}, {"data": "3"}]);
-    register(&c, "/s", json!({"kind": "sse", "frames": frames, "chunkDelayMs": 400})).await;
+    let steps =
+        json!([{"action": "send", "data": "1"}, {"action": "send", "data": "2"}, {"action": "send", "data": "3"}]);
+    register(&c, "/s", json!({"kind": "stream", "steps": steps, "chunkDelayMs": 400})).await;
     register(&c, "/live", json!({"kind": "live", "chunkDelayMs": 5000})).await;
 
     let mut response = reqwest::get(format!("{}/s", c.baseurl())).await.unwrap();
@@ -217,8 +218,12 @@ async fn chunk_delay_separates_the_chunks_of_a_script_but_not_live_commands() {
 async fn sse_frames_split_multi_line_data_into_data_lines() {
     // [SRV-74]
     let c = client().await;
-    let frames = json!([{"data": "one"}, {"event": "e", "data": "a\nb\r\nc"}, {"data": {"k": 1}}]);
-    register(&c, "/s", json!({"kind": "sse", "frames": frames})).await;
+    let steps = json!([
+        {"action": "send", "data": "one"},
+        {"action": "send", "event": "e", "data": "a\nb\r\nc"},
+        {"action": "send", "data": {"k": 1}}
+    ]);
+    register(&c, "/s", json!({"kind": "stream", "steps": steps})).await;
 
     let body = reqwest::get(format!("{}/s", c.baseurl())).await.unwrap().text().await.unwrap();
 
@@ -235,7 +240,7 @@ async fn streamed_replies_answer_with_the_given_status() {
         json!({"kind": "stream", "status": 429, "steps": [{"action": "error", "data": "slow down"}]}),
     )
     .await;
-    register(&c, "/down", json!({"kind": "sse", "status": 503, "frames": [{"data": "x"}]})).await;
+    register(&c, "/down", json!({"kind": "stream", "status": 503, "steps": [{"action": "send", "data": "x"}]})).await;
     register(
         &c,
         "/created",
@@ -323,7 +328,7 @@ async fn removing_a_live_stub_ends_its_streams() {
 async fn streams_over_cleartext_http2() {
     // [SRV-137, SRV-74]
     let c = client().await;
-    register(&c, "/h2", json!({"kind": "sse", "frames": [{"data": "a"}]})).await;
+    register(&c, "/h2", json!({"kind": "stream", "steps": [{"action": "send", "data": "a"}]})).await;
     let h2 = reqwest::Client::builder().http2_prior_knowledge().build().unwrap();
 
     let response = h2.get(format!("{}/h2", c.baseurl())).send().await.unwrap();

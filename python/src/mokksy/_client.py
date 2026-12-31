@@ -200,7 +200,7 @@ class MokksyScope:
         return A2AStub(self, path)
 
     def agent_card(self, card: Mapping[str, JsonValue], *, prefix: str = "", delay: float = 0) -> RegisteredStub:
-        """Serves the agent card at `<prefix>/.well-known/agent-card.json`; raises `ValueError` for NaN or infinity."""
+        """Serves the agent card at `<prefix>/.well-known/agent-card.json`; raises `ValueError` if `card` is not a mapping or holds NaN or infinity."""
         if not isinstance(card, Mapping):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise ValueError(f"agent_card takes a mapping that becomes a JSON object, got {card!r}")  # noqa: TRY004 [CLIENT-124]
         reply: dict[str, JsonValue] = {

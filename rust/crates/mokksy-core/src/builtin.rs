@@ -1,5 +1,5 @@
-//! Provider-neutral encoders: plain HTTP (`raw`) and generic SSE (`sse`).
-use crate::plan::{Frame, Framing, Plan, Step};
+//! Provider-neutral encoders: plain HTTP (`raw`) and streams (`stream`, `live`, WebSocket).
+use crate::plan::{Framing, Plan, Step};
 use crate::registry::{Field, Registry};
 use crate::spec::{check_event, check_keys, str_of};
 use base64::Engine;
@@ -24,18 +24,6 @@ pub fn register(r: &mut Registry) {
                 body: body.map(text_of).unwrap_or_default().into_bytes(),
             }),
         }
-    });
-    r.add_checked("sse", &[("frames", Field::Array), ("status", Field::Int)], |spec, _, _| {
-        let frames = spec.get("frames").and_then(Value::as_array).ok_or("sse needs `frames`")?;
-        let steps = frames.iter().map(|f| {
-            frame_of(f).map(|(event, data)| Step::Chunk {
-                delay_ms: 0,
-                frame: (event, data.into_bytes()),
-                binary: false,
-            })
-        });
-        let steps = steps.collect::<Result<_, _>>()?;
-        Ok(Plan::Script { framing: Framing::Sse, content_type: None, steps, status: status_of(spec)? })
     });
     r.add_checked(
         "stream",
@@ -67,7 +55,7 @@ pub fn register(r: &mut Registry) {
     });
     r.default_value("websocket", "open", Value::Array(Vec::new()));
     r.default_value("websocketMessage", "steps", Value::Array(Vec::new()));
-    for kind in ["raw", "sse", "stream", "live"] {
+    for kind in ["raw", "stream", "live"] {
         r.default_value(kind, "status", ok());
     }
     r.default_value("stream", "framing", Value::from("sse")).default_value("live", "framing", Value::from("sse"));
@@ -85,12 +73,6 @@ fn status_of(spec: &Value) -> Result<Option<u16>, String> {
     status
         .map(|v| v.as_u64().and_then(|s| u16::try_from(s).ok()).ok_or_else(|| format!("invalid status {v}")))
         .transpose()
-}
-
-/// `{data?, event?}`
-fn frame_of(frame: &Value) -> Result<Frame, String> {
-    check_keys(frame, &["data", "event"], "an sse frame")?;
-    Ok((event_of(frame)?, frame.get("data").map(text_of).unwrap_or_default()))
 }
 
 /// The optional SSE `event` name of a frame or step; `null` counts as absent.

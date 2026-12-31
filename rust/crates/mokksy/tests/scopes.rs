@@ -137,6 +137,26 @@ async fn an_empty_scope_id_is_rejected() {
 }
 
 #[tokio::test]
+async fn a_mistyped_query_parameter_is_rejected_and_changes_nothing() {
+    // [SRV-188]
+    let base = serve(mokksy::app()).await;
+    add(&base, "?scope=a", "A", json!({})).await;
+    let http = reqwest::Client::new();
+    let stub = json!({"path": "/y", "reply": {"kind": "raw"}});
+
+    for request in [
+        http.post(format!("{base}/__mokksy/reset?scop=b")),
+        http.delete(format!("{base}/__mokksy/stubs?scop=b")),
+        http.post(format!("{base}/__mokksy/stubs?scop=b")).json(&stub),
+    ] {
+        let r = request.send().await.unwrap();
+        assert_eq!(r.status(), 400);
+        assert!(r.json::<Value>().await.unwrap()["error"].as_str().unwrap().contains("unknown field `scop`"));
+    }
+    assert_eq!(list(format!("{base}/__mokksy/stubs")).await.len(), 1);
+}
+
+#[tokio::test]
 async fn unscoped_reset_and_listing_leave_scoped_stubs_alone() {
     // [SRV-95, SRV-103]
     let base = serve(mokksy::app()).await;

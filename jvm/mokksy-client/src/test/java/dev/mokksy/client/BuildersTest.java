@@ -1,6 +1,7 @@
 package dev.mokksy.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
@@ -11,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +62,20 @@ class BuildersTest {
       assertThat(reply.dataOrThrow().get(0).embeddingOrThrow()).containsExactly(0.25f, 0.5f);
     } finally {
       client.close();
+    }
+  }
+
+  @Test
+  void replyTextIsGivenOnlyOnceForEveryProvider() {
+    // [CLIENT-102]
+    var shared = Mokksy.shared(); // not the scope, which would report these unfinished builders on close
+    for (ThrowingCallable twice : new ThrowingCallable[] {
+        () -> shared.openai().chat().replyText("a", r -> r.text("b")),
+        () -> shared.openai().responses().replyText("a", r -> r.text("b")),
+        () -> shared.gemini().generateContent().replyText("a", r -> r.text("b")),
+        () -> shared.ollama().chat().replyText("a", r -> r.text("b")),
+        () -> shared.ollama().generate().replyText("a", r -> r.text("b"))}) {
+      assertThatThrownBy(twice).isInstanceOf(IllegalStateException.class).hasMessage("The reply already has a text");
     }
   }
 

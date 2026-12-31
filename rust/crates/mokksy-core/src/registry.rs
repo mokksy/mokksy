@@ -145,7 +145,7 @@ impl Registry {
         Ok(())
     }
 
-    /// Registry with the provider-neutral encoders (`raw`, `sse`). Providers add themselves via `register`.
+    /// Registry with the provider-neutral encoders (`raw`, `stream`, `live`, WebSocket). Providers add themselves via `register`.
     pub fn core() -> Self {
         let mut r = Self::default();
         crate::builtin::register(&mut r);

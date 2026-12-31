@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 /// Optional query parameters that narrow an admin call; each endpoint reads the ones the spec lists for it.
 #[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Filter {
     scope: Option<String>,
     #[serde(default)]

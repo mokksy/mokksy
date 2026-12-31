@@ -294,13 +294,14 @@ test("single-valued shortcuts replace the earlier one; contains and body() add",
   await client.mcp().method("a").toolName("t").resourceUri("r").method("b").promptName("p").resourceUri("s")
     .replyResult(1);
   await client.a2a().method("a").method("b").replyResult(1);
-  await client.ollama.chat().body("/model", "raw").model("a").temperature(0.1).model("b").temperature(0.2).replyText("ok");
+  await client.ollama.chat().body("/model", "raw").model("a").temperature(0.1).model("b").temperature(0.2)
+    .topK(1).seed(1).topK(2).seed(2).replyText("ok");
   await client.openai.embeddings().model("a").inputContains("x").model("b").inputContains("y").replyEmbeddings([1]);
 
   const values = registered.map((s) => s.match.filter((m: any) => m.path !== "/stream")
     .map((m: any) => m.equals ?? m.near ?? m.contains));
   assert.deepEqual(values,
-    [["raw", "b", 0.3, 0.4, 2, 2, "x", "y"], [2, "u2"], [2, 2], ["B", 2], ["b", "p", "s"], ["b"], ["raw", "b", 0.2], ["b", "x", "y"]]);
+    [["raw", "b", 0.3, 0.4, 2, 2, "x", "y"], [2, "u2"], [2, 2], ["B", 2], ["b", "p", "s"], ["b"], ["raw", "b", 0.2, 2, 2], ["b", "x", "y"]]);
   assert.equal(registered[1].match[1].path, "/metadata/user_id");
 });
 

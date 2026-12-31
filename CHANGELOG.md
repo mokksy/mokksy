@@ -12,6 +12,7 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
 | Was | Now |
 | --- | --- |
 | Stub field `respond` (admin API and YAML stub files; errors said `respond.kind`) | `reply` (`reply.kind`). The server rejects `respond` with `400`, and a YAML file that uses it stops the start |
+| Reply kind `sse` with `frames: [{event?, data}]` | Kind `stream` with `steps: [{"action": "send", "event"?, "data"}]`. `sse` is rejected with `400` |
 | Action `chunk` in `stream`, `websocket` and `websocketMessage` steps and in live stream commands | `send`. `chunk` journal events, `chunks` and `chunkDelayMs` are unchanged |
 | OpenAPI schemas `Respond` and `Matcher`, and the generated Rust and Python types of those names | `Reply` and `Match`. The stub field `match` is unchanged |
 | OpenAPI schema `JournalEntry`, field `receivedAtMs` | `Event`, field `timestampMs`; on `RecordedRequest` too (Python `timestamp_ms`) |
@@ -21,6 +22,7 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
 | Was | Now |
 | --- | --- |
 | Of two stubs that tie on scope, conditions, `priority` and path exactness, the first registered answered | A `once` stub beats a permanent one, even if registered later. Raise the `priority` of the permanent stub to keep it first |
+| An admin call that takes `scope` ignored unknown query parameters, so a typo such as `?scop=a` covered every scope | `400`, and nothing changes |
 | Rust: `respond` field of `StubSpec` and `Stub` | `reply` |
 | Rust: `JournalEntry` | `Event` |
 | Rust: `EventKind::Socket`, `SocketEvent` | `EventKind::Stream`, and `StreamEvent` with `Close { status, aborted }` |

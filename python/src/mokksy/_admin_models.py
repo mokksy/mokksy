@@ -206,13 +206,13 @@ class Match:
 @dataclass(frozen=True, kw_only=True)
 class Reply:
     """
-    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `sse`, `stream` and `live` accept `status` (default 200). `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its `steps` in reply. `GET /__mokksy/kinds` lists every kind and its fields.
+    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `stream` and `live` accept `status` (default 200). `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its `steps` in reply. `GET /__mokksy/kinds` lists every kind and its fields.
 
     """
 
     kind: str
     """
-    Name of the encoder that builds the reply, for example `raw`, `sse` or `openai.chat`.
+    Name of the encoder that builds the reply, for example `raw`, `stream` or `openai.chat`.
     """
     delay_ms: int | None = None
     """

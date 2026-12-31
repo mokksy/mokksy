@@ -41,6 +41,12 @@ public abstract class ReplyFields<O extends ReplyFields<O>> {
     return self();
   }
 
+  /** Sets the reply text, which may be given only once. */
+  protected final O textOnce(String value) {
+    if (has("text")) throw new IllegalStateException("The reply already has a text");
+    return set("text", Objects.requireNonNull(value));
+  }
+
   /** Sets a member to a duration in milliseconds. */
   protected final O millis(String name, Duration value) {
     Json.putMillis(fields, name, value);
