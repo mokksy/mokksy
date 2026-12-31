@@ -199,7 +199,7 @@ def test_common_chat_api(kind: str, fake_registry: FakeAdmin) -> None:
 
 
 def test_single_valued_shortcuts_replace_contains_and_body_add(fake_registry: FakeAdmin) -> None:
-    # [CLIENT-68, CLIENT-93]
+    # [CLIENT-68, CLIENT-93, CLIENT-123]
     mokksy = client(fake_registry)
     chat = mokksy.openai.chat().body("/model", "raw").model("a").temperature(0.1).top_p(0.2)
     chat = chat.max_output_tokens(1).seed(1).user_message_contains("x")
@@ -212,10 +212,23 @@ def test_single_valued_shortcuts_replace_contains_and_body_add(fake_registry: Fa
     mcp = mokksy.mcp().method("a").tool_name("t").resource_uri("r")
     mcp.method("b").prompt_name("p").resource_uri("s").reply_result(1)
     mokksy.a2a().method("a").method("b").reply_result(1)
+    ollama = mokksy.ollama.chat().body("/model", "raw").model("a").temperature(0.1)
+    ollama.model("b").temperature(0.2).reply_text("ok")
+    embeddings = mokksy.openai.embeddings().model("a").input_contains("x")
+    embeddings.model("b").input_contains("y").reply_embeddings([1])
 
     stubs: list[Any] = payloads(fake_registry)
     values = [
         [m.get("equals", m.get("near", m.get("contains"))) for m in s["match"] if m["path"] != "/stream"] for s in stubs
     ]
-    assert values == [["raw", "b", 0.3, 0.4, 2, 2, "x", "y"], [2, "u2"], [2, 2], ["B", 2], ["b", "p", "s"], ["b"]]
+    assert values == [
+        ["raw", "b", 0.3, 0.4, 2, 2, "x", "y"],
+        [2, "u2"],
+        [2, 2],
+        ["B", 2],
+        ["b", "p", "s"],
+        ["b"],
+        ["raw", "b", 0.2],
+        ["b", "x", "y"],
+    ]
     assert stubs[1]["match"][1]["path"] == "/metadata/user_id"

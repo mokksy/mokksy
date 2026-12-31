@@ -246,7 +246,7 @@ internal class JournalTest {
 
     @Test
     suspend fun `agentCard returns a stub that can be verified`() {
-        // [CLIENT-22, CLIENT-25]
+        // [CLIENT-22, CLIENT-25, CLIENT-124]
         val card = server.agentCard(path, mapOf("name" to "Test agent"))
         get("$path/.well-known/agent-card.json")
 

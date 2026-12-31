@@ -11,11 +11,16 @@ import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
+private val NON_FINITE = setOf("NaN", "Infinity", "-Infinity")
+
 /** The JSON form of a native value: a `String` is a JSON string, not JSON text. */
 internal fun jsonOf(value: Any?): JsonElement =
     when (value) {
         null -> JsonNull
-        is JsonElement -> value
+        is JsonPrimitive -> {
+            require(value.isString || value.content !in NON_FINITE) { "JSON has no ${value.content}" }
+            value
+        }
         is String -> JsonPrimitive(value)
         is Boolean -> JsonPrimitive(value)
         is Number -> {

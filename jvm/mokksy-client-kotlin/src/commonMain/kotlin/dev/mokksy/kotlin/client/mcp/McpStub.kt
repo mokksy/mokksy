@@ -17,7 +17,7 @@ public class McpSpec internal constructor(
     /** JSON-RPC method, e.g. `tools/list`, `tools/call`, `resources/read`, `server/discover`. */
     public var method: String? by Matched("/method")
 
-    /** A request names a tool or a prompt, not both. */
+    /** A request names a tool or a prompt, not both: the last one assigned wins. */
     public var toolName: String?
         get() = definition.values["toolName"] as String?
         set(value): Unit = name("toolName", "promptName", value)
@@ -33,11 +33,10 @@ public class McpSpec internal constructor(
         other: String,
         value: String?,
     ) {
-        if (other in definition.values) {
-            require(value == null) { "Set $property or $other, not both" }
-        } else {
-            property(property, "/params/name", value)
-        }
+        // null removes only its own condition
+        if (value == null && other in definition.values) return
+        property(property, "/params/name", value)
+        definition = definition.copy(values = definition.values - other)
     }
 }
 

@@ -290,13 +290,13 @@ export class Mokksy implements StubAdmin {
 
   /** Serves the agent card at `<prefix>/.well-known/agent-card.json`. */
   async agentCard(card: object, prefix = "", { delayMs = 0 }: ReplyOptions = {}): Promise<RegisteredStub> {
-    if (typeof card !== "object" || card === null || Array.isArray(card)) {
-      throw new TypeError("agentCard takes a native object, not JSON text");
-    }
+    // what goes on the wire decides: a Date or a `toJSON` is not an object there, and a Map would be an empty one
+    const body = finiteJson(card);
+    if (card instanceof Map || !body?.startsWith("{")) throw new TypeError("agentCard takes a native object, not JSON text");
     requireCount(delayMs, "delayMs");
     return this.register({
       method: "GET", path: `${prefix}/.well-known/agent-card.json`,
-      reply: defined({ kind: "raw", delayMs: delayMs || undefined, body: finiteJson(card) }),
+      reply: defined({ kind: "raw", delayMs: delayMs || undefined, body }),
     });
   }
 
