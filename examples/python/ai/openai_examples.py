@@ -1,8 +1,8 @@
 """Snippets of the OpenAI page, run top to bottom by its test."""
 
-from mokksy import MokksyServer
+from mokksy import ModerationCategory, Mokksy, ToolCall
 
-mokksy = MokksyServer.start()
+mokksy = Mokksy.start()
 
 # snips-start: python_openai_client
 from openai import OpenAI
@@ -25,8 +25,7 @@ assert result.choices[0].message.content == "Hello!"
 (
     mokksy.openai.chat()
     .user_message_contains("count")
-    .delay_between_chunks(0.05)
-    .reply_stream(["One", ", two", ", three"])
+    .reply_stream(["One", ", two", ", three"], chunk_delay=0.05)
 )
 
 with client.chat.completions.create(
@@ -40,10 +39,7 @@ with client.chat.completions.create(
 # snips-end: python_openai_stream
 
 # snips-start: python_openai_errors
-import json
-
-error = {"message": "The server had an error", "type": "server_error"}
-mokksy.openai.chat().user_message_contains("boom").reply_error(500, json.dumps({"error": error}))
+mokksy.openai.chat().user_message_contains("boom").reply_error(500, message="The server had an error", type="server_error")
 # snips-end: python_openai_errors
 
 # snips-start: python_openai_responses
@@ -54,8 +50,7 @@ mokksy.openai.responses().user_message_contains("weather").reply_text("Sunny")
 (
     mokksy.openai.responses()
     .user_message_contains("weather")
-    .tool_call("get_weather", {"city": "Tallinn"})
-    .reply_tool_calls()                    # streaming: reply_stream([])
+    .reply(tool_call=ToolCall("get_weather", {"city": "Tallinn"}))  # streaming: reply_stream([], tool_call=..)
 )
 # snips-end: python_openai_tool_calls
 
@@ -65,10 +60,9 @@ mokksy.openai.embeddings().input_contains("fox").reply_embeddings([0.1, 0.2, 0.3
 
 # snips-start: python_openai_moderations
 (
-    mokksy.openai.moderation()
+    mokksy.openai.moderations()
     .input_contains("attack")
-    .category("violence", 0.98, ["text"])
-    .reply_flagged(True)
+    .reply(flagged=True, category=ModerationCategory("violence", 0.98, ["text"]))
 )
 # snips-end: python_openai_moderations
 

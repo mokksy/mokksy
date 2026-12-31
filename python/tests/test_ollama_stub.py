@@ -2,10 +2,10 @@ import json
 
 from raw_http import chat_body, post, unique
 
-from mokksy import MokksyClient
+from mokksy import MokksyScope
 
 
-def test_ollama_chat_matchers_and_error_priority(mokksy: MokksyClient) -> None:
+def test_ollama_chat_matchers_and_error_priority(mokksy: MokksyScope) -> None:
     # [CLIENT-36, CLIENT-23]
     model = unique("llama")
     stub = (
@@ -33,12 +33,12 @@ def test_ollama_chat_matchers_and_error_priority(mokksy: MokksyClient) -> None:
 
     other = unique("llama")
     mokksy.ollama.chat().model(other).reply_text("t")
-    mokksy.ollama.chat().model(other).reply_error(500, "{}")
+    mokksy.ollama.chat().model(other).reply_error(500, message="bad")
     for extra in ({}, {"stream": False}, {"stream": True}):
         assert post(mokksy, "/api/chat", chat_body(other, **extra)).status_code == 500
 
 
-def test_ollama_generate(mokksy: MokksyClient) -> None:
+def test_ollama_generate(mokksy: MokksyScope) -> None:
     # [CLIENT-36, PY-40]
     model = unique("llama")
     buffered = mokksy.ollama.generate().model(model).prompt_contains("sky").system_contains("poet").reply_text("blue")
@@ -57,7 +57,7 @@ def test_ollama_generate(mokksy: MokksyClient) -> None:
     streamed.verify(times=1)
 
 
-def test_ollama_matches_tool_results(mokksy: MokksyClient) -> None:
+def test_ollama_matches_tool_results(mokksy: MokksyScope) -> None:
     # [CLIENT-67]
     model = unique("llama")
     stub = mokksy.ollama.chat().model(model).tool_result("get_weather").tool_result_contains("sunny").reply_text("ok")

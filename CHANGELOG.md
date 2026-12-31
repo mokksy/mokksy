@@ -33,7 +33,7 @@
   event suppressed by a reset. `Engine::serve` returns a `Miss` on failure, and
   `Engine::serve_message` takes the handshake's exchange. `command_of` returns a `Step` in place of `Command`.
 
-- **TypeScript client API reshaped.** No old name is kept. Java, Kotlin and Python follow.
+- **TypeScript client API reshaped.** No old name is kept. Java and Kotlin follow.
   - `MokksyClient` -> `Mokksy`; `scope()` returns a `MokksyScope`, which has no `scope()`. `Mokksy.start()` is new.
   - `openaiChat()`, `openaiResponses()`, `openaiEmbeddings()`, `openaiModeration()` -> `openai.chat()`, `responses()`,
     `embeddings()`, `moderations()`; `anthropicMessages()` -> `anthropic.messages()`; `ollamaChat()`, `ollamaGenerate()`,
@@ -64,11 +64,36 @@
   - Closing a scope fails when one of its stub builders was neither extended nor answered.
   - A subclass of `Stub` registers with `answer(kind, fields, route)` in place of `reply(..)`, and takes `replyError` from
     `PlainStub` or `ProviderStub`.
+- **Python client API reshaped.** No old name is kept. Java and Kotlin follow.
+  - `MokksyClient` and `MokksyServer` -> `Mokksy` (`MokksyServer.start()` -> `Mokksy.start()`); `scope()` and the pytest
+    `mokksy` fixture return a `MokksyScope`, which has no `scope()`.
+  - `stub(method, path)` -> `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)`; the `Method` type is gone.
+    `reply_text(body, content_type=..)` -> `reply(body=.., headers={"content-type": ..})`, and `reply_text` needs a text.
+  - `match_equals(p, v)`, `match_contains(p, s)`, `match_near(p, x)` -> `body(p, v)`, `body(p, Match.contains(s))`,
+    `body(p, Match.near(x))`, on stubs and `EventQuery`.
+  - `openai.moderation()` -> `openai.moderations()`; `gemini.generate(model)` -> `gemini.generate_content().model(model)`;
+    `gemini.embed(model)` -> `gemini.embed_content().model(model)`; `reply_token_count(n)` ->
+    `gemini.count_tokens().model(model).reply(n)`.
+  - Builder `delay`, `delay_between_chunks`, `tool_call`, `finish_reason`, `usage`, `part`, `safety_rating`, `category`,
+    `response_id` -> keyword arguments of the reply: `delay`, `chunk_delay`, `tool_call` (a `ToolCall` or a tuple),
+    `finish_reason`, `usage`, `part`, `safety_rating` (`SafetyRating`), `category` (`ModerationCategory`), `response_id`.
+  - `reply_tool_calls()` -> `reply(tool_call=..)` or `reply_stream([], tool_call=..)`; `reply_parts()` -> `reply(part=..)`;
+    `reply_blocked(r)`, `reply_blocked_stream(r)` -> `reply(block_reason=r)`, `reply_stream([], block_reason=r)`;
+    `reply_flagged(f)` -> `moderations().reply(flagged=f)`.
+  - `reply_error(status, body, content_type)` -> `reply_error(status, message=.., type=.., retry_after=..)`, which sends
+    the provider's error body; MCP, A2A, stream, HTTP and WebSocket stubs take `message=` or `json=`. A `reply_error`
+    now has priority 1 on every stub, and its status is 400 to 599.
+  - `StreamScript.chunk`, `chunk_bytes` -> `send`, `send_bytes`; `LiveStream.chunk` -> `send`. A script is immutable, and
+    after `close` or `abort` it has no further steps. A pause between steps is `StreamScript(chunk_delay=..)`.
+  - `web_socket(p).on_open(script).reply_web_socket()` -> `web_socket(p).on_open().reply(script)`;
+    `web_socket_message(p)...reply_messages(script)` -> `web_socket(p).on_message()...reply(script)`.
+  - Closing a scope fails when one of its stub builders was neither extended nor answered.
 - **`once` wins a tie.** Among matching stubs that tie on scope, conditions, `priority` and path exactness, a `once`
   stub now beats one that is not, even if registered later. Raise the other stub's `priority` to keep it first.
 
 ### Added
 
+- **Python.** `query`, `priority`, `named`, `verify_at_least` and `verify_never`.
 - **TypeScript.** `get`, `post`, `put`, `patch`, `delete`, `head` and `options(path)` stubs; `query`, `bodyContains`,
   `priority` and `named` on every stub builder.
 - **Provider error replies.** The kinds `openai.error`, `anthropic.error`, `gemini.error` and `ollama.error` take

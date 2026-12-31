@@ -1,9 +1,9 @@
 # pyright: basic
 """Snippets of the Gemini page, run top to bottom by its test."""
 
-from mokksy import MokksyServer
+from mokksy import Mokksy
 
-mokksy = MokksyServer.start()
+mokksy = Mokksy.start()
 
 # snips-start: python_gemini_vertex_client
 from google import genai
@@ -22,7 +22,7 @@ client = genai.Client(
 # snips-start: python_gemini_vertex
 model = "gemini-2.0-flash"
 vertex = mokksy.gemini.vertex("my-project", "us-central1")
-vertex.generate(model).user_message_contains("say 'Hello!'").reply_text("Hello!")
+vertex.generate_content().model(model).user_message_contains("say 'Hello!'").reply_text("Hello!")
 
 response = client.models.generate_content(model=model, contents="Just say 'Hello!'")
 assert response.text == "Hello!"
@@ -31,10 +31,10 @@ assert response.text == "Hello!"
 # snips-start: python_gemini_stream
 (
     mokksy.gemini.vertex("my-project", "us-central1")
-    .generate("gemini-2.0-flash")
+    .generate_content()
+    .model("gemini-2.0-flash")
     .user_message_contains("count")
-    .delay_between_chunks(0.05)
-    .reply_stream(["One", ", two", ", three"])
+    .reply_stream(["One", ", two", ", three"], chunk_delay=0.05)
 )
 
 for chunk in client.models.generate_content_stream(model="gemini-2.0-flash", contents="count to three"):
@@ -46,7 +46,7 @@ from google import genai
 from google.genai import types
 
 model = "gemini-2.0-flash"
-mokksy.gemini.generate(model).user_message_contains("say hello").reply_text("Hello!")
+mokksy.gemini.generate_content().model(model).user_message_contains("say hello").reply_text("Hello!")
 
 with genai.Client(
     api_key="test-key",
@@ -57,7 +57,7 @@ with genai.Client(
 # snips-end: python_gemini_api_key
 
 # snips-start: python_gemini_api_version
-mokksy.gemini.generate("gemini-2.0-flash", api_version="v1beta").reply_text("Hello!")
+mokksy.gemini.generate_content(api_version="v1beta").model("gemini-2.0-flash").reply_text("Hello!")
 # snips-end: python_gemini_api_version
 
 mokksy.close()

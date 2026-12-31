@@ -11,6 +11,7 @@ import httpx
 from mokksy._errors import MokksyError
 from mokksy._journal import RecordedRequest, event_from_wire
 from mokksy._json import JsonValue
+from mokksy._match import Match, matcher
 
 DEFAULT_AWAIT = 5.0
 """How long, in seconds, a waiting check without an explicit timeout waits."""
@@ -200,7 +201,7 @@ class EventQuery[E: Event]:
     `E` is the class of the events the query returns. Create one with `any`, `request`, `response` or another factory.
 
     ```python
-    paid = EventQuery.request("/payments").match_equals("/status", "paid")
+    paid = EventQuery.request("/payments").body("/status", "paid")
     mokksy.await_event(paid)
     ```
     """
@@ -294,19 +295,9 @@ class EventQuery[E: Event]:
         """Only events whose `seq` is greater than `seq`."""
         return replace(self, _after=seq)
 
-    def match_equals(self, path: str, value: JsonValue) -> Self:
-        """Requires the body value at `path`, a JSON pointer as on a stub, to equal `value`; rejects `None`."""
-        if value is None:
-            raise ValueError("match_equals cannot match JSON null: the server reads `equals: null` as absent")
-        return self._matching({"path": path, "equals": copy.deepcopy(value)})  # the caller may change it later
-
-    def match_contains(self, path: str, text: str) -> Self:
-        """Requires the (stringified) body value at `path` to contain `text`."""
-        return self._matching({"path": path, "contains": text})
-
-    def match_near(self, path: str, value: float) -> Self:
-        """Requires the body number at `path` to be within 1e-6 of `value`."""
-        return self._matching({"path": path, "near": value})
+    def body(self, pointer: str, expected: JsonValue | Match) -> Self:
+        """Requires the value at `pointer` of the request to equal a plain value or meet a [Match], as on a stub."""
+        return self._matching(matcher(pointer, expected))
 
     def where(self, condition: Callable[[E], bool]) -> Self:
         """Requires the event to pass `condition`, for what the matchers cannot express.

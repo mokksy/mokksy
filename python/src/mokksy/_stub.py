@@ -1,19 +1,30 @@
 import copy
 import json
-import re
+import os
+import sys
 import time
-from collections.abc import Mapping
-from typing import Literal, Protocol, Self
+from collections.abc import Mapping, Sequence
+from typing import Protocol, Self, overload
 
 from mokksy._duration import to_ms
 from mokksy._errors import MokksyError
 from mokksy._events import DEFAULT_AWAIT, pause, within
 from mokksy._journal import RecordedRequest, describe_misses
 from mokksy._json import JsonValue
-
-type Method = Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+from mokksy._match import Match, matcher
+from mokksy._reply import (
+    NO_DATA,
+    Absent,
+    given,
+    json_body,
+    require_count,
+    require_int,
+    require_status,
+    retry_after_headers,
+)
 
 _NO_BODY_STATUSES = frozenset({204, 205, 304})
+_PACKAGE = os.path.dirname(__file__) + os.sep
 
 
 class StubAdmin(Protocol):
@@ -72,10 +83,21 @@ class RegisteredStub:
 
     def verify(self, times: int) -> None:
         """Raises `AssertionError` unless the stub served exactly `times` requests, listing the near misses."""
+        self._check(times, at_least=False)
+
+    def verify_at_least(self, times: int) -> None:
+        """As [verify], but passes when the stub served `times` requests or more."""
+        self._check(times, at_least=True)
+
+    def verify_never(self) -> None:
+        """`verify(0)`."""
+        self.verify(0)
+
+    def _check(self, times: int, *, at_least: bool) -> None:
         _require_times(times)
         actual = self.match_count()
-        if actual != times:
-            raise self._mismatch(actual, times, self._admin.unmatched_with_note(self._id))
+        if actual < times if at_least else actual != times:
+            raise self._mismatch(actual, times, self._admin.unmatched_with_note(self._id), at_least=at_least)
 
     def await_requests(self, times: int, timeout: float = DEFAULT_AWAIT) -> None:
         """Waits up to `timeout` seconds until this stub has served at least `times` requests; raises like [verify]."""
@@ -97,10 +119,15 @@ class RegisteredStub:
             pause(deadline)
 
     def _mismatch(
-        self, actual: int, times: int, near_misses: tuple[list[RecordedRequest], str] | None
+        self,
+        actual: int,
+        times: int,
+        near_misses: tuple[list[RecordedRequest], str] | None,
+        *,
+        at_least: bool = False,
     ) -> AssertionError:
         who = f"{self._id} ({self.name})" if self.name else self._id
-        failure = f"Stub {who} served {actual} request(s), expected {times}"
+        failure = f"Stub {who} served {actual} request(s), expected {'at least ' if at_least else ''}{times}"
         if near_misses is None:
             return AssertionError(f"{failure}; the unmatched requests could not be listed")
         closest, note = near_misses
@@ -114,20 +141,270 @@ class RegisteredStub:
 
 
 def _require_times(times: int) -> None:
-    if isinstance(times, bool) or not isinstance(times, int):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise TypeError(f"times must be an integer, got {times!r}")
-    if times < 0:
-        raise ValueError(f"times must be non-negative, got {times}")
+    require_count(times, "times")
 
 
-def raw_fields(status: int, body: str, content_type: str) -> dict[str, JsonValue]:
-    """The `raw` reply fields that differ from the defaults: `200` and `application/json`."""
-    fields: dict[str, JsonValue] = {"body": body}
-    if status != 200:
-        fields["status"] = status
-    if content_type != "application/json":
-        fields["contentType"] = content_type
-    return fields
+def _call_site() -> str:
+    """The first line outside this package: where the test created the builder."""
+    frame = sys._getframe()  # pyright: ignore[reportPrivateUsage]
+    while frame.f_back and frame.f_code.co_filename.startswith(_PACKAGE):
+        frame = frame.f_back
+    return f"{frame.f_code.co_filename}:{frame.f_lineno}"
+
+
+class Stub:
+    """A stub under construction: what it matches and how it is served. A `reply*` method of a subclass registers it
+    and returns the [RegisteredStub].
+
+    Builders are immutable: every other method returns a changed copy, so one can be reused.
+    """
+
+    def __init__(self, admin: StubAdmin, path: str, method: str = "POST") -> None:
+        self._admin = admin
+        self._path = path
+        self._method = method
+        self._matches: tuple[JsonValue, ...] = ()
+        self._headers: dict[str, str] = {}
+        self._query: dict[str, str] = {}
+        self._body_contains: tuple[str, ...] = ()
+        self._once = False
+        self._priority: int | None = None
+        self._name: str | None = None
+        self._record_response: bool | None = None
+        self._track()
+
+    def _unfinished(self) -> "dict[Stub, str] | None":
+        """The builders of a scope that are neither extended nor answered, each with where it was created."""
+        return getattr(self._admin, "_unfinished", None)
+
+    def _track(self) -> None:
+        if (unfinished := self._unfinished()) is not None:
+            unfinished[self] = _call_site()
+
+    def _finish(self) -> None:
+        if (unfinished := self._unfinished()) is not None:
+            unfinished.pop(self, None)
+
+    def _copy(self, **changes: object) -> Self:
+        """This builder with `changes`. The copy is shallow: replace a collection, never mutate it."""
+        stub = copy.copy(self)
+        stub.__dict__.update(changes)
+        self._finish()
+        stub._track()
+        return stub
+
+    def _copy_as[S: Stub](self, kind: type[S], **changes: object) -> S:
+        """[_copy], turned into another kind of builder."""
+        stub = object.__new__(kind)
+        stub.__dict__.update(self.__dict__, **changes)
+        self._finish()
+        stub._track()
+        return stub
+
+    def body(self, pointer: str, expected: JsonValue | Match) -> Self:
+        """Requires the value at `pointer`, a JSON pointer into the request body with `*` and `[key=value]` filters,
+        `**` and `{a,b}`, to equal a plain value or to meet a [Match]."""
+        return self._copy(_matches=(*self._matches, matcher(pointer, expected)))
+
+    def body_contains(self, text: str) -> Self:
+        """Requires the raw request body to contain `text`."""
+        return self._copy(_body_contains=(*self._body_contains, text))
+
+    def header(self, name: str, value: str) -> Self:
+        """Requires a request header with exactly this value; the name is case-insensitive."""
+        return self._copy(_headers={**self._headers, name: value})
+
+    def query(self, name: str, value: str) -> Self:
+        """Requires a query parameter with exactly this value."""
+        return self._copy(_query={**self._query, name: value})
+
+    def once(self) -> Self:
+        """Serves a single request, then removes the stub."""
+        return self._copy(_once=True)
+
+    def priority(self, priority: int) -> Self:
+        """Breaks ties between equally specific stubs; higher wins. An error reply has priority 1 unless set."""
+        require_int(priority, "priority")
+        return self._copy(_priority=priority)
+
+    def named(self, name: str) -> Self:
+        """A label, unique among the stubs of its scope, used in failure messages."""
+        return self._copy(_name=name)
+
+    def record_response(self, record: bool) -> Self:
+        """Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one;
+        overrides the server's `MOKKSY_JOURNAL_RESPONSES`."""
+        return self._copy(_record_response=record)
+
+    def _reply_fields(self, fields: Mapping[str, JsonValue]) -> Mapping[str, JsonValue]:
+        """A reply's fields, with what the builder itself adds to every reply."""
+        return fields
+
+    def _answer(
+        self,
+        kind: str,
+        fields: Mapping[str, JsonValue],
+        *,
+        delay: float = 0,
+        chunk_delay: float | None = None,
+        path: str | None = None,
+        path_is_regex: bool = False,
+        match: Sequence[JsonValue] = (),
+        priority: int = 0,
+    ) -> RegisteredStub:
+        """Registers the stub with a reply of `kind`; every `reply*` method ends here."""
+        reply: dict[str, JsonValue] = {"kind": kind, **self._reply_fields(fields)}
+        if (delay_ms := to_ms(delay)) > 0:
+            reply["delayMs"] = delay_ms
+        if chunk_delay is not None and (chunk_delay_ms := to_ms(chunk_delay)) > 0:
+            reply["chunkDelayMs"] = chunk_delay_ms
+        priority = priority if self._priority is None else self._priority
+        conditions = [*self._matches, *match]
+        # Fields at their OpenAPI default are left out (SRV-144, CLIENT-66).
+        stub: dict[str, JsonValue] = {"method": self._method, "path": path or self._path}
+        if path_is_regex:
+            stub["pathIsRegex"] = True
+        if self._headers:
+            stub["headers"] = dict(self._headers)
+        if self._query:
+            stub["query"] = dict(self._query)
+        if self._body_contains:
+            stub["bodyContains"] = list(self._body_contains)
+        if conditions:
+            stub["match"] = conditions
+        if self._once:
+            stub["once"] = True
+        if priority != 0:
+            stub["priority"] = priority
+        stub |= given(name=self._name, recordResponse=self._record_response)
+        stub["reply"] = reply
+        json.dumps(stub, allow_nan=False)  # a rejected reply leaves the stub unfinished
+        self._finish()
+        return self._admin.register(stub)
+
+    def _answer_error(
+        self,
+        kind: str,
+        status: int,
+        fields: Mapping[str, JsonValue],
+        *,
+        delay: float,
+        path: str | None = None,
+        path_is_regex: bool = False,
+        offset: bool = False,
+    ) -> RegisteredStub:
+        """As [_answer], for `reply_error`: priority 1 wins against an equally specific reply. Where the replies carry a
+        `stream` condition, `offset` adds an always-true one, as specificity is compared before priority."""
+        require_status(status, 400)
+        match: list[JsonValue] = [{"path": "method", "equals": self._method}] if offset else []
+        return self._answer(
+            kind,
+            {"status": status, **fields},
+            delay=delay,
+            path=path,
+            path_is_regex=path_is_regex,
+            match=match,
+            priority=1,
+        )
+
+
+class PlainStub(Stub):
+    """A stub whose `reply_error` is an ordinary HTTP response."""
+
+    @overload
+    def reply_error(
+        self, status: int, *, message: str, retry_after: float | None = None, delay: float = 0
+    ) -> RegisteredStub: ...
+    @overload
+    def reply_error(
+        self, status: int, *, json: JsonValue, retry_after: float | None = None, delay: float = 0
+    ) -> RegisteredStub: ...
+    def reply_error(
+        self,
+        status: int,
+        *,
+        message: str | None = None,
+        json: JsonValue | Absent = NO_DATA,
+        retry_after: float | None = None,
+        delay: float = 0,
+    ) -> RegisteredStub:
+        """Replies with `message` as `text/plain`, or `json` as the body; `status` is 400 to 599."""
+        if (message is None) == isinstance(json, Absent):
+            raise ValueError("reply_error takes one of message or json")
+        fields = given(
+            body=message if isinstance(json, Absent) else json_body(json),
+            headers=retry_after_headers(retry_after),
+            contentType="text/plain" if message is not None else None,
+        )
+        return self._answer_error("raw", status, fields, delay=delay)
+
+
+class HttpStub(PlainStub):
+    """A stub of any HTTP endpoint, returned by `get`, `post` and the other verbs."""
+
+    @overload
+    def reply(
+        self, *, status: int, body: str | None = None, headers: Mapping[str, str] | None = None, delay: float = 0
+    ) -> RegisteredStub: ...
+    @overload
+    def reply(
+        self, *, body: str, status: int | None = None, headers: Mapping[str, str] | None = None, delay: float = 0
+    ) -> RegisteredStub: ...
+    @overload
+    def reply(
+        self, *, headers: Mapping[str, str], status: int | None = None, body: str | None = None, delay: float = 0
+    ) -> RegisteredStub: ...
+    def reply(
+        self,
+        *,
+        status: int | None = None,
+        body: str | None = None,
+        headers: Mapping[str, str] | None = None,
+        delay: float = 0,
+    ) -> RegisteredStub:
+        """A reply as given: `body` is sent as is, as `application/json` unless `headers` has a `content-type`."""
+        if status is None and body is None and not headers:
+            raise ValueError("an empty reply: give at least one of status, body, headers")
+        return self._raw(status, body, headers, delay)
+
+    def reply_text(
+        self, text: str, *, status: int = 200, headers: Mapping[str, str] | None = None, delay: float = 0
+    ) -> RegisteredStub:
+        """`text/plain`."""
+        return self._raw(status, text, headers, delay, content_type="text/plain")
+
+    def reply_json(
+        self, value: JsonValue, *, status: int = 200, headers: Mapping[str, str] | None = None, delay: float = 0
+    ) -> RegisteredStub:
+        """`application/json`; raises `ValueError` for NaN or infinity."""
+        return self._raw(status, json_body(value), headers, delay)
+
+    def reply_status(
+        self, status: int, *, headers: Mapping[str, str] | None = None, delay: float = 0
+    ) -> RegisteredStub:
+        """A status and no body."""
+        return self._raw(status, None, headers, delay)
+
+    def _raw(
+        self,
+        status: int | None,
+        body: JsonValue,
+        headers: Mapping[str, str] | None,
+        delay: float,
+        *,
+        content_type: str | None = None,
+    ) -> RegisteredStub:
+        if status is not None:
+            require_status(status)
+            if body is not None and status in _NO_BODY_STATUSES:
+                raise ValueError(f"status {status} cannot carry a body")
+        fields = given(
+            status=None if status == 200 else status,
+            body=body,
+            headers=dict(headers) if headers else None,
+            contentType=content_type,
+        )
+        return self._answer("raw", fields, delay=delay)
 
 
 def stream_is(value: bool, when_missing: bool) -> JsonValue:
@@ -135,166 +412,3 @@ def stream_is(value: bool, when_missing: bool) -> JsonValue:
     if when_missing == value:
         return {"path": "/stream", "equalsOrMissing": value}
     return {"path": "/stream", "equals": value}
-
-
-class Stub:
-    """A stub under construction; a `reply*` method registers it and returns the [RegisteredStub].
-
-    Builders are immutable: every other method returns a changed copy, so one can be reused.
-    """
-
-    _error_priority = 0
-    """Stream-aware builders raise this: their replies carry a `stream` condition, which would outrank an error."""
-
-    def __init__(self, admin: StubAdmin, method: str, path: str) -> None:
-        self._admin = admin
-        self._method = method
-        self._path = path
-        self._match: tuple[JsonValue, ...] = ()
-        self._headers: dict[str, str] = {}
-        self._body_contains: tuple[str, ...] = ()
-        self._once = False
-        self._record_response: bool | None = None
-        self._delay_ms = 0
-        self._chunk_delay_ms = 0
-
-    def _copy(self, **changes: object) -> Self:
-        """This builder with `changes`, of the same class. The copy is shallow: replace a collection, never mutate it."""
-        stub = copy.copy(self)
-        stub.__dict__.update(changes)
-        return stub
-
-    def _add_match(self, matcher: JsonValue) -> Self:
-        return self._copy(_match=(*self._match, matcher))
-
-    def match_equals(self, path: str, value: JsonValue) -> Self:
-        """Matches the JSON value at `path`, a JSON pointer into the request body with `*` and `[key=value]` filters, `**` and `{a,b}`.
-
-        Raises `ValueError` for `None`: the server reads `equals: null` as absent, so it cannot match JSON null.
-        """
-        if value is None:
-            raise ValueError("match_equals cannot match JSON null: the server reads `equals: null` as absent")
-        return self._add_match({"path": path, "equals": value})
-
-    def match_contains(self, path: str, text: str) -> Self:
-        return self._add_match({"path": path, "contains": text})
-
-    def match_near(self, path: str, value: float, epsilon: float | None = None) -> Self:
-        """Matches a number within `epsilon` (server default `1e-6`) of `value`."""
-        matcher: dict[str, JsonValue] = {"path": path, "near": value}
-        if epsilon is not None and epsilon != 1e-6:
-            matcher["epsilon"] = epsilon
-        return self._add_match(matcher)
-
-    def header(self, name: str, value: str) -> Self:
-        """Requires a request header with exactly this value; the name is case-insensitive."""
-        return self._copy(_headers={**self._headers, name: value})
-
-    def body_contains(self, text: str) -> Self:
-        return self._copy(_body_contains=(*self._body_contains, text))
-
-    def once(self) -> Self:
-        """Serves a single request, then removes the stub."""
-        return self._copy(_once=True)
-
-    def record_response(self, record: bool) -> Self:
-        """Whether the journal keeps the bodies of replies to this stub, and records each frame of a streamed one;
-        overrides the server's `MOKKSY_JOURNAL_RESPONSES`."""
-        return self._copy(_record_response=record)
-
-    def delay(self, seconds: float) -> Self:
-        return self._copy(_delay_ms=to_ms(seconds))
-
-    def delay_between_chunks(self, seconds: float) -> Self:
-        return self._copy(_chunk_delay_ms=to_ms(seconds))
-
-    def reply_error(self, status: int, body: str, content_type: str = "application/json") -> RegisteredStub:
-        # Specificity is compared before priority: an always-true condition offsets the `stream` condition of the replies.
-        offset: list[JsonValue] = [{"path": "method", "equals": self._method}] if self._error_priority else []
-        return self._reply("raw", raw_fields(status, body, content_type), offset, self._error_priority)
-
-    def _reply(
-        self,
-        kind: str,
-        fields: Mapping[str, JsonValue],
-        extra_match: list[JsonValue] | None = None,
-        priority: int = 0,
-        path_suffix: str = "",
-    ) -> RegisteredStub:
-        match = [*self._match, *(extra_match or [])]
-        reply: dict[str, JsonValue] = {"kind": kind}
-        if self._delay_ms > 0:
-            reply["delayMs"] = self._delay_ms
-        if self._chunk_delay_ms > 0:
-            reply["chunkDelayMs"] = self._chunk_delay_ms
-        # a suffix that is a group, such as `:(a|b)`, is a regex; the path before it is matched literally
-        regex = path_suffix.startswith(":(")
-        path = re.sub(r"[.*+?^${}()|\[\]\\]", r"\\\g<0>", self._path) if regex else self._path
-        stub: dict[str, JsonValue] = {"method": self._method, "path": path + path_suffix}
-        if regex:
-            stub["pathIsRegex"] = True
-        # Fields at their OpenAPI default are left out (SRV-144, CLIENT-66).
-        if self._headers:
-            stub["headers"] = dict(self._headers)
-        if self._body_contains:
-            stub["bodyContains"] = list(self._body_contains)
-        if match:
-            stub["match"] = match
-        if self._once:
-            stub["once"] = True
-        if self._record_response is not None:
-            stub["recordResponse"] = self._record_response
-        if priority != 0:
-            stub["priority"] = priority
-        return self._admin.register({**stub, "reply": {**reply, **fields}})
-
-
-class JsonRpcStub(Stub):
-    """A `POST` stub matching a JSON-RPC method."""
-
-    def __init__(self, admin: StubAdmin, path: str) -> None:
-        super().__init__(admin, "POST", path)
-
-    def method(self, name: str) -> Self:
-        return self.match_equals("/method", name)
-
-
-class HttpStub(Stub):
-    """A stub for any HTTP method and path, created by `client.stub(method, path)`."""
-
-    def reply_text(
-        self,
-        body: str = "",
-        *,
-        status: int = 200,
-        content_type: str = "text/plain",
-        headers: Mapping[str, str] | None = None,
-    ) -> RegisteredStub:
-        _require_body_status(status)
-        return self._reply_raw(status, body, content_type, headers)
-
-    def reply_json(
-        self, value: JsonValue, *, status: int = 200, headers: Mapping[str, str] | None = None
-    ) -> RegisteredStub:
-        """Replies with `value` as JSON; raises `ValueError` for NaN or infinity."""
-        _require_body_status(status)
-        return self._reply_raw(status, json.dumps(value, allow_nan=False), "application/json", headers)
-
-    def reply_status(self, status: int) -> RegisteredStub:
-        """Replies with `status` and an empty body."""
-        if not 200 <= status <= 599:
-            raise ValueError(f"status must be 200-599, got {status}")
-        return self._reply_raw(status, "", "text/plain", None)
-
-    def _reply_raw(
-        self, status: int, body: str, content_type: str, headers: Mapping[str, str] | None
-    ) -> RegisteredStub:
-        fields = raw_fields(status, body, content_type)
-        if headers:
-            fields["headers"] = dict(headers)
-        return self._reply("raw", fields)
-
-
-def _require_body_status(status: int) -> None:
-    if not 200 <= status <= 599 or status in _NO_BODY_STATUSES:
-        raise ValueError(f"status {status} cannot carry a body: use 200-599 except 204, 205 and 304")

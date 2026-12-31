@@ -6,26 +6,26 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mokksy import MokksyClient
+from mokksy import Mokksy, MokksyScope
 
 SRC = str(Path(__file__).parent.parent / "src")
 
 
-def get(mokksy: MokksyClient, path: str) -> httpx.Response:
+def get(mokksy: MokksyScope, path: str) -> httpx.Response:
     return httpx.get(f"{mokksy.base_url}{path}")
 
 
-def test_verify_passes_on_exact_count(mokksy: MokksyClient) -> None:
+def test_verify_passes_on_exact_count(mokksy: MokksyScope) -> None:
     # [CLIENT-34, PY-31]
-    stub = mokksy.stub("GET", "/v").reply_text("x")
+    stub = mokksy.get("/v").reply_text("x")
     get(mokksy, "/v")
     stub.verify(1)
     stub.verify(times=1)
 
 
-def test_verify_mismatch_lists_expected_actual_and_near_misses(mokksy: MokksyClient) -> None:
+def test_verify_mismatch_lists_expected_actual_and_near_misses(mokksy: MokksyScope) -> None:
     # [CLIENT-34, PY-31, PY-1]
-    stub = mokksy.stub("GET", "/v").header("x-a", "1").reply_text("x")
+    stub = mokksy.get("/v").header("x-a", "1").reply_text("x")
     get(mokksy, "/v")
     with pytest.raises(AssertionError) as e:
         stub.verify(2)
@@ -35,28 +35,28 @@ def test_verify_mismatch_lists_expected_actual_and_near_misses(mokksy: MokksyCli
     assert "x-a" in message
 
 
-def test_verify_without_near_misses(mokksy: MokksyClient) -> None:
+def test_verify_without_near_misses(mokksy: MokksyScope) -> None:
     # [CLIENT-34]
-    stub = mokksy.stub("GET", "/quiet").reply_text("x")
+    stub = mokksy.get("/quiet").reply_text("x")
     with pytest.raises(AssertionError, match="no unmatched request came close"):
         stub.verify(1)
 
 
 @pytest.mark.parametrize(("times", "error"), [(True, TypeError), (1.0, TypeError), ("1", TypeError), (-1, ValueError)])
-def test_verify_validates_times(mokksy: MokksyClient, times: object, error: type[Exception]) -> None:
+def test_verify_validates_times(mokksy: MokksyScope, times: object, error: type[Exception]) -> None:
     # [PY-31]
-    stub = mokksy.stub("GET", "/t").reply_text("x")
+    stub = mokksy.get("/t").reply_text("x")
     with pytest.raises(error):
         stub.verify(times)  # pyright: ignore[reportArgumentType]
 
 
-def test_verify_mismatch_survives_python_O(mokksy_server: MokksyClient) -> None:
+def test_verify_mismatch_survives_python_O(mokksy_server: Mokksy) -> None:
     # [PY-31]
     code = (
         "import os\n"
-        "from mokksy import MokksyClient\n"
-        "with MokksyClient.connect(os.environ['MOKKSY_URL']).scope() as s:\n"
-        "    stub = s.stub('GET', '/o').reply_text('x')\n"
+        "from mokksy import Mokksy\n"
+        "with Mokksy.connect(os.environ['MOKKSY_URL']).scope() as s:\n"
+        "    stub = s.get('/o').reply_text('x')\n"
         "    try:\n"
         "        stub.verify(1)\n"
         "    except AssertionError:\n"
@@ -73,10 +73,10 @@ def test_verify_mismatch_survives_python_O(mokksy_server: MokksyClient) -> None:
     assert out.stdout.strip() == "raised", out.stderr
 
 
-def test_counts_and_requests_cover_only_that_stub(mokksy: MokksyClient) -> None:
+def test_counts_and_requests_cover_only_that_stub(mokksy: MokksyScope) -> None:
     # [CLIENT-31]
-    a = mokksy.stub("GET", "/a").reply_text("a")
-    b = mokksy.stub("GET", "/b").reply_text("b")
+    a = mokksy.get("/a").reply_text("a")
+    b = mokksy.get("/b").reply_text("b")
     get(mokksy, "/a")
     get(mokksy, "/a")
     get(mokksy, "/b")
@@ -86,9 +86,9 @@ def test_counts_and_requests_cover_only_that_stub(mokksy: MokksyClient) -> None:
     assert len(mokksy.requests(a.id)) == 2
 
 
-def test_journal_entry_fields(mokksy: MokksyClient) -> None:
+def test_journal_entry_fields(mokksy: MokksyScope) -> None:
     # [CLIENT-35, PY-30]
-    stub = mokksy.stub("POST", "/j").reply_text("x")
+    stub = mokksy.post("/j").reply_text("x")
     httpx.post(f"{mokksy.base_url}/j?q=1", json={"a": {"b": [1]}}, headers={"x-h": "v"})
     (entry,) = mokksy.requests()
     assert (entry.method, entry.path, entry.query, entry.matched_stub) == ("POST", "/j", "q=1", stub.id)
@@ -99,9 +99,9 @@ def test_journal_entry_fields(mokksy: MokksyClient) -> None:
     assert entry.body("/a/b/0") == 1
 
 
-def test_unmatched_request_has_closest_stub(mokksy: MokksyClient) -> None:
+def test_unmatched_request_has_closest_stub(mokksy: MokksyScope) -> None:
     # [CLIENT-35]
-    stub = mokksy.stub("GET", "/c").header("x-a", "1").reply_text("x")
+    stub = mokksy.get("/c").header("x-a", "1").reply_text("x")
     get(mokksy, "/c")
     (miss,) = mokksy.unmatched_requests(stub.id)
     assert miss.closest_stub is not None
@@ -109,7 +109,7 @@ def test_unmatched_request_has_closest_stub(mokksy: MokksyClient) -> None:
     assert miss.closest_stub.failed
 
 
-def test_verify_no_unexpected_requests_lists_unmatched(mokksy: MokksyClient) -> None:
+def test_verify_no_unexpected_requests_lists_unmatched(mokksy: MokksyScope) -> None:
     # [CLIENT-40]
     mokksy.verify_no_unexpected_requests()
     get(mokksy, "/nobody-home")
@@ -117,9 +117,9 @@ def test_verify_no_unexpected_requests_lists_unmatched(mokksy: MokksyClient) -> 
         mokksy.verify_no_unexpected_requests()
 
 
-def test_verify_no_unmatched_stubs_lists_stub(mokksy: MokksyClient) -> None:
+def test_verify_no_unmatched_stubs_lists_stub(mokksy: MokksyScope) -> None:
     # [CLIENT-41]
-    stub = mokksy.stub("GET", "/idle").reply_text("x")
+    stub = mokksy.get("/idle").reply_text("x")
     with pytest.raises(AssertionError, match="/idle"):
         mokksy.verify_no_unmatched_stubs()
     get(mokksy, "/idle")

@@ -1,12 +1,12 @@
 # snips-start: python_home_multipart_file_upload
 import httpx
-from mokksy import MokksyServer
+from mokksy import Mokksy
 
-with MokksyServer.start() as mokksy:
+with Mokksy.start() as mokksy:
     stub = (
-        mokksy.stub("POST", "/upload")
-        .match_equals("/description", "Mokksy upload")
-        .match_equals("/avatar/filename", "photo.bin")
+        mokksy.post("/upload")
+        .body("/description", "Mokksy upload")
+        .body("/avatar/filename", "photo.bin")
         .reply_text("file-upload-ok")
     )
     response = httpx.post(

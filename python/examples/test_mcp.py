@@ -8,7 +8,7 @@ from mcp import Client
 from mcp.shared.exceptions import MCPError
 from mcp_types import INTERNAL_ERROR, INVALID_PARAMS, REQUEST_TIMEOUT
 
-from mokksy import JsonValue, McpStub, MokksyClient
+from mokksy import JsonValue, McpStub, MokksyScope
 
 SERVER_INFO: dict[str, JsonValue] = {"name": "mokksy", "version": "1.2.3"}
 CAPABILITIES: dict[str, JsonValue] = {"tools": {}, "resources": {}, "prompts": {}}
@@ -18,19 +18,22 @@ TEXT_FILE: dict[str, JsonValue] = {"uri": "file:///a.txt", "mimeType": "text/pla
 class McpServer:
     """A mock MCP endpoint on its own path, with the handshake stubbed so any SDK call can follow."""
 
-    def __init__(self, mokksy: MokksyClient) -> None:
+    def __init__(self, mokksy: MokksyScope) -> None:
         self.mokksy = mokksy
         self.path = f"/mcp-{uuid4().hex}"
         self.mcp("initialize").reply_result(
             {"protocolVersion": "2025-06-18", "capabilities": CAPABILITIES, "serverInfo": SERVER_INFO}
         )
         # a notification has no id: acknowledge with 202 Accepted
-        self.mcp("notifications/initialized").reply_error(202, "")
+        self.accept("notifications/initialized")
         # the SDK may open a GET SSE stream; 405 = none
         mokksy.register({"method": "GET", "path": self.path, "reply": {"kind": "raw", "status": 405}})
 
     def mcp(self, method: str) -> McpStub:
         return self.mokksy.mcp(self.path).method(method)
+
+    def accept(self, notification: str) -> None:
+        self.mokksy.post(self.path).body("/method", notification).reply_status(202)
 
     def list_tools(self, *names: str) -> None:
         # on a tool result the SDK lists the tools to find the output schema it validates structured content against
@@ -53,7 +56,7 @@ class McpServer:
 
 
 @pytest.fixture
-def server(mokksy: MokksyClient) -> McpServer:
+def server(mokksy: MokksyScope) -> McpServer:
     return McpServer(mokksy)
 
 
@@ -214,7 +217,7 @@ def test_ping_resolves_with_an_empty_result(server: McpServer) -> None:
 
 def test_an_http_500_rejects_the_call(server: McpServer) -> None:
     # [PY-70, SRV-88, CLIENT-20, CLIENT-23]
-    stub = server.mcp("tools/call").tool_name("down").reply_error(500, "upstream down", "text/plain")
+    stub = server.mcp("tools/call").tool_name("down").reply_error(500, message="upstream down")
 
     with pytest.raises(MCPError) as raised:  # the SDK reports a non-JSON-RPC HTTP failure as an internal error
         server.session(lambda client: client.call_tool("down", {}))
@@ -225,9 +228,9 @@ def test_an_http_500_rejects_the_call(server: McpServer) -> None:
 
 def test_a_reply_slower_than_the_request_timeout_rejects_with_request_timeout(server: McpServer) -> None:
     # [PY-70, SRV-70, CLIENT-20]
-    stub = server.mcp("tools/call").tool_name("slow").delay(SLOW_REPLY).reply_tool_text("late")
+    stub = server.mcp("tools/call").tool_name("slow").reply_tool_text("late", delay=SLOW_REPLY)
     # on timeout the SDK sends a notification/cancelled
-    server.mcp("notifications/cancelled").reply_error(202, "")
+    server.accept("notifications/cancelled")
 
     with pytest.raises(MCPError) as raised:
         server.session(lambda client: client.call_tool("slow", {}, read_timeout_seconds=SHORT_TIMEOUT))

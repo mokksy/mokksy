@@ -1,8 +1,8 @@
 # snips-start: python_home_openai_chat_completion
-from mokksy import MokksyServer
+from mokksy import Mokksy
 from openai import OpenAI
 
-with MokksyServer.start() as mokksy:
+with Mokksy.start() as mokksy:
     model = "gpt-6-luna"
     mokksy.openai.chat().model(model).user_message_contains("say 'Hello!'").reply_text("Hello!")
 

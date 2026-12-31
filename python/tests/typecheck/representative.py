@@ -1,55 +1,84 @@
 """Representative calls, checked with `pyright --strict`; not collected by pytest."""
 
-from mokksy import ChatApi, JsonValue, MokksyClient, MokksyError, MokksyServer, RecordedRequest, RegisteredStub
+from mokksy import (
+    ChatApi,
+    JsonValue,
+    Match,
+    ModerationCategory,
+    Mokksy,
+    MokksyError,
+    MokksyScope,
+    RecordedRequest,
+    RegisteredStub,
+    SafetyRating,
+    StreamScript,
+    ToolCall,
+)
 
 
 def check() -> None:
-    with MokksyServer.start(binary="mokksy", timeout=5) as server:
-        remote: MokksyClient = MokksyClient.connect(server.base_url)
-        opened: MokksyClient = MokksyClient.open(url=server.base_url)
+    with Mokksy.start(binary="mokksy", timeout=5) as server:
+        remote: Mokksy = Mokksy.connect(server.base_url)
+        opened: Mokksy = Mokksy.open(url=server.base_url)
         with server.scope() as scope:
             stub: RegisteredStub = (
-                scope.stub("POST", "/items")
+                scope.post("/items")
                 .header("x-key", "v")
-                .match_equals("/a", {"b": [1, None]})
-                .match_near("/t", 0.7, epsilon=0.01)
+                .query("q", "1")
+                .body("/a", {"b": [1, None]})
+                .body("/t", Match.near(0.7, epsilon=0.01))
+                .body("/n", Match.matches("a+"))
+                .priority(2)
+                .named("items")
                 .once()
-                .delay(0.5)
-                .reply_json({"ok": True}, status=201, headers={"x": "y"})
+                .reply_json({"ok": True}, status=201, headers={"x": "y"}, delay=0.5)
             )
-            scope.stub("GET", "/t").reply_text("pong")
-            scope.stub("GET", "/s").reply_status(204)
+            scope.get("/t").reply_text("pong")
+            scope.get("/s").reply_status(204)
+            scope.get("/r").reply(body="b")
+            scope.get("/e").reply_error(500, json={"a": [1]}, retry_after=1)
             scope.register({"path": "/x", "reply": {"kind": "raw"}})
             stub.verify(times=1)
+            stub.verify(1)
+            stub.verify_at_least(1)
+            stub.verify_never()
             requests: list[RecordedRequest] = scope.requests(stub.id)
             value: JsonValue = requests[0].body("/a")
             _ = (value, scope.base_url, stub.match_count(), stub.remove(), scope.remove_stub("id"))
             scope.verify_no_unexpected_requests()
             scope.verify_no_unmatched_stubs()
+        usable: MokksyScope = remote
+        usable.reset()
         remote.close()
         opened.close()
     try:
-        MokksyClient.connect("http://localhost:1")
+        Mokksy.connect("http://localhost:1")
     except MokksyError:
         pass
 
 
-def check_providers(mokksy: MokksyClient) -> None:
-    mokksy.openai.chat().model("m").temperature(0.7).top_p(0.9).seed(1).max_output_tokens(5).user_message_contains(
-        "u"
-    ).system_message_contains("s").finish_reason("stop").tool_call("f", {"a": 1}).tool_call("g").reply_tool_calls()
-    mokksy.openai.chat().model("m").once().delay(1).reply_stream(["a"]).verify(times=0)
-    mokksy.openai.chat().reply_error(500, "{}")
-    mokksy.openai.responses().model("m").temperature(0.1).max_output_tokens(1).instructions_contains(
-        "i"
-    ).input_contains("x").user_message_contains("u").reply_text("t")
-    mokksy.openai.embeddings().model("m").input_contains("x").reply_embeddings([0.1], (0.2,))
-    mokksy.openai.moderation().model("m").input_contains("x").category("c", 0.5, ["text"]).reply_flagged(True)
-    mokksy.anthropic.messages().model("m").top_k(1).top_p(0.1).max_output_tokens(3).reply_text("t")
+def check_providers(mokksy: MokksyScope) -> None:
+    calls = (ToolCall("f", {"a": 1}), ToolCall("g", id="c"))
+    chat = mokksy.openai.chat().model("m").temperature(0.7).top_p(0.9).seed(1).max_output_tokens(5)
+    chat.user_message_contains("u").system_message_contains("s").reply(tool_call=calls, finish_reason="stop")
+    chat.once().reply_stream(["a"], delay=1, chunk_delay=0.1, message_id="id").verify(times=0)
+    chat.reply_error(500, message="m", type="t", retry_after=1)
+    mokksy.openai.responses().model("m").temperature(0.1).instructions_contains("i").input_contains("x").reply_text(
+        "t", tool_call=ToolCall("f")
+    )
+    mokksy.openai.embeddings().model("m").input_contains("x").reply_embeddings([0.1], (0.2,), delay=1)
+    mokksy.openai.moderations().input_contains("x").reply(category=ModerationCategory("c", 0.5, ["text"]))
+    mokksy.openai.moderations().reply(flagged=False)
+    mokksy.anthropic.messages().model("m").top_k(1).max_output_tokens(3).reply_text("t", finish_reason="end_turn")
     typed_args: dict[str, int] = {"a": 1}
-    gemini = mokksy.gemini.generate("m", api_version="v1").top_k(3).seed(1).finish_reason("STOP")
-    gemini.part({"thought": True, "text": "t"}).tool_call("h", typed_args).reply_text("t")
-    gemini.reply_parts()
+    gemini = mokksy.gemini.generate_content(api_version="v1").model("m").top_k(3).seed(1)
+    gemini.reply_text("t", part={"thought": True, "text": "t"}, tool_call=ToolCall("h", typed_args))
+    gemini.reply(part={"text": "p"}, usage={"totalTokenCount": 1}, safety_rating=SafetyRating("c", "LOW"))
+    gemini.reply(block_reason="SAFETY")
+    gemini.reply_stream([], block_reason="SAFETY", chunk_delay=1)
+    gemini.reply_error(500, message="m", type="INTERNAL")
+    mokksy.gemini.embed_content().model("m").task_type("T").reply_embeddings([1.0])
+    mokksy.gemini.vertex("p", "l").count_tokens().model("m").reply(1, cached=1, delay=1)
     chats: list[ChatApi] = [
         mokksy.openai.chat(),
         mokksy.openai.responses(),
@@ -57,22 +86,24 @@ def check_providers(mokksy: MokksyClient) -> None:
         mokksy.ollama.chat(),
         gemini,
     ]
-    for chat in chats:
-        chat.max_output_tokens(1).tool_call("f", {"a": None}, id="c").reply_tool_calls()
-        chat.user_message_contains("u").system_message_contains("s").tool_result_contains("r").reply_stream(["a"])
-    mokksy.ollama.chat().model("m").temperature(0.1).top_k(1).seed(1).max_output_tokens(1).tool_call(
-        "f"
-    ).reply_tool_calls()
-    mokksy.ollama.generate().prompt_contains("p").system_contains("s").reply_stream(["a"])
+    for each in chats:
+        each.max_output_tokens(1).user_message_contains("u").tool_result_contains("r").reply(tool_call=calls)
+        each.reply_text("t", delay=1)
+        each.reply_stream(["a"], chunk_delay=1)
+        each.reply_error(429, message="m", retry_after=1)
+    mokksy.ollama.chat().top_k(1).seed(1).tool_result("f").reply(text="x", finish_reason="length")
+    mokksy.ollama.generate().prompt_contains("p").system_contains("s").reply_stream(["a"], chunk_delay=1)
     mokksy.ollama.embed().input_contains("x").reply_embeddings([1.0])
-    mokksy.mcp().method("tools/call").tool_name("t").prompt_name("p").resource_uri("u").reply_tool_text("x")
-    mokksy.mcp("/m").reply_result({"a": [1]})
+    mokksy.mcp().method("tools/call").tool_name("t").resource_uri("u").reply_tool_text("x", delay=1)
     mokksy.mcp().reply_result_as_sse(None)
     mokksy.mcp().reply_rpc_error(-1, "m")
-    mokksy.a2a().method("m").response_id(1).reply_result({"a": 1})
-    mokksy.a2a("/p").response_id("x").reply_events([{"a": 1}])
+    mokksy.mcp().reply_error(500, message="m")
+    mokksy.a2a().method("m").reply_result({"a": 1}, response_id=1)
+    mokksy.a2a().reply_events([{"a": 1}], response_id="x", chunk_delay=1)
     mokksy.a2a().reply_events_then_error([], 1, "m")
     mokksy.a2a().reply_bare_events([])
-    mokksy.a2a().reply_rpc_error(1, "m")
-    card: RegisteredStub = mokksy.agent_card({"name": "n"}, prefix="/p", delay=0.1)
-    _ = card
+    script = StreamScript(chunk_delay=1).send("a", event="e").send_bytes(b"b").error("e").close(1000, "bye")
+    mokksy.stream("/s").framing("ndjson").reply_script(script, delay=1)
+    mokksy.web_socket("/ws").header("a", "b").on_message().body("/type", "ping").reply(StreamScript())
+    mokksy.web_socket("/ws").reply_header("a", "b").header("c", "d").on_open().reply(script)
+    mokksy.agent_card({"name": "n"}, prefix="/p", delay=0.1)

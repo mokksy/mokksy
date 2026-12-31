@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from mokksy import MokksyClient
+from mokksy import Mokksy
 from mokksy._duration import to_ms
 
 
@@ -27,9 +27,9 @@ def test_rejects_negative_and_non_finite(value: float) -> None:
 
 
 @pytest.mark.parametrize("bad", [-1, math.nan])
-def test_invalid_delay_makes_no_request(mokksy: MokksyClient, bad: float) -> None:
+def test_invalid_delay_makes_no_request(mokksy_server: Mokksy, bad: float) -> None:
     # [PY-43]
+    scope = mokksy_server.scope()
     with pytest.raises(ValueError):
-        mokksy.stub("GET", "/d").delay(bad)
-    assert mokksy.requests() == []
-    mokksy.verify_no_unmatched_stubs()  # no stub was registered
+        scope.get("/d").reply_text("x", delay=bad)
+    assert scope.stubs() == []  # no stub was registered

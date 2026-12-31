@@ -2,10 +2,10 @@ import uuid
 
 from raw_http import post, rpc
 
-from mokksy import MokksyClient
+from mokksy import MokksyScope
 
 
-def test_mcp_echoes_string_id_and_matches_tool(mokksy: MokksyClient) -> None:
+def test_mcp_echoes_string_id_and_matches_tool(mokksy: MokksyScope) -> None:
     # [SRV-88, PY-40, CLIENT-20]
     path = f"/mcp-{uuid.uuid4()}"
     stub = mokksy.mcp(path).method("tools/call").tool_name("echo").reply_tool_text("pong")

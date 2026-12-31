@@ -9,13 +9,13 @@ from _helpers import SDK_TIMEOUT, SHORT_TIMEOUT, SLOW_REPLY, new_model
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
-from mokksy import JsonValue, MokksyClient, MokksyError
+from mokksy import JsonValue, ModerationCategory, Mokksy, MokksyError, MokksyScope, ToolCall
 
 USER_HI: list[ChatCompletionMessageParam] = [{"role": "user", "content": "hi"}]
 WEATHER = {"city": "Tallinn"}
 
 
-def openai_at(mokksy: MokksyClient, timeout: float = SDK_TIMEOUT) -> OpenAI:
+def openai_at(mokksy: MokksyScope, timeout: float = SDK_TIMEOUT) -> OpenAI:
     return OpenAI(base_url=f"{mokksy.base_url}/v1", api_key="test-key", max_retries=0, timeout=timeout)
 
 
@@ -25,12 +25,12 @@ def model() -> str:
 
 
 @pytest.fixture
-def client(mokksy: MokksyClient) -> Iterator[OpenAI]:
+def client(mokksy: MokksyScope) -> Iterator[OpenAI]:
     with openai_at(mokksy) as client:
         yield client
 
 
-def test_chat_completion_text_and_finish_reason(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_chat_completion_text_and_finish_reason(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-80]
     stub = mokksy.openai.chat().model(model).user_message_contains("say hello").reply_text("Hello!")
 
@@ -42,9 +42,9 @@ def test_chat_completion_text_and_finish_reason(mokksy: MokksyClient, client: Op
     stub.verify(times=1)
 
 
-def test_chat_completion_tool_call(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_chat_completion_tool_call(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-80, SRV-85]
-    stub = mokksy.openai.chat().model(model).tool_call("get_weather", WEATHER).reply_tool_calls()
+    stub = mokksy.openai.chat().model(model).reply(tool_call=ToolCall("get_weather", WEATHER))
 
     choice = client.chat.completions.create(model=model, messages=USER_HI).choices[0]
 
@@ -57,9 +57,9 @@ def test_chat_completion_tool_call(mokksy: MokksyClient, client: OpenAI, model: 
     stub.verify(times=1)
 
 
-def test_streams_text_and_a_usage_chunk(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_streams_text_and_a_usage_chunk(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-80, SRV-81, SRV-130]
-    stub = mokksy.openai.chat().model(model).delay_between_chunks(0.005).reply_stream(["1", "2", "3"])
+    stub = mokksy.openai.chat().model(model).reply_stream(["1", "2", "3"], chunk_delay=0.005)
 
     with client.chat.completions.with_streaming_response.create(
         model=model, messages=USER_HI, stream=True, stream_options={"include_usage": True}
@@ -73,14 +73,12 @@ def test_streams_text_and_a_usage_chunk(mokksy: MokksyClient, client: OpenAI, mo
     stub.verify(times=1)
 
 
-def test_streams_two_tool_calls_the_sdk_assembles_from_deltas(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_streams_two_tool_calls_the_sdk_assembles_from_deltas(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-80, SRV-85]
     stub = (
         mokksy.openai.chat()
         .model(model)
-        .tool_call("get_weather", WEATHER)
-        .tool_call("get_time", {"zone": "EET"})
-        .reply_stream([])
+        .reply_stream([], tool_call=(ToolCall("get_weather", WEATHER), ToolCall("get_time", {"zone": "EET"})))
     )
 
     with client.chat.completions.stream(model=model, messages=USER_HI) as stream:
@@ -105,7 +103,7 @@ def test_streams_two_tool_calls_the_sdk_assembles_from_deltas(mokksy: MokksyClie
     ],
 )
 def test_http_error_becomes_sdk_exception(
-    mokksy: MokksyClient,
+    mokksy: MokksyScope,
     client: OpenAI,
     model: str,
     status: int,
@@ -113,11 +111,7 @@ def test_http_error_becomes_sdk_exception(
     error: type[openai.APIStatusError],
 ) -> None:
     # [PY-70, PY-71, SRV-73, CLIENT-23]
-    stub = (
-        mokksy.openai.chat()
-        .model(model)
-        .reply_error(status, json.dumps({"error": {"message": "nope", "type": error_type}}))
-    )
+    stub = mokksy.openai.chat().model(model).reply_error(status, message="nope", type=error_type)
 
     with pytest.raises(error) as raised:
         client.chat.completions.create(model=model, messages=USER_HI)
@@ -127,15 +121,15 @@ def test_http_error_becomes_sdk_exception(
     stub.verify(times=1)
 
 
-def test_reply_slower_than_the_sdk_timeout_raises_timeout_error(mokksy: MokksyClient, model: str) -> None:
+def test_reply_slower_than_the_sdk_timeout_raises_timeout_error(mokksy: MokksyScope, model: str) -> None:
     # [PY-70, PY-71, SRV-70]
-    mokksy.openai.chat().model(model).delay(SLOW_REPLY).reply_text("too late")
+    mokksy.openai.chat().model(model).reply_text("too late", delay=SLOW_REPLY)
 
     with pytest.raises(openai.APITimeoutError), openai_at(mokksy, timeout=SHORT_TIMEOUT) as client:
         client.chat.completions.create(model=model, messages=USER_HI)
 
 
-def test_embeddings_sdk_default_base64(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_embeddings_sdk_default_base64(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-82]
     stub = mokksy.openai.embeddings().model(model).input_contains("fox").reply_embeddings([0.25, 0.5], [0.75, 1])
 
@@ -145,7 +139,7 @@ def test_embeddings_sdk_default_base64(mokksy: MokksyClient, client: OpenAI, mod
     stub.verify(times=1)
 
 
-def test_embeddings_as_floats(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_embeddings_as_floats(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-82]
     stub = mokksy.openai.embeddings().model(model).reply_embeddings([0.25, 0.5])
 
@@ -166,7 +160,7 @@ def test_embeddings_as_floats(mokksy: MokksyClient, client: OpenAI, model: str) 
     ],
 )
 def test_invalid_embedding_vectors_are_rejected_at_registration(
-    mokksy: MokksyClient, embeddings: JsonValue, error: type[Exception]
+    mokksy: MokksyScope, embeddings: JsonValue, error: type[Exception]
 ) -> None:
     # [PY-70, PY-43, PY-71, SRV-82]
     with pytest.raises(error) as raised:
@@ -182,14 +176,13 @@ def test_invalid_embedding_vectors_are_rejected_at_registration(
         assert "finite f32" in str(raised.value)
 
 
-def test_moderation(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_moderation(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-82]
     stub = (
-        mokksy.openai.moderation()
+        mokksy.openai.moderations()
         .model(model)
         .input_contains("some")
-        .category("violence", 0.9, ["text", "image"])
-        .reply_flagged(True)
+        .reply(flagged=True, category=ModerationCategory("violence", 0.9, ["text", "image"]))
     )
 
     (result,) = client.moderations.create(model=model, input="some text").results
@@ -201,7 +194,7 @@ def test_moderation(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
     stub.verify(times=1)
 
 
-def test_responses(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_responses(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-82, SRV-130]
     stub = (
         mokksy.openai.responses()
@@ -221,7 +214,7 @@ def test_responses(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
 
 
 def test_responses_stream_and_buffered_stubs_coexist_for_the_same_model(
-    mokksy: MokksyClient, client: OpenAI, model: str
+    mokksy: MokksyScope, client: OpenAI, model: str
 ) -> None:
     # [PY-70, SRV-79]
     buffered = mokksy.openai.responses().model(model).input_contains("hello").reply_text("Hello!")
@@ -239,10 +232,10 @@ def test_responses_stream_and_buffered_stubs_coexist_for_the_same_model(
     streamed.verify(times=1)
 
 
-def test_responses_tool_calls_buffered_and_streamed(mokksy: MokksyClient, client: OpenAI, model: str) -> None:
+def test_responses_tool_calls_buffered_and_streamed(mokksy: MokksyScope, client: OpenAI, model: str) -> None:
     # [PY-70, SRV-79, SRV-85, CLIENT-24]
-    mokksy.openai.responses().model(model).tool_call("get_weather", WEATHER).reply_tool_calls()
-    mokksy.openai.responses().model(model).tool_call("get_weather", WEATHER).reply_stream(["Checking"])
+    mokksy.openai.responses().model(model).reply(tool_call=ToolCall("get_weather", WEATHER))
+    mokksy.openai.responses().model(model).reply_stream(["Checking"], tool_call=ToolCall("get_weather", WEATHER))
 
     buffered = client.responses.create(model=model, input="weather?")
     with client.responses.stream(model=model, input="weather?") as stream:
@@ -258,13 +251,13 @@ def test_responses_tool_calls_buffered_and_streamed(mokksy: MokksyClient, client
         assert call.call_id
 
 
-def test_scopes_keep_identical_stubs_apart(mokksy_server: MokksyClient, model: str) -> None:
+def test_scopes_keep_identical_stubs_apart(mokksy_server: Mokksy, model: str) -> None:
     # [PY-70, CLIENT-50, SRV-101, CLIENT-31]
     with mokksy_server.scope() as a, mokksy_server.scope() as b:
         stub_a = a.openai.chat().model(model).header("authorization", "Bearer test-key").reply_text("A")
         b.openai.chat().model(model).reply_text("B")
 
-        def ask(scope: MokksyClient) -> str | None:
+        def ask(scope: MokksyScope) -> str | None:
             with openai_at(scope) as client:
                 return client.chat.completions.create(model=model, messages=USER_HI).choices[0].message.content
 

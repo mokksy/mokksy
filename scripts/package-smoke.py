@@ -43,10 +43,10 @@ def main():
         (python_project / "smoke.py").write_text('''\
 # [CLIENT-13, PY-12]
 import httpx
-from mokksy import MokksyServer
+from mokksy import Mokksy
 
-with MokksyServer.start() as server:
-    stub = server.stub("GET", "/ping").reply_text("pong")
+with Mokksy.start() as server:
+    stub = server.get("/ping").reply_text("pong")
     response = httpx.get(f"{server.base_url}/ping")
     assert response.status_code == 200 and response.text == "pong"
     stub.verify(times=1)
@@ -73,19 +73,19 @@ with MokksyServer.start() as server:
         (npm_project / "smoke.mjs").write_text('''\
 // [CLIENT-12, CLIENT-13]
 import assert from "node:assert/strict";
-import { MokksyClient } from "@mokksy/mokksy";
-const client = await MokksyClient.open();
+import { Mokksy } from "@mokksy/mokksy";
+const client = await Mokksy.open();
 try {
-  const stub = await client.openaiChat().model("smoke-model").replyText("pong");
+  const stub = await client.openai.chat().model("smoke-model").replyText("pong");
   const response = await fetch(`${client.baseUrl}/v1/chat/completions`, {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ model: "smoke-model", messages: [{ role: "user", content: "ping" }] }),
   });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).choices[0].message.content, "pong");
-  await stub.verify({ times: 1 });
+  await stub.verify(1);
 } finally {
-  client.close();
+  await client.close();
 }
 ''')
         run("node", "smoke.mjs", cwd=npm_project)

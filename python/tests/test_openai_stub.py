@@ -4,12 +4,12 @@ import httpx
 import pytest
 from raw_http import chat_body, post, sse_data, unique
 
-from mokksy import MokksyClient
+from mokksy import Mokksy, MokksyScope
 
 # --- chat ---
 
 
-def test_openai_buffered_and_stream_stubs_for_same_model_do_not_collide(mokksy: MokksyClient) -> None:
+def test_openai_buffered_and_stream_stubs_for_same_model_do_not_collide(mokksy: MokksyScope) -> None:
     # [CLIENT-36, PY-40]
     model = unique("gpt")
     buffered = mokksy.openai.chat().model(model).reply_text("buffered")
@@ -26,7 +26,7 @@ def test_openai_buffered_and_stream_stubs_for_same_model_do_not_collide(mokksy: 
     streamed.verify(times=1)
 
 
-def test_openai_chat_matchers(mokksy: MokksyClient) -> None:
+def test_openai_chat_matchers(mokksy: MokksyScope) -> None:
     # [CLIENT-36, PY-40]
     model = unique("gpt")
     stub = (
@@ -59,7 +59,7 @@ def test_openai_chat_matchers(mokksy: MokksyClient) -> None:
     assert len(mokksy.unmatched_requests(stub.id)) == 3
 
 
-def test_openai_chat_header_body_contains_once_and_delay(mokksy: MokksyClient) -> None:
+def test_openai_chat_header_body_contains_once_and_delay(mokksy: MokksyScope) -> None:
     # [CLIENT-21]
     model = unique("gpt")
     stub = (
@@ -68,8 +68,7 @@ def test_openai_chat_header_body_contains_once_and_delay(mokksy: MokksyClient) -
         .header("x-test", "yes")
         .body_contains("hi")
         .once()
-        .delay(0.05)
-        .reply_text("once")
+        .reply_text("once", delay=0.05)
     )
     url = f"{mokksy.base_url}/v1/chat/completions"
     body = chat_body(model)
@@ -83,38 +82,39 @@ def test_openai_chat_header_body_contains_once_and_delay(mokksy: MokksyClient) -
     stub.verify(times=1)
 
 
-def test_openai_chat_finish_reason(mokksy: MokksyClient) -> None:
+def test_openai_chat_finish_reason(mokksy: MokksyScope) -> None:
     # [PY-40]
     model = unique("gpt")
-    mokksy.openai.chat().model(model).finish_reason("length").reply_text("cut")
+    mokksy.openai.chat().model(model).reply_text("cut", finish_reason="length")
     assert post(mokksy, "/v1/chat/completions", chat_body(model)).json()["choices"][0]["finish_reason"] == "length"
 
 
-def test_builders_offer_only_their_endpoint_methods(mokksy: MokksyClient) -> None:
+def test_builders_offer_only_their_endpoint_methods() -> None:
     # [CLIENT-28]
-    assert not hasattr(mokksy.ollama.generate(), "user_message_contains")
-    assert not hasattr(mokksy.ollama.generate(), "reply_tool_calls")
-    assert not hasattr(mokksy.ollama.embed(), "reply_text")
-    assert not hasattr(mokksy.gemini.generate("m"), "model")  # the model is in the URL
+    client = Mokksy("http://mokksy.invalid")
+    assert not hasattr(client.ollama.generate(), "user_message_contains")
+    assert not hasattr(client.ollama.generate(), "tool_result")
+    assert not hasattr(client.ollama.embed(), "reply_text")
+    assert not hasattr(client.openai.chat(), "top_k")
 
 
 @pytest.mark.parametrize("stream", [True, False, None])
-def test_error_beats_replies_with_the_same_filters(mokksy: MokksyClient, stream: bool | None) -> None:
+def test_error_beats_replies_with_the_same_filters(mokksy: MokksyScope, stream: bool | None) -> None:
     # [CLIENT-36, CLIENT-23]
     model = unique("gpt")
     mokksy.openai.chat().model(model).reply_text("text")
     mokksy.openai.chat().model(model).reply_stream(["chunk"])
-    error = mokksy.openai.chat().model(model).reply_error(429, '{"error":"slow down"}')
+    error = mokksy.openai.chat().model(model).reply_error(429, message="slow down")
     extra = {} if stream is None else {"stream": stream}
     r = post(mokksy, "/v1/chat/completions", chat_body(model, **extra))
-    assert (r.status_code, r.json()) == (429, {"error": "slow down"})
+    assert (r.status_code, r.json()["error"]["message"]) == (429, "slow down")
     error.verify(times=1)
 
 
 # --- responses ---
 
 
-def test_openai_responses_temperature_and_stream(mokksy: MokksyClient) -> None:
+def test_openai_responses_temperature_and_stream(mokksy: MokksyScope) -> None:
     # [CLIENT-36]
     model = unique("gpt")
     buffered = mokksy.openai.responses().model(model).temperature(0.7).max_output_tokens(50).reply_text("resp")
@@ -130,7 +130,7 @@ def test_openai_responses_temperature_and_stream(mokksy: MokksyClient) -> None:
     streamed.verify(times=1)
 
 
-def test_openai_responses_input_matching(mokksy: MokksyClient) -> None:
+def test_openai_responses_input_matching(mokksy: MokksyScope) -> None:
     # [CLIENT-36]
     model = unique("gpt")
     stub = (
@@ -148,20 +148,20 @@ def test_openai_responses_input_matching(mokksy: MokksyClient) -> None:
     stub.verify(times=1)
 
 
-def test_openai_responses_error_priority(mokksy: MokksyClient) -> None:
+def test_openai_responses_error_priority(mokksy: MokksyScope) -> None:
     # [CLIENT-23]
     model = unique("gpt")
     mokksy.openai.responses().model(model).instructions_contains("terse").user_message_contains("ping").reply_text(
         "pong"
     )
     mokksy.openai.responses().model(model).instructions_contains("terse").user_message_contains("ping").reply_error(
-        503, "{}"
+        503, message="down"
     )
     body = {"model": model, "instructions": "be terse", "input": "ping"}
     assert post(mokksy, "/v1/responses", body).status_code == 503
 
 
-def test_openai_matches_tool_results(mokksy: MokksyClient) -> None:
+def test_openai_matches_tool_results(mokksy: MokksyScope) -> None:
     # [CLIENT-67]
     model = unique("gpt")
     chat = mokksy.openai.chat().model(model).tool_result_contains("sunny").reply_text("chat")

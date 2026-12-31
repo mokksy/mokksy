@@ -1,10 +1,21 @@
-from abc import abstractmethod
-from collections.abc import Mapping, Sequence
-from typing import Protocol, Self
+"""What the provider stubs share."""
 
-from mokksy._errors import MokksyError
+from collections.abc import Mapping, Sequence
+from typing import ClassVar, Protocol, Self, overload
+
 from mokksy._json import JsonValue
-from mokksy._stub import RegisteredStub, Stub, StubAdmin, stream_is
+from mokksy._match import Match
+from mokksy._reply import (
+    ToolCalls,
+    given,
+    items_of,
+    require_content,
+    require_int,
+    retry_after_headers,
+    tool_calls_of,
+    vectors_of,
+)
+from mokksy._stub import RegisteredStub, Stub, stream_is
 
 
 class ChatApi(Protocol):
@@ -14,156 +25,264 @@ class ChatApi(Protocol):
 
     ```python
     def ask_for_weather(chat: ChatApi) -> RegisteredStub:
-        return chat.tool_call("get_weather", {"city": "Tallinn"}).reply_tool_calls()
+        return chat.reply(tool_call=ToolCall("get_weather", {"city": "Tallinn"}))
 
     ask_for_weather(mokksy.openai.chat().model("gpt-6-luna"))
-    ask_for_weather(mokksy.gemini.generate("gemini-2.0-flash"))
+    ask_for_weather(mokksy.gemini.generate_content())
     ```
     """
 
-    @abstractmethod
     def max_output_tokens(self, value: int) -> Self:
         """The output token limit, whatever the provider calls it, e.g. `max_completion_tokens` or `num_predict`."""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
-    def user_message_contains(self, text: str) -> Self: ...
+    def user_message_contains(self, text: str) -> Self:
+        raise NotImplementedError
 
-    @abstractmethod
-    def system_message_contains(self, text: str) -> Self: ...
+    def system_message_contains(self, text: str) -> Self:
+        raise NotImplementedError
 
-    @abstractmethod
     def tool_result_contains(self, text: str) -> Self:
         """A tool result in the history contains `text`."""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
-    def tool_call(self, name: str, arguments: Mapping[str, JsonValue] | None = None, *, id: str | None = None) -> Self:
-        """Adds a tool call to the reply."""
-        ...
+    @overload
+    def reply(self, *, text: str, tool_call: ToolCalls | None = None, delay: float = 0) -> RegisteredStub: ...
+    @overload
+    def reply(self, *, tool_call: ToolCalls, text: str | None = None, delay: float = 0) -> RegisteredStub: ...
+    def reply(self, *, text: str | None = None, tool_call: ToolCalls | None = None, delay: float = 0) -> RegisteredStub:
+        raise NotImplementedError
 
-    @abstractmethod
-    def delay_between_chunks(self, seconds: float) -> Self: ...
+    def reply_text(self, text: str, *, tool_call: ToolCalls | None = None, delay: float = 0) -> RegisteredStub:
+        raise NotImplementedError
 
-    @abstractmethod
-    def reply_text(self, text: str) -> RegisteredStub: ...
+    def reply_stream(
+        self, chunks: Sequence[str], *, tool_call: ToolCalls | None = None, delay: float = 0, chunk_delay: float = 0
+    ) -> RegisteredStub:
+        raise NotImplementedError
 
-    @abstractmethod
-    def reply_stream(self, chunks: Sequence[str]) -> RegisteredStub: ...
-
-    @abstractmethod
-    def reply_tool_calls(self) -> RegisteredStub:
-        """Replies with the tool calls and no text; raises [MokksyError] if there are none.
-
-        For a stream, use `reply_stream([])`.
-        """
-        ...
+    def reply_error(
+        self, status: int, *, message: str, retry_after: float | None = None, delay: float = 0
+    ) -> RegisteredStub:
+        raise NotImplementedError
 
 
-class ModelStub(Stub):
-    """A `POST` stub matching the request's `model`."""
+class ProviderStub(Stub):
+    """A stub of a provider's endpoint; `reply_error` sends that provider's error body."""
 
-    def __init__(self, admin: StubAdmin, path: str) -> None:
-        super().__init__(admin, "POST", path)
+    _provider: str
+    """The prefix of the error kind, such as `openai`."""
+    _error_offset: ClassVar[bool] = False
+    """Whether the replies carry a `stream` condition, which an error has to offset."""
+
+    def reply_error(
+        self, status: int, *, message: str, retry_after: float | None = None, delay: float = 0
+    ) -> RegisteredStub:
+        return self._fail(status, message, None, retry_after, delay)
+
+    def _route(self, verb: str) -> tuple[str, bool]:
+        """The path of the replies of `verb`, and whether it is a regular expression."""
+        return self._path, False
+
+    def _error_route(self) -> tuple[str, bool]:
+        return self._route("")
+
+    def _fail(
+        self, status: int, message: str, type: str | None, retry_after: float | None, delay: float
+    ) -> RegisteredStub:
+        path, regex = self._error_route()
+        fields = given(message=message, type=type, headers=retry_after_headers(retry_after))
+        return self._answer_error(
+            f"{self._provider}.error",
+            status,
+            fields,
+            delay=delay,
+            path=path,
+            path_is_regex=regex,
+            offset=self._error_offset,
+        )
+
+
+class TypedErrorStub(ProviderStub):
+    """A [ProviderStub] whose error body has a `type`."""
+
+    def reply_error(
+        self,
+        status: int,
+        *,
+        message: str,
+        type: str | None = None,
+        retry_after: float | None = None,
+        delay: float = 0,
+    ) -> RegisteredStub:
+        return self._fail(status, message, type, retry_after, delay)
+
+
+class ModelInputStub(ProviderStub):
+    """An endpoint whose request names a `model` and has an `input`."""
 
     def model(self, name: str) -> Self:
-        return self.match_equals("/model", name)
-
-
-class InputStub(ModelStub):
-    """A [ModelStub] that can also match the `input` of the request."""
+        return self.body("/model", name)
 
     def input_contains(self, text: str) -> Self:
-        return self.match_contains("/input", text)
+        return self.body("/input", Match.contains(text))
 
 
-class StreamAwareStub(ModelStub):
-    """A stub whose `reply_text` answers `stream: false` and `reply_stream` answers `stream: true`.
-
-    An absent `stream` flag counts as the API's default. Errors get priority 1 to win against an equally specific reply.
-    """
-
-    _error_priority = 1
-    _stream_default = False
+class EmbedStub(ModelInputStub):
+    """An embeddings endpoint of OpenAI's shape."""
 
     _kind: str
 
-    def reply_text(self, text: str) -> RegisteredStub:
-        """Buffered JSON; answers when `stream` is false (or omitted, if that is the API's default)."""
-        return self._reply_as(self._kind, {"text": text}, stream=False)
-
-    def reply_stream(self, chunks: Sequence[str]) -> RegisteredStub:
-        """Server-sent events or NDJSON, one frame per chunk; answers `stream: true` (or omitted, if that is the default)."""
-        return self._reply_as(f"{self._kind}.stream", {"chunks": [*chunks]}, stream=True)
-
-    def _fields(self) -> dict[str, JsonValue]:
-        """Reply fields every reply of the builder carries, such as tool calls."""
-        return {}
-
-    def _reply_as(self, kind: str, fields: Mapping[str, JsonValue], *, stream: bool) -> RegisteredStub:
-        return self._reply(kind, {**fields, **self._fields()}, [stream_is(stream, self._stream_default)])
+    def reply_embeddings(self, first: Sequence[float], *rest: Sequence[float], delay: float = 0) -> RegisteredStub:
+        """Replies with these vectors in order."""
+        return self._answer(self._kind, {"embeddings": vectors_of((first, *rest))}, delay=delay)
 
 
-class ToolCalls(Stub):
-    """The tool calls of a [ChatApi] builder."""
+class GenerationStub(ProviderStub):
+    """A text generation endpoint. A provider supplies its request pointers and reply kind."""
 
-    _tool_calls: tuple[JsonValue, ...] = ()
+    _kind: str
+    """The reply kind; its stream is `<kind>.stream`."""
+    _temperature = "/temperature"
+    _top_p = "/top_p"
+    _max_tokens: str
+    _streams_by_default = False
+    """What the API does when the request has no `stream` flag."""
+    _error_offset = True
 
-    def tool_call(self, name: str, arguments: Mapping[str, JsonValue] | None = None, *, id: str | None = None) -> Self:
-        """Adds a tool call to the reply."""
-        call: dict[str, JsonValue] = {"name": name, "arguments": dict(arguments or {})}
-        if id is not None:
-            call["id"] = id
-        return self._copy(_tool_calls=(*self._tool_calls, call))
-
-    def _tool_call_fields(self) -> dict[str, JsonValue]:
-        return {"toolCalls": [*self._tool_calls]} if self._tool_calls else {}
-
-    def _require_tool_calls(self) -> None:
-        if not self._tool_calls:
-            raise MokksyError("reply_tool_calls() needs at least one tool_call()")
-
-
-class ToolCallsStub(ToolCalls, StreamAwareStub):
-    """A [StreamAwareStub] that replies with tool calls."""
-
-    def reply_tool_calls(self) -> RegisteredStub:
-        """Replies with the tool calls and no text; raises [MokksyError] if there are none."""
-        self._require_tool_calls()
-        return self._reply_as(self._kind, {}, stream=False)
-
-    def _fields(self) -> dict[str, JsonValue]:
-        return self._tool_call_fields()
-
-
-class ChatStub(ToolCallsStub, ChatApi):
-    """A chat API shaped like OpenAI chat completions; subclasses set what differs per provider."""
-
-    _system_path: str
-    _max_tokens_path: str
-
-    def __init__(self, admin: StubAdmin, path: str) -> None:
-        super().__init__(admin, path)
-        self._finish: str | None = None
+    def model(self, name: str) -> Self:
+        return self.body("/model", name)
 
     def temperature(self, value: float) -> Self:
-        return self.match_near("/temperature", value)
+        return self.body(self._temperature, Match.near(value))
 
     def top_p(self, value: float) -> Self:
-        return self.match_near("/top_p", value)
+        return self.body(self._top_p, Match.near(value))
 
     def max_output_tokens(self, value: int) -> Self:
-        return self.match_equals(self._max_tokens_path, value)
+        """The output token limit, whatever the provider calls it, e.g. `max_completion_tokens` or `num_predict`."""
+        require_int(value, "max_output_tokens")
+        return self.body(self._max_tokens, value)
+
+    def _generate(
+        self,
+        stream: bool,
+        fields: Mapping[str, JsonValue],
+        *,
+        tool_call: ToolCalls | None = None,
+        delay: float = 0,
+        chunk_delay: float | None = None,
+    ) -> RegisteredStub:
+        return self._answer(
+            f"{self._kind}.stream" if stream else self._kind,
+            given(**fields, toolCalls=tool_calls_of(tool_call)),
+            delay=delay,
+            chunk_delay=chunk_delay,
+            match=[stream_is(stream, self._streams_by_default)],
+        )
+
+
+class ChatStub(GenerationStub):
+    """A chat endpoint. A buffered reply answers when the request does not ask for a stream, `reply_stream` when it
+    does, and `reply_error` both."""
+
+    _user_message = "/messages/[role=user]/content"
+    _system_message = "/messages/[role=system]/content"
+    _tool_result = "/messages/[role=tool]/content"
 
     def user_message_contains(self, text: str) -> Self:
-        return self.match_contains("/messages/[role=user]/content", text)
+        return self.body(self._user_message, Match.contains(text))
 
     def system_message_contains(self, text: str) -> Self:
-        return self.match_contains(self._system_path, text)
+        return self.body(self._system_message, Match.contains(text))
 
-    def finish_reason(self, value: str) -> Self:
-        """Overrides the finish reason, which otherwise follows from the reply."""
-        return self._copy(_finish=value)
+    def tool_result_contains(self, text: str) -> Self:
+        """A tool result in the history contains `text`."""
+        return self.body(self._tool_result, Match.contains(text))
 
-    def _fields(self) -> dict[str, JsonValue]:
-        return super()._fields() | ({"finishReason": self._finish} if self._finish is not None else {})
+    @overload
+    def reply(self, *, text: str, tool_call: ToolCalls | None = None, delay: float = 0) -> RegisteredStub: ...
+    @overload
+    def reply(self, *, tool_call: ToolCalls, text: str | None = None, delay: float = 0) -> RegisteredStub: ...
+    def reply(self, *, text: str | None = None, tool_call: ToolCalls | None = None, delay: float = 0) -> RegisteredStub:
+        require_content(text=text, tool_call=tool_call)
+        return self._generate(False, {"text": text}, tool_call=tool_call, delay=delay)
+
+    def reply_text(self, text: str, *, tool_call: ToolCalls | None = None, delay: float = 0) -> RegisteredStub:
+        return self._generate(False, {"text": text}, tool_call=tool_call, delay=delay)
+
+    def reply_stream(
+        self, chunks: Sequence[str], *, tool_call: ToolCalls | None = None, delay: float = 0, chunk_delay: float = 0
+    ) -> RegisteredStub:
+        """One event per chunk."""
+        return self._generate(
+            True, {"chunks": items_of(chunks, "chunks")}, tool_call=tool_call, delay=delay, chunk_delay=chunk_delay
+        )
+
+
+class MessageChatStub(TypedErrorStub, ChatStub):
+    """A chat endpoint whose replies have a finish reason and a message id: OpenAI chat and Anthropic messages."""
+
+    @overload
+    def reply(
+        self,
+        *,
+        text: str,
+        tool_call: ToolCalls | None = None,
+        finish_reason: str | None = None,
+        message_id: str | None = None,
+        delay: float = 0,
+    ) -> RegisteredStub: ...
+    @overload
+    def reply(
+        self,
+        *,
+        tool_call: ToolCalls,
+        text: str | None = None,
+        finish_reason: str | None = None,
+        message_id: str | None = None,
+        delay: float = 0,
+    ) -> RegisteredStub: ...
+    def reply(
+        self,
+        *,
+        text: str | None = None,
+        tool_call: ToolCalls | None = None,
+        finish_reason: str | None = None,
+        message_id: str | None = None,
+        delay: float = 0,
+    ) -> RegisteredStub:
+        require_content(text=text, tool_call=tool_call)
+        fields: dict[str, JsonValue] = {"text": text, "finishReason": finish_reason, "messageId": message_id}
+        return self._generate(False, fields, tool_call=tool_call, delay=delay)
+
+    def reply_text(
+        self,
+        text: str,
+        *,
+        tool_call: ToolCalls | None = None,
+        finish_reason: str | None = None,
+        message_id: str | None = None,
+        delay: float = 0,
+    ) -> RegisteredStub:
+        return self.reply(
+            text=text, tool_call=tool_call, finish_reason=finish_reason, message_id=message_id, delay=delay
+        )
+
+    def reply_stream(
+        self,
+        chunks: Sequence[str],
+        *,
+        tool_call: ToolCalls | None = None,
+        finish_reason: str | None = None,
+        message_id: str | None = None,
+        delay: float = 0,
+        chunk_delay: float = 0,
+    ) -> RegisteredStub:
+        """One event per chunk."""
+        fields: dict[str, JsonValue] = {
+            "chunks": items_of(chunks, "chunks"),
+            "finishReason": finish_reason,
+            "messageId": message_id,
+        }
+        return self._generate(True, fields, tool_call=tool_call, delay=delay, chunk_delay=chunk_delay)

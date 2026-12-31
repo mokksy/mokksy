@@ -108,9 +108,9 @@ await mokksy.close();
 **Python**
 
 ```python
-from mokksy import MokksyServer
+from mokksy import Mokksy
 
-with MokksyServer.start() as mokksy:
+with Mokksy.start() as mokksy:
     mokksy.openai.chat().model("gpt-6-luna").user_message_contains("hello").reply_text("Hi there")
     # point the OpenAI SDK at mokksy.base_url + "/v1"
 ```
