@@ -93,11 +93,7 @@ public final class Mokksy extends MokksyClient {
    * }</pre>
    */
   public static Mokksy connect(String baseUrl) {
-    // a relative URL must not reach the health request: it could hit an unrelated service
-    var uri = URI.create(baseUrl);
-    if (uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
-      throw new IllegalArgumentException("Not an absolute http(s) URL: '" + baseUrl + "'");
-    }
+    requireAbsoluteHttp(baseUrl);
     var end = baseUrl.length();
     while (end > 0 && baseUrl.charAt(end - 1) == '/') end--; // linear, unlike "/+$" (CodeQL java/polynomial-redos)
     var client = new Mokksy(new Remote(baseUrl.substring(0, end)));
@@ -119,4 +115,11 @@ public final class Mokksy extends MokksyClient {
     return client;
   }
 
+  /** A relative URL must not reach the health request: it could hit an unrelated service. */
+  private static void requireAbsoluteHttp(String url) {
+    var uri = URI.create(url);
+    if (uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+      throw new IllegalArgumentException("Not an absolute http(s) URL: '" + url + "'");
+    }
+  }
 }

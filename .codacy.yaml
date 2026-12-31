@@ -5,3 +5,10 @@ engines:
     exclude_paths:
       - '**/test/**'
       - '**/*Test/**'
+  # test code: `assert` is the point, and a long list of cases is fine
+  bandit:
+    exclude_paths:
+      - 'examples/python/**'
+  lizard:
+    exclude_paths:
+      - '**/src/test/**'

@@ -253,18 +253,24 @@ public abstract class Stub<S extends Stub<S>> implements Cloneable {
     return status;
   }
 
+  private static void addUnlessEmpty(JsonObject stub, String name, Object collection) {
+    var json = Json.GSON.toJsonTree(collection);
+    var empty = json.isJsonArray() ? json.getAsJsonArray().isEmpty() : json.getAsJsonObject().isEmpty();
+    if (!empty) stub.add(name, json);
+  }
+
   private RegisteredStub register(String kind, JsonObject fields, Route route, int priority) {
     var stub = new JsonObject();
     stub.addProperty("method", method);
     stub.addProperty("path", route.path() != null ? route.path() : path);
     if (route.pathIsRegex()) stub.addProperty("pathIsRegex", true);
     if (name != null) stub.addProperty("name", name);
-    if (!headers.isEmpty()) stub.add("headers", Json.GSON.toJsonTree(headers));
-    if (!query.isEmpty()) stub.add("query", Json.GSON.toJsonTree(query));
-    if (!bodyContains.isEmpty()) stub.add("bodyContains", Json.GSON.toJsonTree(bodyContains));
+    addUnlessEmpty(stub, "headers", headers);
+    addUnlessEmpty(stub, "query", query);
+    addUnlessEmpty(stub, "bodyContains", bodyContains);
     var match = new ArrayList<>(matchers);
     match.addAll(route.match());
-    if (!match.isEmpty()) stub.add("match", Json.GSON.toJsonTree(match));
+    addUnlessEmpty(stub, "match", match);
     if (once) stub.addProperty("once", true);
     if (recordResponse != null) stub.addProperty("recordResponse", recordResponse);
     if (priority != 0) stub.addProperty("priority", priority);

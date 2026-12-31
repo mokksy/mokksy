@@ -12,7 +12,7 @@ public final class AnthropicMessagesStub
         new SamplingPaths("/temperature", "/top_p", "/max_tokens"),
         new MessagePaths("/messages/[role=user]/content", "/system",
             "/messages/*/content/[type=tool_result]/content"),
-        false, REPLY, STREAM_REPLY, TYPED);
+        REPLY, STREAM_REPLY, TYPED);
   }
 
   public AnthropicMessagesStub topK(long value) {

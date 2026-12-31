@@ -24,16 +24,14 @@ public abstract class GenerationStub<S extends GenerationStub<S, R, T, E>, R ext
 
   private final String kind;
   private final SamplingPaths paths;
-  private final boolean streamsByDefault;
   private final Supplier<R> replyType;
   private final Supplier<T> streamType;
 
   protected GenerationStub(MokksyClient server, String path, String kind, SamplingPaths paths,
-      boolean streamsByDefault, Supplier<R> replyType, Supplier<T> streamType, Supplier<E> errorOptions) {
+      Supplier<R> replyType, Supplier<T> streamType, Supplier<E> errorOptions) {
     super(server, path, kind.substring(0, kind.indexOf('.')), errorOptions);
     this.kind = kind;
     this.paths = paths;
-    this.streamsByDefault = streamsByDefault;
     this.replyType = replyType;
     this.streamType = streamType;
   }
@@ -99,9 +97,14 @@ public abstract class GenerationStub<S extends GenerationStub<S, R, T, E>, R ext
     }
   }
 
+  /** What the API does when the request has no {@code stream} flag. */
+  protected boolean streamsByDefault() {
+    return false;
+  }
+
   /** The route a whole or streamed reply answers. */
   protected Route route(boolean stream) {
-    return Route.matching(streamIs(stream, streamsByDefault));
+    return Route.matching(streamIs(stream, streamsByDefault()));
   }
 
   @Override

@@ -20,7 +20,7 @@ public final class ResponsesStub
     super(server, "/v1/responses", "openai.responses",
         new SamplingPaths("/temperature", "/top_p", "/max_output_tokens"),
         new MessagePaths("/input", "/instructions", "/input/[type=function_call_output]/output"),
-        false, Reply::new, StreamReply::new, TYPED);
+        Reply::new, StreamReply::new, TYPED);
   }
 
   /** Same as {@link #systemMessageContains}. */

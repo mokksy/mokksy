@@ -32,7 +32,7 @@ public final class GeminiStub
             "/generationConfig/maxOutputTokens"),
         new MessagePaths("/contents/[role=user]/parts", "/systemInstruction",
             "/contents/*/parts/*/functionResponse/response"),
-        false, Reply::new, StreamReply::new, TYPED);
+        Reply::new, StreamReply::new, TYPED);
   }
 
   /** The model of the route, also the {@code modelVersion} of the reply; any model unless set. */
@@ -54,14 +54,18 @@ public final class GeminiStub
 
   @Override
   protected void validate(boolean stream, JsonObject fields) {
-    var content = fields.has("text") || fields.has("toolCalls") || fields.has("parts")
-        || stream && !fields.getAsJsonArray("chunks").isEmpty();
+    var content = hasContent(fields);
     if (fields.has("blockReason")) {
       if (content) throw new IllegalArgumentException("A blocked prompt has no content");
     } else if (!stream && !content) {
       throw new IllegalArgumentException("Reply needs text, a tool call, a part or a blockReason");
     }
     if (model != null) fields.addProperty("model", model);
+  }
+
+  private static boolean hasContent(JsonObject fields) {
+    return fields.has("text") || fields.has("toolCalls") || fields.has("parts")
+        || fields.has("chunks") && !fields.getAsJsonArray("chunks").isEmpty();
   }
 
   @Override

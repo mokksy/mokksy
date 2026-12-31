@@ -90,15 +90,13 @@ class ProviderStub(Stub):
     def _fail(
         self, status: int, message: str, type: str | None, retry_after: float | None, delay: float
     ) -> RegisteredStub:
-        path, regex = self._error_route()
         fields = given(message=message, type=type, headers=retry_after_headers(retry_after))
         return self._answer_error(
             f"{self._provider}.error",
             status,
             fields,
             delay=delay,
-            path=path,
-            path_is_regex=regex,
+            route=self._error_route(),
             offset=self._error_offset,
         )
 

@@ -192,12 +192,8 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
         if (response.statusCode() != 200) {
           throw new IllegalStateException("Cannot list streams: " + response.statusCode() + " " + response.body());
         }
-        for (var element : JsonParser.parseString(response.body()).getAsJsonArray()) {
-          var open = element.getAsJsonObject();
-          // only a WebSocket is listed with a kind
-          var id = open.get("id").getAsString();
-          if (open.has("kind") == webSocket && (!webSocket || handedOut.add(id))) return id;
-        }
+        var id = openStream(response.body(), webSocket);
+        if (id != null) return id;
         TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(20), deadline - System.nanoTime()));
       } catch (TimeoutException e) {
         pending.cancel(true);
@@ -211,6 +207,17 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
       }
     }
     throw new IllegalStateException("No " + what + " opened on " + path + " within " + timeout);
+  }
+
+  /** The id of the first listed stream of that type, or {@code null}; each WebSocket is given out once. */
+  private String openStream(String streams, boolean webSocket) {
+    for (var element : JsonParser.parseString(streams).getAsJsonArray()) {
+      var open = element.getAsJsonObject();
+      // only a WebSocket is listed with a kind
+      var id = open.get("id").getAsString();
+      if (open.has("kind") == webSocket && (!webSocket || handedOut.add(id))) return id;
+    }
+    return null;
   }
 
   /** The events the journal still holds that meet the query, oldest first. */
@@ -568,10 +575,10 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
     for (var element : JsonParser.parseString(r.body()).getAsJsonArray()) {
       var stub = element.getAsJsonObject();
       if (stub.get("matchCount").getAsLong() != 0) continue;
-      var name = stub.has("name") && !stub.get("name").isJsonNull() ? " (" + stub.get("name").getAsString() + ")" : "";
-      var method = stub.has("method") && !stub.get("method").isJsonNull() ? stub.get("method").getAsString() : "";
-      var path = stub.has("path") && !stub.get("path").isJsonNull() ? stub.get("path").getAsString() : "";
-      unmatched.append("\n  " + (stub.get("id").getAsString() + name + " " + method + " " + path).stripTrailing());
+      var name = Json.text(stub, "name");
+      var label = name.isEmpty() ? "" : " (" + name + ")";
+      var route = Json.text(stub, "method") + " " + Json.text(stub, "path");
+      unmatched.append("\n  " + (Json.text(stub, "id") + label + " " + route).stripTrailing());
     }
     if (!unmatched.isEmpty()) throw new AssertionError("Stubs that matched no request:" + unmatched);
   }

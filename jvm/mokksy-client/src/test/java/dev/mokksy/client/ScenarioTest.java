@@ -31,7 +31,7 @@ class ScenarioTest {
       assertThat(ask(openai, "How is Tallinn?").content()).contains("Snowy");
       var call = ask(openai, "What is the weather?").toolCallsOrThrow().get(0).asFunction().functionOrThrow();
       assertThat(call.nameOrThrow()).isEqualTo("get_weather");
-      assertThat(JsonParser.parseString(call.argumentsOrThrow().toString()))
+      assertThat(JsonParser.parseString(call.argumentsOrThrow()))
           .isEqualTo(JsonParser.parseString("{\"city\":\"Tallinn\"}"));
       answer.verify(1);
     }

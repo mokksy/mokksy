@@ -31,8 +31,8 @@ public abstract class ChatStub<S extends ChatStub<S, R, T, E>, R extends ToolCal
   private final MessagePaths messages;
 
   protected ChatStub(MokksyClient server, String path, String kind, SamplingPaths paths, MessagePaths messages,
-      boolean streamsByDefault, Supplier<R> replyType, Supplier<T> streamType, Supplier<E> errorOptions) {
-    super(server, path, kind, paths, streamsByDefault, replyType, streamType, errorOptions);
+      Supplier<R> replyType, Supplier<T> streamType, Supplier<E> errorOptions) {
+    super(server, path, kind, paths, replyType, streamType, errorOptions);
     this.messages = messages;
   }
 

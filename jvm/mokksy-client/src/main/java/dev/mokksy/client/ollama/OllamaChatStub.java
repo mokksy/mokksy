@@ -18,7 +18,12 @@ public final class OllamaChatStub
         new SamplingPaths("/options/temperature", "/options/top_p", "/options/num_predict"),
         new MessagePaths("/messages/[role=user]/content", "/messages/[role=system]/content",
             "/messages/[role=tool]/content"),
-        true, Reply::new, StreamReply::new, UNTYPED);
+        Reply::new, StreamReply::new, UNTYPED);
+  }
+
+  @Override
+  protected boolean streamsByDefault() {
+    return true;
   }
 
   @Override
