@@ -24,7 +24,7 @@ mokksy.a2a().method("SendMessage").replyResult(Map.of("task", Map.of("id", "t1")
 // snips-end: java_a2a_message
 
 // snips-start: java_a2a_card
-mokksy.agentCard("{\"name\":\"Test agent\"}");
+mokksy.agentCard(Map.of("name", "Test agent"));
 // snips-end: java_a2a_card
 
 // snips-start: java_a2a_errors

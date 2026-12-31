@@ -15,7 +15,7 @@ public abstract class ModelInputStub<S extends ModelInputStub<S, E>, E extends R
 
   /** Matches the requested model. */
   public S model(String value) {
-    return body("/model", value);
+    return only("/model", value);
   }
 
   /** Matches text contained in the input. */

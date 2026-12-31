@@ -19,11 +19,11 @@ class _OllamaStub(GenerationStub):
 
     def top_k(self, value: int) -> Self:
         require_int(value, "top_k")
-        return self.body("/options/top_k", value)
+        return self._only("/options/top_k", value)
 
     def seed(self, value: int) -> Self:
         require_int(value, "seed")
-        return self.body("/options/seed", value)
+        return self._only("/options/seed", value)
 
 
 class OllamaChatStub(_OllamaStub, ChatStub):

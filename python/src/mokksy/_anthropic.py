@@ -16,7 +16,11 @@ class AnthropicMessagesStub(MessageChatStub):
 
     def top_k(self, value: int) -> Self:
         require_int(value, "top_k")
-        return self.body("/top_k", value)
+        return self._only("/top_k", value)
+
+    def user_id(self, value: str) -> Self:
+        """Matches `metadata.user_id`."""
+        return self._only("/metadata/user_id", value)
 
 
 class Anthropic:

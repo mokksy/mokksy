@@ -241,7 +241,8 @@ class FixtureTest {
     // [CLIENT-66]
     var covered = Set.of("openai-chat-text", "openai-chat-stream", "anthropic-text", "mcp-tool-text", "a2a-result",
         "ollama-chat-stream", "gemini-generate-text", "http-get-raw", "stream-script", "http-post-json",
-        "http-body-matchers", "openai-chat-once-error", "openai-chat-tool-call");
+        "http-body-matchers", "openai-chat-once-error", "openai-chat-tool-call", "gemini-count-tokens",
+        "websocket-message", "live-stream", "openai-embeddings", "openai-moderation");
     try (var files = Files.list(FIXTURES)) {
       var names = files.map(f -> f.getFileName().toString().replace(".json", "")).collect(Collectors.toSet());
       assertThat(names).containsExactlyInAnyOrderElementsOf(covered);
@@ -470,6 +471,175 @@ class FixtureTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new StreamScript().send("a", Duration.ofNanos(1)))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void geminiCountTokensFixture() throws Exception {
+    // [CLIENT-66, GEMINI-10, CLIENT-117]
+    assertSends("gemini-count-tokens", m -> m.gemini().countTokens().model("gemini-2.0-flash").reply(42, 7));
+  }
+
+  @Test
+  void websocketMessageFixture() throws Exception {
+    // [CLIENT-66, CLIENT-114]
+    assertSends("websocket-message", m -> m.webSocket("/realtime").onMessage().body("/type", "ping")
+        .reply(new StreamScript().send(Map.of("type", "pong"))));
+  }
+
+  @Test
+  void liveStreamFixture() throws Exception {
+    // [CLIENT-66, CLIENT-100]
+    assertSends("live-stream", m -> m.stream("/live").framing(StreamStub.Framing.NDJSON).replyLive());
+  }
+
+  @Test
+  void openaiEmbeddingsFixture() throws Exception {
+    // [CLIENT-66, CLIENT-100]
+    assertSends("openai-embeddings",
+        m -> m.openai().embeddings().model("text-embedding-3-small").replyEmbeddings(new float[] {0.5f, 0.25f}));
+  }
+
+  @Test
+  void openaiModerationFixture() throws Exception {
+    // [CLIENT-66, CLIENT-117]
+    assertSends("openai-moderation", m -> m.openai().moderations().reply(r -> r.flagged(true).category("violence", 0.5)));
+  }
+
+  @Test
+  void singleValuedShortcutsReplaceTheEarlierOne() throws Exception {
+    // [CLIENT-68, CLIENT-93]
+    var sent = sent(m -> {
+      m.openai().chat().body("/model", "raw").model("a").temperature(0.1).topP(0.2).maxOutputTokens(1).seed(1)
+          .userMessageContains("x").model("b").temperature(0.3).topP(0.4).maxOutputTokens(2).seed(2)
+          .userMessageContains("y").replyText("ok");
+      m.anthropic().messages().topK(1).userId("u1").topK(2).userId("u2").replyText("ok");
+      m.ollama().generate().topK(1).seed(1).topK(2).seed(2).replyText("ok");
+      m.gemini().embedContent().taskType("A").outputDimensionality(1).taskType("B").outputDimensionality(2)
+          .replyEmbeddings(new float[] {1});
+      m.mcp().method("a").toolName("t").resourceUri("r").method("b").promptName("p").resourceUri("s").replyResult(1);
+      m.a2a().method("a").method("b").replyResult(1);
+      m.ollama().chat().topK(1).seed(1).topK(2).seed(2).replyText("ok");
+      m.openai().embeddings().model("a").model("b").replyEmbeddings(new float[] {1});
+    });
+    var values = sent.stream().map(stub -> JsonParser.parseString(stub).getAsJsonObject().getAsJsonArray("match")
+        .asList().stream().map(e -> e.getAsJsonObject())
+        .filter(c -> !c.get("path").getAsString().equals("/stream"))
+        .map(c -> (c.has("equals") ? c.get("equals") : c.has("near") ? c.get("near") : c.get("contains")).getAsString())
+        .toList()).toList();
+    assertThat(values).containsExactly(
+        List.of("raw", "b", "0.3", "0.4", "2", "2", "x", "y"), List.of("2", "u2"), List.of("2", "2"),
+        List.of("B", "2"), List.of("b", "p", "s"), List.of("b"), List.of("2", "2"), List.of("b"));
+  }
+
+  @Test
+  void agentCardTakesANativeValue() throws Exception {
+    // [CLIENT-25, CLIENT-97]
+    assertPayload("{\"method\":\"GET\",\"path\":\"/.well-known/agent-card.json\",\"reply\":{\"kind\":\"raw\",\"body\":\"{\\\"name\\\":\\\"a\\\"}\"}}",
+        m -> m.agentCard(Map.of("name", "a")));
+    for (Object card : new Object[] {"{\"name\":\"a\"}", List.of(), Map.of("x", Double.NaN)}) {
+      assertThatThrownBy(() -> sent(m -> m.agentCard(card))).isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
+  void geminiUsageCountsAreWholeAndNotNegative() {
+    // [CLIENT-109, GEMINI-10]
+    for (Number count : new Number[] {-1, 1.5, Double.NaN}) {
+      assertThatThrownBy(() -> sent(m -> m.gemini().generateContent()
+          .replyText("x", r -> r.usage(Map.of("promptTokenCount", count)))))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
+  void negativeAwaitTimeoutsAreRejected() {
+    // [CLIENT-109]
+    assertThatThrownBy(() -> sent(m -> m.awaitLiveStream("/p", Duration.ofSeconds(-1))))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> sent(m -> m.awaitWebSocket("/p", Duration.ofSeconds(-1))))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void aRefusedStreamListingSaysSo() {
+    // [CLIENT-109]
+    assertThatThrownBy(() -> withAdmin(500, "boom", m -> m.awaitLiveStream("/p", Duration.ofSeconds(1))))
+        .isInstanceOf(IllegalStateException.class).hasMessage("Cannot list streams: 500 boom");
+  }
+
+  @Test
+  void unmatchedStubsAreListedOneByOne() throws Exception {
+    // [CLIENT-34]
+    var stubs = "[{\"id\":\"s1\",\"name\":\"n\",\"method\":\"GET\",\"path\":\"/a\",\"matchCount\": 0},"
+        + "{\"id\":\"s2\",\"path\":\"/b\",\"matchCount\":2},{\"id\":\"s3\",\"path\":\"/c\",\"matchCount\":0}]";
+    assertThatThrownBy(() -> withAdmin(200, stubs, MokksyClient::verifyNoUnmatchedStubs))
+        .isInstanceOf(AssertionError.class)
+        .hasMessage("Stubs that matched no request:\n  s1 (n) GET /a\n  s3  /c");
+    assertThatThrownBy(() -> withAdmin(500, "boom", MokksyClient::verifyNoUnmatchedStubs))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void aScopeWhoseResetFailedCanBeClosedAgain() throws Exception {
+    // [CLIENT-110]
+    var resets = new java.util.concurrent.atomic.AtomicInteger();
+    var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    http.createContext("/", exchange -> {
+      var status = exchange.getRequestURI().getPath().equals("/__mokksy/reset") && resets.getAndIncrement() == 0
+          ? 500 : 200;
+      exchange.sendResponseHeaders(status, -1);
+      exchange.close();
+    });
+    http.start();
+    try (var mokksy = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
+      var scope = mokksy.scope();
+      scope.get("/forgotten");
+      assertThatThrownBy(scope::close).hasMessageContaining("Reset failed");
+      assertThatThrownBy(scope::close)
+          .hasMessageStartingWith("Unfinished stub: a builder was neither extended nor answered, created\n  ");
+    } finally {
+      http.stop(0);
+    }
+  }
+
+  @Test
+  void aWebSocketCloseCodeNeedsNoReason() throws Exception {
+    // [CLIENT-115]
+    var bodies = new ArrayList<String>();
+    var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    http.createContext("/", exchange -> {
+      var path = exchange.getRequestURI().getPath();
+      if (path.endsWith("/commands")) bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+      var body = (path.equals("/__mokksy/streams") ? "[{\"id\":\"c1\",\"kind\":\"websocket\"}]" : "").getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(path.endsWith("/commands") ? 204 : 200, path.endsWith("/commands") ? -1 : body.length);
+      if (!path.endsWith("/commands")) exchange.getResponseBody().write(body);
+      exchange.close();
+    });
+    http.start();
+    try (var mokksy = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
+      mokksy.awaitWebSocket("/w", Duration.ofSeconds(1)).close(1000, null);
+    } finally {
+      http.stop(0);
+    }
+    assertThat(bodies).containsExactly("{\"action\":\"close\",\"code\":1000}");
+  }
+
+  /** Runs {@code call} against a server whose admin answers, the health check apart, are all the given one. */
+  private static void withAdmin(int status, String reply, Consumer<MokksyClient> call) throws Exception {
+    var http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    http.createContext("/", exchange -> {
+      var health = exchange.getRequestURI().getPath().equals("/__mokksy/health");
+      var body = (health ? "ok" : reply).getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(health ? 200 : status, body.length);
+      exchange.getResponseBody().write(body);
+      exchange.close();
+    });
+    http.start();
+    try (var mokksy = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
+      call.accept(mokksy);
+    } finally {
+      http.stop(0);
+    }
   }
 
   @Test

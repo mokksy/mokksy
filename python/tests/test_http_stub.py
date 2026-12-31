@@ -118,7 +118,7 @@ def test_body_equals_takes_native_json_values(mokksy: MokksyScope, value: JsonVa
 
 
 def test_body_equals_rejects_json_null(mokksy_server: Mokksy) -> None:
-    # [PY-41]
+    # [PY-41, CLIENT-98]
     with pytest.raises(ValueError, match="null"):
         mokksy_server.post("/x").body("/v", None)
 

@@ -1,6 +1,6 @@
 // snips-start: ts_first_integration
 import assert from "node:assert/strict";
-import { Mokksy, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy } from "@mokksy/mokksy";
 
 function riskClient(baseUrl: string) {
   return {
@@ -14,8 +14,7 @@ function riskClient(baseUrl: string) {
   };
 }
 
-const server = await MokksyServer.start();
-const mokksy = new Mokksy(server.baseUrl);
+const mokksy = await Mokksy.start();
 
 const stub = await mokksy.register({
   method: "POST",
@@ -33,5 +32,5 @@ assert.equal(response.status, 202);
 assert.deepEqual(await response.json(), { decision: "review" });
 await mokksy.verifyNoUnexpectedRequests();
 assert.equal((await stub.requests()).length, 1);
-await server.close();
+await mokksy.close();
 // snips-end: ts_first_integration

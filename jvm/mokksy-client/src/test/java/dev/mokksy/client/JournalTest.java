@@ -266,7 +266,7 @@ class JournalTest {
   @Test
   void agentCardReturnsAStubThatCanBeVerified() throws Exception {
     // [CLIENT-22, CLIENT-25]
-    var card = mokksy.agentCard(path, "{\"name\":\"Test agent\"}");
+    var card = mokksy.agentCard(path, Map.of("name", "Test agent"));
     get(path + "/.well-known/agent-card.json");
 
     card.verify(1);

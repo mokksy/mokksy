@@ -19,7 +19,7 @@ from mokksy._a2a import A2AStub
 from mokksy._admin_models import KindInfo, StreamInfo, StubCreated, StubInfo
 from mokksy._admin_wire import from_wire
 from mokksy._anthropic import Anthropic
-from mokksy._duration import to_ms
+from mokksy._duration import require_duration, to_ms
 from mokksy._errors import MokksyError
 from mokksy._events import DEFAULT_AWAIT, Event, EventQuery, event_lines, pause, within
 from mokksy._gemini import Gemini
@@ -125,7 +125,7 @@ class MokksyScope:
         return LiveStream(self, self._await_stream(path, timeout, web_socket=False, what="live stream"))
 
     def _await_stream(self, path: str, timeout: float, *, web_socket: bool, what: str) -> str:
-        to_ms(timeout)  # validates before any request
+        require_duration(timeout)  # validates before any request
         deadline = time.monotonic() + timeout
         last: httpx.TimeoutException | None = None
         while (remaining := deadline - time.monotonic()) > 0:
@@ -268,7 +268,7 @@ class MokksyScope:
         require_count(count, "count")
         if count < 1:
             raise ValueError(f"count must be positive, got {count}")
-        to_ms(timeout)  # validates before any request
+        require_duration(timeout)  # validates before any request
         events, note = self._poll(query, count, timeout, stop_on_drop=False)
         if len(events) < count:
             what = f"No event {query}" if count == 1 else f"Found {len(events)} of {count} events {query}"
@@ -285,7 +285,7 @@ class MokksyScope:
     def verify_no_events(self, query: EventQuery[Any], during: float) -> None:
         """Raises `AssertionError` if an event meets the query, now or within `during` seconds, or if events that
         could meet it were dropped from the journal."""
-        to_ms(during)
+        require_duration(during)
         events, note = self._poll(query, 1, during, stop_on_drop=True)
         if events or note:
             raise AssertionError(f"Expected no event {query}{event_lines(events)}{note}")
@@ -310,7 +310,7 @@ class MokksyScope:
         request, response = mokksy.await_order(EventQuery.request("/payments"), EventQuery.response().status(202))
         ```
         """
-        to_ms(timeout)  # validates before any request
+        require_duration(timeout)  # validates before any request
         return self._in_order(queries, timeout)
 
     def _in_order(self, queries: tuple[EventQuery[Any], ...], timeout: float) -> list[Event]:

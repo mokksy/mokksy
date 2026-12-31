@@ -122,7 +122,7 @@ class ModelInputStub(ProviderStub):
     """An endpoint whose request names a `model` and has an `input`."""
 
     def model(self, name: str) -> Self:
-        return self.body("/model", name)
+        return self._only("/model", name)
 
     def input_contains(self, text: str) -> Self:
         return self.body("/input", Match.contains(text))
@@ -151,18 +151,18 @@ class GenerationStub(ProviderStub):
     _error_offset = True
 
     def model(self, name: str) -> Self:
-        return self.body("/model", name)
+        return self._only("/model", name)
 
     def temperature(self, value: float) -> Self:
-        return self.body(self._temperature, Match.near(value))
+        return self._only(self._temperature, Match.near(value))
 
     def top_p(self, value: float) -> Self:
-        return self.body(self._top_p, Match.near(value))
+        return self._only(self._top_p, Match.near(value))
 
     def max_output_tokens(self, value: int) -> Self:
         """The output token limit, whatever the provider calls it, e.g. `max_completion_tokens` or `num_predict`."""
         require_int(value, "max_output_tokens")
-        return self.body(self._max_tokens, value)
+        return self._only(self._max_tokens, value)
 
     def _generate(
         self,

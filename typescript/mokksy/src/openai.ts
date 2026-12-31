@@ -1,5 +1,5 @@
 import { ChatStub, EmbedStub, ModelInputStub, type ChatApi, type CommonReply, type CommonStreamOptions, type CommonTextOptions } from "./chat.ts";
-import { toList, type AtLeastOne, type OneOrMany, type ReplyOptions } from "./reply.ts";
+import { requireInteger, toList, type AtLeastOne, type OneOrMany, type ReplyOptions } from "./reply.ts";
 import type { RegisteredStub, StubRegistry } from "./stub.ts";
 
 /** OpenAI chat completions; unlike other {@link ChatStub}s it can match `seed`. */
@@ -14,7 +14,10 @@ export class OpenAIChatStub extends ChatStub implements ChatApi {
 
   constructor(registry: StubRegistry) { super(registry, "/v1/chat/completions"); }
 
-  seed(v: number) { return this.body("/seed", v); }
+  seed(v: number) {
+    requireInteger(v, "seed");
+    return this.only("/seed", v);
+  }
 }
 
 /** OpenAI Responses API. */

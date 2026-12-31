@@ -214,7 +214,7 @@ class ScopeTest {
     var stub = scope.get("/registered").replyText("ok");
     scope.get("/abandoned");
     assertThatThrownBy(scope::close).isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Unfinished stub builder").hasMessageContaining("ScopeTest.java");
+        .hasMessageContaining("Unfinished stub: a builder").hasMessageContaining("ScopeTest.java");
     assertThat(stub.remove()).isFalse();
     scope.close(); // closing again does nothing
   }
@@ -260,7 +260,7 @@ class ScopeTest {
     var scope = mokksy.scope();
     var chat = scope.openai().chat();
     assertThatThrownBy(() -> chat.reply(r -> {})).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(scope::close).hasMessageContaining("Unfinished stub builder");
+    assertThatThrownBy(scope::close).hasMessageContaining("Unfinished stub: a builder");
   }
 
   @Test

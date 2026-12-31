@@ -3,10 +3,9 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
-import { Mokksy, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy } from "@mokksy/mokksy";
 
-const server = await MokksyServer.start();
-const mokksy = new Mokksy(server.baseUrl);
+const mokksy = await Mokksy.start();
 const path = "/mcp";
 
 await mokksy.mcp(path).method("initialize").replyResult({
@@ -27,5 +26,5 @@ try {
 } finally {
   await client.close();
 }
-await server.close();
+await mokksy.close();
 // snips-end: ts_mcp_sdk

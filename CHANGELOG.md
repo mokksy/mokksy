@@ -38,11 +38,14 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
 | `replyError` had the priority of any stub, and took any status | It has priority 1 unless `priority` sets another, and the status is 400 to 599 |
 | `EventQuery.any()` selected requests, messages and webhooks | It also selects HTTP responses and stream closes, so one request can produce several events. Use `EventQuery.request` or `requests()` to count requests |
 | `EventQuery` of one event type, every event with a `request` | `EventQuery` is generic over the event it selects. Only request, webhook and webhook reply events have `request`; use `body` or `bodyBytes` for payloads and `handshake` for WebSocket handshake data |
+| A second `model`, `temperature`, `topP`, `maxOutputTokens`, `seed`, `topK`, `taskType`, `method`, `toolName` and the like added a condition (Java, TypeScript, Python) | It replaces the earlier one, as Kotlin does. `*Contains` matchers and `body()` still add |
+| `verifyNoUnmatchedStubs` on the JVM failed with the stub list as JSON | It lists one stub per line, and throws `IllegalStateException` if the server refuses the list |
 
 #### Java
 
 | Was | Now |
 | --- | --- |
+| `agentCard(cardJson)` with JSON text | A native value that becomes a JSON object, such as a `Map`. A `String` is refused with `IllegalArgumentException` |
 | `MokksyServer` (`start`, `open`, `connect`, `shared`, `stopShared`) | `Mokksy` |
 | `scope()` returns `MokksyServer` | It returns a `MokksyScope`, which has no `scope()`. `MokksyClient` is the sealed base of both |
 | `stub(method, path)` | `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)` |
@@ -75,6 +78,7 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
 
 | Was | Now |
 | --- | --- |
+| `agentCard(prefix, cardJson)` with JSON text | `agentCard([prefix,] card)` with a native value, such as a `Map` or `JsonObject`. A `String` is refused with `IllegalArgumentException` |
 | `MokksyServer` (`start`, `open`, `connect`, `shared`, `stopShared`) | `Mokksy` |
 | `scope()` returns, and `withScope` passes, a `MokksyServer` | A `MokksyScope`, which has no `scope()`. `MokksyClient` is the sealed base of both |
 | `openai()`, `anthropic()`, `gemini()`, `ollama()` | Properties; endpoints stay functions: `openai.chat()` |
@@ -113,6 +117,8 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
 
 | Was | Now |
 | --- | --- |
+| `verifyEvents(query, { times })` | `verifyEvents(query, times)` |
+| `NaN` and `Infinity` in reply data were sent as `null`; a status outside 200-599 and fractional counts were registered | They fail in the client |
 | `MokksyClient` | `Mokksy` (`Mokksy.start()` is new). `scope()` returns a `MokksyScope`, which has no `scope()` |
 | Synchronous `close()`, `[Symbol.dispose]` | `close()` returns a promise: `await` it or use `await using`. It removes the stubs and requests of a `scope()`, and sends `SIGKILL` to a server that has not exited after 5 s |
 | `openaiChat()`, `openaiResponses()`, `openaiEmbeddings()`, `openaiModeration()` | `openai.chat()`, `openai.responses()`, `openai.embeddings()`, `openai.moderations()` |
@@ -142,6 +148,7 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
 
 | Was | Now |
 | --- | --- |
+| A delay with a fraction of a millisecond was truncated | `ValueError` |
 | `MokksyClient`, `MokksyServer` (`MokksyServer.start()`) | `Mokksy` (`Mokksy.start()`) |
 | `scope()` and the pytest `mokksy` fixture give a `MokksyClient` | A `MokksyScope`, which has no `scope()` |
 | `stub(method, path)`, `Method` | `get`, `post`, `put`, `patch`, `delete`, `head` or `options(path)` |

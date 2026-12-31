@@ -6,7 +6,7 @@ import time
 from collections.abc import Mapping, Sequence
 from typing import Protocol, Self, overload
 
-from mokksy._duration import to_ms
+from mokksy._duration import require_duration, to_ms
 from mokksy._errors import MokksyError
 from mokksy._events import DEFAULT_AWAIT, pause, within
 from mokksy._journal import RecordedRequest, describe_misses
@@ -102,7 +102,7 @@ class RegisteredStub:
     def await_requests(self, times: int, timeout: float = DEFAULT_AWAIT) -> None:
         """Waits up to `timeout` seconds until this stub has served at least `times` requests; raises like [verify]."""
         _require_times(times)
-        to_ms(timeout)  # validates before any request
+        require_duration(timeout)  # validates before any request
         deadline = time.monotonic() + timeout
         while True:
             sent_at = time.monotonic()
@@ -164,6 +164,8 @@ class Stub:
         self._path = path
         self._method = method
         self._matches: tuple[JsonValue, ...] = ()
+        # the condition each single-valued matcher added, by pointer
+        self._shortcuts: dict[str, JsonValue] = {}
         self._headers: dict[str, str] = {}
         self._query: dict[str, str] = {}
         self._body_contains: tuple[str, ...] = ()
@@ -205,6 +207,15 @@ class Stub:
         """Requires the value at `pointer`, a JSON pointer into the request body with `*` and `[key=value]` filters,
         `**` and `{a,b}`, to equal a plain value or to meet a [Match]."""
         return self._copy(_matches=(*self._matches, matcher(pointer, expected)))
+
+    def _only(self, pointer: str, expected: JsonValue | Match) -> Self:
+        """As [body], replacing what an earlier call for this pointer added; backs `model` and the like."""
+        condition = matcher(pointer, expected)
+        previous = self._shortcuts.get(pointer)
+        matches = [condition if m is previous else m for m in self._matches]
+        if previous is None:
+            matches.append(condition)
+        return self._copy(_matches=tuple(matches), _shortcuts={**self._shortcuts, pointer: condition})
 
     def body_contains(self, text: str) -> Self:
         """Requires the raw request body to contain `text`."""

@@ -10,16 +10,16 @@ class McpStub(PlainStub):
 
     def method(self, name: str) -> Self:
         """The JSON-RPC method, such as `tools/call`."""
-        return self.body("/method", name)
+        return self._only("/method", name)
 
     def tool_name(self, name: str) -> Self:
-        return self.body("/params/name", name)
+        return self._only("/params/name", name)
 
     def prompt_name(self, name: str) -> Self:
-        return self.body("/params/name", name)
+        return self._only("/params/name", name)
 
     def resource_uri(self, uri: str) -> Self:
-        return self.body("/params/uri", uri)
+        return self._only("/params/uri", uri)
 
     def reply_result(self, result: JsonValue, *, delay: float = 0) -> RegisteredStub:
         return self._answer("mcp.result", {"result": result}, delay=delay)

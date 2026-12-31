@@ -13,7 +13,7 @@ class A2AStub(PlainStub):
     """
 
     def method(self, name: str) -> Self:
-        return self.body("/method", name)
+        return self._only("/method", name)
 
     def reply_result(
         self, result: JsonValue, *, response_id: str | int | None = None, delay: float = 0

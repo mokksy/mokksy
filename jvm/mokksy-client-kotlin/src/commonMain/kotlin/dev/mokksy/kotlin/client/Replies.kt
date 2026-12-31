@@ -168,7 +168,10 @@ internal class GeminiValues : GeminiFields {
 
     fun writeTo(reply: JsonObjectBuilder) {
         reply.putChatFields(this)
-        usage?.let { reply.put("usage", jsonOf(it)) }
+        usage?.let { counts ->
+            require(counts.values.all { it >= 0 }) { "Token counts must not be negative: $counts" }
+            reply.put("usage", jsonOf(counts))
+        }
         blockReason?.let { reply.put("blockReason", it) }
         if (parts.isNotEmpty()) reply.put("parts", JsonArray(parts))
         if (safetyRatings.isNotEmpty()) reply.put("safetyRatings", JsonArray(safetyRatings))

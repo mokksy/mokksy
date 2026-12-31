@@ -1,0 +1,6 @@
+{
+  "method": "POST",
+  "path": "/v1/embeddings",
+  "match": [{"path": "/model", "equals": "text-embedding-3-small"}],
+  "reply": {"kind": "openai.embeddings", "embeddings": [[0.5, 0.25]]}
+}

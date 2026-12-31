@@ -1,0 +1,6 @@
+{
+  "method": "GET",
+  "path": "/realtime",
+  "match": [{"path": "/type", "equals": "ping"}],
+  "reply": {"kind": "websocketMessage", "steps": [{"action": "send", "data": {"type": "pong"}}]}
+}

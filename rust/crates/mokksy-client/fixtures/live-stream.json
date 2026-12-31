@@ -1,0 +1,5 @@
+{
+  "method": "POST",
+  "path": "/live",
+  "reply": {"kind": "live", "framing": "ndjson"}
+}

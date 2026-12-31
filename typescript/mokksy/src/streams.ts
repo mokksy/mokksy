@@ -1,6 +1,6 @@
 import { PlainStub } from "./http.ts";
 import type { JsonValue } from "./journal.ts";
-import { requireCount, type ReplyOptions } from "./reply.ts";
+import { requireCount, requireInteger, type ReplyOptions } from "./reply.ts";
 import type { RegisteredStub, StubRegistry } from "./stub.ts";
 
 type Framing = "sse" | "ndjson" | "raw";
@@ -41,6 +41,7 @@ export class StreamScript extends EndedScript {
 
   /** Closes a WebSocket, with an optional code and reason. HTTP streams reject it. */
   close({ code, reason, delayMs }: ReplyOptions & { code?: number; reason?: string } = {}): EndedScript {
+    if (code !== undefined) requireInteger(code, "code");
     return this.step({ action: "close", code, reason }, delayMs);
   }
 

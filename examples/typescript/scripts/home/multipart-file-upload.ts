@@ -1,8 +1,7 @@
 // snips-start: ts_home_multipart_file_upload
-import { Mokksy, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy } from "@mokksy/mokksy";
 
-const server = await MokksyServer.start();
-const mokksy = new Mokksy(server.baseUrl);
+const mokksy = await Mokksy.start();
 
 await mokksy.register({
   method: "POST",
@@ -22,5 +21,5 @@ const response = await fetch(`${mokksy.baseUrl}/upload`, {
   method: "POST", body: form,
 });
 console.log(await response.text()); // file-upload-ok
-await server.close();
+await mokksy.close();
 // snips-end: ts_home_multipart_file_upload

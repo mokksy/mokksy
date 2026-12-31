@@ -1,8 +1,7 @@
 // snips-start: ts_home_streaming_response
-import { Mokksy, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy } from "@mokksy/mokksy";
 
-const server = await MokksyServer.start();
-const mokksy = new Mokksy(server.baseUrl);
+const mokksy = await Mokksy.start();
 
 await mokksy.register({
   method: "GET",
@@ -17,5 +16,5 @@ const response = await fetch(`${mokksy.baseUrl}/stream`);
 for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
   process.stdout.write(chunk); // Hello World
 }
-await server.close();
+await mokksy.close();
 // snips-end: ts_home_streaming_response

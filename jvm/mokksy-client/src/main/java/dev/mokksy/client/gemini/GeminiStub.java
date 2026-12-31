@@ -43,9 +43,9 @@ public final class GeminiStub
     return next;
   }
 
-  public GeminiStub topK(double value) { return body("/generationConfig/topK", Match.near(value)); }
+  public GeminiStub topK(double value) { return only("/generationConfig/topK", Match.near(value)); }
 
-  public GeminiStub seed(long value) { return body("/generationConfig/seed", value); }
+  public GeminiStub seed(long value) { return only("/generationConfig/seed", value); }
 
   /** The history holds a result of the function {@code name}. It stays there on later turns, so consider {@code once()}. */
   public GeminiStub toolResult(String name) {
@@ -95,7 +95,15 @@ public final class GeminiStub
     public O part(Map<String, ?> part) { return add("parts", Objects.requireNonNull(part)); }
 
     /** {@code usageMetadata} fields that replace the computed counts, e.g. {@code Map.of("thoughtsTokenCount", 12)}. */
-    public O usage(Map<String, ? extends Number> usage) { return set("usage", Objects.requireNonNull(usage)); }
+    public O usage(Map<String, ? extends Number> usage) {
+      usage.forEach((name, count) -> {
+        var value = count.doubleValue();
+        if (!(value >= 0 && value == Math.rint(value) && Double.isFinite(value))) {
+          throw new IllegalArgumentException(name + " must be a non-negative whole number, got " + count);
+        }
+      });
+      return set("usage", usage);
+    }
 
     /** Adds a {@code SafetyRating} to the candidate, or to {@code promptFeedback} of a blocked prompt. */
     public O safetyRating(String category, String probability) {

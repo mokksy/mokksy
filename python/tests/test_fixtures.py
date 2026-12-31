@@ -62,6 +62,15 @@ BUILDERS: dict[str, Callable[[Mokksy], RegisteredStub]] = {
         .error("upstream failed")
         .abort()
     ),
+    "gemini-count-tokens": lambda m: m.gemini.count_tokens().model("gemini-2.0-flash").reply(42, cached=7),
+    "websocket-message": lambda m: (
+        m.web_socket("/realtime").on_message().body("/type", "ping").reply(StreamScript().send({"type": "pong"}))
+    ),
+    "live-stream": lambda m: m.stream("/live").framing("ndjson").reply_live(),
+    "openai-embeddings": lambda m: m.openai.embeddings().model("text-embedding-3-small").reply_embeddings([0.5, 0.25]),
+    "openai-moderation": lambda m: m.openai.moderations().reply(
+        flagged=True, category=ModerationCategory("violence", 0.5)
+    ),
 }
 
 
@@ -72,7 +81,7 @@ def test_every_fixture_has_a_builder() -> None:
 
 @pytest.mark.parametrize("name", sorted(BUILDERS))
 def test_stub_payload_is_the_golden_fixture(name: str, fake_registry: FakeAdmin) -> None:
-    # [CLIENT-66]
+    # [CLIENT-66, CLIENT-117]
     # [CLIENT-97, CLIENT-100, CLIENT-106]
     BUILDERS[name](client(fake_registry))
     assert fake_registry.registered == [json.loads((FIXTURES / f"{name}.json").read_text())]
@@ -187,3 +196,26 @@ def test_common_chat_api(kind: str, fake_registry: FakeAdmin) -> None:
     expected = [{"path": path, **condition} for path, condition in zip(MATCH_PATHS[kind], conditions, strict=True)]
     for stub in payloads(fake_registry):
         assert stub["match"][:6] == expected
+
+
+def test_single_valued_shortcuts_replace_contains_and_body_add(fake_registry: FakeAdmin) -> None:
+    # [CLIENT-68, CLIENT-93]
+    mokksy = client(fake_registry)
+    chat = mokksy.openai.chat().body("/model", "raw").model("a").temperature(0.1).top_p(0.2)
+    chat = chat.max_output_tokens(1).seed(1).user_message_contains("x")
+    chat = chat.model("b").temperature(0.3).top_p(0.4).max_output_tokens(2).seed(2).user_message_contains("y")
+    chat.reply_text("ok")
+    mokksy.anthropic.messages().top_k(1).user_id("u1").top_k(2).user_id("u2").reply_text("ok")
+    mokksy.ollama.generate().top_k(1).seed(1).top_k(2).seed(2).reply_text("ok")
+    embed = mokksy.gemini.embed_content().task_type("A").output_dimensionality(1)
+    embed.task_type("B").output_dimensionality(2).reply_embeddings([1])
+    mcp = mokksy.mcp().method("a").tool_name("t").resource_uri("r")
+    mcp.method("b").prompt_name("p").resource_uri("s").reply_result(1)
+    mokksy.a2a().method("a").method("b").reply_result(1)
+
+    stubs: list[Any] = payloads(fake_registry)
+    values = [
+        [m.get("equals", m.get("near", m.get("contains"))) for m in s["match"] if m["path"] != "/stream"] for s in stubs
+    ]
+    assert values == [["raw", "b", 0.3, 0.4, 2, 2, "x", "y"], [2, "u2"], [2, 2], ["B", 2], ["b", "p", "s"], ["b"]]
+    assert stubs[1]["match"][1]["path"] == "/metadata/user_id"

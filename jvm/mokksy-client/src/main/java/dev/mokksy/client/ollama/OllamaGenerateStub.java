@@ -24,6 +24,16 @@ public final class OllamaGenerateStub
     if (!stream && !fields.has("text")) throw new IllegalArgumentException("Reply needs text");
   }
 
+  @Override
+  public OllamaGenerateStub seed(long value) {
+    return only("/options/seed", value);
+  }
+
+  @Override
+  public OllamaGenerateStub topK(long value) {
+    return only("/options/top_k", value);
+  }
+
   public OllamaGenerateStub promptContains(String text) {
     return body("/prompt", Match.contains(text));
   }

@@ -148,11 +148,13 @@ test("embeddings as floats", async (mokksy) => {
 });
 
 test("rejects invalid embedding vectors at registration", async (mokksy) => {
-  // [SRV-82]
+  // [SRV-82, CLIENT-109]
   const openai = openaiAt(mokksy.baseUrl);
   const model = newModel();
-  await assert.rejects(mokksy.openai.embeddings().model(model).replyEmbeddings([NaN]), /finite f32/);
-  await assert.rejects(mokksy.openai.embeddings().model(model).replyEmbeddings([1e100]), /finite f32/);
+  const embeddings = mokksy.openai.embeddings().model(model);
+  await assert.rejects(embeddings.replyEmbeddings([NaN]), /JSON has no NaN/);
+  // the server's rejection finishes the builder; the client's alone leaves it unfinished
+  await assert.rejects(embeddings.replyEmbeddings([1e100]), /finite f32/);
   await assert.rejects(mokksy.register({
     method: "POST", path: "/v1/embeddings",
     reply: { kind: "openai.embeddings", embeddings: [1] },

@@ -16,11 +16,11 @@ public final class AnthropicMessagesStub
   }
 
   public AnthropicMessagesStub topK(long value) {
-    return body("/top_k", value);
+    return only("/top_k", value);
   }
 
   /** Matches {@code metadata.user_id}. */
   public AnthropicMessagesStub userId(String value) {
-    return body("/metadata/user_id", value);
+    return only("/metadata/user_id", value);
   }
 }

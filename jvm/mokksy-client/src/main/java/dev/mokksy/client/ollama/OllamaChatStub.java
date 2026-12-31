@@ -21,6 +21,16 @@ public final class OllamaChatStub
         true, Reply::new, StreamReply::new, UNTYPED);
   }
 
+  @Override
+  public OllamaChatStub seed(long value) {
+    return only("/options/seed", value);
+  }
+
+  @Override
+  public OllamaChatStub topK(long value) {
+    return only("/options/top_k", value);
+  }
+
   /** The history holds a result of the tool {@code name}, sent as {@code tool_name}; LangChain4j does not send it. */
   public OllamaChatStub toolResult(String name) {
     return body("/messages/[role=tool]/tool_name", name);

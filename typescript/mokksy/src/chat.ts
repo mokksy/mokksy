@@ -1,6 +1,6 @@
 import { Match } from "./match.ts";
 import {
-  embeddingsArgs, retryAfterHeaders, toolCallsOf,
+  embeddingsArgs, requireInteger, retryAfterHeaders, toolCallsOf,
   type AtLeastOne, type FinishReason, type ProviderError, type ReplyOptions, type StreamOptions, type ToolCalls,
 } from "./reply.ts";
 import { Stub, streamIs, type RegisteredStub, type Route } from "./stub.ts";
@@ -22,7 +22,7 @@ export abstract class ProviderStub<E extends ProviderError | Omit<ProviderError,
 /** An endpoint whose request names a `model` and has an `input`. */
 export abstract class ModelInputStub<E extends ProviderError | Omit<ProviderError, "type"> = ProviderError>
   extends ProviderStub<E> {
-  model(v: string) { return this.body("/model", v); }
+  model(v: string) { return this.only("/model", v); }
   inputContains(text: string) { return this.body("/input", Match.contains(text)); }
 }
 
@@ -67,11 +67,14 @@ export abstract class GenerationStub<W extends object, T extends object, S exten
   /** What the API does when the request has no `stream` flag. */
   protected readonly streamsByDefault: boolean = false;
 
-  model(v: string) { return this.body("/model", v); }
-  temperature(v: number) { return this.body(this.paths.temperature, Match.near(v)); }
-  topP(v: number) { return this.body(this.paths.topP, Match.near(v)); }
+  model(v: string) { return this.only("/model", v); }
+  temperature(v: number) { return this.only(this.paths.temperature, Match.near(v)); }
+  topP(v: number) { return this.only(this.paths.topP, Match.near(v)); }
   /** The output token limit, whatever the provider calls it, e.g. `max_completion_tokens` or `num_predict`. */
-  maxOutputTokens(v: number) { return this.body(this.paths.maxOutputTokens, v); }
+  maxOutputTokens(v: number) {
+    requireInteger(v, "maxOutputTokens");
+    return this.only(this.paths.maxOutputTokens, v);
+  }
 
   /** A buffered reply; answers when the request does not ask for a stream. */
   reply(reply: W): Promise<RegisteredStub> { return this.generate(false, reply); }

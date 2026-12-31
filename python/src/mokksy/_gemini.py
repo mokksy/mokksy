@@ -89,11 +89,11 @@ class GeminiStub(_GeminiModel, ChatStub):
     _tool_result = "/contents/*/parts/*/functionResponse/response"
 
     def top_k(self, value: float) -> Self:
-        return self.body("/generationConfig/topK", Match.near(value))
+        return self._only("/generationConfig/topK", Match.near(value))
 
     def seed(self, value: int) -> Self:
         require_int(value, "seed")
-        return self.body("/generationConfig/seed", value)
+        return self._only("/generationConfig/seed", value)
 
     def tool_result(self, name: str) -> Self:
         """The history holds a result of the function `name`. It stays there on later turns, so consider `once()`."""
@@ -287,11 +287,11 @@ class GeminiEmbedStub(_GeminiModel):
 
     def task_type(self, value: str) -> Self:
         """E.g. `RETRIEVAL_QUERY`."""
-        return self.body("/**/{taskType,task_type}", value)
+        return self._only("/**/{taskType,task_type}", value)
 
     def output_dimensionality(self, value: int) -> Self:
         require_int(value, "output_dimensionality")
-        return self.body("/**/outputDimensionality", value)
+        return self._only("/**/outputDimensionality", value)
 
     def input_contains(self, text: str) -> Self:
         """Some input contains `text`."""

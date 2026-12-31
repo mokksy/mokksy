@@ -188,7 +188,7 @@ internal class GeminiTest : ScopedMokksyTest() {
 
     @Test
     suspend fun `should block prompts in both reply types`() {
-        // [GEMINI-10, GEMINI-7]
+        // [GEMINI-10, GEMINI-7, CLIENT-120]
         val modelId = "gemini-${UUID.randomUUID()}"
         mokksy.gemini.generateContent { model = modelId } reply { blockReason = "SAFETY" }
         mokksy.gemini.generateContent { model = modelId } replyStream { blockReason = "SAFETY" }

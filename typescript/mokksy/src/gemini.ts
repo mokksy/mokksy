@@ -2,7 +2,7 @@ import { ChatStub, ProviderStub, type ChatApi, type ChatContent, type ChatOption
 import type { JsonObject } from "./journal.ts";
 import { Match } from "./match.ts";
 import {
-  defined, embeddingsArgs, requireCount, toList, toolCallsOf,
+  defined, embeddingsArgs, requireCount, requireInteger, toList, toolCallsOf,
   type AtLeastOne, type OneOrMany, type ProviderError, type ReplyOptions, type StreamOptions,
 } from "./reply.ts";
 import type { RegisteredStub, Route, StubRegistry } from "./stub.ts";
@@ -64,8 +64,11 @@ export class GeminiStub extends ChatStub<GeminiReply, GeminiTextOptions, GeminiS
 
   /** The model of the route, also the model version of the reply; any model unless set. */
   override model(name: string): this { return this.copy({ modelName: name }); }
-  topK(v: number) { return this.body("/generationConfig/topK", Match.near(v)); }
-  seed(v: number) { return this.body("/generationConfig/seed", v); }
+  topK(v: number) { return this.only("/generationConfig/topK", Match.near(v)); }
+  seed(v: number) {
+    requireInteger(v, "seed");
+    return this.only("/generationConfig/seed", v);
+  }
   /** The history holds a result of the function `name`. It stays there on later turns, so consider `once()`. */
   toolResult(name: string) { return this.body("/contents/*/parts/*/functionResponse/name", name); }
 
@@ -81,6 +84,7 @@ export class GeminiStub extends ChatStub<GeminiReply, GeminiTextOptions, GeminiS
 
   protected override generate(stream: boolean, reply: object): Promise<RegisteredStub> {
     const { toolCall, part, safetyRating, ...fields } = reply as Partial<GeminiContent> & GeminiOptions;
+    for (const [name, count] of Object.entries(fields.usage ?? {})) requireCount(count, name);
     return this.answer(stream ? "gemini.generate.stream" : "gemini.generate", defined({
       ...fields, model: this.modelName, toolCalls: toolCallsOf(toolCall), parts: toList(part), safetyRatings: toList(safetyRating),
     }), route(this.path, this.modelName, stream ? "streamGenerateContent" : "generateContent"));
@@ -106,8 +110,11 @@ export class GeminiEmbedStub extends GeminiModelStub {
   protected readonly verbs = "(embedContent|batchEmbedContents|predict)";
 
   /** E.g. `RETRIEVAL_QUERY`. */
-  taskType(v: string) { return this.body("/**/{taskType,task_type}", v); }
-  outputDimensionality(v: number) { return this.body("/**/outputDimensionality", v); }
+  taskType(v: string) { return this.only("/**/{taskType,task_type}", v); }
+  outputDimensionality(v: number) {
+    requireInteger(v, "outputDimensionality");
+    return this.only("/**/outputDimensionality", v);
+  }
   /** Some input contains `text`. */
   inputContains(text: string) { return this.body("/**/{parts,instances}/*/{text,content}", Match.contains(text)); }
 

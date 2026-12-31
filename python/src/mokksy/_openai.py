@@ -17,7 +17,7 @@ class OpenAIChatStub(MessageChatStub):
 
     def seed(self, value: int) -> Self:
         require_int(value, "seed")
-        return self.body("/seed", value)
+        return self._only("/seed", value)
 
 
 class ResponsesStub(TypedErrorStub, ChatStub):

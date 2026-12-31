@@ -24,10 +24,10 @@ public final class McpStub extends PlainStub<McpStub> {
   }
 
   /** JSON-RPC method, e.g. {@code tools/list}, {@code tools/call}, {@code resources/read}, {@code server/discover}. */
-  public McpStub method(String value) { return body("/method", value); }
-  public McpStub toolName(String value) { return body("/params/name", value); }
-  public McpStub promptName(String value) { return body("/params/name", value); }
-  public McpStub resourceUri(String value) { return body("/params/uri", value); }
+  public McpStub method(String value) { return only("/method", value); }
+  public McpStub toolName(String value) { return only("/params/name", value); }
+  public McpStub promptName(String value) { return only("/params/name", value); }
+  public McpStub resourceUri(String value) { return only("/params/uri", value); }
 
   /** Replies with the value as the JSON-RPC {@code result}. */
   public RegisteredStub replyResult(Object result) {

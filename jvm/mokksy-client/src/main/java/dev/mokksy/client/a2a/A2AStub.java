@@ -26,7 +26,7 @@ public final class A2AStub extends PlainStub<A2AStub> {
     super(server, "POST", path);
   }
 
-  public A2AStub method(String value) { return body("/method", value); }
+  public A2AStub method(String value) { return only("/method", value); }
 
   /**
    * A reply in a JSON-RPC envelope.

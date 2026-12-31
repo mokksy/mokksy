@@ -16,6 +16,6 @@ public final class OpenaiChatStub
   }
 
   public OpenaiChatStub seed(long value) {
-    return body("/seed", value);
+    return only("/seed", value);
   }
 }
