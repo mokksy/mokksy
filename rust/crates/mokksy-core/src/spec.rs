@@ -1,4 +1,5 @@
 //! Accessors and builders shared by providers when reading a `reply` spec.
+use crate::registry::{Field, Fields};
 use serde_json::Value;
 
 /// Fails unless `item` is an object with no keys besides `allowed`; `what` names it in the error.
@@ -67,6 +68,18 @@ pub fn embeddings_of<'a>(spec: &'a Value, kind: &str) -> Result<&'a [Value], Str
         Some(row) => Err(format!("an embedding must be an array of numbers, got {row}")),
         None => Ok(rows),
     }
+}
+
+/// The fields of the provider error kinds (`*.error`); one whose errors have no type drops the last.
+pub const ERROR_FIELDS: Fields = &[("status", Field::UInt), ("message", Field::Str), ("type", Field::Str)];
+
+/// The required `status` (400 to 599) and `message`, and the optional `type`, of an error reply.
+pub fn error_of<'a>(spec: &'a Value, kind: &str) -> Result<(u16, &'a str, Option<&'a str>), String> {
+    let status = spec.get("status").and_then(Value::as_u64).and_then(|s| u16::try_from(s).ok());
+    let status = status.filter(|s| (400..600).contains(s));
+    let status = status.ok_or_else(|| format!("{kind} needs a `status` from 400 to 599"))?;
+    let message = str_of(spec, "message").ok_or_else(|| format!("{kind} needs `message`"))?;
+    Ok((status, message, str_of(spec, "type")))
 }
 
 /// Mock token count: whitespace-separated words.

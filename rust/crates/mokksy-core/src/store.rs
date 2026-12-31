@@ -16,7 +16,7 @@ pub struct Found {
 }
 
 /// Registered stubs. A stub of the request's scope beats a shared one; then the most specific match wins, then the
-/// higher priority, then an exact path over a regex path, then the earliest registered.
+/// higher priority, then an exact path over a regex path, then a `once` stub, then the earliest registered.
 #[derive(Default)]
 pub(crate) struct StubStore {
     // ponytail: RwLock<Vec> scan per request; index by path if thousands of stubs matter.
@@ -88,7 +88,8 @@ impl StubStore {
             .enumerate()
             .filter(|(_, st)| st.replies_to_messages == message)
             .filter_map(|(i, st)| {
-                let rank = (st.scope.is_some(), matching::score(st, req)?, st.priority, st.path_regex.is_none());
+                let score = matching::score(st, req)?;
+                let rank = (st.scope.is_some(), score, st.priority, st.path_regex.is_none(), st.once);
                 Some(((rank, Reverse(i)), st.clone()))
             })
             .collect();
@@ -98,9 +99,9 @@ impl StubStore {
         drop(stubs);
         let winner = winner?;
         let ((rank, _), stub) = &candidates[winner];
-        // queued `once` stubs tie on purpose (SRV-62)
+        // queued `once` stubs tie on purpose (SRV-62); `once` is part of the rank, so others never tie with one
         let tied_with = (!stub.once)
-            .then(|| candidates[winner + 1..].iter().take_while(|next| next.0 .0 == *rank).find(|next| !next.1.once))
+            .then(|| candidates.get(winner + 1).filter(|next| next.0 .0 == *rank))
             .flatten()
             .map(|n| n.1.clone());
         if stub.once {

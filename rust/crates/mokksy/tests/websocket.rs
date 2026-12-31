@@ -798,8 +798,8 @@ async fn the_control_channel_rejects_the_action_chunk_and_stays_open() {
     let reply: Value = serde_json::from_str(message(&mut control).await.to_text().unwrap()).unwrap();
     assert!(reply["error"].as_str().unwrap().contains("unknown action `chunk`, expected send"), "{reply}");
 
-    control.send(Message::text(r#"{"action":"send","data":"a"}"#)).await.unwrap();
-    assert_eq!(message(&mut socket).await, Message::text("a"));
+    control.send(Message::text(r#"{"action":"send","data":"b"}"#)).await.unwrap();
+    assert_eq!(message(&mut socket).await, Message::text("b"));
 }
 
 #[tokio::test]

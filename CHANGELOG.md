@@ -33,8 +33,14 @@
   event suppressed by a reset. `Engine::serve` returns a `Miss` on failure, and
   `Engine::serve_message` takes the handshake's exchange. `command_of` returns a `Step` in place of `Command`.
 
+- **`once` wins a tie.** Among matching stubs that tie on scope, conditions, `priority` and path exactness, a `once`
+  stub now beats one that is not, even if registered later. Raise the other stub's `priority` to keep it first.
+
 ### Added
 
+- **Provider error replies.** The kinds `openai.error`, `anthropic.error`, `gemini.error` and `ollama.error` take
+  `status`, `message` and an optional `type` (not Ollama), and reply with the provider's error body. Add
+  `retry-after` with `headers`.
 - **Unified event journal.** Query HTTP requests and replies, stream lifecycle events, WebSocket traffic, and webhooks
   in sequence order. An exchange ID ties each event to its originating request, handshake, or webhook. The
   `/__mokksy/events/query` endpoint supports type, path, stub, exchange, stream, status, and body filters, plus

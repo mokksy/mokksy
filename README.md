@@ -133,6 +133,10 @@ The full walkthrough is in the [quick start](https://mokksy.dev/docs/mokksy/quic
 | **Embeddings**      | ✅                        | -         | ✅                        | ✅        | -                         | -                    |
 | **Other**           | Responses API, moderation | -         | Vertex AI, `countTokens` | Generate | Agent card                | -                    |
 
+To mock a provider's error, register a stub with the reply kind `openai.error`, `anthropic.error`, `gemini.error` or
+`ollama.error`: the server builds the body the official SDK expects from `status`, `message` and, except for Ollama,
+an optional `type`, as in `{"kind": "openai.error", "status": 429, "message": "Slow down"}`.
+
 Any other HTTP API works too: [plain stubs](https://mokksy.dev/docs/mokksy/stubbing/),
 [request matching](https://mokksy.dev/docs/mokksy/request-matching/),
 [SSE and scripted or live streams](https://mokksy.dev/docs/mokksy/streaming/),

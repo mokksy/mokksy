@@ -181,3 +181,23 @@ test("matches a tool result in the history", async (mokksy) => {
     { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "sunny" }] },
   ]), "It is sunny.");
 });
+
+test("an anthropic.error reply raises the SDK's rate limit error", async (mokksy) => {
+  // [SRV-187]
+  const anthropic = anthropicAt(mokksy.baseUrl);
+  await mokksy.register({
+    method: "POST", path: "/v1/messages",
+    reply: { kind: "anthropic.error", status: 429, message: "Slow down" },
+  });
+
+  const call = anthropic.messages.create({ model: newModel(), max_tokens: 100, messages: userHi });
+
+  await assert.rejects(call, (error) => {
+    assert.ok(error instanceof Anthropic.RateLimitError);
+    const body = { type: "error", error: { type: "rate_limit_error", message: "Slow down" } };
+    assert.deepEqual(error.error, body);
+    assert.equal(error.type, "rate_limit_error");
+    assert.match(error.message, /Slow down/);
+    return true;
+  });
+});

@@ -174,3 +174,17 @@ test("matches a tool result by name and content", async (mokksy) => {
   assert.equal(await ask("get_time"), "no result");
   assert.equal(await ask("get_weather"), "It is sunny.");
 });
+
+test("an ollama.error reply raises the SDK's ResponseError", async (mokksy) => {
+  // [SRV-187]
+  const ollama = new Ollama({ host: mokksy.baseUrl });
+  await mokksy.register({
+    method: "POST", path: "/api/chat",
+    reply: { kind: "ollama.error", status: 429, message: "Slow down" },
+  });
+
+  // the SDK does not export its ResponseError class
+  await assert.rejects(ollama.chat({ model: newModel(), messages: userHi, stream: false }), {
+    name: "ResponseError", message: "Slow down", status_code: 429,
+  });
+});
