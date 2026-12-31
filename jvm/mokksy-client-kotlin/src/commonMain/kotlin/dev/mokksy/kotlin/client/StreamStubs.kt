@@ -1,11 +1,9 @@
 package dev.mokksy.kotlin.client
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
@@ -14,27 +12,35 @@ import kotlin.time.Duration
 
 /** Streaming stub for any POST endpoint: a [StreamScript] or a [LiveStream] driven from the test. */
 public class StreamStub internal constructor(
-    server: MokksyServer,
+    client: MokksyClient,
     path: String,
-) : Stub<StreamStub>(server, path) {
+) : PlainStub<StreamStub, RequestSpec>(client, path, "POST") {
     /** Wire framing of the chunks. */
     public enum class Framing { SSE, NDJSON, RAW }
 
-    override fun newInstance(): Stub<StreamStub> = StreamStub(server, path)
+    override fun newInstance(): StreamStub = StreamStub(client, path)
 
-    public fun framing(value: Framing): StreamStub = derive { copy(framing = value) }
+    override fun spec(definition: Definition): RequestSpec = RequestSpec(definition)
 
-    public suspend fun replyScript(script: StreamScript): RegisteredStub {
-        return send("stream") {
+    public fun framing(value: Framing): StreamStub = derive { it.copy(framing = value) }
+
+    public suspend infix fun replyScript(script: EndedScript): RegisteredStub = replyScript(script) {}
+
+    public suspend fun replyScript(
+        script: EndedScript,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub =
+        answer("stream", ReplyOptions().apply(block)) {
             putFraming()
+            putMillis("chunkDelayMs", script.chunkDelay)
             put("steps", JsonArray(script.steps))
         }
-    }
 
-    /** Holds the connection open; call [MokksyServer.awaitLiveStream] once the client has connected. */
-    public suspend fun replyLive(): RegisteredStub {
-        return send("live") { putFraming() }
-    }
+    /** Holds the connection open; call [MokksyClient.awaitLiveStream] once the client has connected. */
+    public suspend fun replyLive(): RegisteredStub = replyLive {}
+
+    public suspend fun replyLive(block: ReplyOptions.() -> Unit): RegisteredStub =
+        answer("live", ReplyOptions().apply(block)) { putFraming() }
 
     private fun JsonObjectBuilder.putFraming() {
         val framing = definition.framing
@@ -42,95 +48,145 @@ public class StreamStub internal constructor(
     }
 }
 
+/** When a script step is sent. */
+@MokksyDsl
+public open class StepOptions internal constructor() {
+    /** Waits this long before the step. */
+    public var delay: Duration = Duration.ZERO
+}
+
+/** Options of [StreamScript.send]. */
+public class SendOptions internal constructor() : StepOptions() {
+    /** The SSE event name. */
+    public var event: String? = null
+}
+
+/** Options of [StreamScript.close]. */
+public class CloseOptions internal constructor() : StepOptions() {
+    public var code: Int? = null
+    public var reason: String? = null
+}
+
+/** A script after `close` or `abort`: ready to reply with, with no further steps. */
+public open class EndedScript internal constructor(
+    internal val steps: List<JsonObject>,
+    internal val chunkDelay: Duration,
+)
+
 /**
- * Scripted stream: chunks, errors and aborts, each after its own delay.
- * `chunk("""{"n":1}""")` sends the text as is; use [chunkJson] for JSON payloads.
+ * Messages, errors and how it ends, each step after its own delay. Immutable: every step returns a new script.
  *
- * On a WebSocket a chunk is a text frame, [chunkBytes] a binary one, [close] sends the close frame and [error] is
- * rejected: `StreamScript().chunk("hello").chunkBytes(audio).close(1000, "done")`.
+ * On a WebSocket [send] is a text frame, [sendBytes] a binary one, [close] sends the close frame and [error] is
+ * rejected.
+ *
+ * ```kotlin
+ * StreamScript().send("hello").sendBytes(audio).close { code = 1000 }
+ * ```
  */
-public class StreamScript {
-    internal val steps = mutableListOf<JsonObject>()
+public class StreamScript private constructor(
+    steps: List<JsonObject>,
+    chunkDelay: Duration,
+) : EndedScript(steps, chunkDelay) {
+    public constructor() : this(Duration.ZERO)
 
-    /** Sends [data] (SSE `data:` line, NDJSON line or raw bytes, depending on the framing). */
-    public fun chunk(
-        data: String,
-        delay: Duration = Duration.ZERO,
-    ): StreamScript = step("send", delay) { put("data", data) }
+    /** A script that pauses [chunkDelay] between two steps. */
+    public constructor(chunkDelay: Duration) : this(emptyList(), chunkDelay) {
+        chunkDelay.toWireMillis("chunkDelay")
+    }
 
-    /** Sends a JSON literal such as `{"n":1}` without re-quoting it. */
-    public fun chunkJson(
-        jsonLiteral: String,
-        delay: Duration = Duration.ZERO,
-    ): StreamScript = step("send", delay) { put("data", Json.parseToJsonElement(jsonLiteral)) }
+    /** Sends a string as it is, or the JSON of a map or a list. */
+    public fun send(data: Any): StreamScript = send(data) {}
+
+    public fun send(
+        data: Any,
+        block: SendOptions.() -> Unit,
+    ): StreamScript {
+        val options = SendOptions().apply(block)
+        return step("send", options) {
+            put("data", jsonOf(data))
+            options.event?.let { put("event", it) }
+        }
+    }
 
     /** Sends [data] as it is; a binary frame on a WebSocket. */
-    @OptIn(ExperimentalEncodingApi::class)
-    public fun chunkBytes(
-        data: ByteArray,
-        delay: Duration = Duration.ZERO,
-    ): StreamScript = step("send", delay) { put("dataBase64", Base64.encode(data)) }
+    public fun sendBytes(data: ByteArray): StreamScript = sendBytes(data) {}
 
-    /** Closes a WebSocket, with a code and reason if given; later steps are never sent. HTTP streams reject it. */
-    public fun close(
-        code: Int? = null,
-        reason: String? = null,
-        delay: Duration = Duration.ZERO,
-    ): StreamScript = step("close", delay) { putCloseStatus(code, reason) }
+    @OptIn(ExperimentalEncodingApi::class)
+    public fun sendBytes(
+        data: ByteArray,
+        block: StepOptions.() -> Unit,
+    ): StreamScript = step("send", StepOptions().apply(block)) { put("dataBase64", Base64.encode(data)) }
 
     /** Sends an error frame (SSE `event: error`) and keeps streaming. */
+    public fun error(message: String): StreamScript = error(message) {}
+
     public fun error(
         message: String,
-        delay: Duration = Duration.ZERO,
-    ): StreamScript = step("error", delay) { put("data", message) }
+        block: StepOptions.() -> Unit,
+    ): StreamScript = step("error", StepOptions().apply(block)) { put("data", message) }
 
-    /** Drops the connection mid-body; later steps are never sent. */
-    public fun abort(delay: Duration = Duration.ZERO): StreamScript = step("abort", delay) {}
+    /** Closes a WebSocket. HTTP streams reject it. */
+    public fun close(): EndedScript = close {}
+
+    /** Closes a WebSocket with a code and reason. */
+    public fun close(block: CloseOptions.() -> Unit): EndedScript {
+        val options = CloseOptions().apply(block)
+        return step("close", options) { putCloseStatus(options.code, options.reason) }
+    }
+
+    /** Drops the connection mid-body. */
+    public fun abort(): EndedScript = abort {}
+
+    public fun abort(block: StepOptions.() -> Unit): EndedScript = step("abort", StepOptions().apply(block)) {}
 
     private fun step(
         action: String,
-        delay: Duration,
-        member: JsonObjectBuilder.() -> Unit,
+        options: StepOptions,
+        members: JsonObjectBuilder.() -> Unit,
     ): StreamScript {
-        steps +=
+        val step =
             buildJsonObject {
                 put("action", action)
-                member()
-                if (delay.inWholeMilliseconds != 0L) put("delayMs", delay.inWholeMilliseconds)
+                members()
+                putMillis("delayMs", options.delay)
             }
-        return this
+        return StreamScript(steps + step, chunkDelay)
     }
 }
 
-/** An open connection held by a [StreamStub.replyLive] stub; chunks pushed here go straight to the client. */
+/** An open connection held by a [StreamStub.replyLive] stub; messages sent here go straight to the client. */
 public class LiveStream internal constructor(
-    private val server: MokksyServer,
+    private val client: MokksyClient,
     public val id: String,
 ) {
-    public suspend fun chunk(
-        data: String,
-        event: String? = null,
-    ): LiveStream = command("send", JsonPrimitive(data), event)
+    /** Sends a string as it is, or the JSON of a map or a list. */
+    public suspend fun send(data: Any): LiveStream = command("send", jsonOf(data), null)
+
+    /** Sends [data] with an SSE event name. */
+    public suspend fun send(
+        data: Any,
+        event: String,
+    ): LiveStream = command("send", jsonOf(data), event)
 
     /** Sends an error frame (SSE `event: error`) and keeps the stream open. */
-    public suspend fun error(message: String): LiveStream = command("error", JsonPrimitive(message))
+    public suspend fun error(message: String): LiveStream = command("error", jsonOf(message), null)
 
     /** Ends the response body cleanly. */
     public suspend fun close() {
-        command("close")
+        command("close", null, null)
     }
 
     /** Drops the connection mid-body. */
     public suspend fun abort() {
-        command("abort")
+        command("abort", null, null)
     }
 
     private suspend fun command(
         action: String,
-        data: JsonElement? = null,
-        event: String? = null,
+        data: JsonElement?,
+        event: String?,
     ): LiveStream {
-        server.streamCommand(
+        client.streamCommand(
             id,
             buildJsonObject {
                 put("action", action)

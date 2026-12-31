@@ -2,15 +2,15 @@ package dev.mokksy.a2a.conformance
 
 import dev.mokksy.a2a.client.A2AClientFactory
 import dev.mokksy.kotlin.client.a2a.A2aMock
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.kotlin.client.start
 import io.ktor.client.request.header
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.AfterAll
 import java.util.UUID
 
-private val server: MokksyServer by lazy {
-    MokksyServer.start().also { s -> Runtime.getRuntime().addShutdownHook(Thread { s.close() }) }
+private val server: Mokksy by lazy {
+    Mokksy.start().also { s -> Runtime.getRuntime().addShutdownHook(Thread { s.close() }) }
 }
 
 /** Each test owns a URL prefix on one shared Rust server, so tests are parallel-safe. */

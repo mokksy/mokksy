@@ -33,10 +33,10 @@ internal class WebSocketTest {
     private val path = "/ws-${Random.nextLong().toULong()}"
 
     private suspend fun withSocket(
-        stubs: suspend (MokksyServer) -> Unit,
-        block: suspend DefaultClientWebSocketSession.(MokksyServer) -> Unit,
+        stubs: suspend (MokksyScope) -> Unit,
+        block: suspend DefaultClientWebSocketSession.(MokksyScope) -> Unit,
     ) {
-        MokksyServer.shared().withScope { mokksy ->
+        Mokksy.shared().withScope { mokksy ->
             stubs(mokksy)
             HttpClient { install(WebSockets) }.use { http ->
                 http.webSocket(mokksy.baseUrl().replaceFirst("http", "ws") + path) { block(mokksy) }
@@ -63,8 +63,13 @@ internal class WebSocketTest {
             stub =
                 mokksy
                     .webSocket(path)
-                    .onOpen(StreamScript().chunk("hello").chunkBytes("raw".encodeToByteArray()).close(4001, "done"))
-                    .replyWebSocket()
+                    .onOpen()
+                    .reply(
+                        StreamScript().send("hello").sendBytes("raw".encodeToByteArray()).close {
+                            code = 4001
+                            reason = "done"
+                        },
+                    )
         }) {
             next() shouldBe "text:hello"
             next() shouldBe "binary:raw"
@@ -74,14 +79,13 @@ internal class WebSocketTest {
     }
 
     @Test
-    suspend fun `delayBetweenChunks spaces the steps`() {
+    suspend fun `chunkDelay spaces the steps`() {
         // [CLIENT-84]
-        MokksyServer.shared().withScope { mokksy ->
+        Mokksy.shared().withScope { mokksy ->
             mokksy
                 .webSocket(path)
-                .onOpen(StreamScript().chunk("a").chunk("b"))
-                .delayBetweenChunks(200.milliseconds)
-                .replyWebSocket()
+                .onOpen()
+                .reply(StreamScript(200.milliseconds).send("a").send("b"))
             HttpClient { install(WebSockets) }.use { http ->
                 http.webSocket(mokksy.baseUrl().replaceFirst("http", "ws") + path) {
                     incoming.receive()
@@ -98,8 +102,8 @@ internal class WebSocketTest {
     suspend fun `unexpected messages fail verification`() {
         // [CLIENT-87]
         withSocket({ mokksy ->
-            mokksy.webSocket(path).replyWebSocket()
-            mokksy.webSocketMessage(path).bodyContains("ping").replyMessages(StreamScript().chunk("pong"))
+            mokksy.webSocket(path).onOpen().reply(StreamScript())
+            mokksy.webSocket(path).onMessage { bodyContains("ping") }.reply(StreamScript().send("pong"))
         }) { mokksy ->
             val connection = mokksy.awaitWebSocket(path, 5.seconds)
             send("ping")
@@ -118,8 +122,8 @@ internal class WebSocketTest {
     @Test
     suspend fun `replyHeader is sent with a refused handshake`() {
         // [CLIENT-84]
-        MokksyServer.shared().withScope { mokksy ->
-            mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401, "no", "text/plain")
+        Mokksy.shared().withScope { mokksy ->
+            mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401) { message = "no" }
             HttpClient().use { http ->
                 http.get(mokksy.baseUrl() + path).headers["WWW-Authenticate"] shouldBe "Bearer"
             }
@@ -129,8 +133,8 @@ internal class WebSocketTest {
     @Test
     suspend fun `replyHeader chooses the subprotocol`() {
         // [CLIENT-84]
-        MokksyServer.shared().withScope { mokksy ->
-            mokksy.webSocket(path).replyHeader("Sec-WebSocket-Protocol", "realtime").replyWebSocket()
+        Mokksy.shared().withScope { mokksy ->
+            mokksy.webSocket(path).replyHeader("Sec-WebSocket-Protocol", "realtime").onOpen().reply(StreamScript())
             HttpClient { install(WebSockets) }.use { http ->
                 http.webSocket(
                     mokksy.baseUrl().replaceFirst("http", "ws") + path,
@@ -148,10 +152,10 @@ internal class WebSocketTest {
         lateinit var first: RegisteredStub
         lateinit var rest: RegisteredStub
         withSocket({ mokksy ->
-            mokksy.webSocket(path).replyWebSocket()
+            mokksy.webSocket(path).onOpen().reply(StreamScript())
             first =
-                mokksy.webSocketMessage(path).bodyContains("ping").once().replyMessages(StreamScript().chunk("first"))
-            rest = mokksy.webSocketMessage(path).bodyContains("ping").replyMessages(StreamScript().chunk("again"))
+                mokksy.webSocket(path).onMessage { bodyContains("ping") }.once().reply(StreamScript().send("first"))
+            rest = mokksy.webSocket(path).onMessage { bodyContains("ping") }.reply(StreamScript().send("again"))
         }) {
             send("ping 1")
             next() shouldBe "text:first"
@@ -169,8 +173,8 @@ internal class WebSocketTest {
         // [CLIENT-34, SRV-143]
         lateinit var stub: RegisteredStub
         withSocket({ mokksy ->
-            mokksy.webSocket(path).replyWebSocket()
-            stub = mokksy.webSocketMessage(path).bodyContains("ping").replyMessages(StreamScript().chunk("pong"))
+            mokksy.webSocket(path).onOpen().reply(StreamScript())
+            stub = mokksy.webSocket(path).onMessage { bodyContains("ping") }.reply(StreamScript().send("pong"))
         }) { mokksy ->
             send("pang")
             mokksy.awaitWebSocket(path, 5.seconds).awaitMessage()
@@ -185,7 +189,7 @@ internal class WebSocketTest {
     @Test
     suspend fun `connection sends and awaits messages in order`() {
         // [CLIENT-80, CLIENT-85, CLIENT-86]
-        withSocket({ it.webSocket(path).replyWebSocket() }) { mokksy ->
+        withSocket({ it.webSocket(path).onOpen().reply(StreamScript()) }) { mokksy ->
             send("""{"n":1}""")
             send(Frame.Binary(true, byteArrayOf(0, -1)))
             val connection = mokksy.awaitWebSocket(path, 5.seconds)
@@ -214,7 +218,7 @@ internal class WebSocketTest {
     @Test
     suspend fun `each open connection is handed out once, oldest first`() {
         // [CLIENT-85]
-        withSocket({ it.webSocket(path).replyWebSocket() }) { mokksy ->
+        withSocket({ it.webSocket(path).onOpen().reply(StreamScript()) }) { mokksy ->
             HttpClient { install(WebSockets) }.use { http ->
                 http.webSocket(mokksy.baseUrl().replaceFirst("http", "ws") + path) {
                     this@withSocket.send("older")
@@ -233,7 +237,7 @@ internal class WebSocketTest {
     @Test
     suspend fun `connection closes without a code`() {
         // [CLIENT-85]
-        withSocket({ it.webSocket(path).replyWebSocket() }) { mokksy ->
+        withSocket({ it.webSocket(path).onOpen().reply(StreamScript()) }) { mokksy ->
             mokksy.awaitWebSocket(path, 5.seconds).close()
 
             // a close frame without a code
@@ -244,7 +248,7 @@ internal class WebSocketTest {
     @Test
     suspend fun `connection aborts without a close frame`() {
         // [CLIENT-85]
-        withSocket({ it.webSocket(path).replyWebSocket() }) { mokksy ->
+        withSocket({ it.webSocket(path).onOpen().reply(StreamScript()) }) { mokksy ->
             mokksy.awaitWebSocket(path, 5.seconds).abort()
 
             incoming.receiveCatching().getOrNull() shouldBe null
@@ -256,7 +260,7 @@ internal class WebSocketTest {
     @Test
     suspend fun `awaiting a connection ignores HTTP streams and times out`() {
         // [CLIENT-85, CLIENT-62]
-        MokksyServer.shared().withScope { mokksy ->
+        Mokksy.shared().withScope { mokksy ->
             mokksy.stream(path).replyLive()
             HttpClient().use { http ->
                 coroutineScope {
@@ -277,21 +281,18 @@ internal class WebSocketTest {
     suspend fun `HTTP only features fail`() {
         // [CLIENT-84]
         val error = StreamScript().error("boom")
-        MokksyServer.shared().withScope { mokksy ->
-            shouldThrow<IllegalStateException> { mokksy.webSocket(path).onOpen(error).replyWebSocket() }
+        Mokksy.shared().withScope { mokksy ->
+            shouldThrow<IllegalStateException> { mokksy.webSocket(path).onOpen().reply(error) }
                 .message shouldContain "no WebSocket form"
-            shouldThrow<IllegalStateException> { mokksy.webSocketMessage(path).replyMessages(error) }
+            shouldThrow<IllegalStateException> { mokksy.webSocket(path).onMessage().reply(error) }
                 .message shouldContain "no WebSocket form"
-            shouldThrow<UnsupportedOperationException> {
-                mokksy.webSocketMessage(path).replyError(500, "x", "text/plain")
-            }
         }
     }
 
     @Test
     suspend fun `a cancelled awaitWebSocket leaves the connection for the next one`() {
         // [CLIENT-85]
-        withSocket({ it.webSocket(path).replyWebSocket() }) { mokksy ->
+        withSocket({ it.webSocket(path).onOpen().reply(StreamScript()) }) { mokksy ->
             // holds back every resumption, to cancel between the claim and the caller receiving it
             val held = Channel<Runnable>(Channel.UNLIMITED)
             val dispatcher =

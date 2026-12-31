@@ -1,7 +1,6 @@
 package dev.mokksy.docs.mokksy.verification
 
 import dev.mokksy.kotlin.client.EventQuery
-import dev.mokksy.kotlin.client.HttpStub
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -28,7 +27,7 @@ class VerificationKotlinTest {
     fun `unmatched_stubs`() {
         // [CLIENT-41]
         runBlocking {
-mokksy.stub(HttpStub.Method.GET, "/used").reply("ok")
+mokksy.get("/used").replyText("ok")
 client.get("${mokksy.baseUrl()}/used")
 // snips-start: verification_unmatched_stubs
 // Fails if any stub has never been matched
@@ -53,7 +52,7 @@ mokksy.verifyNoUnexpectedRequests()
         // [CLIENT-31, CLIENT-34, CLIENT-35]
         runBlocking {
 // snips-start: verification_inspect
-val stub = mokksy.stub(HttpStub.Method.GET, "/accounts/42").reply("found")
+val stub = mokksy.get("/accounts/42").replyText("found")
 
 client.get("${mokksy.baseUrl()}/accounts/42")
 client.get("${mokksy.baseUrl()}/unknown")
@@ -80,8 +79,8 @@ mokksy.reset()
     fun `events`() {
         // [CLIENT-80, CLIENT-81]
         runBlocking {
-mokksy.stub(HttpStub.Method.POST, "/authorize").reply("ok")
-mokksy.stub(HttpStub.Method.POST, "/capture").reply("ok")
+mokksy.post("/authorize").replyText("ok")
+mokksy.post("/capture").replyText("ok")
 client.post("${mokksy.baseUrl()}/authorize")
 client.post("${mokksy.baseUrl()}/capture")
 // snips-start: verification_events

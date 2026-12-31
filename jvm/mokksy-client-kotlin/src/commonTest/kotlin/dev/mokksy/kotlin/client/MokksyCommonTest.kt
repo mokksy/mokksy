@@ -16,22 +16,22 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
 
 /** The shared server selected by the platform test fixture. */
-internal expect suspend fun testServer(): MokksyServer
+internal expect suspend fun testServer(): Mokksy
 
 /** Runs on every target; `runTest` is what multiplatform users write, so its virtual clock must be harmless. */
-internal class MokksyServerCommonTest {
+internal class MokksyCommonTest {
     @Test
     fun `should register a stub and serve it`() =
         runTest {
             // [KT-30, SRV-80]
             testServer().withScope { mokksy ->
-                val model = "gpt-${Random.nextInt(100000)}"
-                mokksy.openai().chat().model(model).userMessageContains("common") responds { text = "Hello, KMP" }
+                val modelId = "gpt-${Random.nextInt(100000)}"
+                mokksy.openai.chat { model = modelId; userMessageContains("common") } replyText "Hello, KMP"
 
                 HttpClient().use { http ->
                     http
                         .post("${mokksy.baseUrl()}/v1/chat/completions") {
-                            setBody("""{"model":"$model","messages":[{"role":"user","content":"common"}]}""")
+                            setBody("""{"model":"$modelId","messages":[{"role":"user","content":"common"}]}""")
                         }.bodyAsText() shouldContain "Hello, KMP"
                 }
             }
@@ -47,7 +47,7 @@ internal class MokksyServerCommonTest {
 
                 HttpClient().use { http ->
                     val body = async { http.post(mokksy.baseUrl() + path).bodyAsText() }
-                    mokksy.awaitLiveStream(path, 5.seconds).chunk("first").close()
+                    mokksy.awaitLiveStream(path, 5.seconds).send("first").close()
 
                     body.await() shouldContain "data: first"
                 }
@@ -72,8 +72,17 @@ internal class MokksyServerCommonTest {
     fun `should fail to connect when nothing listens`() =
         runTest {
             // [CLIENT-10]
-            val e = shouldThrow<IllegalStateException> { MokksyServer.connect("http://127.0.0.1:9/") }
+            val e = shouldThrow<IllegalStateException> { Mokksy.connect("http://127.0.0.1:9/") }
 
             e.message shouldBe "Cannot reach mokksy at http://127.0.0.1:9/"
+        }
+
+    @Test
+    fun `should name the line that created an unfinished stub`() =
+        runTest {
+            // [CLIENT-110]
+            val e = shouldThrow<IllegalStateException> { testServer().withScope { it.get("/unfinished") } }
+
+            e.message!!.lines()[1] shouldContain "MokksyCommonTest.kt:"
         }
 }

@@ -1,179 +1,153 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.mokksy.kotlin.client.openai
 
-import dev.mokksy.kotlin.client.ChatApi
+import dev.mokksy.kotlin.client.ChatSpec
+import dev.mokksy.kotlin.client.ChatStreamReply
+import dev.mokksy.kotlin.client.ChatReply
 import dev.mokksy.kotlin.client.ChatStub
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.Definition
+import dev.mokksy.kotlin.client.EmbedStub
+import dev.mokksy.kotlin.client.InputSpec
+import dev.mokksy.kotlin.client.Match
+import dev.mokksy.kotlin.client.Matched
+import dev.mokksy.kotlin.client.MessagePaths
+import dev.mokksy.kotlin.client.MokksyClient
+import dev.mokksy.kotlin.client.ModerationReply
+import dev.mokksy.kotlin.client.ProviderStub
 import dev.mokksy.kotlin.client.RegisteredStub
-import dev.mokksy.kotlin.client.Stub
-import dev.mokksy.kotlin.client.matcher
-import dev.mokksy.kotlin.client.rows
-import dev.mokksy.kotlin.client.strings
+import dev.mokksy.kotlin.client.SamplingPaths
+import dev.mokksy.kotlin.client.StreamReply
+import dev.mokksy.kotlin.client.TextReply
+import dev.mokksy.kotlin.client.TypedErrorReply
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlin.time.Duration
 
-/** OpenAI endpoints; obtain with [MokksyServer.openai]. */
+private val SAMPLING = SamplingPaths("/temperature", "/top_p", "/max_completion_tokens")
+private val MESSAGES =
+    MessagePaths(
+        "/messages/[role=user]/content",
+        "/messages/[role=system]/content",
+        "/messages/[role=tool]/content",
+    )
+private val RESPONSES_SAMPLING = SamplingPaths("/temperature", "/top_p", "/max_output_tokens")
+private val RESPONSES_MESSAGES =
+    MessagePaths("/input", "/instructions", "/input/[type=function_call_output]/output")
+
+/** OpenAI endpoints; obtain with [MokksyClient.openai]. */
 public class OpenAi internal constructor(
-    private val server: MokksyServer,
+    private val client: MokksyClient,
 ) {
-    public fun chat(): OpenaiChatStub = OpenaiChatStub(server)
+    public fun chat(): OpenaiChatStub = OpenaiChatStub(client)
 
-    public fun responses(): ResponsesStub = ResponsesStub(server)
+    public fun chat(block: OpenaiChatSpec.() -> Unit): OpenaiChatStub = chat()(block)
 
-    public fun embeddings(): EmbeddingsStub = EmbeddingsStub(server)
+    public fun responses(): ResponsesStub = ResponsesStub(client)
 
-    public fun moderation(): ModerationStub = ModerationStub(server)
+    public fun responses(block: ResponsesSpec.() -> Unit): ResponsesStub = responses()(block)
+
+    public fun embeddings(): EmbeddingsStub = EmbeddingsStub(client)
+
+    public fun embeddings(block: InputSpec.() -> Unit): EmbeddingsStub = embeddings()(block)
+
+    public fun moderations(): ModerationStub = ModerationStub(client)
+
+    public fun moderations(block: InputSpec.() -> Unit): ModerationStub = moderations()(block)
 }
 
-/** OpenAI `/v1/chat/completions` stub. */
-public class OpenaiChatStub internal constructor(
-    server: MokksyServer,
-) : ChatStub<OpenaiChatStub>(
-        server,
-        "/v1/chat/completions",
-        "openai.chat",
-        "finishReason",
-        "/messages/[role=system]/content",
-        "/max_completion_tokens",
-    ) {
-    override fun newInstance(): Stub<OpenaiChatStub> = OpenaiChatStub(server)
-
-    public fun seed(value: Int): OpenaiChatStub = matchValue("/seed", value)
-
-    /** A tool result in the history contains `text`. */
-    override fun toolResultContains(text: String): OpenaiChatStub =
-        matchContains("/messages/[role=tool]/content", text)
+/** A chat-completions request; unlike other chats it can match `seed`. */
+public class OpenaiChatSpec internal constructor(
+    definition: Definition,
+) : ChatSpec(definition, SAMPLING, MESSAGES) {
+    public var seed: Long? by Matched("/seed")
 }
 
 /**
- * OpenAI Responses API stubs (`POST /v1/responses`); input items are matched by substring.
+ * OpenAI `/v1/chat/completions` stub.
  *
  * ```kotlin
- * mokksy.openai().responses().userMessageContains("weather")
- *     .toolCall("get_weather", """{"city":"Tallinn"}""")
- *     .replyToolCalls()
+ * mokksy.openai.chat { userMessageContains("weather") } reply { toolCall("get_weather") }
+ * // the next turn carries the tool result; this stub is more specific, so it wins
+ * mokksy.openai.chat {
+ *     userMessageContains("weather")
+ *     toolResultContains("sunny")
+ * } replyText "It is sunny"
  * ```
  */
-@Suppress("TooManyFunctions")
-public class ResponsesStub internal constructor(
-    server: MokksyServer,
-) : Stub<ResponsesStub>(server, "/v1/responses"),
-    ChatApi<ResponsesStub> {
-    override fun newInstance(): Stub<ResponsesStub> = ResponsesStub(server)
+public class OpenaiChatStub internal constructor(
+    client: MokksyClient,
+) : ChatStub<OpenaiChatStub, OpenaiChatSpec, ChatReply, ChatStreamReply, TypedErrorReply>(
+        client,
+        "/v1/chat/completions",
+        "openai.chat",
+        false,
+    ) {
+    override fun newInstance(): OpenaiChatStub = OpenaiChatStub(client)
 
-    init {
-        // Specificity is compared before priority: an always-true condition offsets the `stream`
-        // condition of replyText.
-        errorPriority = 1
-        errorMatch = listOf(matcher("method", "equals", JsonPrimitive("POST")))
-    }
+    override fun spec(definition: Definition): OpenaiChatSpec = OpenaiChatSpec(definition)
 
-    public fun model(value: String): ResponsesStub = matchValue("/model", value)
+    override fun wholeReply(): ChatReply = ChatReply()
 
-    public fun temperature(value: Double): ResponsesStub = matchNear("/temperature", value)
+    override fun streamedReply(): ChatStreamReply = ChatStreamReply()
 
-    public fun topP(value: Double): ResponsesStub = matchNear("/top_p", value)
+    override fun errorReply(): TypedErrorReply = TypedErrorReply()
+}
 
-    override fun maxOutputTokens(value: Long): ResponsesStub = matchValue("/max_output_tokens", value)
-
-    public fun instructionsContains(text: String): ResponsesStub = matchContains("/instructions", text)
-
-    /** Same as [instructionsContains]. */
-    override fun systemMessageContains(text: String): ResponsesStub = instructionsContains(text)
-
-    override fun userMessageContains(text: String): ResponsesStub = inputContains(text)
+/** A Responses API request; input items are matched by substring. */
+public class ResponsesSpec internal constructor(
+    definition: Definition,
+) : ChatSpec(definition, RESPONSES_SAMPLING, RESPONSES_MESSAGES) {
+    public fun instructionsContains(text: String): Unit = systemMessageContains(text)
 
     /** Any string inside `input` (text, image URL, file id or file name) must contain [text]. */
-    public fun inputContains(text: String): ResponsesStub = matchContains("/input", text)
+    public fun inputContains(text: String): Unit = body("/input", Match.contains(text))
+}
 
-    /** A tool result in the history contains `text`. */
-    override fun toolResultContains(text: String): ResponsesStub =
-        matchContains("/input/[type=function_call_output]/output", text)
+/** OpenAI Responses API stubs (`POST /v1/responses`). */
+public class ResponsesStub internal constructor(
+    client: MokksyClient,
+) : ChatStub<ResponsesStub, ResponsesSpec, TextReply, StreamReply, TypedErrorReply>(
+        client,
+        "/v1/responses",
+        "openai.responses",
+        false,
+    ) {
+    override fun newInstance(): ResponsesStub = ResponsesStub(client)
 
-    override fun delayBetweenChunks(value: Duration): ResponsesStub = derive { copy(chunkDelay = value) }
+    override fun spec(definition: Definition): ResponsesSpec = ResponsesSpec(definition)
 
-    /** Adds a `function_call` output item to the reply; [arguments] is a JSON object, [id] becomes the `call_id`. */
-    override fun toolCall(
-        name: String,
-        arguments: String,
-        id: String?,
-    ): ResponsesStub = addToolCall(name, arguments, id)
+    override fun wholeReply(): TextReply = TextReply()
 
-    /** Answers requests with `stream` false or omitted. */
-    override suspend fun replyText(text: String): RegisteredStub {
-        return send("openai.responses", extraMatch = listOf(notStreaming())) {
-            put("text", text)
-            putToolCalls()
-        }
-    }
+    override fun streamedReply(): StreamReply = StreamReply()
 
-    override suspend fun replyToolCalls(): RegisteredStub {
-        requireToolCalls()
-        return send("openai.responses", extraMatch = listOf(notStreaming())) { putToolCalls() }
-    }
-
-    /** Server-sent events, one `response.output_text.delta` per chunk; answers only `stream: true`. */
-    override suspend fun replyStream(chunks: List<String>): RegisteredStub {
-        val streaming = matcher("/stream", "equals", JsonPrimitive(true))
-        return send("openai.responses.stream", extraMatch = listOf(streaming)) {
-            put("chunks", strings(chunks))
-            putToolCalls()
-            putChunkDelay(chunkDelay)
-        }
-    }
-
-    private fun notStreaming() = matcher("/stream", "equalsOrMissing", JsonPrimitive(false))
+    override fun errorReply(): TypedErrorReply = TypedErrorReply()
 }
 
 /** OpenAI `/v1/embeddings` stubs. */
 public class EmbeddingsStub internal constructor(
-    server: MokksyServer,
-) : Stub<EmbeddingsStub>(server, "/v1/embeddings") {
-    override fun newInstance(): Stub<EmbeddingsStub> = EmbeddingsStub(server)
+    client: MokksyClient,
+) : EmbedStub<EmbeddingsStub, TypedErrorReply>(client, "/v1/embeddings", "openai", "openai.embeddings") {
+    override fun newInstance(): EmbeddingsStub = EmbeddingsStub(client)
 
-    public fun model(value: String): EmbeddingsStub = matchValue("/model", value)
-
-    public fun inputContains(text: String): EmbeddingsStub = matchContains("/input", text)
-
-    /** Replies with one embedding vector per row. */
-    public suspend fun replyEmbeddings(vararg vectors: FloatArray): RegisteredStub {
-        return send("openai.embeddings") { put("embeddings", rows(vectors)) }
-    }
+    override fun errorReply(): TypedErrorReply = TypedErrorReply()
 }
 
 /** OpenAI `/v1/moderations` stubs. */
 public class ModerationStub internal constructor(
-    server: MokksyServer,
-) : Stub<ModerationStub>(server, "/v1/moderations") {
-    override fun newInstance(): Stub<ModerationStub> = ModerationStub(server)
+    client: MokksyClient,
+) : ProviderStub<ModerationStub, InputSpec, TypedErrorReply>(client, "/v1/moderations", "openai") {
+    override fun newInstance(): ModerationStub = ModerationStub(client)
 
-    public fun model(value: String): ModerationStub = matchValue("/model", value)
+    override fun spec(definition: Definition): InputSpec = InputSpec(definition)
 
-    public fun inputContains(text: String): ModerationStub = matchContains("/input", text)
+    override fun errorReply(): TypedErrorReply = TypedErrorReply()
 
-    /** Marks a category as triggered with the given score and applied input types (e.g. "text", "image"). */
-    public fun category(
-        name: String,
-        score: Double,
-        vararg inputTypes: String,
-    ): ModerationStub {
-        val category =
-            buildJsonObject {
-                put("name", name)
-                put("score", score)
-                putJsonArray("inputTypes") { inputTypes.forEach { add(it) } }
-            }
-        return derive { copy(categories = categories + category) }
-    }
-
-    public suspend fun replyFlagged(flagged: Boolean): RegisteredStub {
-        return send("openai.moderation") {
-            if (flagged) put("flagged", true)
-            put("categories", JsonArray(definition.categories))
+    public suspend infix fun reply(block: ModerationReply.() -> Unit): RegisteredStub {
+        val reply = ModerationReply().apply(block)
+        require(reply.flagged != null || reply.categories.isNotEmpty()) { "Reply needs a flag or a category" }
+        return answer("openai.moderation", reply) {
+            if (reply.flagged == true) put("flagged", true)
+            put("categories", JsonArray(reply.categories))
         }
     }
 }

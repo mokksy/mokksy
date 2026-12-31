@@ -1,6 +1,5 @@
 package dev.mokksy.kotlin.client
 
-import dev.mokksy.kotlin.client.openai.responds
 import com.openai.errors.BadRequestException
 import com.openai.models.moderations.ModerationCreateParams
 import io.kotest.assertions.throwables.shouldThrow
@@ -20,11 +19,11 @@ internal class ModerationTest : AbstractOpenaiTest() {
     suspend fun `should respond to moderation`() {
         // [CLIENT-27]
         val inputModel = "omni-moderation-latest"
-                mokksy.openai().moderation().model(inputModel).inputContains("Hello world") responds {
+                mokksy.openai.moderations { model = inputModel; inputContains("Hello world") } reply {
             flagged = true
             delay = 200.milliseconds
-            category(name = "harassment", score = 0.1, inputTypes = listOf("text"))
-            category(name = "sexual", score = 0.2, inputTypes = listOf("text", "image"))
+            category("harassment", 0.1, "text")
+            category("sexual", 0.2, "text", "image")
         }
         val params = ModerationCreateParams.builder().model(inputModel).input("Hello world, this is a test").build()
 
@@ -94,10 +93,8 @@ internal class ModerationTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should respond with unexpected error for moderation`() {
         // [CLIENT-23]
-        mokksy.openai().moderation().model(modelName).inputContains("boom") respondsError {
-            body = "Kaboom!"
-            contentType = "text/plain"
-            status = 400
+        mokksy.openai.moderations { model = modelName; inputContains("boom") }.replyError(400) {
+            message = "Kaboom!"
             delay = 200.milliseconds
         }
         val params = ModerationCreateParams.builder().model(modelName).input("boom goes the dynamite").build()

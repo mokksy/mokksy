@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
 /**
- * One entry of the server's journal, as returned by [MokksyServer.events]. A typed query, such as
+ * One entry of the server's journal, as returned by [MokksyClient.events]. A typed query, such as
  * [EventQuery.response], returns the matching subtype. A property that does not apply to an event is `null`;
  * a type this client does not know is a plain `Event`.
  *

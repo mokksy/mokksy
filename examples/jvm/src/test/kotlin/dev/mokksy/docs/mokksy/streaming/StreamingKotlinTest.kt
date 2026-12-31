@@ -1,6 +1,5 @@
 package dev.mokksy.docs.mokksy.streaming
 
-import dev.mokksy.kotlin.client.HttpStub
 import dev.mokksy.docs.mokksy.sharedMokksy
 import dev.mokksy.kotlin.client.StreamScript
 import dev.mokksy.kotlin.client.StreamStub
@@ -35,8 +34,8 @@ class StreamingKotlinTest {
 // snips-start: streaming_sse
 mokksy.stream("/sse").replyScript(
     StreamScript()
-        .chunk("One", 200.milliseconds)
-        .chunk("Two", 50.milliseconds),
+        .send("One") { delay = 200.milliseconds }
+        .send("Two") { delay = 50.milliseconds },
 )
 
 val response = client.post("${mokksy.baseUrl()}/sse")
@@ -60,7 +59,7 @@ coroutineScope {
 
     // the stream stays open until the test closes it
     val live = mokksy.awaitLiveStream("/sse-ll", 5.seconds)
-    live.chunk("heartbeat")
+    live.send("heartbeat")
     live.close()
 
     pending.await() shouldContain "data: heartbeat"
@@ -78,8 +77,8 @@ mokksy.stream("/download")
     .framing(StreamStub.Framing.RAW)
     .replyScript(
         StreamScript()
-            .chunk("part-1\n")
-            .chunk("part-2\n", 50.milliseconds),
+            .send("part-1\n")
+            .send("part-2\n") { delay = 50.milliseconds },
     )
 
 client.post("${mokksy.baseUrl()}/download").bodyAsText() shouldBe "part-1\npart-2\n"

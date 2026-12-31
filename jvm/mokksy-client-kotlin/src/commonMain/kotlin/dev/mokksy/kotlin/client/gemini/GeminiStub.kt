@@ -2,221 +2,282 @@
 
 package dev.mokksy.kotlin.client.gemini
 
-import dev.mokksy.kotlin.client.ChatApi
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.ChatSpec
+import dev.mokksy.kotlin.client.ChatStub
+import dev.mokksy.kotlin.client.Definition
+import dev.mokksy.kotlin.client.GeminiReply
+import dev.mokksy.kotlin.client.GeminiStreamReply
+import dev.mokksy.kotlin.client.Match
+import dev.mokksy.kotlin.client.MessagePaths
+import dev.mokksy.kotlin.client.Matched
+import dev.mokksy.kotlin.client.MokksyClient
+import dev.mokksy.kotlin.client.ProviderStub
 import dev.mokksy.kotlin.client.RegisteredStub
-import dev.mokksy.kotlin.client.Stub
-import dev.mokksy.kotlin.client.strings
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
+import dev.mokksy.kotlin.client.ReplyOptions
+import dev.mokksy.kotlin.client.RequestSpec
+import dev.mokksy.kotlin.client.Route
+import dev.mokksy.kotlin.client.SamplingPaths
+import dev.mokksy.kotlin.client.TypedErrorReply
+import dev.mokksy.kotlin.client.embeddings
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.time.Duration
+
+private val SAMPLING =
+    SamplingPaths(
+        "/generationConfig/temperature",
+        "/generationConfig/topP",
+        "/generationConfig/maxOutputTokens",
+    )
+private val MESSAGES =
+    MessagePaths("/contents/[role=user]/parts", "/systemInstruction", "/contents/*/parts/*/functionResponse/response")
+
+// `Regex.escape` quotes with `\Q..\E`, which the server's regex syntax lacks
+private val regexMetacharacters = Regex("""[.*+?^${'$'}{}()|\[\]\\]""")
+
+private fun escape(text: String) = text.replace(regexMetacharacters) { "\\" + it.value }
+
+/** The route of [verb] under `.../models/`, on any model unless one is given; a `(a|b)` verb answers either. */
+private fun route(
+    models: String,
+    model: String?,
+    verb: String,
+): Route =
+    if (model != null && !verb.startsWith("(")) {
+        Route("$models$model:$verb")
+    } else {
+        Route(escape(models) + (model?.let(::escape) ?: "[^/:]+") + ":$verb", isRegex = true)
+    }
 
 /**
- * Gemini endpoints; obtain with [MokksyServer.gemini]. [model] targets the official Developer API routes by model,
- * [generate] and [stream] take a concrete route such as [GeminiStub.vertexPath]. [vertex] returns
- * the same group
- * for Vertex AI.
+ * Gemini endpoints; obtain with [MokksyClient.gemini]. The Developer API, or Vertex AI after [vertex]. `apiVersion` is
+ * the SDK's: `v1` by default, `v1beta1` on Vertex AI.
  */
 public class Gemini internal constructor(
-    private val server: MokksyServer,
-    private val resource: String = "",
-    private val defaultApiVersion: String = "v1",
+    private val client: MokksyClient,
+    private val resource: String,
+    private val defaultApiVersion: String,
 ) {
     /**
-     * Vertex AI routes of [project] in [location]; their `apiVersion` is `v1beta1` by default, like
-     * the SDK's.
+     * Vertex AI routes of [project] in [location].
      *
      * ```kotlin
-     * mokksy.gemini().vertex("p", "us-central1").model("gemini-2.0-flash").replyText("Hi")
+     * mokksy.gemini.vertex("p", "us-central1").generateContent { model = "gemini-2.0-flash" } replyText "Hi"
      * ```
      */
     public fun vertex(
         project: String,
         location: String,
-    ): Gemini =
-        Gemini(server, "/projects/$project/locations/$location/publishers/google", "v1beta1")
+    ): Gemini = Gemini(client, "/projects/$project/locations/$location/publishers/google", "v1beta1")
 
-    /**
-     * Stubs for [model] at `/{apiVersion}/models/{model}:generateContent` and `:streamGenerateContent`;
-     * [GeminiStub.replyText] answers the first, [GeminiStub.replyStream] the second,
-     * [GeminiStub.replyError] both.
-     * [apiVersion] is the SDK's: `v1` by default, `v1beta1` on Vertex AI.
-     */
-    public fun model(
-        model: String,
-        apiVersion: String = defaultApiVersion,
-    ): GeminiStub = GeminiStub(server, path(model, apiVersion), model)
+    /** `generateContent` and `streamGenerateContent`; any model unless the block sets one. */
+    public fun generateContent(): GeminiStub = generateContent(defaultApiVersion)
 
-    /** Embedding stubs for [model]. */
-    public fun embed(
-        model: String,
-        apiVersion: String = defaultApiVersion,
-    ): GeminiEmbedStub = GeminiEmbedStub(server, path(model, apiVersion))
+    public fun generateContent(apiVersion: String): GeminiStub = GeminiStub(client, models(apiVersion))
 
-    private fun path(
-        model: String,
+    public fun generateContent(block: GeminiSpec.() -> Unit): GeminiStub = generateContent()(block)
+
+    public fun generateContent(
         apiVersion: String,
-    ) = "/$apiVersion$resource/models/$model"
+        block: GeminiSpec.() -> Unit,
+    ): GeminiStub = generateContent(apiVersion)(block)
 
-    /** `generateContent` stub at the given route; reply with [GeminiStub.replyText]. */
-    public fun generate(path: String): GeminiStub = GeminiStub(server, path)
+    /** One stub for `embedContent`, `batchEmbedContents` and Vertex AI `predict`. */
+    public fun embedContent(): GeminiEmbedStub = embedContent(defaultApiVersion)
 
-    /** `streamGenerateContent` stub (SSE) at the given route; reply with [GeminiStub.replyStream]. */
-    public fun stream(path: String): GeminiStub = GeminiStub(server, path)
+    public fun embedContent(apiVersion: String): GeminiEmbedStub = GeminiEmbedStub(client, models(apiVersion))
+
+    public fun embedContent(block: GeminiEmbedSpec.() -> Unit): GeminiEmbedStub = embedContent()(block)
+
+    public fun embedContent(
+        apiVersion: String,
+        block: GeminiEmbedSpec.() -> Unit,
+    ): GeminiEmbedStub = embedContent(apiVersion)(block)
+
+    /** `countTokens`. */
+    public fun countTokens(): GeminiCountTokensStub = countTokens(defaultApiVersion)
+
+    public fun countTokens(apiVersion: String): GeminiCountTokensStub =
+        GeminiCountTokensStub(client, models(apiVersion))
+
+    public fun countTokens(block: GeminiModelSpec.() -> Unit): GeminiCountTokensStub = countTokens()(block)
+
+    public fun countTokens(
+        apiVersion: String,
+        block: GeminiModelSpec.() -> Unit,
+    ): GeminiCountTokensStub = countTokens(apiVersion)(block)
+
+    private fun models(apiVersion: String) = "/$apiVersion$resource/models/"
 }
 
-/**
- * Gemini `generateContent` / `streamGenerateContent` stubs. Obtain by model with [Gemini.model], or with a
- * concrete path (see [vertexPath]) that already names the action.
- */
+/** A `generateContent` request. */
+public class GeminiSpec internal constructor(
+    definition: Definition,
+) : ChatSpec(definition, SAMPLING, MESSAGES) {
+    /** The model of the route, also the model version of the reply; any model unless set. */
+    override var model: String?
+        get() = definition.model
+        set(value) {
+            definition = definition.copy(model = value)
+        }
+
+    public var topK: Double? by Matched("/generationConfig/topK") { Match.near(it) }
+
+    public var seed: Long? by Matched("/generationConfig/seed")
+
+    /** The history holds a result of the function [name]. It stays there on later turns, so consider `once()`. */
+    public fun toolResult(name: String): Unit = body("/contents/*/parts/*/functionResponse/name", name)
+}
+
+/** Gemini `generateContent` and `streamGenerateContent`; the model is part of the path. */
 public class GeminiStub internal constructor(
-    server: MokksyServer,
+    client: MokksyClient,
     path: String,
-    private val model: String? = null,
-) : Stub<GeminiStub>(server, path),
-    ChatApi<GeminiStub> {
-    override fun newInstance(): Stub<GeminiStub> = GeminiStub(server, path, model)
+) : ChatStub<GeminiStub, GeminiSpec, GeminiReply, GeminiStreamReply, TypedErrorReply>(
+        client,
+        path,
+        "gemini.generate",
+        false,
+    ) {
+    override fun newInstance(): GeminiStub = GeminiStub(client, path)
 
-    init {
-        errorPriority = 1
-        errorPathSuffix = suffix(":(generateContent|streamGenerateContent)")
+    override fun spec(definition: Definition): GeminiSpec = GeminiSpec(definition)
+
+    override fun wholeReply(): GeminiReply = GeminiReply()
+
+    override fun streamedReply(): GeminiStreamReply = GeminiStreamReply()
+
+    override fun errorReply(): TypedErrorReply = TypedErrorReply()
+
+    override fun route(stream: Boolean): Route =
+        route(path, definition.model, if (stream) "streamGenerateContent" else "generateContent")
+
+    override fun errorRoute(): Route = route(path, definition.model, "(generateContent|streamGenerateContent)")
+
+    // a reply's exact path already beats the error's regular expression
+    override val errorOffset: Boolean get() = false
+
+    override fun validate(reply: GeminiReply) {
+        val content = reply.text != null || reply.toolCalls.isNotEmpty() || reply.gemini.parts.isNotEmpty()
+        if (reply.blockReason == null) {
+            require(content) { "Reply needs text, a tool call, a part or a blockReason" }
+        } else {
+            require(!content) { "A blocked prompt has no content" }
+        }
     }
-    public fun temperature(value: Double): GeminiStub = matchNear("/generationConfig/temperature", value)
 
-    public fun topP(value: Double): GeminiStub = matchNear("/generationConfig/topP", value)
-
-    public fun topK(value: Double): GeminiStub = matchNear("/generationConfig/topK", value)
-
-    public fun seed(value: Long): GeminiStub = matchValue("/generationConfig/seed", value)
-
-    override fun maxOutputTokens(value: Long): GeminiStub = matchValue("/generationConfig/maxOutputTokens", value)
-
-    override fun systemMessageContains(text: String): GeminiStub = matchContains("/systemInstruction", text)
-
-    override fun userMessageContains(text: String): GeminiStub = matchContains("/contents/[role=user]/parts", text)
-
-    /**
-     * The history holds a result of the function [name]. It stays there on later turns, so consider
-     * [once].
-     */
-    public fun toolResult(name: String): GeminiStub =
-        matchValue("/contents/*/parts/*/functionResponse/name", name)
-
-    /** The history holds a function result containing [text]. */
-    override fun toolResultContains(text: String): GeminiStub =
-        matchContains("/contents/*/parts/*/functionResponse/response", text)
-
-    /** `usageMetadata` fields that replace the computed counts, e.g. `thoughtsTokenCount`. */
-    public fun usage(value: JsonObject): GeminiStub = derive { copy(usage = value) }
-
-    /** Adds a `SafetyRating` to the candidate, or to `promptFeedback` of a blocked prompt. */
-    public fun safetyRating(
-        category: String,
-        probability: String,
-    ): GeminiStub {
-        val rating =
-            buildJsonObject {
-                put("category", category)
-                put("probability", probability)
+    override fun validateStream(
+        reply: GeminiStreamReply,
+        chunks: List<String>,
+    ) {
+        if (reply.blockReason != null) {
+            require(chunks.isEmpty() && reply.toolCalls.isEmpty() && reply.gemini.parts.isEmpty()) {
+                "A blocked prompt has no content"
             }
-        return derive { copy(safetyRatings = safetyRatings + rating) }
+        }
     }
+}
 
-    /**
-     * Adds a raw `Part` object, sent before the text, e.g. `inlineData` or a `thoughtSignature`.
-     */
-    public fun part(json: String): GeminiStub {
-        val part = Json.parseToJsonElement(json)
-        return derive { copy(parts = parts + part) }
-    }
+/** A request whose model is part of the path. */
+public open class GeminiModelSpec internal constructor(
+    definition: Definition,
+) : RequestSpec(definition) {
+    /** Any model unless set. */
+    public var model: String?
+        get() = definition.model
+        set(value) {
+            definition = definition.copy(model = value)
+        }
+}
 
-    public fun finishReason(value: String): GeminiStub = derive { copy(finishReason = value) }
+/** An embedding request. */
+public class GeminiEmbedSpec internal constructor(
+    definition: Definition,
+) : GeminiModelSpec(definition) {
+    /** E.g. `RETRIEVAL_QUERY`. */
+    public var taskType: String? by Matched("/**/{taskType,task_type}")
 
-    public fun modelVersion(value: String): GeminiStub = derive { copy(modelVersion = value) }
+    public var outputDimensionality: Int? by Matched("/**/outputDimensionality")
 
-    override fun delayBetweenChunks(value: Duration): GeminiStub = derive { copy(chunkDelay = value) }
+    /** Some input contains [text]. */
+    public fun inputContains(text: String): Unit =
+        body("/**/{parts,instances}/*/{text,content}", Match.contains(text))
+}
 
-    override fun toolCall(
-        name: String,
-        arguments: String,
-        id: String?,
-    ): GeminiStub = addToolCall(name, arguments, id)
+private const val EMBED_VERBS = "(embedContent|batchEmbedContents|predict)"
 
-    override suspend fun replyToolCalls(): RegisteredStub {
-        requireToolCalls()
-        return generate {}
-    }
+/**
+ * Gemini embeddings on the Developer API and Vertex AI.
+ *
+ * ```kotlin
+ * mokksy.gemini.embedContent { taskType = "RETRIEVAL_QUERY" }.replyEmbeddings(floatArrayOf(0.1f, 0.2f))
+ * ```
+ */
+public class GeminiEmbedStub internal constructor(
+    client: MokksyClient,
+    path: String,
+) : ProviderStub<GeminiEmbedStub, GeminiEmbedSpec, TypedErrorReply>(client, path, "gemini") {
+    override fun newInstance(): GeminiEmbedStub = GeminiEmbedStub(client, path)
 
-    /** Replies with the parts added by [part]. */
-    public suspend fun replyParts(): RegisteredStub {
-        check(definition.parts.isNotEmpty()) { "call part(...) before replyParts()" }
-        return generate {}
-    }
+    override fun spec(definition: Definition): GeminiEmbedSpec = GeminiEmbedSpec(definition)
 
-    override suspend fun replyText(text: String): RegisteredStub = generate { put("text", text) }
+    override fun errorReply(): TypedErrorReply = TypedErrorReply()
 
-    /** Blocks the prompt: no candidates; `promptFeedback.blockReason` is set, e.g. `SAFETY`. */
-    public suspend fun replyBlocked(blockReason: String): RegisteredStub =
-        generate { put("blockReason", blockReason) }
+    override fun errorRoute(): Route = route(path, definition.model, EMBED_VERBS)
 
-    override suspend fun replyStream(chunks: List<String>): RegisteredStub =
-        stream { put("chunks", strings(chunks)) }
+    /** One vector per input, in order. */
+    public suspend fun replyEmbeddings(vararg vectors: FloatArray): RegisteredStub = replyEmbeddings(*vectors) {}
 
-    /** [replyBlocked] for `streamGenerateContent`. */
-    public suspend fun replyBlockedStream(blockReason: String): RegisteredStub =
-        stream { put("blockReason", blockReason) }
-
-    /** Answers `countTokens`. */
-    public suspend fun replyTokenCount(
-        totalTokens: Long,
-        cachedContentTokenCount: Long? = null,
+    public suspend fun replyEmbeddings(
+        vararg vectors: FloatArray,
+        block: ReplyOptions.() -> Unit,
     ): RegisteredStub {
+        val embeddings = embeddings(vectors)
+        return answer("gemini.embed", ReplyOptions().apply(block), errorRoute()) { put("embeddings", embeddings) }
+    }
+}
+
+/** Gemini `countTokens`. */
+public class GeminiCountTokensStub internal constructor(
+    client: MokksyClient,
+    path: String,
+) : ProviderStub<GeminiCountTokensStub, GeminiModelSpec, TypedErrorReply>(client, path, "gemini") {
+    override fun newInstance(): GeminiCountTokensStub = GeminiCountTokensStub(client, path)
+
+    override fun spec(definition: Definition): GeminiModelSpec = GeminiModelSpec(definition)
+
+    override fun errorReply(): TypedErrorReply = TypedErrorReply()
+
+    override fun errorRoute(): Route = route(path, definition.model, "countTokens")
+
+    public suspend infix fun reply(totalTokens: Long): RegisteredStub = count(totalTokens, null, ReplyOptions())
+
+    public suspend fun reply(
+        totalTokens: Long,
+        cachedContentTokenCount: Long,
+    ): RegisteredStub = count(totalTokens, cachedContentTokenCount, ReplyOptions())
+
+    public suspend fun reply(
+        totalTokens: Long,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub = count(totalTokens, null, ReplyOptions().apply(block))
+
+    public suspend fun reply(
+        totalTokens: Long,
+        cachedContentTokenCount: Long,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub = count(totalTokens, cachedContentTokenCount, ReplyOptions().apply(block))
+
+    private suspend fun count(
+        totalTokens: Long,
+        cached: Long?,
+        options: ReplyOptions,
+    ): RegisteredStub {
+        require(totalTokens >= 0 && (cached == null || cached >= 0)) { "Token counts must not be negative" }
         val body =
             buildJsonObject {
                 put("totalTokens", totalTokens)
-                cachedContentTokenCount?.let { put("cachedContentTokenCount", it) }
+                cached?.let { put("cachedContentTokenCount", it) }
             }
-        return send("raw", suffix(":countTokens")) { put("body", body.toString()) }
-    }
-
-    private suspend fun generate(reply: JsonObjectBuilder.() -> Unit): RegisteredStub =
-        send("gemini.generate", suffix(":generateContent")) {
-            reply()
-            putOptions()
-        }
-
-    private suspend fun stream(reply: JsonObjectBuilder.() -> Unit): RegisteredStub =
-        send("gemini.generate.stream", suffix(":streamGenerateContent")) {
-            reply()
-            putOptions()
-            putChunkDelay(chunkDelay)
-        }
-
-    private fun suffix(action: String) = if (model != null) action else ""
-
-    private fun JsonObjectBuilder.putOptions() {
-        putToolCalls()
-        with(definition) {
-            if (parts.isNotEmpty()) put("parts", JsonArray(parts))
-            if (safetyRatings.isNotEmpty()) put("safetyRatings", JsonArray(safetyRatings))
-            usage?.let { put("usage", it) }
-            finishReason?.let { put("finishReason", it) }
-        }
-        (definition.modelVersion ?: model)?.let { put("model", it) }
-    }
-
-    public companion object {
-        /** Vertex AI route, e.g. `/v1beta1/projects/p/locations/l/publishers/google/models/m:generateContent`. */
-        public fun vertexPath(
-            apiVersion: String,
-            project: String,
-            location: String,
-            model: String,
-            action: String,
-        ): String = "/$apiVersion/projects/$project/locations/$location/publishers/google/models/$model:$action"
+        return answer("raw", options, errorRoute()) { put("body", body.toString()) }
     }
 }

@@ -19,7 +19,7 @@ private val BAD_ESCAPE = Regex("~(?![01])")
 private val ARRAY_INDEX = Regex("0|[1-9][0-9]{0,8}")
 
 /**
- * A request in the server's journal, as returned by [MokksyServer.requests], [MokksyServer.unmatchedRequests] and
+ * A request in the server's journal, as returned by [MokksyClient.requests], [MokksyClient.unmatchedRequests] and
  * [RegisteredStub.requests].
  *
  * ```kotlin

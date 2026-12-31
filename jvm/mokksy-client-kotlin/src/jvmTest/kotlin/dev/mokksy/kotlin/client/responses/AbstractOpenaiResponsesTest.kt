@@ -9,17 +9,16 @@ import io.kotest.matchers.optional.shouldBePresent
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import dev.mokksy.kotlin.client.AbstractOpenaiTest
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.MokksyClient
 import dev.mokksy.kotlin.client.openai.ResponsesSpec
-import dev.mokksy.kotlin.client.openai.responses
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.junit.jupiter.api.BeforeEach
 import java.time.Instant
 import kotlin.random.Random
 
 /** Keeps the legacy `openai.responses { }` call shape so the ported tests differ only in setup. */
-internal class OpenaiFacade(private val server: MokksyServer) {
-    fun responses(block: ResponsesSpec.() -> Unit) = server.openai().responses(block)
+internal class OpenaiFacade(private val server: MokksyClient) {
+    fun responses(block: ResponsesSpec.() -> Unit) = server.openai.responses(block)
 }
 
 internal abstract class AbstractOpenaiResponsesTest : AbstractOpenaiTest() {

@@ -5,10 +5,6 @@ import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import dev.langchain4j.model.openai.OpenAiChatModel
 import dev.mokksy.docs.mokksy.sharedMokksy
-import dev.mokksy.kotlin.client.openai.responds
-import dev.mokksy.kotlin.client.responds
-import dev.mokksy.kotlin.client.respondsError
-import dev.mokksy.kotlin.client.respondsStream
 import io.kotest.matchers.shouldBe
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.runBlocking
@@ -39,9 +35,7 @@ val client = OpenAIOkHttpClient.builder()
         runBlocking {
 val client = client()
 // snips-start: kotlin_openai_chat
-mokksy.openai().chat()
-    .model("gpt-6-luna")
-    .userMessageContains("say 'Hello!'") responds {
+mokksy.openai.chat { model = "gpt-6-luna"; userMessageContains("say 'Hello!'") } reply {
     text = "Hello!"
     finishReason = "stop"
 }
@@ -64,9 +58,9 @@ result.choices().get().first().message().get().content().get() shouldBe "Hello!"
         runBlocking {
 val client = client()
 // snips-start: kotlin_openai_stream
-mokksy.openai().chat().userMessageContains("count") respondsStream {
+mokksy.openai.chat { userMessageContains("count") } replyStream {
     chunks = listOf("One", ", two", ", three")
-    delayBetweenChunks = 50.milliseconds
+    chunkDelay = 50.milliseconds
 }
 
 client.chat().completions().createStreaming(
@@ -88,35 +82,32 @@ client.chat().completions().createStreaming(
         // [CLIENT-20, CLIENT-23]
         runBlocking {
 // snips-start: kotlin_openai_errors
-mokksy.openai().chat().userMessageContains("boom") respondsError {
-    status = 500
-    body = """{"error":{"message":"The server had an error","type":"server_error"}}"""
+mokksy.openai.chat { userMessageContains("boom") } .replyError(500) {
+    message = "The server had an error"
+    type = "server_error"
 }
 // snips-end: kotlin_openai_errors
 
 // snips-start: kotlin_openai_responses
-mokksy.openai().responses().userMessageContains("weather") responds {
+mokksy.openai.responses { userMessageContains("weather") } reply {
     text = "Sunny"
 }
 // snips-end: kotlin_openai_responses
 
 // snips-start: kotlin_openai_tool_calls
-mokksy.openai().responses()
-    .userMessageContains("weather")
-    .toolCall("get_weather", """{"city":"Tallinn"}""")
-    .replyToolCalls()                      // streaming: replyStream(emptyList())
+mokksy.openai.responses { userMessageContains("weather") } reply {
+    toolCall("get_weather", mapOf("city" to "Tallinn"))   // also in a replyStream { } block
+}
 // snips-end: kotlin_openai_tool_calls
 
 // snips-start: kotlin_openai_embeddings
-mokksy.openai().embeddings().inputContains("fox") responds {
-    embeddings(listOf(0.1f, 0.2f, 0.3f))
-}
+mokksy.openai.embeddings { inputContains("fox") }.replyEmbeddings(floatArrayOf(0.1f, 0.2f, 0.3f))
 // snips-end: kotlin_openai_embeddings
 
 // snips-start: kotlin_openai_moderations
-mokksy.openai().moderation().inputContains("attack") responds {
+mokksy.openai.moderations { inputContains("attack") } reply {
     flagged = true
-    category("violence", 0.98, listOf("text"))
+    category("violence", 0.98, "text")
 }
 // snips-end: kotlin_openai_moderations
         }
@@ -127,7 +118,7 @@ mokksy.openai().moderation().inputContains("attack") responds {
         // [SRV-80]
         runBlocking {
 // snips-start: kotlin_openai_langchain4j
-mokksy.openai().chat().userMessageContains("LangChain4j") responds { text = "Hello" }
+mokksy.openai.chat { userMessageContains("LangChain4j") } reply { text = "Hello" }
 
 val model = OpenAiChatModel.builder()
     .apiKey("test-key")

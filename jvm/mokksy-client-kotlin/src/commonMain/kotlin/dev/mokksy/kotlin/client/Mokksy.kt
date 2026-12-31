@@ -1,8 +1,10 @@
 package dev.mokksy.kotlin.client
 
 import dev.mokksy.kotlin.client.a2a.A2AStub
+import dev.mokksy.kotlin.client.a2a.A2aSpec
 import dev.mokksy.kotlin.client.anthropic.Anthropic
 import dev.mokksy.kotlin.client.gemini.Gemini
+import dev.mokksy.kotlin.client.mcp.McpSpec
 import dev.mokksy.kotlin.client.mcp.McpStub
 import dev.mokksy.kotlin.client.ollama.Ollama
 import dev.mokksy.kotlin.client.openai.OpenAi
@@ -26,6 +28,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,70 +66,41 @@ private object WaitingKey : CoroutineContext.Key<Waiting>
 internal val DEFAULT_AWAIT: Duration = 5.seconds
 
 /**
- * Control client for a running `mokksy`. All matching, streaming and journaling happen in the
- * server; this class registers stubs and reads the journal over HTTP.
+ * Control client for a running `mokksy`. All matching, streaming and journaling happen in the server; this class
+ * registers stubs and reads the journal over HTTP. It is a [Mokksy], the whole server, or a [MokksyScope], a private
+ * view of it.
  *
- * Use [connect] on any platform; on the JVM, `MokksyServer.start()` also launches a local server.
+ * Use [Mokksy.connect] on any platform; on the JVM, `Mokksy.start()` also launches a local server.
  *
  * ```kotlin
- * val mokksy = MokksyServer.connect("http://127.0.0.1:4242")
- * mokksy.openai().chat().userMessageContains("hi") responds { text = "Hello" }
+ * val mokksy = Mokksy.connect("http://127.0.0.1:4242")
+ * mokksy.openai.chat { userMessageContains("hi") } replyText "Hello"
  * ```
  *
- * Tests that share one server stay out of each other's way with a [scope] each.
+ * Tests that share one server stay out of each other's way with a [Mokksy.scope] each.
  */
 @Suppress("TooManyFunctions") // one factory per mocked API
-public class MokksyServer private constructor(
-    private val url: String,
-    private val onClose: () -> Unit,
+public sealed class MokksyClient(
+    internal val url: String,
     /** `null` for the whole server. */
-    private val scope: String?,
-    private val http: HttpClient,
-    private val ownsHttp: Boolean = true,
+    internal val scope: String?,
+    internal val http: HttpClient,
 ) : AutoCloseable {
     /** The WebSocket connections [awaitWebSocket] has returned. */
     private val handedOut = mutableSetOf<String>()
     private val handOut = Mutex()
 
-    internal constructor(url: String, onClose: () -> Unit = {}) : this(
-        url,
-        onClose,
-        null,
-        HttpClient { install(HttpTimeout) { requestTimeoutMillis = ADMIN_TIMEOUT_MS } },
-    )
+    /** Only a scope fails on builders that were neither extended nor answered. */
+    internal open fun track(stub: Stub<*, *>) {
+        // nothing to track on the whole server
+    }
 
-    /** The whole server through the same client; [close] leaves both running. */
-    internal fun sharedView(): MokksyServer = MokksyServer(url, {}, null, http, ownsHttp = false)
+    internal open fun untrack(stub: Stub<*, *>) {
+        // nothing to track on the whole server
+    }
 
     /** Where to point the SDK under test, e.g. `http://127.0.0.1:54321`. */
     public fun baseUrl(): String = if (scope == null) url else "$url/__scope/$scope"
-
-    /**
-     * A private view of this server: its stubs answer only requests sent to its [baseUrl], and its request log,
-     * verifications and [reset] cover only those. Stubs registered on the whole server still answer in every
-     * scope, after the scope's own. [close] removes what the scope holds; in suspending code prefer [withScope].
-     */
-    public fun scope(): MokksyServer = MokksyServer(url, {}, Random.nextLong().toULong().toString(SCOPE_ID_RADIX), http)
-
-    /**
-     * Runs [block] with a new [scope] and removes the scope's stubs and requests afterwards.
-     *
-     * ```kotlin
-     * mokksy.withScope { scope ->
-     *     scope.openai().chat().replyText("Hello")
-     *     // point the OpenAI SDK at "${scope.baseUrl()}/v1"
-     *     scope.verifyNoUnexpectedRequests()
-     * }
-     * ```
-     */
-    public suspend fun <T> withScope(block: suspend (MokksyServer) -> T): T {
-        val child = scope()
-        try {
-            return block(child)
-        } finally {
-            withContext(NonCancellable) { child.reset() }
-        }
-    }
 
     /**
      * Registers a stub given as JSON (see the server's stub schema).
@@ -147,52 +122,134 @@ public class MokksyServer private constructor(
         return RegisteredStub(this, id, name)
     }
 
-    /** Matches an HTTP method and exact path, for example `stub(HttpStub.Method.GET, "/health").reply("ok")`. */
-    public fun stub(method: HttpStub.Method, path: String): HttpStub = HttpStub(this, method, path)
+    /** A `GET` stub at the exact [path], for example `get("/health") replyText "ok"`. */
+    public fun get(path: String): HttpStub = HttpStub(this, "GET", path)
 
-    /** OpenAI stubs, for example `openai().chat().model("gpt-6-luna").replyText("Hi")`. */
-    public fun openai(): OpenAi = OpenAi(this)
+    public fun get(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): HttpStub = get(path)(block)
 
-    /** Anthropic stubs, for example `anthropic().messages().replyText("Hi")`. */
-    public fun anthropic(): Anthropic = Anthropic(this)
+    public fun post(path: String): HttpStub = HttpStub(this, "POST", path)
 
-    /** Gemini stubs, for example `gemini().generate(path).replyText("Hi")`. */
-    public fun gemini(): Gemini = Gemini(this)
+    public fun post(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): HttpStub = post(path)(block)
 
-    /** Ollama stubs, for example `ollama().generate().promptContains("joke").replyText("Knock knock")`. */
-    public fun ollama(): Ollama = Ollama(this)
+    public fun put(path: String): HttpStub = HttpStub(this, "PUT", path)
+
+    public fun put(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): HttpStub = put(path)(block)
+
+    public fun patch(path: String): HttpStub = HttpStub(this, "PATCH", path)
+
+    public fun patch(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): HttpStub = patch(path)(block)
+
+    public fun delete(path: String): HttpStub = HttpStub(this, "DELETE", path)
+
+    public fun delete(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): HttpStub = delete(path)(block)
+
+    public fun head(path: String): HttpStub = HttpStub(this, "HEAD", path)
+
+    public fun head(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): HttpStub = head(path)(block)
+
+    public fun options(path: String): HttpStub = HttpStub(this, "OPTIONS", path)
+
+    public fun options(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): HttpStub = options(path)(block)
+
+    /** OpenAI stubs, for example `openai.chat { model = "gpt-6-luna" } replyText "Hi"`. */
+    public val openai: OpenAi get() = OpenAi(this)
+
+    /** Anthropic stubs, for example `anthropic.messages() replyText "Hi"`. */
+    public val anthropic: Anthropic get() = Anthropic(this)
+
+    /** Gemini stubs, for example `gemini.generateContent() replyText "Hi"`. */
+    public val gemini: Gemini get() = Gemini(this, "", "v1")
+
+    /** Ollama stubs, for example `ollama.generate { promptContains("joke") } replyText "Knock knock"`. */
+    public val ollama: Ollama get() = Ollama(this)
+
+    /** A2A stubs on `POST /`. */
+    public fun a2a(): A2AStub = a2a("/")
 
     /** A2A stubs on `POST <path>`; give each test its own path to share one server safely. */
-    public fun a2a(path: String = "/"): A2AStub = A2AStub(this, path)
+    public fun a2a(path: String): A2AStub = A2AStub(this, path)
 
-    public fun mcp(path: String = "/mcp"): McpStub = McpStub(this, path)
+    public fun a2a(block: A2aSpec.() -> Unit): A2AStub = a2a()(block)
+
+    public fun a2a(
+        path: String,
+        block: A2aSpec.() -> Unit,
+    ): A2AStub = a2a(path)(block)
+
+    /** MCP stubs on `POST /mcp`. */
+    public fun mcp(): McpStub = mcp("/mcp")
+
+    public fun mcp(path: String): McpStub = McpStub(this, path)
+
+    public fun mcp(block: McpSpec.() -> Unit): McpStub = mcp()(block)
+
+    public fun mcp(
+        path: String,
+        block: McpSpec.() -> Unit,
+    ): McpStub = mcp(path)(block)
 
     /** Scripted or live stream at a concrete POST path. */
     public fun stream(path: String): StreamStub = StreamStub(this, path)
 
-    /** Serves the agent card at `<prefix>/.well-known/agent-card.json`, answering after [delay]. */
+    public fun stream(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): StreamStub = stream(path)(block)
+
+    /** Serves the agent card at `<prefix>/.well-known/agent-card.json`. */
     public suspend fun agentCard(
         prefix: String,
         cardJson: String,
-        delay: Duration = Duration.ZERO,
-    ): RegisteredStub =
-        register(
+    ): RegisteredStub = agentCard(prefix, cardJson) {}
+
+    /** As [agentCard], with options such as the delay. */
+    public suspend fun agentCard(
+        prefix: String,
+        cardJson: String,
+        block: ReplyOptions.() -> Unit,
+    ): RegisteredStub {
+        val options = ReplyOptions().apply(block)
+        return register(
             buildJsonObject {
                 put("method", "GET")
                 put("path", "$prefix/.well-known/agent-card.json")
                 putJsonObject("reply") {
                     put("kind", "raw")
-                    if (delay.inWholeMilliseconds != 0L) put("delayMs", delay.inWholeMilliseconds)
+                    putMillis("delayMs", options.delay)
                     put("body", cardJson)
                 }
             }.toString(),
         )
+    }
 
-    /** A WebSocket endpoint, e.g. `webSocket("/realtime").onOpen(script).replyWebSocket()`. */
+    /** A WebSocket endpoint, e.g. `webSocket("/realtime").onOpen().reply(script)`. */
     public fun webSocket(path: String): WebSocketStub = WebSocketStub(this, path)
 
-    /** A reply to the messages of WebSockets on [path], e.g. `webSocketMessage(path).replyMessages(script)`. */
-    public fun webSocketMessage(path: String): WebSocketMessageStub = WebSocketMessageStub(this, path)
+    public fun webSocket(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): WebSocketStub = webSocket(path)(block)
 
     /** Waits until a client has connected to the live stub at [path]; returns the handle that feeds it. */
     public suspend fun awaitLiveStream(
@@ -203,7 +260,7 @@ public class MokksyServer private constructor(
     /**
      * Waits until a WebSocket is open on [path]; returns the connection, to send to it and await its messages.
      * This client returns each connection once, the oldest open one first. A client of the whole server also gets
-     * the connections of every [scope].
+     * the connections of every [Mokksy.scope].
      * Only connections still open are seen, not one that has already closed.
      *
      * ```kotlin
@@ -273,9 +330,11 @@ public class MokksyServer private constructor(
      *
      * @throws AssertionError listing the latest events when the timeout passes
      */
+    public suspend fun <E : Event> awaitEvent(query: EventQuery<E>): E = awaitEvent(query, DEFAULT_AWAIT)
+
     public suspend fun <E : Event> awaitEvent(
         query: EventQuery<E>,
-        timeout: Duration = DEFAULT_AWAIT,
+        timeout: Duration,
     ): E = awaitEvents(query, 1, timeout).first()
 
     /**
@@ -291,7 +350,12 @@ public class MokksyServer private constructor(
     public suspend fun <E : Event> awaitEvents(
         query: EventQuery<E>,
         count: Int,
-        timeout: Duration = DEFAULT_AWAIT,
+    ): List<E> = awaitEvents(query, count, DEFAULT_AWAIT)
+
+    public suspend fun <E : Event> awaitEvents(
+        query: EventQuery<E>,
+        count: Int,
+        timeout: Duration,
     ): List<E> {
         require(count >= 1) { "count must be positive, got $count" }
         require(!timeout.isNegative()) { "timeout must not be negative, got $timeout" }
@@ -366,9 +430,12 @@ public class MokksyServer private constructor(
      * @return the matched events, one per query
      * @throws AssertionError naming the first query without such an event when the timeout passes
      */
+    public suspend fun awaitOrder(vararg queries: EventQuery<*>): List<Event> = awaitOrder(DEFAULT_AWAIT, *queries)
+
+    /** As [awaitOrder], with another timeout. */
     public suspend fun awaitOrder(
+        timeout: Duration,
         vararg queries: EventQuery<*>,
-        timeout: Duration = DEFAULT_AWAIT,
     ): List<Event> {
         require(!timeout.isNegative()) { "timeout must not be negative, got $timeout" }
         return inOrder(queries.asList(), timeout)
@@ -509,14 +576,14 @@ public class MokksyServer private constructor(
     public suspend fun removeStub(id: String): Boolean =
         send(HttpMethod.Delete, "/__mokksy/stubs/${id.encodeURLParameter()}").status == HttpStatusCode.NoContent
 
-    /** Clears all stubs and the journal, for every client of this server; on a [scope], only its own. */
+    /** Clears all stubs and the journal, for every client of this server; on a [Mokksy.scope], only its own. */
     public suspend fun reset() {
         val response = send(HttpMethod.Post, "/__mokksy/reset")
         check(response.status.isSuccess()) { "Reset failed: ${response.status.value} ${response.bodyAsText()}" }
     }
 
     /**
-     * Received requests the journal still holds, oldest first; on a [scope], only its own.
+     * Received requests the journal still holds, oldest first; on a [Mokksy.scope], only its own.
      *
      * @throws IllegalStateException if the server refuses
      */
@@ -608,19 +675,6 @@ public class MokksyServer private constructor(
         return response
     }
 
-    /**
-     * Releases the client, and stops the server if this client started it. On a [scope], only removes the scope's
-     * stubs and requests, blocking until done.
-     */
-    override fun close() {
-        if (scope != null) {
-            runBlocking { reset() }
-            return
-        }
-        if (ownsHttp) http.close()
-        onClose()
-    }
-
     private suspend fun send(
         method: HttpMethod,
         path: String,
@@ -637,17 +691,94 @@ public class MokksyServer private constructor(
             if (body != null) setBody(TextContent(body, ContentType.Application.Json))
         }
     }
+}
+
+/**
+ * The whole server.
+ *
+ * ```kotlin
+ * Mokksy.connect("http://127.0.0.1:4242").use { mokksy ->
+ *     mokksy.withScope { scope -> scope.openai.chat() replyText "Hello" }
+ * }
+ * ```
+ */
+public class Mokksy private constructor(
+    url: String,
+    private val onClose: () -> Unit,
+    http: HttpClient,
+    private val ownsHttp: Boolean,
+) : MokksyClient(url, null, http) {
+    private var closed = false
+
+    internal constructor(url: String, onClose: () -> Unit = {}) : this(
+        url,
+        onClose,
+        HttpClient { install(HttpTimeout) { requestTimeoutMillis = ADMIN_TIMEOUT_MS } },
+        ownsHttp = true,
+    )
+
+    /** The whole server through the same client; [close] leaves both running. */
+    internal fun sharedView(): Mokksy = Mokksy(url, {}, http, ownsHttp = false)
+
+    /**
+     * A private view of this server: its stubs answer only requests sent to its [baseUrl], and its request log,
+     * verifications and [reset] cover only those. Stubs registered on the whole server still answer in every
+     * scope, after the scope's own. [close] removes what the scope holds; in suspending code prefer [withScope].
+     */
+    public fun scope(): MokksyScope = MokksyScope(url, Random.nextLong().toULong().toString(SCOPE_ID_RADIX), http)
+
+    /**
+     * Runs [block] with a new [Mokksy.scope] and removes the scope's stubs and requests afterwards. A stub builder of the
+     * scope that was neither extended nor answered then fails a successful block with [IllegalStateException]; after
+     * a failed block it is only logged.
+     *
+     * ```kotlin
+     * mokksy.withScope { scope ->
+     *     scope.openai.chat() replyText "Hello"
+     *     // point the OpenAI SDK at "${scope.baseUrl()}/v1"
+     *     scope.verifyNoUnexpectedRequests()
+     * }
+     * ```
+     */
+    public suspend fun <T> withScope(block: suspend (MokksyScope) -> T): T {
+        val child = scope()
+        val result =
+            try {
+                block(child)
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Throwable, // rethrown with any cleanup failure
+            ) {
+                try {
+                    withContext(NonCancellable) { child.finish(failOnUnfinished = false) }
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") cleanup: Throwable,
+                ) {
+                    failure.addSuppressed(cleanup)
+                }
+                throw failure
+            }
+        withContext(NonCancellable) { child.finish(failOnUnfinished = true) }
+        return result
+    }
+
+    /** Releases the client, and stops the server if this client started it. */
+    override fun close() {
+        if (closed) return
+        closed = true
+        if (ownsHttp) http.close()
+        onClose()
+    }
 
     public companion object {
         /** Connects to a server that is already running. [close] leaves it running. */
-        public suspend fun connect(baseUrl: String): MokksyServer {
+        public suspend fun connect(baseUrl: String): Mokksy {
             // a relative URL would resolve against localhost and could hit an unrelated service
             val scheme = baseUrl.substringBefore("://", "").lowercase()
             val host = baseUrl.substringAfter("://", "").substringBefore('/').substringBefore(':')
             require(scheme in setOf("http", "https") && host.isNotBlank() && ' ' !in host) {
                 "Not an absolute http(s) URL: '$baseUrl'"
             }
-            val server = MokksyServer(baseUrl.trimEnd('/'))
+            val server = Mokksy(baseUrl.trimEnd('/'))
             val failure = "Cannot reach mokksy at $baseUrl"
             var connected = false
             try {
@@ -674,3 +805,50 @@ public class MokksyServer private constructor(
         }
     }
 }
+
+/**
+ * A private view of a server, from [Mokksy.scope]: its stubs, journal and [reset] are its own.
+ */
+public class MokksyScope internal constructor(
+    url: String,
+    id: String,
+    http: HttpClient,
+) : MokksyClient(url, id, http) {
+    /** The builders neither extended nor answered, each with where it was created. */
+    private val unfinished = MutableStateFlow(emptyMap<Stub<*, *>, Throwable>())
+    private var closed = false
+
+    override fun track(stub: Stub<*, *>) {
+        val created = Throwable("Stub builder created here")
+        unfinished.update { it + (stub to created) }
+    }
+
+    override fun untrack(stub: Stub<*, *>) {
+        unfinished.update { it - stub }
+    }
+
+    /**
+     * Removes the scope's stubs and requests, blocking until done.
+     *
+     * @throws IllegalStateException naming every builder that was neither extended nor answered
+     */
+    override fun close() {
+        runBlocking { finish(failOnUnfinished = true) }
+    }
+
+    internal suspend fun finish(failOnUnfinished: Boolean) {
+        if (closed) return
+        reset()
+        closed = true
+        val sites = unfinished.value.values.map(::callSite)
+        if (sites.isEmpty()) return
+        val failure =
+            "Unfinished stub: a builder was neither extended nor answered, created" +
+                sites.joinToString("") { "\n  $it" }
+        check(!failOnUnfinished) { failure }
+        println(failure)
+    }
+}
+
+/** Where [created] was thrown outside this library. */
+internal expect fun callSite(created: Throwable): String

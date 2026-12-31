@@ -16,13 +16,9 @@ internal class ResponsesToolCallTest : AbstractOpenaiResponsesTest() {
     suspend fun `should reply with a tool call`() {
         // [SRV-85, CLIENT-24]
         val question = "weather buffered $seedValue"
-        mokksy
-            .openai()
-            .responses()
-            .model(modelName)
-            .userMessageContains(question)
-            .toolCall("get_weather", arguments)
-            .replyToolCalls()
+        mokksy.openai.responses { model = modelName; userMessageContains(question) } reply {
+            toolCall("get_weather", mapOf("city" to "Tallinn"))
+        }
 
         verifyCall(client.responses().create(params(question)))
     }
@@ -31,13 +27,12 @@ internal class ResponsesToolCallTest : AbstractOpenaiResponsesTest() {
     suspend fun `should stream text followed by a tool call`() {
         // [SRV-79, SRV-85, CLIENT-24]
         val question = "weather streamed $seedValue"
-        mokksy
-            .openai()
-            .responses()
-            .model(modelName)
-            .userMessageContains(question)
-            .toolCall("get_weather", arguments)
-            .replyStream(listOf("Check", "ing"))
+        mokksy.openai.responses {
+            model = modelName
+            userMessageContains(question)
+        }.replyStream(listOf("Check", "ing")) {
+            toolCall("get_weather", mapOf("city" to "Tallinn"))
+        }
 
         val accumulator = ResponseAccumulator.create()
         client.responses().createStreaming(params(question)).use { stream ->
@@ -57,9 +52,9 @@ internal class ResponsesToolCallTest : AbstractOpenaiResponsesTest() {
     }
 
     @Test
-    suspend fun `should require a tool call to reply with tool calls`() {
-        // [CLIENT-24]
-        shouldThrow<IllegalStateException> { mokksy.openai().responses().replyToolCalls() }
+    suspend fun `should require text or a tool call to reply`() {
+        // [CLIENT-24, CLIENT-109]
+        shouldThrow<IllegalArgumentException> { mokksy.openai.responses() reply {} }
     }
 
     private fun params(question: String) =

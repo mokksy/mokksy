@@ -41,12 +41,11 @@ class WebSocketsKotlinTest {
         // [CLIENT-84, CLIENT-87]
         runBlocking {
 // snips-start: websockets_reply
-mokksy.webSocket("/chat")
-    .onOpen(StreamScript().chunk("""{"type":"ready"}"""))
-    .replyWebSocket()
-val pings = mokksy.webSocketMessage("/chat")
-    .matchEquals("/type", "\"ping\"")
-    .replyMessages(StreamScript().chunk("""{"type":"pong"}"""))
+mokksy.webSocket("/chat").onOpen()
+    .reply(StreamScript().send("""{"type":"ready"}"""))
+val pings = mokksy.webSocket("/chat")
+    .onMessage { body("/type", "ping") }
+    .reply(StreamScript().send("""{"type":"pong"}"""))
 
 connect("/chat") { // your code
     next() shouldBe """{"type":"ready"}"""
@@ -64,7 +63,7 @@ mokksy.verifyNoUnexpectedMessages()
     fun `drive`() {
         // [CLIENT-85]
         runBlocking {
-            mokksy.webSocket("/feed").replyWebSocket()
+            mokksy.webSocket("/feed").onOpen().reply(StreamScript())
             connect("/feed") {
                 send("""{"type":"subscribe","topic":"prices"}""")
 

@@ -28,8 +28,8 @@ internal class EventsTest {
     private val pay = "/pay-${Random.nextLong().toULong()}"
     private val ship = "/ship-${Random.nextLong().toULong()}"
 
-    private suspend fun withMokksy(block: suspend (MokksyServer, suspend (String, String) -> Unit) -> Unit) {
-        MokksyServer.shared().withScope { server ->
+    private suspend fun withMokksy(block: suspend (MokksyClient, suspend (String, String) -> Unit) -> Unit) {
+        Mokksy.shared().withScope { server ->
             HttpClient().use { http ->
                 block(server) { path, body -> http.post(server.baseUrl() + path) { setBody(body) } }
             }
@@ -48,11 +48,11 @@ internal class EventsTest {
             val all = mokksy.events(EventQuery.any()).filterIsInstance<RequestEvent>()
             all.map { it.request.path } shouldContainExactly listOf(pay, pay, ship)
             all[0].seq shouldBeLessThan all[1].seq
-            mokksy.events(EventQuery.request(pay).matchEquals("/amount", "20")).map { it.seq } shouldContainExactly
+            mokksy.events(EventQuery.request(pay).body("/amount", 20)).map { it.seq } shouldContainExactly
                 listOf(all[1].seq)
-            mokksy.events(EventQuery.any().matchContains("/note", "first")).map { it.seq } shouldContainExactly
+            mokksy.events(EventQuery.any().body("/note", Match.contains("first"))).map { it.seq } shouldContainExactly
                 listOf(all[0].seq)
-            mokksy.events(EventQuery.any().matchNear("/amount", 10.0)).map { it.seq } shouldContainExactly
+            mokksy.events(EventQuery.any().body("/amount", Match.near(10.0))).map { it.seq } shouldContainExactly
                 listOf(all[0].seq)
             mokksy.events(EventQuery.any().stub(stub)).map { it.type } shouldContainExactly
                 listOf("request", "response", "request", "response")
@@ -106,9 +106,9 @@ internal class EventsTest {
         // [CLIENT-88, CLIENT-89, CLIENT-90, CLIENT-92]
         withMokksy { mokksy, post ->
             mokksy
-                .stub(HttpStub.Method.POST, pay)
+                .post(pay)
                 .recordResponse(true)
-                .reply("""{"ok":true}""", HttpStub.BodyStatus(202), "application/json")
+                .replyJson(mapOf("ok" to true)) { status = 202 }
             post(pay, """{"amount":10}""")
 
             val request = mokksy.awaitEvent(EventQuery.request(pay))
@@ -144,7 +144,8 @@ internal class EventsTest {
     suspend fun `a streamed reply has chunks and an end`() {
         // [CLIENT-89, CLIENT-90, CLIENT-92]
         withMokksy { mokksy, post ->
-            mokksy.stream(pay).recordResponse(true).replyScript(StreamScript().chunk("a").abort(10.milliseconds))
+            val script = StreamScript().send("a").abort { delay = 10.milliseconds }
+            mokksy.stream(pay).recordResponse(true).replyScript(script)
 
             coroutineScope {
                 launch { runCatching { post(pay, "{}") } }
@@ -163,7 +164,7 @@ internal class EventsTest {
     suspend fun `awaitOrder waits for each query in turn`() {
         // [CLIENT-91]
         withMokksy { mokksy, post ->
-            mokksy.stub(HttpStub.Method.POST, pay).reply(204)
+            mokksy.post(pay).replyStatus(204)
 
             coroutineScope {
                 launch {
@@ -183,7 +184,7 @@ internal class EventsTest {
 
             val failure =
                 shouldThrow<AssertionError> {
-                    mokksy.awaitOrder(EventQuery.request(ship), EventQuery.request(pay), timeout = 100.milliseconds)
+                    mokksy.awaitOrder(100.milliseconds, EventQuery.request(ship), EventQuery.request(pay))
                 }
             failure.message shouldContain "No event request $pay after #"
         }
@@ -208,9 +209,9 @@ internal class EventsTest {
         }
         slow.start()
         try {
-            MokksyServer.connect("http://127.0.0.1:${slow.address.port}").use { client ->
+            Mokksy.connect("http://127.0.0.1:${slow.address.port}").use { client ->
                 shouldThrow<AssertionError> {
-                    client.awaitOrder(EventQuery.any(), EventQuery.any(), timeout = 100.milliseconds)
+                    client.awaitOrder(100.milliseconds, EventQuery.any(), EventQuery.any())
                 }
             }
         } finally {
@@ -223,7 +224,7 @@ internal class EventsTest {
         // [CLIENT-91]
         withEventsServer(stalls = false) { client ->
             val late = EventQuery.request("/late")
-            val failure = shouldThrow<AssertionError> { client.awaitOrder(late, late, timeout = 500.milliseconds) }
+            val failure = shouldThrow<AssertionError> { client.awaitOrder(500.milliseconds, late, late) }
             failure.message shouldContain "No event request /late after #9"
             failure.message shouldContain "#4 were dropped"
             failure.message shouldContain "result is unknown"
@@ -232,7 +233,7 @@ internal class EventsTest {
 
     private suspend fun withEventsServer(
         stalls: Boolean,
-        block: suspend (MokksyServer) -> Unit,
+        block: suspend (MokksyClient) -> Unit,
     ) {
         val queries = AtomicInteger()
         val release = CountDownLatch(1)
@@ -266,7 +267,7 @@ internal class EventsTest {
         }
         http.start()
         try {
-            MokksyServer.connect("http://127.0.0.1:${http.address.port}").use { block(it) }
+            Mokksy.connect("http://127.0.0.1:${http.address.port}").use { block(it) }
         } finally {
             release.countDown()
             http.stop(0)
@@ -312,7 +313,7 @@ internal class EventsTest {
         }
         slow.start()
         try {
-            MokksyServer.connect("http://127.0.0.1:${slow.address.port}").use { mokksy ->
+            Mokksy.connect("http://127.0.0.1:${slow.address.port}").use { mokksy ->
                 var started = TimeSource.Monotonic.markNow()
                 shouldThrow<AssertionError> { mokksy.awaitEvent(EventQuery.any(), 100.milliseconds) }
                 started.elapsedNow() shouldBeLessThan 1500.milliseconds
@@ -347,7 +348,7 @@ internal class EventsTest {
         }
         failing.start()
         try {
-            MokksyServer.connect("http://127.0.0.1:${failing.address.port}").use { mokksy ->
+            Mokksy.connect("http://127.0.0.1:${failing.address.port}").use { mokksy ->
                 val noEvent = shouldThrow<AssertionError> { mokksy.awaitEvent(EventQuery.any(), 0.seconds) }
                 noEvent.message shouldContain "No event any event"
                 noEvent.message shouldContain "could not be listed"

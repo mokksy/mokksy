@@ -1,8 +1,7 @@
 package dev.mokksy.docs.mokksy.clients
 
 import dev.mokksy.kotlin.client.StreamScript
-import dev.mokksy.kotlin.client.MokksyServer
-import dev.mokksy.kotlin.client.respondsError
+import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.docs.mokksy.sharedMokksy
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -42,9 +41,9 @@ suspend fun afterEach() {
 
     private suspend fun errors() {
 // snips-start: clients_errors_kotlin
-mokksy.openai().chat().userMessageContains("boom") respondsError {
-    status = 429
-    body = """{"error":{"message":"Rate limit reached","type":"rate_limit_error"}}"""
+mokksy.openai.chat { userMessageContains("boom") }.replyError(429) {
+    message = "Rate limit reached"
+    retryAfter = 1.seconds
 }
 // snips-end: clients_errors_kotlin
     }
@@ -59,9 +58,9 @@ mokksy.register("""{"method":"GET","path":"/ping","reply":{"kind":"raw","body":"
 // snips-start: clients_stream_kotlin
 mokksy.stream("/events").replyScript(
     StreamScript()
-        .chunk("hello")
-        .error("upstream failed", 200.milliseconds)
-        .abort(50.milliseconds),
+        .send("hello")
+        .error("upstream failed") { delay = 200.milliseconds }
+        .abort { delay = 50.milliseconds },
 )
 // snips-end: clients_stream_kotlin
     }
@@ -72,7 +71,7 @@ mokksy.stream("/events").replyScript(
 mokksy.stream("/live").replyLive()
 // your client sends POST /live and starts reading, then:
 val live = mokksy.awaitLiveStream("/live", 5.seconds)
-live.chunk("hello")
+live.send("hello")
 live.close()
 // snips-end: clients_live_kotlin
     }
@@ -80,7 +79,7 @@ live.close()
     /** Compiled only: needs a server already listening on the documented port. */
     private suspend fun connectToRemoteServer() {
 // snips-start: clients_remote_kotlin
-val mokksy = MokksyServer.connect("http://127.0.0.1:4242")
+val mokksy = Mokksy.connect("http://127.0.0.1:4242")
 // snips-end: clients_remote_kotlin
     }
 }

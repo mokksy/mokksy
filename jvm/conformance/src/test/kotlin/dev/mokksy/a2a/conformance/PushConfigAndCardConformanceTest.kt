@@ -30,28 +30,28 @@ internal class PushConfigAndCardConformanceTest : AbstractA2aConformanceTest() {
 
     @Test
     suspend fun `CreateTaskPushNotificationConfig echoes the stubbed config`() {
-        a2aServer.createTaskPushNotificationConfig() responds { id = 1; result = config }
+        a2aServer.createTaskPushNotificationConfig() reply { id = 1; result = config }
 
         client.createTaskPushNotificationConfig(config).result shouldBe config
     }
 
     @Test
     suspend fun `GetTaskPushNotificationConfig returns the stubbed config`() {
-        a2aServer.getTaskPushNotificationConfig() responds { result = config }
+        a2aServer.getTaskPushNotificationConfig() reply { result = config }
 
         client.getTaskPushNotificationConfig(config.taskId, "cfg_1").result shouldBe config
     }
 
     @Test
     suspend fun `agent card is served unchanged`() {
-        a2aServer.agentCard() responds { card = this@PushConfigAndCardConformanceTest.card }
+        a2aServer.agentCard() reply { card = this@PushConfigAndCardConformanceTest.card }
 
         client.getAgentCard() shouldBe card
     }
 
     @Test
     suspend fun `extended agent card is served unchanged`() {
-        a2aServer.getExtendedAgentCard() responds { card = this@PushConfigAndCardConformanceTest.card }
+        a2aServer.getExtendedAgentCard() reply { card = this@PushConfigAndCardConformanceTest.card }
 
         client.getExtendedAgentCard().result shouldBe card
     }

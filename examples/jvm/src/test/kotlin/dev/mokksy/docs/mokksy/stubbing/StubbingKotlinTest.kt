@@ -1,6 +1,5 @@
 package dev.mokksy.docs.mokksy.stubbing
 
-import dev.mokksy.kotlin.client.HttpStub
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -34,9 +33,9 @@ class StubbingKotlinTest {
 // given
 val expectedResponse = """{"response": "Pong"}"""
 
-mokksy.stub(HttpStub.Method.GET, "/ping")
-    .header("Foo", "bar")
-    .reply(expectedResponse, contentType = "application/json")
+mokksy.get("/ping") { header("Foo", "bar") } reply {
+    body = expectedResponse
+}
 
 // when
 val result = client.get("${mokksy.baseUrl()}/ping") {
@@ -54,7 +53,7 @@ result.bodyAsText() shouldBe expectedResponse
     fun `not_found`() {
         // [SRV-63]
         runBlocking {
-mokksy.stub(HttpStub.Method.GET, "/ping").header("Foo", "bar").reply("Pong")
+mokksy.get("/ping") { header("Foo", "bar") } replyText "Pong"
 // snips-start: stubbing_not_found
 val notFound = client.get("${mokksy.baseUrl()}/ping") {
     headers.append("Foo", "baz")
@@ -73,14 +72,12 @@ notFound.status shouldBe HttpStatusCode.NotFound
 // given
 val expectedBody = """{"id":"42","name":"thing-42"}"""
 
-mokksy.stub(HttpStub.Method.POST, "/things")
-    .bodyContains("\"42\"")
-    .reply(
-        expectedBody,
-        status = HttpStub.BodyStatus(201),
-        contentType = "application/json",
-        headers = mapOf("Location" to "/things/42", "Foo" to "bar"),
-    )
+mokksy.post("/things") { bodyContains("\"42\"") } reply {
+    body = expectedBody
+    status = 201
+    header("Location", "/things/42")
+    header("Foo", "bar")
+}
 
 // when
 val result = client.post("${mokksy.baseUrl()}/things") {
@@ -102,10 +99,10 @@ result.headers["Foo"] shouldBe "bar"
         // [SRV-47, SRV-49]
         runBlocking {
 // snips-start: stubbing_body
-mokksy.stub(HttpStub.Method.POST, "/items")
-    .matchEquals("/name", "\"widget\"")
-    .matchEquals("/quantity", "3")
-    .reply("accepted", status = HttpStub.BodyStatus(201))
+mokksy.post("/items") {
+    body("/name", "widget")
+    body("/quantity", 3)
+}.replyText("accepted") { status = 201 }
 
 val result = client.post("${mokksy.baseUrl()}/items") {
     contentType(ContentType.Application.Json)
@@ -123,7 +120,7 @@ result.bodyAsText() shouldBe "accepted"
         // [SRV-73]
         runBlocking {
 // snips-start: stubbing_status
-mokksy.stub(HttpStub.Method.DELETE, "/accounts/42").reply(status = 204)
+mokksy.delete("/accounts/42").replyStatus(204)
 
 val response = client.delete("${mokksy.baseUrl()}/accounts/42")
 
@@ -137,7 +134,7 @@ response.status shouldBe HttpStatusCode.NoContent
         // [SRV-61]
         runBlocking {
 // snips-start: stubbing_once
-mokksy.stub(HttpStub.Method.GET, "/token").once().reply("test-token")
+mokksy.get("/token").once().replyText("test-token")
 
 client.get("${mokksy.baseUrl()}/token").status shouldBe HttpStatusCode.OK
 client.get("${mokksy.baseUrl()}/token").status shouldBe HttpStatusCode.NotFound

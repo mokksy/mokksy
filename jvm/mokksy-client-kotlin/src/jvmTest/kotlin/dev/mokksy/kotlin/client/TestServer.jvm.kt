@@ -1,3 +1,3 @@
 package dev.mokksy.kotlin.client
 
-internal actual suspend fun testServer(): MokksyServer = mokksy
+internal actual suspend fun testServer(): Mokksy = mokksy

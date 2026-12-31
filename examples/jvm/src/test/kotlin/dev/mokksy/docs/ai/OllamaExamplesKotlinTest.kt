@@ -2,8 +2,6 @@ package dev.mokksy.docs.ai
 
 import dev.langchain4j.model.ollama.OllamaChatModel
 import dev.mokksy.docs.mokksy.sharedMokksy
-import dev.mokksy.kotlin.client.ollama.responds
-import dev.mokksy.kotlin.client.ollama.respondsStream
 import io.kotest.matchers.shouldBe
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.runBlocking
@@ -23,26 +21,26 @@ class OllamaExamplesKotlinTest {
         // [SRV-86, CLIENT-20]
         runBlocking {
 // snips-start: kotlin_ollama_chat
-mokksy.ollama().chat().model("llama3").userMessageContains("say hello") responds {
+mokksy.ollama.chat { model = "llama3"; userMessageContains("say hello") } reply {
     text = "Hello!"
 }
 // snips-end: kotlin_ollama_chat
 
 // snips-start: kotlin_ollama_generate
-mokksy.ollama().generate().model("llama3").promptContains("sky") responds {
+mokksy.ollama.generate { model = "llama3"; promptContains("sky") } reply {
     text = "Blue"
 }
 // snips-end: kotlin_ollama_generate
 
 // snips-start: kotlin_ollama_stream
-mokksy.ollama().chat().stream(true).userMessageContains("count") respondsStream {
+mokksy.ollama.chat { userMessageContains("count") } replyStream {
     chunks = listOf("One", ", two", ", three")
-    delayBetweenChunks = 50.milliseconds
+    chunkDelay = 50.milliseconds
 }
 // snips-end: kotlin_ollama_stream
 
 // snips-start: kotlin_ollama_embeddings
-mokksy.ollama().embed().model("all-minilm").replyEmbeddings(floatArrayOf(0.1f, 0.2f))
+mokksy.ollama.embed { model = "all-minilm" }.replyEmbeddings(floatArrayOf(0.1f, 0.2f))
 // snips-end: kotlin_ollama_embeddings
         }
     }
@@ -52,7 +50,7 @@ mokksy.ollama().embed().model("all-minilm").replyEmbeddings(floatArrayOf(0.1f, 0
         // [SRV-86]
         runBlocking {
 // snips-start: kotlin_ollama_langchain4j
-mokksy.ollama().chat().model("llama3").userMessageContains("LangChain4j") responds { text = "Hello" }
+mokksy.ollama.chat { model = "llama3"; userMessageContains("LangChain4j") } reply { text = "Hello" }
 
 val model = OllamaChatModel.builder()
     .baseUrl(mokksy.baseUrl())

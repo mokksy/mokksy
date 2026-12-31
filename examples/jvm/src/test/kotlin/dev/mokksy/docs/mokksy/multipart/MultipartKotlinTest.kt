@@ -1,6 +1,6 @@
 package dev.mokksy.docs.mokksy.multipart
 
-import dev.mokksy.kotlin.client.HttpStub
+import dev.mokksy.kotlin.client.Match
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -29,12 +29,12 @@ class MultipartKotlinTest {
         // [SRV-52]
         runBlocking {
 // snips-start: multipart_upload
-mokksy.stub(HttpStub.Method.POST, "/upload")
-    .matchEquals("/description", "\"Mokksy upload\"")
-    .matchEquals("/avatar/filename", "\"photo.bin\"")
-    .matchEquals("/avatar/contentType", "\"application/octet-stream\"")
-    .matchEquals("/avatar/text", "\"expected\"")
-    .reply("file-upload-ok")
+mokksy.post("/upload") {
+    body("/description", "Mokksy upload")
+    body("/avatar/filename", "photo.bin")
+    body("/avatar/contentType", "application/octet-stream")
+    body("/avatar/text", "expected")
+} replyText "file-upload-ok"
 // snips-end: multipart_upload
 
 client.post("${mokksy.baseUrl()}/upload") {
@@ -48,10 +48,10 @@ client.post("${mokksy.baseUrl()}/upload") {
         // [SRV-52, SRV-138]
         runBlocking {
 // snips-start: multipart_encoding
-mokksy.stub(HttpStub.Method.POST, "/multipart-only")
-    .matchContains("header:content-type", "multipart/form-data")
-    .matchEquals("/key", "\"value\"")
-    .reply("multipart-only-ok")
+mokksy.post("/multipart-only") {
+    body("header:content-type", Match.contains("multipart/form-data"))
+    body("/key", "value")
+} replyText "multipart-only-ok"
 // snips-end: multipart_encoding
 
 client.post("${mokksy.baseUrl()}/multipart-only") {
@@ -65,12 +65,12 @@ client.post("${mokksy.baseUrl()}/multipart-only") {
         // [SRV-52, SRV-138]
         runBlocking {
 // snips-start: multipart_mixed
-mokksy.stub(HttpStub.Method.POST, "/multipart-mixed")
-    .matchContains("header:content-type", "multipart/mixed")
-    .matchEquals("/metadata/contentType", "\"application/json\"")
-    .matchContains("/metadata/text", "Ktor logo")
-    .matchEquals("/image/contentType", "\"image/png\"")
-    .reply("multipart-mixed-ok")
+mokksy.post("/multipart-mixed") {
+    body("header:content-type", Match.contains("multipart/mixed"))
+    body("/metadata/contentType", "application/json")
+    body("/metadata/text", Match.contains("Ktor logo"))
+    body("/image/contentType", "image/png")
+} replyText "multipart-mixed-ok"
 // snips-end: multipart_mixed
 
 client.post("${mokksy.baseUrl()}/multipart-mixed") {

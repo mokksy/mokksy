@@ -3,9 +3,7 @@ package dev.mokksy.kotlin.client.smoke
 import dev.langchain4j.data.message.UserMessage.userMessage
 import dev.langchain4j.kotlin.model.chat.chat
 import dev.langchain4j.model.anthropic.AnthropicChatModel
-import dev.mokksy.kotlin.client.anthropic.messages
 import dev.mokksy.kotlin.client.ScopedMokksyTest
-import dev.mokksy.kotlin.client.responds
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -16,10 +14,10 @@ internal class AnthropicLc4jSmokeTest : ScopedMokksyTest() {
     @Test
     suspend fun `should respond to chat`() {
         // [CLIENT-27]
-        mokksy.anthropic().messages {
+        mokksy.anthropic.messages {
             model = modelName
             userMessageContains("Lc4j anthropic smoke")
-        } responds { text = "Hello" }
+        } reply { text = "Hello" }
         val model = AnthropicChatModel.builder().apiKey("foo").baseUrl(mokksy.baseUrl() + "/v1")
             .modelName(modelName).build()
 

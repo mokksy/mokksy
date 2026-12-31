@@ -1,8 +1,7 @@
 package dev.mokksy.docs.mokksy.quickstart
 
 // snips-start: quickstart_kotlin
-import dev.mokksy.kotlin.client.HttpStub
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.kotlin.client.start
 import java.net.URI
 import java.net.http.HttpClient
@@ -11,9 +10,8 @@ import java.net.http.HttpResponse
 
 suspend fun main() {
     val body = """{"id":"42","status":"active"}"""
-    MokksyServer.start().use { mokksy ->
-        mokksy.stub(HttpStub.Method.GET, "/accounts/42")
-            .reply(body, contentType = "application/json")
+    Mokksy.start().use { mokksy ->
+        mokksy.get("/accounts/42") reply { this.body = body }
 
         val request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/accounts/42"))
             .GET().build()

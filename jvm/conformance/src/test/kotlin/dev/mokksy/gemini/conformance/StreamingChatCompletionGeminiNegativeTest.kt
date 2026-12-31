@@ -8,10 +8,7 @@ import com.google.genai.types.Content
 import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.HttpOptions
 import com.google.genai.types.Part
-import dev.mokksy.kotlin.client.MokksyServer
-import dev.mokksy.kotlin.client.gemini.GeminiStub
-import dev.mokksy.kotlin.client.gemini.responds
-import dev.mokksy.kotlin.client.gemini.respondsStream
+import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.kotlin.client.start
 import io.kotest.assertions.throwables.shouldThrowExactly
 import io.kotest.matchers.shouldBe
@@ -28,8 +25,8 @@ import kotlin.time.Duration.Companion.milliseconds
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 internal class StreamingChatCompletionGeminiNegativeTest {
     // Negative scenarios produce unmatched requests, so this test owns an isolated server.
-    private val mock = MokksyServer.start()
-    private val gemini = mock.gemini()
+    private val mock = Mokksy.start()
+    private val gemini = mock.gemini
 
     private val projectId = "1234567890"
     private val locationId = "amsterdam-central1"
@@ -79,14 +76,17 @@ internal class StreamingChatCompletionGeminiNegativeTest {
         mutator: GenerateContentConfig.Builder.() -> Unit,
     ) {
         gemini
-            .stream(GeminiStub.vertexPath("v1beta1", projectId, locationId, modelName, "streamGenerateContent"))
-            .maxOutputTokens(maxCompletionTokensValue)
-            .seed(seedValue.toLong())
-            .systemMessageContains("You are a helpful pirate")
-            .temperature(temperatureValue)
-            .topK(topKValue.toDouble())
-            .topP(topPValue)
-            .userMessageContains("Just say 'Hello!'") respondsStream {
+            .vertex(projectId, locationId)
+            .generateContent {
+                model = modelName
+                temperature = temperatureValue
+                seed = seedValue.toLong()
+                topK = topKValue.toDouble()
+                topP = topPValue
+                maxOutputTokens = maxCompletionTokensValue
+                systemMessageContains("You are a helpful pirate")
+                userMessageContains("Just say 'Hello!'")
+            } replyStream {
             responseFlow =
                 flow {
                     emit("Ahoy")
@@ -96,7 +96,7 @@ internal class StreamingChatCompletionGeminiNegativeTest {
                     emit(" Hello!")
                 }
             delay = 60.milliseconds
-            delayBetweenChunks = 15.milliseconds
+            chunkDelay = 15.milliseconds
         }
 
         val configBuilder =

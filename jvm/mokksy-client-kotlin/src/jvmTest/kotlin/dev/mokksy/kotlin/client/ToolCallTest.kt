@@ -27,15 +27,15 @@ internal class ToolCallTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should match an OpenAI chat tool result`() {
         // [CLIENT-67]
-        val model = "results-$modelName"
-        mokksy.openai().chat().model(model).toolResultContains("sunny").replyText("It is sunny")
+        val modelId = "results-$modelName"
+        mokksy.openai.chat { model = modelId; toolResultContains("sunny") }.replyText("It is sunny")
         val result = ChatCompletionToolMessageParam.builder().toolCallId("c1").content("sunny").build()
 
         val completion =
             client.chat().completions().create(
                 ChatCompletionCreateParams
                     .builder()
-                    .model(ChatModel.of(model))
+                    .model(ChatModel.of(modelId))
                     .addMessage(result)
                     .build(),
             )
@@ -46,8 +46,8 @@ internal class ToolCallTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should match an OpenAI Responses tool result`() {
         // [CLIENT-67]
-        val model = "results-$modelName"
-        mokksy.openai().responses().model(model).toolResultContains("sunny").replyText("It is sunny")
+        val modelId = "results-$modelName"
+        mokksy.openai.responses { model = modelId; toolResultContains("sunny") }.replyText("It is sunny")
         val result =
             ResponseInputItem.FunctionCallOutput
                 .builder()
@@ -59,7 +59,7 @@ internal class ToolCallTest : AbstractOpenaiTest() {
             client.responses().create(
                 ResponseCreateParams
                     .builder()
-                    .model(model)
+                    .model(modelId)
                     .inputOfResponse(listOf(ResponseInputItem.ofFunctionCallOutput(result)))
                     .build(),
             )
@@ -71,15 +71,15 @@ internal class ToolCallTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should let a Responses error win against an equally specific reply`() {
         // [CLIENT-36]
-        val model = "error-$modelName"
-        mokksy.openai().responses().model(model).replyText("fine")
-        mokksy.openai().responses().model(model).replyError(400, "{}", "application/json")
+        val modelId = "error-$modelName"
+        mokksy.openai.responses { model = modelId }.replyText("fine")
+        mokksy.openai.responses { model = modelId }.replyError(400) { message = "no" }
 
         shouldThrow<BadRequestException> {
             client.responses().create(
                 ResponseCreateParams
                     .builder()
-                    .model(model)
+                    .model(modelId)
                     .input("hi")
                     .build(),
             )
@@ -89,8 +89,8 @@ internal class ToolCallTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should match an Anthropic tool result`() {
         // [CLIENT-67]
-        val model = "claude-$modelName"
-        mokksy.anthropic().messages().model(model).toolResultContains("sunny").replyText("It is sunny")
+        val modelId = "claude-$modelName"
+        mokksy.anthropic.messages { model = modelId; toolResultContains("sunny") }.replyText("It is sunny")
         val anthropic = AnthropicOkHttpClient.builder().apiKey("x").baseUrl(mokksy.baseUrl()).build()
         val result = ToolResultBlockParam.builder().toolUseId("t1").content("sunny").build()
 
@@ -98,7 +98,7 @@ internal class ToolCallTest : AbstractOpenaiTest() {
             anthropic.messages().create(
                 MessageCreateParams
                     .builder()
-                    .model(model)
+                    .model(modelId)
                     .maxTokens(64)
                     .addUserMessageOfContentBlockParams(listOf(ContentBlockParam.ofToolResult(result)))
                     .build(),
@@ -110,20 +110,16 @@ internal class ToolCallTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should match an Ollama tool result sent by LangChain4j`() {
         // [CLIENT-67]
-        val model = "llama-$modelName"
+        val modelId = "llama-$modelName"
         mokksy
-            .ollama()
-            .chat()
-            .model(model)
-            // LangChain4j sends no `tool_name`, so `toolResult(name)` cannot match it
-            .toolResultContains("sunny")
+            .ollama.chat { model = modelId; toolResultContains("sunny") }
             .replyText("It is sunny")
 
         val response =
             OllamaChatModel
                 .builder()
                 .baseUrl(mokksy.baseUrl())
-                .modelName(model)
+                .modelName(modelId)
                 .build()
                 .chat(ToolExecutionResultMessage.from("c1", "get_weather", "sunny"))
 
@@ -133,14 +129,14 @@ internal class ToolCallTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should ask for a tool call`() {
         // [CLIENT-24]
-        val model = modelName
-        mokksy.openai().chat().model(model).toolCall("get_weather", """{"city":"Tallinn"}""").replyToolCalls()
+        val modelId = modelName
+        mokksy.openai.chat { model = modelId } reply { toolCall("get_weather", mapOf("city" to "Tallinn")) }
 
         val completion =
             client.chat().completions().create(
                 ChatCompletionCreateParams
                     .builder()
-                    .model(ChatModel.of(model))
+                    .model(ChatModel.of(modelId))
                     .addUserMessage("Weather?")
                     .build(),
             )
@@ -155,18 +151,16 @@ internal class ToolCallTest : AbstractOpenaiTest() {
     @Test
     suspend fun `should stream an Ollama tool call to LangChain4j`() {
         // [CLIENT-24]
-        val model = "llama-$modelName"
+        val modelId = "llama-$modelName"
         mokksy
-            .ollama().chat()
-            .model(model)
-            .toolCall("get_weather", """{"city":"Tallinn"}""")
-            .replyStream(emptyList())
+            .ollama.chat { model = modelId }
+            .replyStream { toolCall("get_weather", mapOf("city" to "Tallinn")) }
 
         val response = CompletableFuture<ChatResponse>()
         OllamaStreamingChatModel
             .builder()
             .baseUrl(mokksy.baseUrl())
-            .modelName(model)
+            .modelName(modelId)
             .build()
             .chat(
                 "Weather?",

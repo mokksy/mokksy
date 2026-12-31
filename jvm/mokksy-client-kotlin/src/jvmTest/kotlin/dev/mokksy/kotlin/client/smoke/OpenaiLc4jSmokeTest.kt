@@ -9,8 +9,6 @@ import dev.langchain4j.model.openai.OpenAiChatModel
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel
 import dev.langchain4j.model.output.FinishReason
 import dev.mokksy.kotlin.client.ScopedMokksyTest
-import dev.mokksy.kotlin.client.responds
-import dev.mokksy.kotlin.client.respondsStream
 import io.kotest.matchers.shouldBe
 import org.awaitility.kotlin.await
 import org.junit.jupiter.api.Test
@@ -24,7 +22,7 @@ internal class OpenaiLc4jSmokeTest : ScopedMokksyTest() {
     @Test
     suspend fun `should respond to chat completion`() {
         // [CLIENT-27]
-        mokksy.openai().chat().model(modelName).userMessageContains("Lc4j chat smoke") responds {
+        mokksy.openai.chat { model = modelName; userMessageContains("Lc4j chat smoke") } reply {
             text = "Hello"
             finishReason = "stop"
             delay = 20.milliseconds
@@ -41,7 +39,7 @@ internal class OpenaiLc4jSmokeTest : ScopedMokksyTest() {
     @Test
     suspend fun `should stream chat completion`() {
         // [CLIENT-27]
-        mokksy.openai().chat().model(modelName).userMessageContains("Lc4j stream smoke") respondsStream {
+        mokksy.openai.chat { model = modelName; userMessageContains("Lc4j stream smoke") } replyStream {
             chunks = listOf("Yellow", " submarine")
             finishReason = "stop"
         }

@@ -6,65 +6,111 @@
 // - Show declarations: true
 
 // Library unique name: <dev.mokksy:mokksy-client-kotlin>
-abstract interface <#A: dev.mokksy.kotlin.client/ChatApi<#A>> dev.mokksy.kotlin.client/ChatApi { // dev.mokksy.kotlin.client/ChatApi|null[0]
-    abstract fun delayBetweenChunks(kotlin.time/Duration): #A // dev.mokksy.kotlin.client/ChatApi.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
-    abstract fun maxOutputTokens(kotlin/Long): #A // dev.mokksy.kotlin.client/ChatApi.maxOutputTokens|maxOutputTokens(kotlin.Long){}[0]
-    abstract fun systemMessageContains(kotlin/String): #A // dev.mokksy.kotlin.client/ChatApi.systemMessageContains|systemMessageContains(kotlin.String){}[0]
-    abstract fun toolCall(kotlin/String, kotlin/String = ..., kotlin/String? = ...): #A // dev.mokksy.kotlin.client/ChatApi.toolCall|toolCall(kotlin.String;kotlin.String;kotlin.String?){}[0]
-    abstract fun toolResultContains(kotlin/String): #A // dev.mokksy.kotlin.client/ChatApi.toolResultContains|toolResultContains(kotlin.String){}[0]
-    abstract fun userMessageContains(kotlin/String): #A // dev.mokksy.kotlin.client/ChatApi.userMessageContains|userMessageContains(kotlin.String){}[0]
+open annotation class dev.mokksy.kotlin.client/MokksyDsl : kotlin/Annotation { // dev.mokksy.kotlin.client/MokksyDsl|null[0]
+    constructor <init>() // dev.mokksy.kotlin.client/MokksyDsl.<init>|<init>(){}[0]
+}
+
+sealed interface <#A: out dev.mokksy.kotlin.client/ChatMatchers, #B: out dev.mokksy.kotlin.client/TextReply, #C: out dev.mokksy.kotlin.client/StreamReply, #D: out dev.mokksy.kotlin.client/ErrorReply> dev.mokksy.kotlin.client/ChatApi { // dev.mokksy.kotlin.client/ChatApi|null[0]
+    abstract fun invoke(kotlin/Function1<#A, kotlin/Unit>): dev.mokksy.kotlin.client/ChatApi<#A, #B, #C, #D> // dev.mokksy.kotlin.client/ChatApi.invoke|invoke(kotlin.Function1<1:0,kotlin.Unit>){}[0]
+    abstract suspend fun reply(kotlin/Function1<#B, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatApi.reply|reply(kotlin.Function1<1:1,kotlin.Unit>){}[0]
+    abstract suspend fun replyError(kotlin/Int, kotlin/Function1<#D, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatApi.replyError|replyError(kotlin.Int;kotlin.Function1<1:3,kotlin.Unit>){}[0]
     abstract suspend fun replyStream(kotlin.collections/List<kotlin/String>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatApi.replyStream|replyStream(kotlin.collections.List<kotlin.String>){}[0]
+    abstract suspend fun replyStream(kotlin.collections/List<kotlin/String>, kotlin/Function1<#C, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatApi.replyStream|replyStream(kotlin.collections.List<kotlin.String>;kotlin.Function1<1:2,kotlin.Unit>){}[0]
+    abstract suspend fun replyStream(kotlin/Function1<#C, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatApi.replyStream|replyStream(kotlin.Function1<1:2,kotlin.Unit>){}[0]
     abstract suspend fun replyText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatApi.replyText|replyText(kotlin.String){}[0]
-    abstract suspend fun replyToolCalls(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatApi.replyToolCalls|replyToolCalls(){}[0]
+    abstract suspend fun replyText(kotlin/String, kotlin/Function1<#B, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatApi.replyText|replyText(kotlin.String;kotlin.Function1<1:1,kotlin.Unit>){}[0]
 }
 
-abstract class <#A: dev.mokksy.kotlin.client.ollama/OllamaStub<#A>> dev.mokksy.kotlin.client.ollama/OllamaStub : dev.mokksy.kotlin.client/Stub<#A> { // dev.mokksy.kotlin.client.ollama/OllamaStub|null[0]
-    final fun delayBetweenChunks(kotlin.time/Duration): #A // dev.mokksy.kotlin.client.ollama/OllamaStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
-    final fun maxOutputTokens(kotlin/Long): #A // dev.mokksy.kotlin.client.ollama/OllamaStub.maxOutputTokens|maxOutputTokens(kotlin.Long){}[0]
-    final fun model(kotlin/String): #A // dev.mokksy.kotlin.client.ollama/OllamaStub.model|model(kotlin.String){}[0]
-    final fun seed(kotlin/Int): #A // dev.mokksy.kotlin.client.ollama/OllamaStub.seed|seed(kotlin.Int){}[0]
-    final fun stream(kotlin/Boolean): #A // dev.mokksy.kotlin.client.ollama/OllamaStub.stream|stream(kotlin.Boolean){}[0]
-    final fun temperature(kotlin/Double): #A // dev.mokksy.kotlin.client.ollama/OllamaStub.temperature|temperature(kotlin.Double){}[0]
-    final fun topK(kotlin/Int): #A // dev.mokksy.kotlin.client.ollama/OllamaStub.topK|topK(kotlin.Int){}[0]
-    final fun topP(kotlin/Double): #A // dev.mokksy.kotlin.client.ollama/OllamaStub.topP|topP(kotlin.Double){}[0]
-    final suspend fun replyStream(kotlin.collections/List<kotlin/String>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.ollama/OllamaStub.replyStream|replyStream(kotlin.collections.List<kotlin.String>){}[0]
-    final suspend fun replyText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.ollama/OllamaStub.replyText|replyText(kotlin.String){}[0]
+sealed interface dev.mokksy.kotlin.client/ChatFields { // dev.mokksy.kotlin.client/ChatFields|null[0]
+    abstract var finishReason // dev.mokksy.kotlin.client/ChatFields.finishReason|{}finishReason[0]
+        abstract fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/ChatFields.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        abstract fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/ChatFields.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+    abstract var messageId // dev.mokksy.kotlin.client/ChatFields.messageId|{}messageId[0]
+        abstract fun <get-messageId>(): kotlin/String? // dev.mokksy.kotlin.client/ChatFields.messageId.<get-messageId>|<get-messageId>(){}[0]
+        abstract fun <set-messageId>(kotlin/String?) // dev.mokksy.kotlin.client/ChatFields.messageId.<set-messageId>|<set-messageId>(kotlin.String?){}[0]
 }
 
-abstract class <#A: dev.mokksy.kotlin.client/ChatStub<#A>> dev.mokksy.kotlin.client/ChatStub : dev.mokksy.kotlin.client/ChatApi<#A>, dev.mokksy.kotlin.client/Stub<#A> { // dev.mokksy.kotlin.client/ChatStub|null[0]
-    final fun finishReason(kotlin/String): #A // dev.mokksy.kotlin.client/ChatStub.finishReason|finishReason(kotlin.String){}[0]
-    final fun messageId(kotlin/String): #A // dev.mokksy.kotlin.client/ChatStub.messageId|messageId(kotlin.String){}[0]
-    final fun model(kotlin/String): #A // dev.mokksy.kotlin.client/ChatStub.model|model(kotlin.String){}[0]
-    final fun temperature(kotlin/Double): #A // dev.mokksy.kotlin.client/ChatStub.temperature|temperature(kotlin.Double){}[0]
-    final fun topP(kotlin/Double): #A // dev.mokksy.kotlin.client/ChatStub.topP|topP(kotlin.Double){}[0]
-    open fun delayBetweenChunks(kotlin.time/Duration): #A // dev.mokksy.kotlin.client/ChatStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
-    open fun maxOutputTokens(kotlin/Long): #A // dev.mokksy.kotlin.client/ChatStub.maxOutputTokens|maxOutputTokens(kotlin.Long){}[0]
-    open fun systemMessageContains(kotlin/String): #A // dev.mokksy.kotlin.client/ChatStub.systemMessageContains|systemMessageContains(kotlin.String){}[0]
-    open fun toolCall(kotlin/String, kotlin/String, kotlin/String?): #A // dev.mokksy.kotlin.client/ChatStub.toolCall|toolCall(kotlin.String;kotlin.String;kotlin.String?){}[0]
-    open fun userMessageContains(kotlin/String): #A // dev.mokksy.kotlin.client/ChatStub.userMessageContains|userMessageContains(kotlin.String){}[0]
-    open suspend fun replyStream(kotlin.collections/List<kotlin/String>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatStub.replyStream|replyStream(kotlin.collections.List<kotlin.String>){}[0]
-    open suspend fun replyText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatStub.replyText|replyText(kotlin.String){}[0]
-    open suspend fun replyToolCalls(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ChatStub.replyToolCalls|replyToolCalls(){}[0]
+sealed interface dev.mokksy.kotlin.client/ChatMatchers { // dev.mokksy.kotlin.client/ChatMatchers|null[0]
+    abstract var maxOutputTokens // dev.mokksy.kotlin.client/ChatMatchers.maxOutputTokens|{}maxOutputTokens[0]
+        abstract fun <get-maxOutputTokens>(): kotlin/Long? // dev.mokksy.kotlin.client/ChatMatchers.maxOutputTokens.<get-maxOutputTokens>|<get-maxOutputTokens>(){}[0]
+        abstract fun <set-maxOutputTokens>(kotlin/Long?) // dev.mokksy.kotlin.client/ChatMatchers.maxOutputTokens.<set-maxOutputTokens>|<set-maxOutputTokens>(kotlin.Long?){}[0]
+
+    abstract fun systemMessageContains(kotlin/String) // dev.mokksy.kotlin.client/ChatMatchers.systemMessageContains|systemMessageContains(kotlin.String){}[0]
+    abstract fun toolResultContains(kotlin/String) // dev.mokksy.kotlin.client/ChatMatchers.toolResultContains|toolResultContains(kotlin.String){}[0]
+    abstract fun userMessageContains(kotlin/String) // dev.mokksy.kotlin.client/ChatMatchers.userMessageContains|userMessageContains(kotlin.String){}[0]
 }
 
-abstract class <#A: dev.mokksy.kotlin.client/Stub<#A>> dev.mokksy.kotlin.client/Stub { // dev.mokksy.kotlin.client/Stub|null[0]
-    final fun bodyContains(kotlin/String): #A // dev.mokksy.kotlin.client/Stub.bodyContains|bodyContains(kotlin.String){}[0]
-    final fun delay(kotlin.time/Duration): #A // dev.mokksy.kotlin.client/Stub.delay|delay(kotlin.time.Duration){}[0]
-    final fun header(kotlin/String, kotlin/String): #A // dev.mokksy.kotlin.client/Stub.header|header(kotlin.String;kotlin.String){}[0]
-    final fun matchContains(kotlin/String, kotlin/String): #A // dev.mokksy.kotlin.client/Stub.matchContains|matchContains(kotlin.String;kotlin.String){}[0]
-    final fun matchEquals(kotlin/String, kotlin/String): #A // dev.mokksy.kotlin.client/Stub.matchEquals|matchEquals(kotlin.String;kotlin.String){}[0]
-    final fun matchNear(kotlin/String, kotlin/Double): #A // dev.mokksy.kotlin.client/Stub.matchNear|matchNear(kotlin.String;kotlin.Double){}[0]
+sealed interface dev.mokksy.kotlin.client/GeminiFields : dev.mokksy.kotlin.client/ChatFields { // dev.mokksy.kotlin.client/GeminiFields|null[0]
+    abstract var blockReason // dev.mokksy.kotlin.client/GeminiFields.blockReason|{}blockReason[0]
+        abstract fun <get-blockReason>(): kotlin/String? // dev.mokksy.kotlin.client/GeminiFields.blockReason.<get-blockReason>|<get-blockReason>(){}[0]
+        abstract fun <set-blockReason>(kotlin/String?) // dev.mokksy.kotlin.client/GeminiFields.blockReason.<set-blockReason>|<set-blockReason>(kotlin.String?){}[0]
+    abstract var usage // dev.mokksy.kotlin.client/GeminiFields.usage|{}usage[0]
+        abstract fun <get-usage>(): kotlin.collections/Map<kotlin/String, kotlin/Long>? // dev.mokksy.kotlin.client/GeminiFields.usage.<get-usage>|<get-usage>(){}[0]
+        abstract fun <set-usage>(kotlin.collections/Map<kotlin/String, kotlin/Long>?) // dev.mokksy.kotlin.client/GeminiFields.usage.<set-usage>|<set-usage>(kotlin.collections.Map<kotlin.String,kotlin.Long>?){}[0]
+
+    abstract fun part(kotlin.collections/Map<kotlin/String, kotlin/Any?>) // dev.mokksy.kotlin.client/GeminiFields.part|part(kotlin.collections.Map<kotlin.String,kotlin.Any?>){}[0]
+    abstract fun safetyRating(kotlin/String, kotlin/String) // dev.mokksy.kotlin.client/GeminiFields.safetyRating|safetyRating(kotlin.String;kotlin.String){}[0]
+}
+
+sealed interface dev.mokksy.kotlin.client/StreamContent { // dev.mokksy.kotlin.client/StreamContent|null[0]
+    abstract var chunkDelay // dev.mokksy.kotlin.client/StreamContent.chunkDelay|{}chunkDelay[0]
+        abstract fun <get-chunkDelay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/StreamContent.chunkDelay.<get-chunkDelay>|<get-chunkDelay>(){}[0]
+        abstract fun <set-chunkDelay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/StreamContent.chunkDelay.<set-chunkDelay>|<set-chunkDelay>(kotlin.time.Duration){}[0]
+    abstract var chunks // dev.mokksy.kotlin.client/StreamContent.chunks|{}chunks[0]
+        abstract fun <get-chunks>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.kotlin.client/StreamContent.chunks.<get-chunks>|<get-chunks>(){}[0]
+        abstract fun <set-chunks>(kotlin.collections/List<kotlin/String>?) // dev.mokksy.kotlin.client/StreamContent.chunks.<set-chunks>|<set-chunks>(kotlin.collections.List<kotlin.String>?){}[0]
+    abstract var responseFlow // dev.mokksy.kotlin.client/StreamContent.responseFlow|{}responseFlow[0]
+        abstract fun <get-responseFlow>(): kotlinx.coroutines.flow/Flow<kotlin/String>? // dev.mokksy.kotlin.client/StreamContent.responseFlow.<get-responseFlow>|<get-responseFlow>(){}[0]
+        abstract fun <set-responseFlow>(kotlinx.coroutines.flow/Flow<kotlin/String>?) // dev.mokksy.kotlin.client/StreamContent.responseFlow.<set-responseFlow>|<set-responseFlow>(kotlinx.coroutines.flow.Flow<kotlin.String>?){}[0]
+}
+
+sealed interface dev.mokksy.kotlin.client/TextContent { // dev.mokksy.kotlin.client/TextContent|null[0]
+    abstract var text // dev.mokksy.kotlin.client/TextContent.text|{}text[0]
+        abstract fun <get-text>(): kotlin/String? // dev.mokksy.kotlin.client/TextContent.text.<get-text>|<get-text>(){}[0]
+        abstract fun <set-text>(kotlin/String?) // dev.mokksy.kotlin.client/TextContent.text.<set-text>|<set-text>(kotlin.String?){}[0]
+}
+
+abstract class <#A: dev.mokksy.kotlin.client/AbstractWebSocketStub<#A>> dev.mokksy.kotlin.client/AbstractWebSocketStub : dev.mokksy.kotlin.client/PlainStub<#A, dev.mokksy.kotlin.client/RequestSpec> { // dev.mokksy.kotlin.client/AbstractWebSocketStub|null[0]
+    final fun onOpen(): dev.mokksy.kotlin.client/WebSocketOpen // dev.mokksy.kotlin.client/AbstractWebSocketStub.onOpen|onOpen(){}[0]
+    final fun replyHeader(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/WebSocketHandshakeStub // dev.mokksy.kotlin.client/AbstractWebSocketStub.replyHeader|replyHeader(kotlin.String;kotlin.String){}[0]
+}
+
+abstract class <#A: dev.mokksy.kotlin.client/ChatStub<#A, #B, #C, #D, #E>, #B: dev.mokksy.kotlin.client/ChatSpec, #C: dev.mokksy.kotlin.client/TextReply, #D: dev.mokksy.kotlin.client/StreamReply, #E: dev.mokksy.kotlin.client/ErrorReply> dev.mokksy.kotlin.client/ChatStub : dev.mokksy.kotlin.client/ChatApi<#B, #C, #D, #E>, dev.mokksy.kotlin.client/GenerationStub<#A, #B, #C, #D, #E> // dev.mokksy.kotlin.client/ChatStub|null[0]
+
+abstract class <#A: dev.mokksy.kotlin.client/EmbedStub<#A, #B>, #B: dev.mokksy.kotlin.client/ErrorReply> dev.mokksy.kotlin.client/EmbedStub : dev.mokksy.kotlin.client/ProviderStub<#A, dev.mokksy.kotlin.client/InputSpec, #B> { // dev.mokksy.kotlin.client/EmbedStub|null[0]
+    final suspend fun replyEmbeddings(kotlin/Array<out kotlin/FloatArray>...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/EmbedStub.replyEmbeddings|replyEmbeddings(kotlin.Array<out|kotlin.FloatArray>...){}[0]
+    final suspend fun replyEmbeddings(kotlin/Array<out kotlin/FloatArray>..., kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/EmbedStub.replyEmbeddings|replyEmbeddings(kotlin.Array<out|kotlin.FloatArray>...;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
+}
+
+abstract class <#A: dev.mokksy.kotlin.client/GenerationStub<#A, #B, #C, #D, #E>, #B: dev.mokksy.kotlin.client/GenerationSpec, #C: dev.mokksy.kotlin.client/ReplyOptions & dev.mokksy.kotlin.client/TextContent, #D: dev.mokksy.kotlin.client/ReplyOptions & dev.mokksy.kotlin.client/StreamContent, #E: dev.mokksy.kotlin.client/ErrorReply> dev.mokksy.kotlin.client/GenerationStub : dev.mokksy.kotlin.client/ProviderStub<#A, #B, #E> { // dev.mokksy.kotlin.client/GenerationStub|null[0]
+    final suspend fun reply(kotlin/Function1<#C, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/GenerationStub.reply|reply(kotlin.Function1<1:2,kotlin.Unit>){}[0]
+    final suspend fun replyStream(kotlin.collections/List<kotlin/String>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/GenerationStub.replyStream|replyStream(kotlin.collections.List<kotlin.String>){}[0]
+    final suspend fun replyStream(kotlin.collections/List<kotlin/String>, kotlin/Function1<#D, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/GenerationStub.replyStream|replyStream(kotlin.collections.List<kotlin.String>;kotlin.Function1<1:3,kotlin.Unit>){}[0]
+    final suspend fun replyStream(kotlin/Function1<#D, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/GenerationStub.replyStream|replyStream(kotlin.Function1<1:3,kotlin.Unit>){}[0]
+    final suspend fun replyText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/GenerationStub.replyText|replyText(kotlin.String){}[0]
+    final suspend fun replyText(kotlin/String, kotlin/Function1<#C, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/GenerationStub.replyText|replyText(kotlin.String;kotlin.Function1<1:2,kotlin.Unit>){}[0]
+}
+
+abstract class <#A: dev.mokksy.kotlin.client/PlainStub<#A, #B>, #B: dev.mokksy.kotlin.client/RequestSpec> dev.mokksy.kotlin.client/PlainStub : dev.mokksy.kotlin.client/Stub<#A, #B> { // dev.mokksy.kotlin.client/PlainStub|null[0]
+    final suspend fun replyError(kotlin/Int, kotlin/Function1<dev.mokksy.kotlin.client/HttpErrorReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/PlainStub.replyError|replyError(kotlin.Int;kotlin.Function1<dev.mokksy.kotlin.client.HttpErrorReply,kotlin.Unit>){}[0]
+}
+
+abstract class <#A: dev.mokksy.kotlin.client/ProviderStub<#A, #B, #C>, #B: dev.mokksy.kotlin.client/RequestSpec, #C: dev.mokksy.kotlin.client/ErrorReply> dev.mokksy.kotlin.client/ProviderStub : dev.mokksy.kotlin.client/Stub<#A, #B> { // dev.mokksy.kotlin.client/ProviderStub|null[0]
+    final suspend fun replyError(kotlin/Int, kotlin/Function1<#C, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/ProviderStub.replyError|replyError(kotlin.Int;kotlin.Function1<1:2,kotlin.Unit>){}[0]
+}
+
+abstract class <#A: dev.mokksy.kotlin.client/Stub<#A, #B>, #B: dev.mokksy.kotlin.client/RequestSpec> dev.mokksy.kotlin.client/Stub { // dev.mokksy.kotlin.client/Stub|null[0]
+    final fun invoke(kotlin/Function1<#B, kotlin/Unit>): #A // dev.mokksy.kotlin.client/Stub.invoke|invoke(kotlin.Function1<1:1,kotlin.Unit>){}[0]
+    final fun named(kotlin/String): #A // dev.mokksy.kotlin.client/Stub.named|named(kotlin.String){}[0]
     final fun once(): #A // dev.mokksy.kotlin.client/Stub.once|once(){}[0]
+    final fun priority(kotlin/Int): #A // dev.mokksy.kotlin.client/Stub.priority|priority(kotlin.Int){}[0]
     final fun recordResponse(kotlin/Boolean): #A // dev.mokksy.kotlin.client/Stub.recordResponse|recordResponse(kotlin.Boolean){}[0]
-    open suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/Stub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]
 }
 
 final class <#A: dev.mokksy.kotlin.client/Event> dev.mokksy.kotlin.client/EventQuery { // dev.mokksy.kotlin.client/EventQuery|null[0]
     final fun after(dev.mokksy.kotlin.client/Event): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.after|after(dev.mokksy.kotlin.client.Event){}[0]
+    final fun body(kotlin/String, kotlin/Any): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.body|body(kotlin.String;kotlin.Any){}[0]
     final fun exchange(dev.mokksy.kotlin.client/Event): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.exchange|exchange(dev.mokksy.kotlin.client.Event){}[0]
-    final fun matchContains(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.matchContains|matchContains(kotlin.String;kotlin.String){}[0]
-    final fun matchEquals(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.matchEquals|matchEquals(kotlin.String;kotlin.String){}[0]
-    final fun matchNear(kotlin/String, kotlin/Double): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.matchNear|matchNear(kotlin.String;kotlin.Double){}[0]
     final fun path(kotlin/String): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.path|path(kotlin.String){}[0]
     final fun status(kotlin/Int): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.status|status(kotlin.Int){}[0]
     final fun stream(kotlin/String): dev.mokksy.kotlin.client/EventQuery<#A> // dev.mokksy.kotlin.client/EventQuery.stream|stream(kotlin.String){}[0]
@@ -86,18 +132,22 @@ final class <#A: dev.mokksy.kotlin.client/Event> dev.mokksy.kotlin.client/EventQ
     }
 }
 
-final class dev.mokksy.kotlin.client.a2a/A2AStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.a2a/A2AStub> { // dev.mokksy.kotlin.client.a2a/A2AStub|null[0]
-    final fun bareEvents(): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client.a2a/A2AStub.bareEvents|bareEvents(){}[0]
-    final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client.a2a/A2AStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
-    final fun method(kotlin/String): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client.a2a/A2AStub.method|method(kotlin.String){}[0]
-    final fun responseId(kotlin/String): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client.a2a/A2AStub.responseId|responseId(kotlin.String){}[0]
-    final suspend fun replyEvents(kotlin.collections/List<kotlin/String>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyEvents|replyEvents(kotlin.collections.List<kotlin.String>){}[0]
-    final suspend fun replyResult(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyResult|replyResult(kotlin.String){}[0]
+final class dev.mokksy.kotlin.client.a2a/A2AStub : dev.mokksy.kotlin.client/PlainStub<dev.mokksy.kotlin.client.a2a/A2AStub, dev.mokksy.kotlin.client.a2a/A2aSpec> { // dev.mokksy.kotlin.client.a2a/A2AStub|null[0]
+    final suspend fun replyBareEvents(kotlin.collections/List<kotlin/Any?>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyBareEvents|replyBareEvents(kotlin.collections.List<kotlin.Any?>){}[0]
+    final suspend fun replyBareEvents(kotlin.collections/List<kotlin/Any?>, kotlin/Function1<dev.mokksy.kotlin.client/A2aBareOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyBareEvents|replyBareEvents(kotlin.collections.List<kotlin.Any?>;kotlin.Function1<dev.mokksy.kotlin.client.A2aBareOptions,kotlin.Unit>){}[0]
+    final suspend fun replyEvents(kotlin.collections/List<kotlin/Any?>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyEvents|replyEvents(kotlin.collections.List<kotlin.Any?>){}[0]
+    final suspend fun replyEvents(kotlin.collections/List<kotlin/Any?>, kotlin/Function1<dev.mokksy.kotlin.client/A2aStreamOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyEvents|replyEvents(kotlin.collections.List<kotlin.Any?>;kotlin.Function1<dev.mokksy.kotlin.client.A2aStreamOptions,kotlin.Unit>){}[0]
+    final suspend fun replyEventsThenError(kotlin.collections/List<kotlin/Any?>, kotlin/Int, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyEventsThenError|replyEventsThenError(kotlin.collections.List<kotlin.Any?>;kotlin.Int;kotlin.String){}[0]
+    final suspend fun replyEventsThenError(kotlin.collections/List<kotlin/Any?>, kotlin/Int, kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/A2aStreamOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyEventsThenError|replyEventsThenError(kotlin.collections.List<kotlin.Any?>;kotlin.Int;kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.A2aStreamOptions,kotlin.Unit>){}[0]
+    final suspend fun replyResult(kotlin/Any?): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyResult|replyResult(kotlin.Any?){}[0]
+    final suspend fun replyResult(kotlin/Any?, kotlin/Function1<dev.mokksy.kotlin.client/A2aOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyResult|replyResult(kotlin.Any?;kotlin.Function1<dev.mokksy.kotlin.client.A2aOptions,kotlin.Unit>){}[0]
     final suspend fun replyRpcError(kotlin/Int, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyRpcError|replyRpcError(kotlin.Int;kotlin.String){}[0]
+    final suspend fun replyRpcError(kotlin/Int, kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/A2aOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/A2AStub.replyRpcError|replyRpcError(kotlin.Int;kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.A2aOptions,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.a2a/A2aMock { // dev.mokksy.kotlin.client.a2a/A2aMock|null[0]
-    constructor <init>(dev.mokksy.kotlin.client/MokksyServer, kotlin/String = ...) // dev.mokksy.kotlin.client.a2a/A2aMock.<init>|<init>(dev.mokksy.kotlin.client.MokksyServer;kotlin.String){}[0]
+    constructor <init>(dev.mokksy.kotlin.client/MokksyClient) // dev.mokksy.kotlin.client.a2a/A2aMock.<init>|<init>(dev.mokksy.kotlin.client.MokksyClient){}[0]
+    constructor <init>(dev.mokksy.kotlin.client/MokksyClient, kotlin/String) // dev.mokksy.kotlin.client.a2a/A2aMock.<init>|<init>(dev.mokksy.kotlin.client.MokksyClient;kotlin.String){}[0]
 
     final fun agentCard(): dev.mokksy.kotlin.client.a2a/AgentCardStep // dev.mokksy.kotlin.client.a2a/A2aMock.agentCard|agentCard(){}[0]
     final fun baseUrl(): kotlin/String // dev.mokksy.kotlin.client.a2a/A2aMock.baseUrl|baseUrl(){}[0]
@@ -112,15 +162,17 @@ final class dev.mokksy.kotlin.client.a2a/A2aMock { // dev.mokksy.kotlin.client.a
     final suspend fun verifyNoUnexpectedRequests() // dev.mokksy.kotlin.client.a2a/A2aMock.verifyNoUnexpectedRequests|verifyNoUnexpectedRequests(){}[0]
 }
 
-final class dev.mokksy.kotlin.client.a2a/AgentCardStep { // dev.mokksy.kotlin.client.a2a/AgentCardStep|null[0]
-    constructor <init>(dev.mokksy.kotlin.client/MokksyServer, kotlin/String) // dev.mokksy.kotlin.client.a2a/AgentCardStep.<init>|<init>(dev.mokksy.kotlin.client.MokksyServer;kotlin.String){}[0]
+final class dev.mokksy.kotlin.client.a2a/A2aSpec : dev.mokksy.kotlin.client/RequestSpec { // dev.mokksy.kotlin.client.a2a/A2aSpec|null[0]
+    final var method // dev.mokksy.kotlin.client.a2a/A2aSpec.method|{}method[0]
+        final fun <get-method>(): kotlin/String? // dev.mokksy.kotlin.client.a2a/A2aSpec.method.<get-method>|<get-method>(){}[0]
+        final fun <set-method>(kotlin/String?) // dev.mokksy.kotlin.client.a2a/A2aSpec.method.<set-method>|<set-method>(kotlin.String?){}[0]
+}
 
-    final suspend fun responds(kotlin/Function1<dev.mokksy.kotlin.client.a2a/CardReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/AgentCardStep.responds|responds(kotlin.Function1<dev.mokksy.kotlin.client.a2a.CardReply,kotlin.Unit>){}[0]
+final class dev.mokksy.kotlin.client.a2a/AgentCardStep { // dev.mokksy.kotlin.client.a2a/AgentCardStep|null[0]
+    final suspend fun reply(kotlin/Function1<dev.mokksy.kotlin.client.a2a/CardReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/AgentCardStep.reply|reply(kotlin.Function1<dev.mokksy.kotlin.client.a2a.CardReply,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.a2a/CardReply { // dev.mokksy.kotlin.client.a2a/CardReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.a2a/CardReply.<init>|<init>(){}[0]
-
     final var card // dev.mokksy.kotlin.client.a2a/CardReply.card|{}card[0]
         final fun <get-card>(): dev.mokksy.a2a.models/AgentCard? // dev.mokksy.kotlin.client.a2a/CardReply.card.<get-card>|<get-card>(){}[0]
         final fun <set-card>(dev.mokksy.a2a.models/AgentCard?) // dev.mokksy.kotlin.client.a2a/CardReply.card.<set-card>|<set-card>(dev.mokksy.a2a.models.AgentCard?){}[0]
@@ -132,28 +184,22 @@ final class dev.mokksy.kotlin.client.a2a/CardReply { // dev.mokksy.kotlin.client
 }
 
 final class dev.mokksy.kotlin.client.a2a/EventsReply { // dev.mokksy.kotlin.client.a2a/EventsReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.a2a/EventsReply.<init>|<init>(){}[0]
-
+    final var chunkDelay // dev.mokksy.kotlin.client.a2a/EventsReply.chunkDelay|{}chunkDelay[0]
+        final fun <get-chunkDelay>(): kotlin.time/Duration // dev.mokksy.kotlin.client.a2a/EventsReply.chunkDelay.<get-chunkDelay>|<get-chunkDelay>(){}[0]
+        final fun <set-chunkDelay>(kotlin.time/Duration) // dev.mokksy.kotlin.client.a2a/EventsReply.chunkDelay.<set-chunkDelay>|<set-chunkDelay>(kotlin.time.Duration){}[0]
     final var delay // dev.mokksy.kotlin.client.a2a/EventsReply.delay|{}delay[0]
         final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client.a2a/EventsReply.delay.<get-delay>|<get-delay>(){}[0]
         final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client.a2a/EventsReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
-    final var delayBetweenChunks // dev.mokksy.kotlin.client.a2a/EventsReply.delayBetweenChunks|{}delayBetweenChunks[0]
-        final fun <get-delayBetweenChunks>(): kotlin.time/Duration // dev.mokksy.kotlin.client.a2a/EventsReply.delayBetweenChunks.<get-delayBetweenChunks>|<get-delayBetweenChunks>(){}[0]
-        final fun <set-delayBetweenChunks>(kotlin.time/Duration) // dev.mokksy.kotlin.client.a2a/EventsReply.delayBetweenChunks.<set-delayBetweenChunks>|<set-delayBetweenChunks>(kotlin.time.Duration){}[0]
     final var responseFlow // dev.mokksy.kotlin.client.a2a/EventsReply.responseFlow|{}responseFlow[0]
         final fun <get-responseFlow>(): kotlinx.coroutines.flow/Flow<dev.mokksy.a2a.models/StreamResponse>? // dev.mokksy.kotlin.client.a2a/EventsReply.responseFlow.<get-responseFlow>|<get-responseFlow>(){}[0]
         final fun <set-responseFlow>(kotlinx.coroutines.flow/Flow<dev.mokksy.a2a.models/StreamResponse>?) // dev.mokksy.kotlin.client.a2a/EventsReply.responseFlow.<set-responseFlow>|<set-responseFlow>(kotlinx.coroutines.flow.Flow<dev.mokksy.a2a.models.StreamResponse>?){}[0]
 }
 
 final class dev.mokksy.kotlin.client.a2a/ExtendedCardStep { // dev.mokksy.kotlin.client.a2a/ExtendedCardStep|null[0]
-    constructor <init>(dev.mokksy.kotlin.client.a2a/A2AStub) // dev.mokksy.kotlin.client.a2a/ExtendedCardStep.<init>|<init>(dev.mokksy.kotlin.client.a2a.A2AStub){}[0]
-
-    final suspend fun responds(kotlin/Function1<dev.mokksy.kotlin.client.a2a/CardReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/ExtendedCardStep.responds|responds(kotlin.Function1<dev.mokksy.kotlin.client.a2a.CardReply,kotlin.Unit>){}[0]
+    final suspend fun reply(kotlin/Function1<dev.mokksy.kotlin.client.a2a/CardReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/ExtendedCardStep.reply|reply(kotlin.Function1<dev.mokksy.kotlin.client.a2a.CardReply,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.a2a/PushConfigReply : dev.mokksy.kotlin.client.a2a/RpcReply { // dev.mokksy.kotlin.client.a2a/PushConfigReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.a2a/PushConfigReply.<init>|<init>(){}[0]
-
     final var result // dev.mokksy.kotlin.client.a2a/PushConfigReply.result|{}result[0]
         final fun <get-result>(): dev.mokksy.a2a.models/TaskPushNotificationConfig? // dev.mokksy.kotlin.client.a2a/PushConfigReply.result.<get-result>|<get-result>(){}[0]
         final fun <set-result>(dev.mokksy.a2a.models/TaskPushNotificationConfig?) // dev.mokksy.kotlin.client.a2a/PushConfigReply.result.<set-result>|<set-result>(dev.mokksy.a2a.models.TaskPushNotificationConfig?){}[0]
@@ -162,14 +208,10 @@ final class dev.mokksy.kotlin.client.a2a/PushConfigReply : dev.mokksy.kotlin.cli
 }
 
 final class dev.mokksy.kotlin.client.a2a/PushConfigStep { // dev.mokksy.kotlin.client.a2a/PushConfigStep|null[0]
-    constructor <init>(dev.mokksy.kotlin.client.a2a/A2AStub) // dev.mokksy.kotlin.client.a2a/PushConfigStep.<init>|<init>(dev.mokksy.kotlin.client.a2a.A2AStub){}[0]
-
-    final suspend fun responds(kotlin/Function1<dev.mokksy.kotlin.client.a2a/PushConfigReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/PushConfigStep.responds|responds(kotlin.Function1<dev.mokksy.kotlin.client.a2a.PushConfigReply,kotlin.Unit>){}[0]
+    final suspend fun reply(kotlin/Function1<dev.mokksy.kotlin.client.a2a/PushConfigReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/PushConfigStep.reply|reply(kotlin.Function1<dev.mokksy.kotlin.client.a2a.PushConfigReply,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.a2a/SendMessageReply : dev.mokksy.kotlin.client.a2a/RpcReply { // dev.mokksy.kotlin.client.a2a/SendMessageReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.a2a/SendMessageReply.<init>|<init>(){}[0]
-
     final var result // dev.mokksy.kotlin.client.a2a/SendMessageReply.result|{}result[0]
         final fun <get-result>(): dev.mokksy.a2a.models/SendMessageResult? // dev.mokksy.kotlin.client.a2a/SendMessageReply.result.<get-result>|<get-result>(){}[0]
         final fun <set-result>(dev.mokksy.a2a.models/SendMessageResult?) // dev.mokksy.kotlin.client.a2a/SendMessageReply.result.<set-result>|<set-result>(dev.mokksy.a2a.models.SendMessageResult?){}[0]
@@ -179,20 +221,14 @@ final class dev.mokksy.kotlin.client.a2a/SendMessageReply : dev.mokksy.kotlin.cl
 }
 
 final class dev.mokksy.kotlin.client.a2a/SendMessageStep { // dev.mokksy.kotlin.client.a2a/SendMessageStep|null[0]
-    constructor <init>(dev.mokksy.kotlin.client.a2a/A2AStub) // dev.mokksy.kotlin.client.a2a/SendMessageStep.<init>|<init>(dev.mokksy.kotlin.client.a2a.A2AStub){}[0]
-
-    final suspend fun responds(kotlin/Function1<dev.mokksy.kotlin.client.a2a/SendMessageReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/SendMessageStep.responds|responds(kotlin.Function1<dev.mokksy.kotlin.client.a2a.SendMessageReply,kotlin.Unit>){}[0]
+    final suspend fun reply(kotlin/Function1<dev.mokksy.kotlin.client.a2a/SendMessageReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/SendMessageStep.reply|reply(kotlin.Function1<dev.mokksy.kotlin.client.a2a.SendMessageReply,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.a2a/StreamStep { // dev.mokksy.kotlin.client.a2a/StreamStep|null[0]
-    constructor <init>(dev.mokksy.kotlin.client.a2a/A2AStub) // dev.mokksy.kotlin.client.a2a/StreamStep.<init>|<init>(dev.mokksy.kotlin.client.a2a.A2AStub){}[0]
-
-    final suspend fun responds(kotlin/Function1<dev.mokksy.kotlin.client.a2a/EventsReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/StreamStep.responds|responds(kotlin.Function1<dev.mokksy.kotlin.client.a2a.EventsReply,kotlin.Unit>){}[0]
+    final suspend fun reply(kotlin/Function1<dev.mokksy.kotlin.client.a2a/EventsReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/StreamStep.reply|reply(kotlin.Function1<dev.mokksy.kotlin.client.a2a.EventsReply,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.a2a/TaskReply : dev.mokksy.kotlin.client.a2a/RpcReply { // dev.mokksy.kotlin.client.a2a/TaskReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.a2a/TaskReply.<init>|<init>(){}[0]
-
     final var result // dev.mokksy.kotlin.client.a2a/TaskReply.result|{}result[0]
         final fun <get-result>(): dev.mokksy.a2a.models/Task? // dev.mokksy.kotlin.client.a2a/TaskReply.result.<get-result>|<get-result>(){}[0]
         final fun <set-result>(dev.mokksy.a2a.models/Task?) // dev.mokksy.kotlin.client.a2a/TaskReply.result.<set-result>|<set-result>(dev.mokksy.a2a.models.Task?){}[0]
@@ -201,212 +237,213 @@ final class dev.mokksy.kotlin.client.a2a/TaskReply : dev.mokksy.kotlin.client.a2
 }
 
 final class dev.mokksy.kotlin.client.a2a/TaskStep { // dev.mokksy.kotlin.client.a2a/TaskStep|null[0]
-    constructor <init>(dev.mokksy.kotlin.client.a2a/A2AStub) // dev.mokksy.kotlin.client.a2a/TaskStep.<init>|<init>(dev.mokksy.kotlin.client.a2a.A2AStub){}[0]
-
-    final suspend fun responds(kotlin/Function1<dev.mokksy.kotlin.client.a2a/TaskReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/TaskStep.responds|responds(kotlin.Function1<dev.mokksy.kotlin.client.a2a.TaskReply,kotlin.Unit>){}[0]
+    final suspend fun reply(kotlin/Function1<dev.mokksy.kotlin.client.a2a/TaskReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.a2a/TaskStep.reply|reply(kotlin.Function1<dev.mokksy.kotlin.client.a2a.TaskReply,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.anthropic/Anthropic { // dev.mokksy.kotlin.client.anthropic/Anthropic|null[0]
     final fun messages(): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/Anthropic.messages|messages(){}[0]
+    final fun messages(kotlin/Function1<dev.mokksy.kotlin.client.anthropic/AnthropicSpec, kotlin/Unit>): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/Anthropic.messages|messages(kotlin.Function1<dev.mokksy.kotlin.client.anthropic.AnthropicSpec,kotlin.Unit>){}[0]
 }
 
-final class dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub : dev.mokksy.kotlin.client/ChatStub<dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub> { // dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub|null[0]
-    final fun toolResultContains(kotlin/String): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub.toolResultContains|toolResultContains(kotlin.String){}[0]
-    final fun topK(kotlin/Long): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub.topK|topK(kotlin.Long){}[0]
-    final fun userId(kotlin/String): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub.userId|userId(kotlin.String){}[0]
-}
+final class dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub : dev.mokksy.kotlin.client/ChatStub<dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub, dev.mokksy.kotlin.client.anthropic/AnthropicSpec, dev.mokksy.kotlin.client/ChatReply, dev.mokksy.kotlin.client/ChatStreamReply, dev.mokksy.kotlin.client/TypedErrorReply> // dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub|null[0]
 
-final class dev.mokksy.kotlin.client.anthropic/AnthropicSpec { // dev.mokksy.kotlin.client.anthropic/AnthropicSpec|null[0]
-    final var maxOutputTokens // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.maxOutputTokens|{}maxOutputTokens[0]
-        final fun <get-maxOutputTokens>(): kotlin/Long? // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.maxOutputTokens.<get-maxOutputTokens>|<get-maxOutputTokens>(){}[0]
-        final fun <set-maxOutputTokens>(kotlin/Long?) // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.maxOutputTokens.<set-maxOutputTokens>|<set-maxOutputTokens>(kotlin.Long?){}[0]
-    final var model // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.model|{}model[0]
-        final fun <get-model>(): kotlin/String? // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.model.<get-model>|<get-model>(){}[0]
-        final fun <set-model>(kotlin/String?) // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.model.<set-model>|<set-model>(kotlin.String?){}[0]
-    final var temperature // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.temperature|{}temperature[0]
-        final fun <get-temperature>(): kotlin/Double? // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.temperature.<get-temperature>|<get-temperature>(){}[0]
-        final fun <set-temperature>(kotlin/Double?) // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.temperature.<set-temperature>|<set-temperature>(kotlin.Double?){}[0]
+final class dev.mokksy.kotlin.client.anthropic/AnthropicSpec : dev.mokksy.kotlin.client/ChatSpec { // dev.mokksy.kotlin.client.anthropic/AnthropicSpec|null[0]
     final var topK // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.topK|{}topK[0]
         final fun <get-topK>(): kotlin/Long? // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.topK.<get-topK>|<get-topK>(){}[0]
         final fun <set-topK>(kotlin/Long?) // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.topK.<set-topK>|<set-topK>(kotlin.Long?){}[0]
-    final var topP // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.topP|{}topP[0]
-        final fun <get-topP>(): kotlin/Double? // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.topP.<get-topP>|<get-topP>(){}[0]
-        final fun <set-topP>(kotlin/Double?) // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.topP.<set-topP>|<set-topP>(kotlin.Double?){}[0]
     final var userId // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.userId|{}userId[0]
         final fun <get-userId>(): kotlin/String? // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.userId.<get-userId>|<get-userId>(){}[0]
         final fun <set-userId>(kotlin/String?) // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.userId.<set-userId>|<set-userId>(kotlin.String?){}[0]
-
-    final fun systemMessageContains(kotlin/String): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.systemMessageContains|systemMessageContains(kotlin.String){}[0]
-    final fun userMessageContains(kotlin/String): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/AnthropicSpec.userMessageContains|userMessageContains(kotlin.String){}[0]
 }
 
 final class dev.mokksy.kotlin.client.gemini/Gemini { // dev.mokksy.kotlin.client.gemini/Gemini|null[0]
-    final fun embed(kotlin/String, kotlin/String = ...): dev.mokksy.kotlin.client.gemini/GeminiEmbedStub // dev.mokksy.kotlin.client.gemini/Gemini.embed|embed(kotlin.String;kotlin.String){}[0]
-    final fun generate(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/Gemini.generate|generate(kotlin.String){}[0]
-    final fun model(kotlin/String, kotlin/String = ...): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/Gemini.model|model(kotlin.String;kotlin.String){}[0]
-    final fun stream(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/Gemini.stream|stream(kotlin.String){}[0]
+    final fun countTokens(): dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub // dev.mokksy.kotlin.client.gemini/Gemini.countTokens|countTokens(){}[0]
+    final fun countTokens(kotlin/Function1<dev.mokksy.kotlin.client.gemini/GeminiModelSpec, kotlin/Unit>): dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub // dev.mokksy.kotlin.client.gemini/Gemini.countTokens|countTokens(kotlin.Function1<dev.mokksy.kotlin.client.gemini.GeminiModelSpec,kotlin.Unit>){}[0]
+    final fun countTokens(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub // dev.mokksy.kotlin.client.gemini/Gemini.countTokens|countTokens(kotlin.String){}[0]
+    final fun countTokens(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client.gemini/GeminiModelSpec, kotlin/Unit>): dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub // dev.mokksy.kotlin.client.gemini/Gemini.countTokens|countTokens(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.gemini.GeminiModelSpec,kotlin.Unit>){}[0]
+    final fun embedContent(): dev.mokksy.kotlin.client.gemini/GeminiEmbedStub // dev.mokksy.kotlin.client.gemini/Gemini.embedContent|embedContent(){}[0]
+    final fun embedContent(kotlin/Function1<dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec, kotlin/Unit>): dev.mokksy.kotlin.client.gemini/GeminiEmbedStub // dev.mokksy.kotlin.client.gemini/Gemini.embedContent|embedContent(kotlin.Function1<dev.mokksy.kotlin.client.gemini.GeminiEmbedSpec,kotlin.Unit>){}[0]
+    final fun embedContent(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiEmbedStub // dev.mokksy.kotlin.client.gemini/Gemini.embedContent|embedContent(kotlin.String){}[0]
+    final fun embedContent(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec, kotlin/Unit>): dev.mokksy.kotlin.client.gemini/GeminiEmbedStub // dev.mokksy.kotlin.client.gemini/Gemini.embedContent|embedContent(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.gemini.GeminiEmbedSpec,kotlin.Unit>){}[0]
+    final fun generateContent(): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/Gemini.generateContent|generateContent(){}[0]
+    final fun generateContent(kotlin/Function1<dev.mokksy.kotlin.client.gemini/GeminiSpec, kotlin/Unit>): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/Gemini.generateContent|generateContent(kotlin.Function1<dev.mokksy.kotlin.client.gemini.GeminiSpec,kotlin.Unit>){}[0]
+    final fun generateContent(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/Gemini.generateContent|generateContent(kotlin.String){}[0]
+    final fun generateContent(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client.gemini/GeminiSpec, kotlin/Unit>): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/Gemini.generateContent|generateContent(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.gemini.GeminiSpec,kotlin.Unit>){}[0]
     final fun vertex(kotlin/String, kotlin/String): dev.mokksy.kotlin.client.gemini/Gemini // dev.mokksy.kotlin.client.gemini/Gemini.vertex|vertex(kotlin.String;kotlin.String){}[0]
 }
 
-final class dev.mokksy.kotlin.client.gemini/GeminiEmbedStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.gemini/GeminiEmbedStub> { // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub|null[0]
-    final fun inputContains(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiEmbedStub // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub.inputContains|inputContains(kotlin.String){}[0]
-    final fun outputDimensionality(kotlin/Int): dev.mokksy.kotlin.client.gemini/GeminiEmbedStub // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub.outputDimensionality|outputDimensionality(kotlin.Int){}[0]
-    final fun taskType(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiEmbedStub // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub.taskType|taskType(kotlin.String){}[0]
-    final suspend fun replyEmbeddings(kotlin/FloatArray, kotlin/Array<out kotlin/FloatArray>...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub.replyEmbeddings|replyEmbeddings(kotlin.FloatArray;kotlin.Array<out|kotlin.FloatArray>...){}[0]
+final class dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub : dev.mokksy.kotlin.client/ProviderStub<dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub, dev.mokksy.kotlin.client.gemini/GeminiModelSpec, dev.mokksy.kotlin.client/TypedErrorReply> { // dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub|null[0]
+    final suspend fun reply(kotlin/Long): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub.reply|reply(kotlin.Long){}[0]
+    final suspend fun reply(kotlin/Long, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub.reply|reply(kotlin.Long;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
+    final suspend fun reply(kotlin/Long, kotlin/Long): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub.reply|reply(kotlin.Long;kotlin.Long){}[0]
+    final suspend fun reply(kotlin/Long, kotlin/Long, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiCountTokensStub.reply|reply(kotlin.Long;kotlin.Long;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
 }
 
-final class dev.mokksy.kotlin.client.gemini/GeminiStub : dev.mokksy.kotlin.client/ChatApi<dev.mokksy.kotlin.client.gemini/GeminiStub>, dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.gemini/GeminiStub> { // dev.mokksy.kotlin.client.gemini/GeminiStub|null[0]
-    final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
-    final fun finishReason(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.finishReason|finishReason(kotlin.String){}[0]
-    final fun maxOutputTokens(kotlin/Long): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.maxOutputTokens|maxOutputTokens(kotlin.Long){}[0]
-    final fun modelVersion(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.modelVersion|modelVersion(kotlin.String){}[0]
-    final fun part(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.part|part(kotlin.String){}[0]
-    final fun safetyRating(kotlin/String, kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.safetyRating|safetyRating(kotlin.String;kotlin.String){}[0]
-    final fun seed(kotlin/Long): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.seed|seed(kotlin.Long){}[0]
-    final fun systemMessageContains(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.systemMessageContains|systemMessageContains(kotlin.String){}[0]
-    final fun temperature(kotlin/Double): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.temperature|temperature(kotlin.Double){}[0]
-    final fun toolCall(kotlin/String, kotlin/String, kotlin/String?): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.toolCall|toolCall(kotlin.String;kotlin.String;kotlin.String?){}[0]
-    final fun toolResult(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.toolResult|toolResult(kotlin.String){}[0]
-    final fun toolResultContains(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.toolResultContains|toolResultContains(kotlin.String){}[0]
-    final fun topK(kotlin/Double): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.topK|topK(kotlin.Double){}[0]
-    final fun topP(kotlin/Double): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.topP|topP(kotlin.Double){}[0]
-    final fun usage(kotlinx.serialization.json/JsonObject): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.usage|usage(kotlinx.serialization.json.JsonObject){}[0]
-    final fun userMessageContains(kotlin/String): dev.mokksy.kotlin.client.gemini/GeminiStub // dev.mokksy.kotlin.client.gemini/GeminiStub.userMessageContains|userMessageContains(kotlin.String){}[0]
-    final suspend fun replyBlocked(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiStub.replyBlocked|replyBlocked(kotlin.String){}[0]
-    final suspend fun replyBlockedStream(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiStub.replyBlockedStream|replyBlockedStream(kotlin.String){}[0]
-    final suspend fun replyParts(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiStub.replyParts|replyParts(){}[0]
-    final suspend fun replyStream(kotlin.collections/List<kotlin/String>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiStub.replyStream|replyStream(kotlin.collections.List<kotlin.String>){}[0]
-    final suspend fun replyText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiStub.replyText|replyText(kotlin.String){}[0]
-    final suspend fun replyTokenCount(kotlin/Long, kotlin/Long? = ...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiStub.replyTokenCount|replyTokenCount(kotlin.Long;kotlin.Long?){}[0]
-    final suspend fun replyToolCalls(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiStub.replyToolCalls|replyToolCalls(){}[0]
+final class dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec : dev.mokksy.kotlin.client.gemini/GeminiModelSpec { // dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec|null[0]
+    final var outputDimensionality // dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec.outputDimensionality|{}outputDimensionality[0]
+        final fun <get-outputDimensionality>(): kotlin/Int? // dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec.outputDimensionality.<get-outputDimensionality>|<get-outputDimensionality>(){}[0]
+        final fun <set-outputDimensionality>(kotlin/Int?) // dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec.outputDimensionality.<set-outputDimensionality>|<set-outputDimensionality>(kotlin.Int?){}[0]
+    final var taskType // dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec.taskType|{}taskType[0]
+        final fun <get-taskType>(): kotlin/String? // dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec.taskType.<get-taskType>|<get-taskType>(){}[0]
+        final fun <set-taskType>(kotlin/String?) // dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec.taskType.<set-taskType>|<set-taskType>(kotlin.String?){}[0]
 
-    final object Companion { // dev.mokksy.kotlin.client.gemini/GeminiStub.Companion|null[0]
-        final fun vertexPath(kotlin/String, kotlin/String, kotlin/String, kotlin/String, kotlin/String): kotlin/String // dev.mokksy.kotlin.client.gemini/GeminiStub.Companion.vertexPath|vertexPath(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
-    }
+    final fun inputContains(kotlin/String) // dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec.inputContains|inputContains(kotlin.String){}[0]
 }
 
-final class dev.mokksy.kotlin.client.mcp/McpStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.mcp/McpStub> { // dev.mokksy.kotlin.client.mcp/McpStub|null[0]
-    final fun method(kotlin/String): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client.mcp/McpStub.method|method(kotlin.String){}[0]
-    final fun promptName(kotlin/String): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client.mcp/McpStub.promptName|promptName(kotlin.String){}[0]
-    final fun resourceUri(kotlin/String): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client.mcp/McpStub.resourceUri|resourceUri(kotlin.String){}[0]
-    final fun toolName(kotlin/String): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client.mcp/McpStub.toolName|toolName(kotlin.String){}[0]
-    final suspend fun replyResult(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyResult|replyResult(kotlin.String){}[0]
-    final suspend fun replyResultAsSse(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyResultAsSse|replyResultAsSse(kotlin.String){}[0]
+final class dev.mokksy.kotlin.client.gemini/GeminiEmbedStub : dev.mokksy.kotlin.client/ProviderStub<dev.mokksy.kotlin.client.gemini/GeminiEmbedStub, dev.mokksy.kotlin.client.gemini/GeminiEmbedSpec, dev.mokksy.kotlin.client/TypedErrorReply> { // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub|null[0]
+    final suspend fun replyEmbeddings(kotlin/Array<out kotlin/FloatArray>...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub.replyEmbeddings|replyEmbeddings(kotlin.Array<out|kotlin.FloatArray>...){}[0]
+    final suspend fun replyEmbeddings(kotlin/Array<out kotlin/FloatArray>..., kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/GeminiEmbedStub.replyEmbeddings|replyEmbeddings(kotlin.Array<out|kotlin.FloatArray>...;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
+}
+
+final class dev.mokksy.kotlin.client.gemini/GeminiSpec : dev.mokksy.kotlin.client/ChatSpec { // dev.mokksy.kotlin.client.gemini/GeminiSpec|null[0]
+    final var model // dev.mokksy.kotlin.client.gemini/GeminiSpec.model|{}model[0]
+        final fun <get-model>(): kotlin/String? // dev.mokksy.kotlin.client.gemini/GeminiSpec.model.<get-model>|<get-model>(){}[0]
+        final fun <set-model>(kotlin/String?) // dev.mokksy.kotlin.client.gemini/GeminiSpec.model.<set-model>|<set-model>(kotlin.String?){}[0]
+    final var seed // dev.mokksy.kotlin.client.gemini/GeminiSpec.seed|{}seed[0]
+        final fun <get-seed>(): kotlin/Long? // dev.mokksy.kotlin.client.gemini/GeminiSpec.seed.<get-seed>|<get-seed>(){}[0]
+        final fun <set-seed>(kotlin/Long?) // dev.mokksy.kotlin.client.gemini/GeminiSpec.seed.<set-seed>|<set-seed>(kotlin.Long?){}[0]
+    final var topK // dev.mokksy.kotlin.client.gemini/GeminiSpec.topK|{}topK[0]
+        final fun <get-topK>(): kotlin/Double? // dev.mokksy.kotlin.client.gemini/GeminiSpec.topK.<get-topK>|<get-topK>(){}[0]
+        final fun <set-topK>(kotlin/Double?) // dev.mokksy.kotlin.client.gemini/GeminiSpec.topK.<set-topK>|<set-topK>(kotlin.Double?){}[0]
+
+    final fun toolResult(kotlin/String) // dev.mokksy.kotlin.client.gemini/GeminiSpec.toolResult|toolResult(kotlin.String){}[0]
+}
+
+final class dev.mokksy.kotlin.client.gemini/GeminiStub : dev.mokksy.kotlin.client/ChatStub<dev.mokksy.kotlin.client.gemini/GeminiStub, dev.mokksy.kotlin.client.gemini/GeminiSpec, dev.mokksy.kotlin.client/GeminiReply, dev.mokksy.kotlin.client/GeminiStreamReply, dev.mokksy.kotlin.client/TypedErrorReply> // dev.mokksy.kotlin.client.gemini/GeminiStub|null[0]
+
+final class dev.mokksy.kotlin.client.mcp/McpSpec : dev.mokksy.kotlin.client/RequestSpec { // dev.mokksy.kotlin.client.mcp/McpSpec|null[0]
+    final var method // dev.mokksy.kotlin.client.mcp/McpSpec.method|{}method[0]
+        final fun <get-method>(): kotlin/String? // dev.mokksy.kotlin.client.mcp/McpSpec.method.<get-method>|<get-method>(){}[0]
+        final fun <set-method>(kotlin/String?) // dev.mokksy.kotlin.client.mcp/McpSpec.method.<set-method>|<set-method>(kotlin.String?){}[0]
+    final var promptName // dev.mokksy.kotlin.client.mcp/McpSpec.promptName|{}promptName[0]
+        final fun <get-promptName>(): kotlin/String? // dev.mokksy.kotlin.client.mcp/McpSpec.promptName.<get-promptName>|<get-promptName>(){}[0]
+        final fun <set-promptName>(kotlin/String?) // dev.mokksy.kotlin.client.mcp/McpSpec.promptName.<set-promptName>|<set-promptName>(kotlin.String?){}[0]
+    final var resourceUri // dev.mokksy.kotlin.client.mcp/McpSpec.resourceUri|{}resourceUri[0]
+        final fun <get-resourceUri>(): kotlin/String? // dev.mokksy.kotlin.client.mcp/McpSpec.resourceUri.<get-resourceUri>|<get-resourceUri>(){}[0]
+        final fun <set-resourceUri>(kotlin/String?) // dev.mokksy.kotlin.client.mcp/McpSpec.resourceUri.<set-resourceUri>|<set-resourceUri>(kotlin.String?){}[0]
+    final var toolName // dev.mokksy.kotlin.client.mcp/McpSpec.toolName|{}toolName[0]
+        final fun <get-toolName>(): kotlin/String? // dev.mokksy.kotlin.client.mcp/McpSpec.toolName.<get-toolName>|<get-toolName>(){}[0]
+        final fun <set-toolName>(kotlin/String?) // dev.mokksy.kotlin.client.mcp/McpSpec.toolName.<set-toolName>|<set-toolName>(kotlin.String?){}[0]
+}
+
+final class dev.mokksy.kotlin.client.mcp/McpStub : dev.mokksy.kotlin.client/PlainStub<dev.mokksy.kotlin.client.mcp/McpStub, dev.mokksy.kotlin.client.mcp/McpSpec> { // dev.mokksy.kotlin.client.mcp/McpStub|null[0]
+    final suspend fun replyResult(kotlin/Any?): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyResult|replyResult(kotlin.Any?){}[0]
+    final suspend fun replyResult(kotlin/Any?, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyResult|replyResult(kotlin.Any?;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
+    final suspend fun replyResultAsSse(kotlin/Any?): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyResultAsSse|replyResultAsSse(kotlin.Any?){}[0]
+    final suspend fun replyResultAsSse(kotlin/Any?, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyResultAsSse|replyResultAsSse(kotlin.Any?;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
     final suspend fun replyRpcError(kotlin/Int, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyRpcError|replyRpcError(kotlin.Int;kotlin.String){}[0]
+    final suspend fun replyRpcError(kotlin/Int, kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyRpcError|replyRpcError(kotlin.Int;kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
     final suspend fun replyToolText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyToolText|replyToolText(kotlin.String){}[0]
+    final suspend fun replyToolText(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.mcp/McpStub.replyToolText|replyToolText(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.ollama/Ollama { // dev.mokksy.kotlin.client.ollama/Ollama|null[0]
     final fun chat(): dev.mokksy.kotlin.client.ollama/OllamaChatStub // dev.mokksy.kotlin.client.ollama/Ollama.chat|chat(){}[0]
+    final fun chat(kotlin/Function1<dev.mokksy.kotlin.client.ollama/OllamaChatSpec, kotlin/Unit>): dev.mokksy.kotlin.client.ollama/OllamaChatStub // dev.mokksy.kotlin.client.ollama/Ollama.chat|chat(kotlin.Function1<dev.mokksy.kotlin.client.ollama.OllamaChatSpec,kotlin.Unit>){}[0]
     final fun embed(): dev.mokksy.kotlin.client.ollama/OllamaEmbedStub // dev.mokksy.kotlin.client.ollama/Ollama.embed|embed(){}[0]
+    final fun embed(kotlin/Function1<dev.mokksy.kotlin.client/InputSpec, kotlin/Unit>): dev.mokksy.kotlin.client.ollama/OllamaEmbedStub // dev.mokksy.kotlin.client.ollama/Ollama.embed|embed(kotlin.Function1<dev.mokksy.kotlin.client.InputSpec,kotlin.Unit>){}[0]
     final fun generate(): dev.mokksy.kotlin.client.ollama/OllamaGenerateStub // dev.mokksy.kotlin.client.ollama/Ollama.generate|generate(){}[0]
+    final fun generate(kotlin/Function1<dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec, kotlin/Unit>): dev.mokksy.kotlin.client.ollama/OllamaGenerateStub // dev.mokksy.kotlin.client.ollama/Ollama.generate|generate(kotlin.Function1<dev.mokksy.kotlin.client.ollama.OllamaGenerateSpec,kotlin.Unit>){}[0]
 }
 
-final class dev.mokksy.kotlin.client.ollama/OllamaChatStub : dev.mokksy.kotlin.client.ollama/OllamaStub<dev.mokksy.kotlin.client.ollama/OllamaChatStub>, dev.mokksy.kotlin.client/ChatApi<dev.mokksy.kotlin.client.ollama/OllamaChatStub> { // dev.mokksy.kotlin.client.ollama/OllamaChatStub|null[0]
-    final fun systemMessageContains(kotlin/String): dev.mokksy.kotlin.client.ollama/OllamaChatStub // dev.mokksy.kotlin.client.ollama/OllamaChatStub.systemMessageContains|systemMessageContains(kotlin.String){}[0]
-    final fun toolCall(kotlin/String, kotlin/String, kotlin/String?): dev.mokksy.kotlin.client.ollama/OllamaChatStub // dev.mokksy.kotlin.client.ollama/OllamaChatStub.toolCall|toolCall(kotlin.String;kotlin.String;kotlin.String?){}[0]
-    final fun toolResult(kotlin/String): dev.mokksy.kotlin.client.ollama/OllamaChatStub // dev.mokksy.kotlin.client.ollama/OllamaChatStub.toolResult|toolResult(kotlin.String){}[0]
-    final fun toolResultContains(kotlin/String): dev.mokksy.kotlin.client.ollama/OllamaChatStub // dev.mokksy.kotlin.client.ollama/OllamaChatStub.toolResultContains|toolResultContains(kotlin.String){}[0]
-    final fun userMessageContains(kotlin/String): dev.mokksy.kotlin.client.ollama/OllamaChatStub // dev.mokksy.kotlin.client.ollama/OllamaChatStub.userMessageContains|userMessageContains(kotlin.String){}[0]
-    final suspend fun replyToolCalls(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.ollama/OllamaChatStub.replyToolCalls|replyToolCalls(){}[0]
+final class dev.mokksy.kotlin.client.ollama/OllamaChatSpec : dev.mokksy.kotlin.client/ChatSpec { // dev.mokksy.kotlin.client.ollama/OllamaChatSpec|null[0]
+    final var seed // dev.mokksy.kotlin.client.ollama/OllamaChatSpec.seed|{}seed[0]
+        final fun <get-seed>(): kotlin/Long? // dev.mokksy.kotlin.client.ollama/OllamaChatSpec.seed.<get-seed>|<get-seed>(){}[0]
+        final fun <set-seed>(kotlin/Long?) // dev.mokksy.kotlin.client.ollama/OllamaChatSpec.seed.<set-seed>|<set-seed>(kotlin.Long?){}[0]
+    final var topK // dev.mokksy.kotlin.client.ollama/OllamaChatSpec.topK|{}topK[0]
+        final fun <get-topK>(): kotlin/Long? // dev.mokksy.kotlin.client.ollama/OllamaChatSpec.topK.<get-topK>|<get-topK>(){}[0]
+        final fun <set-topK>(kotlin/Long?) // dev.mokksy.kotlin.client.ollama/OllamaChatSpec.topK.<set-topK>|<set-topK>(kotlin.Long?){}[0]
+
+    final fun toolResult(kotlin/String) // dev.mokksy.kotlin.client.ollama/OllamaChatSpec.toolResult|toolResult(kotlin.String){}[0]
 }
 
-final class dev.mokksy.kotlin.client.ollama/OllamaEmbedStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.ollama/OllamaEmbedStub> { // dev.mokksy.kotlin.client.ollama/OllamaEmbedStub|null[0]
-    final fun inputContains(kotlin/String): dev.mokksy.kotlin.client.ollama/OllamaEmbedStub // dev.mokksy.kotlin.client.ollama/OllamaEmbedStub.inputContains|inputContains(kotlin.String){}[0]
-    final fun model(kotlin/String): dev.mokksy.kotlin.client.ollama/OllamaEmbedStub // dev.mokksy.kotlin.client.ollama/OllamaEmbedStub.model|model(kotlin.String){}[0]
-    final suspend fun replyEmbeddings(kotlin/Array<out kotlin/FloatArray>...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.ollama/OllamaEmbedStub.replyEmbeddings|replyEmbeddings(kotlin.Array<out|kotlin.FloatArray>...){}[0]
+final class dev.mokksy.kotlin.client.ollama/OllamaChatStub : dev.mokksy.kotlin.client/ChatStub<dev.mokksy.kotlin.client.ollama/OllamaChatStub, dev.mokksy.kotlin.client.ollama/OllamaChatSpec, dev.mokksy.kotlin.client/OllamaChatReply, dev.mokksy.kotlin.client/OllamaChatStreamReply, dev.mokksy.kotlin.client/ErrorReply> // dev.mokksy.kotlin.client.ollama/OllamaChatStub|null[0]
+
+final class dev.mokksy.kotlin.client.ollama/OllamaEmbedStub : dev.mokksy.kotlin.client/EmbedStub<dev.mokksy.kotlin.client.ollama/OllamaEmbedStub, dev.mokksy.kotlin.client/ErrorReply> // dev.mokksy.kotlin.client.ollama/OllamaEmbedStub|null[0]
+
+final class dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec : dev.mokksy.kotlin.client/GenerationSpec { // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec|null[0]
+    final var seed // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec.seed|{}seed[0]
+        final fun <get-seed>(): kotlin/Long? // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec.seed.<get-seed>|<get-seed>(){}[0]
+        final fun <set-seed>(kotlin/Long?) // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec.seed.<set-seed>|<set-seed>(kotlin.Long?){}[0]
+    final var topK // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec.topK|{}topK[0]
+        final fun <get-topK>(): kotlin/Long? // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec.topK.<get-topK>|<get-topK>(){}[0]
+        final fun <set-topK>(kotlin/Long?) // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec.topK.<set-topK>|<set-topK>(kotlin.Long?){}[0]
+
+    final fun promptContains(kotlin/String) // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec.promptContains|promptContains(kotlin.String){}[0]
+    final fun systemContains(kotlin/String) // dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec.systemContains|systemContains(kotlin.String){}[0]
 }
 
-final class dev.mokksy.kotlin.client.ollama/OllamaGenerateStub : dev.mokksy.kotlin.client.ollama/OllamaStub<dev.mokksy.kotlin.client.ollama/OllamaGenerateStub> { // dev.mokksy.kotlin.client.ollama/OllamaGenerateStub|null[0]
-    final fun promptContains(kotlin/String): dev.mokksy.kotlin.client.ollama/OllamaGenerateStub // dev.mokksy.kotlin.client.ollama/OllamaGenerateStub.promptContains|promptContains(kotlin.String){}[0]
-    final fun systemContains(kotlin/String): dev.mokksy.kotlin.client.ollama/OllamaGenerateStub // dev.mokksy.kotlin.client.ollama/OllamaGenerateStub.systemContains|systemContains(kotlin.String){}[0]
-}
+final class dev.mokksy.kotlin.client.ollama/OllamaGenerateStub : dev.mokksy.kotlin.client/GenerationStub<dev.mokksy.kotlin.client.ollama/OllamaGenerateStub, dev.mokksy.kotlin.client.ollama/OllamaGenerateSpec, dev.mokksy.kotlin.client/OllamaGenerateReply, dev.mokksy.kotlin.client/OllamaGenerateStreamReply, dev.mokksy.kotlin.client/ErrorReply> // dev.mokksy.kotlin.client.ollama/OllamaGenerateStub|null[0]
 
-final class dev.mokksy.kotlin.client.openai/EmbeddingsReply { // dev.mokksy.kotlin.client.openai/EmbeddingsReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.openai/EmbeddingsReply.<init>|<init>(){}[0]
+final class dev.mokksy.kotlin.client.openai/EmbeddingsStub : dev.mokksy.kotlin.client/EmbedStub<dev.mokksy.kotlin.client.openai/EmbeddingsStub, dev.mokksy.kotlin.client/TypedErrorReply> // dev.mokksy.kotlin.client.openai/EmbeddingsStub|null[0]
 
-    final var delay // dev.mokksy.kotlin.client.openai/EmbeddingsReply.delay|{}delay[0]
-        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client.openai/EmbeddingsReply.delay.<get-delay>|<get-delay>(){}[0]
-        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client.openai/EmbeddingsReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
-
-    final fun embeddings(kotlin/Array<out kotlin.collections/List<kotlin/Float>>...) // dev.mokksy.kotlin.client.openai/EmbeddingsReply.embeddings|embeddings(kotlin.Array<out|kotlin.collections.List<kotlin.Float>>...){}[0]
-}
-
-final class dev.mokksy.kotlin.client.openai/EmbeddingsStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.openai/EmbeddingsStub> { // dev.mokksy.kotlin.client.openai/EmbeddingsStub|null[0]
-    final fun inputContains(kotlin/String): dev.mokksy.kotlin.client.openai/EmbeddingsStub // dev.mokksy.kotlin.client.openai/EmbeddingsStub.inputContains|inputContains(kotlin.String){}[0]
-    final fun model(kotlin/String): dev.mokksy.kotlin.client.openai/EmbeddingsStub // dev.mokksy.kotlin.client.openai/EmbeddingsStub.model|model(kotlin.String){}[0]
-    final suspend fun replyEmbeddings(kotlin/Array<out kotlin/FloatArray>...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/EmbeddingsStub.replyEmbeddings|replyEmbeddings(kotlin.Array<out|kotlin.FloatArray>...){}[0]
-}
-
-final class dev.mokksy.kotlin.client.openai/ModerationReply { // dev.mokksy.kotlin.client.openai/ModerationReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.openai/ModerationReply.<init>|<init>(){}[0]
-
-    final var delay // dev.mokksy.kotlin.client.openai/ModerationReply.delay|{}delay[0]
-        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client.openai/ModerationReply.delay.<get-delay>|<get-delay>(){}[0]
-        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client.openai/ModerationReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
-    final var flagged // dev.mokksy.kotlin.client.openai/ModerationReply.flagged|{}flagged[0]
-        final fun <get-flagged>(): kotlin/Boolean // dev.mokksy.kotlin.client.openai/ModerationReply.flagged.<get-flagged>|<get-flagged>(){}[0]
-        final fun <set-flagged>(kotlin/Boolean) // dev.mokksy.kotlin.client.openai/ModerationReply.flagged.<set-flagged>|<set-flagged>(kotlin.Boolean){}[0]
-
-    final fun category(kotlin/String, kotlin/Double, kotlin.collections/List<kotlin/String>) // dev.mokksy.kotlin.client.openai/ModerationReply.category|category(kotlin.String;kotlin.Double;kotlin.collections.List<kotlin.String>){}[0]
-}
-
-final class dev.mokksy.kotlin.client.openai/ModerationStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.openai/ModerationStub> { // dev.mokksy.kotlin.client.openai/ModerationStub|null[0]
-    final fun category(kotlin/String, kotlin/Double, kotlin/Array<out kotlin/String>...): dev.mokksy.kotlin.client.openai/ModerationStub // dev.mokksy.kotlin.client.openai/ModerationStub.category|category(kotlin.String;kotlin.Double;kotlin.Array<out|kotlin.String>...){}[0]
-    final fun inputContains(kotlin/String): dev.mokksy.kotlin.client.openai/ModerationStub // dev.mokksy.kotlin.client.openai/ModerationStub.inputContains|inputContains(kotlin.String){}[0]
-    final fun model(kotlin/String): dev.mokksy.kotlin.client.openai/ModerationStub // dev.mokksy.kotlin.client.openai/ModerationStub.model|model(kotlin.String){}[0]
-    final suspend fun replyFlagged(kotlin/Boolean): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/ModerationStub.replyFlagged|replyFlagged(kotlin.Boolean){}[0]
+final class dev.mokksy.kotlin.client.openai/ModerationStub : dev.mokksy.kotlin.client/ProviderStub<dev.mokksy.kotlin.client.openai/ModerationStub, dev.mokksy.kotlin.client/InputSpec, dev.mokksy.kotlin.client/TypedErrorReply> { // dev.mokksy.kotlin.client.openai/ModerationStub|null[0]
+    final suspend fun reply(kotlin/Function1<dev.mokksy.kotlin.client/ModerationReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/ModerationStub.reply|reply(kotlin.Function1<dev.mokksy.kotlin.client.ModerationReply,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client.openai/OpenAi { // dev.mokksy.kotlin.client.openai/OpenAi|null[0]
     final fun chat(): dev.mokksy.kotlin.client.openai/OpenaiChatStub // dev.mokksy.kotlin.client.openai/OpenAi.chat|chat(){}[0]
+    final fun chat(kotlin/Function1<dev.mokksy.kotlin.client.openai/OpenaiChatSpec, kotlin/Unit>): dev.mokksy.kotlin.client.openai/OpenaiChatStub // dev.mokksy.kotlin.client.openai/OpenAi.chat|chat(kotlin.Function1<dev.mokksy.kotlin.client.openai.OpenaiChatSpec,kotlin.Unit>){}[0]
     final fun embeddings(): dev.mokksy.kotlin.client.openai/EmbeddingsStub // dev.mokksy.kotlin.client.openai/OpenAi.embeddings|embeddings(){}[0]
-    final fun moderation(): dev.mokksy.kotlin.client.openai/ModerationStub // dev.mokksy.kotlin.client.openai/OpenAi.moderation|moderation(){}[0]
+    final fun embeddings(kotlin/Function1<dev.mokksy.kotlin.client/InputSpec, kotlin/Unit>): dev.mokksy.kotlin.client.openai/EmbeddingsStub // dev.mokksy.kotlin.client.openai/OpenAi.embeddings|embeddings(kotlin.Function1<dev.mokksy.kotlin.client.InputSpec,kotlin.Unit>){}[0]
+    final fun moderations(): dev.mokksy.kotlin.client.openai/ModerationStub // dev.mokksy.kotlin.client.openai/OpenAi.moderations|moderations(){}[0]
+    final fun moderations(kotlin/Function1<dev.mokksy.kotlin.client/InputSpec, kotlin/Unit>): dev.mokksy.kotlin.client.openai/ModerationStub // dev.mokksy.kotlin.client.openai/OpenAi.moderations|moderations(kotlin.Function1<dev.mokksy.kotlin.client.InputSpec,kotlin.Unit>){}[0]
     final fun responses(): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/OpenAi.responses|responses(){}[0]
+    final fun responses(kotlin/Function1<dev.mokksy.kotlin.client.openai/ResponsesSpec, kotlin/Unit>): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/OpenAi.responses|responses(kotlin.Function1<dev.mokksy.kotlin.client.openai.ResponsesSpec,kotlin.Unit>){}[0]
 }
 
-final class dev.mokksy.kotlin.client.openai/OpenaiChatStub : dev.mokksy.kotlin.client/ChatStub<dev.mokksy.kotlin.client.openai/OpenaiChatStub> { // dev.mokksy.kotlin.client.openai/OpenaiChatStub|null[0]
-    final fun seed(kotlin/Int): dev.mokksy.kotlin.client.openai/OpenaiChatStub // dev.mokksy.kotlin.client.openai/OpenaiChatStub.seed|seed(kotlin.Int){}[0]
-    final fun toolResultContains(kotlin/String): dev.mokksy.kotlin.client.openai/OpenaiChatStub // dev.mokksy.kotlin.client.openai/OpenaiChatStub.toolResultContains|toolResultContains(kotlin.String){}[0]
+final class dev.mokksy.kotlin.client.openai/OpenaiChatSpec : dev.mokksy.kotlin.client/ChatSpec { // dev.mokksy.kotlin.client.openai/OpenaiChatSpec|null[0]
+    final var seed // dev.mokksy.kotlin.client.openai/OpenaiChatSpec.seed|{}seed[0]
+        final fun <get-seed>(): kotlin/Long? // dev.mokksy.kotlin.client.openai/OpenaiChatSpec.seed.<get-seed>|<get-seed>(){}[0]
+        final fun <set-seed>(kotlin/Long?) // dev.mokksy.kotlin.client.openai/OpenaiChatSpec.seed.<set-seed>|<set-seed>(kotlin.Long?){}[0]
 }
 
-final class dev.mokksy.kotlin.client.openai/ResponsesSpec { // dev.mokksy.kotlin.client.openai/ResponsesSpec|null[0]
-    final var maxOutputTokens // dev.mokksy.kotlin.client.openai/ResponsesSpec.maxOutputTokens|{}maxOutputTokens[0]
-        final fun <get-maxOutputTokens>(): kotlin/Long? // dev.mokksy.kotlin.client.openai/ResponsesSpec.maxOutputTokens.<get-maxOutputTokens>|<get-maxOutputTokens>(){}[0]
-        final fun <set-maxOutputTokens>(kotlin/Long?) // dev.mokksy.kotlin.client.openai/ResponsesSpec.maxOutputTokens.<set-maxOutputTokens>|<set-maxOutputTokens>(kotlin.Long?){}[0]
-    final var model // dev.mokksy.kotlin.client.openai/ResponsesSpec.model|{}model[0]
-        final fun <get-model>(): kotlin/String? // dev.mokksy.kotlin.client.openai/ResponsesSpec.model.<get-model>|<get-model>(){}[0]
-        final fun <set-model>(kotlin/String?) // dev.mokksy.kotlin.client.openai/ResponsesSpec.model.<set-model>|<set-model>(kotlin.String?){}[0]
-    final var temperature // dev.mokksy.kotlin.client.openai/ResponsesSpec.temperature|{}temperature[0]
-        final fun <get-temperature>(): kotlin/Double? // dev.mokksy.kotlin.client.openai/ResponsesSpec.temperature.<get-temperature>|<get-temperature>(){}[0]
-        final fun <set-temperature>(kotlin/Double?) // dev.mokksy.kotlin.client.openai/ResponsesSpec.temperature.<set-temperature>|<set-temperature>(kotlin.Double?){}[0]
-    final var topP // dev.mokksy.kotlin.client.openai/ResponsesSpec.topP|{}topP[0]
-        final fun <get-topP>(): kotlin/Double? // dev.mokksy.kotlin.client.openai/ResponsesSpec.topP.<get-topP>|<get-topP>(){}[0]
-        final fun <set-topP>(kotlin/Double?) // dev.mokksy.kotlin.client.openai/ResponsesSpec.topP.<set-topP>|<set-topP>(kotlin.Double?){}[0]
+final class dev.mokksy.kotlin.client.openai/OpenaiChatStub : dev.mokksy.kotlin.client/ChatStub<dev.mokksy.kotlin.client.openai/OpenaiChatStub, dev.mokksy.kotlin.client.openai/OpenaiChatSpec, dev.mokksy.kotlin.client/ChatReply, dev.mokksy.kotlin.client/ChatStreamReply, dev.mokksy.kotlin.client/TypedErrorReply> // dev.mokksy.kotlin.client.openai/OpenaiChatStub|null[0]
 
-    final fun containsInputFileWithId(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesSpec.containsInputFileWithId|containsInputFileWithId(kotlin.String){}[0]
-    final fun containsInputFileWithNamed(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesSpec.containsInputFileWithNamed|containsInputFileWithNamed(kotlin.String){}[0]
-    final fun containsInputImageWithUrl(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesSpec.containsInputImageWithUrl|containsInputImageWithUrl(kotlin.String){}[0]
-    final fun instructionsContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesSpec.instructionsContains|instructionsContains(kotlin.String){}[0]
-    final fun systemMessageContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesSpec.systemMessageContains|systemMessageContains(kotlin.String){}[0]
-    final fun userMessageContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesSpec.userMessageContains|userMessageContains(kotlin.String){}[0]
+final class dev.mokksy.kotlin.client.openai/ResponsesSpec : dev.mokksy.kotlin.client/ChatSpec { // dev.mokksy.kotlin.client.openai/ResponsesSpec|null[0]
+    final fun inputContains(kotlin/String) // dev.mokksy.kotlin.client.openai/ResponsesSpec.inputContains|inputContains(kotlin.String){}[0]
+    final fun instructionsContains(kotlin/String) // dev.mokksy.kotlin.client.openai/ResponsesSpec.instructionsContains|instructionsContains(kotlin.String){}[0]
 }
 
-final class dev.mokksy.kotlin.client.openai/ResponsesStub : dev.mokksy.kotlin.client/ChatApi<dev.mokksy.kotlin.client.openai/ResponsesStub>, dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client.openai/ResponsesStub> { // dev.mokksy.kotlin.client.openai/ResponsesStub|null[0]
-    final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
-    final fun inputContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.inputContains|inputContains(kotlin.String){}[0]
-    final fun instructionsContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.instructionsContains|instructionsContains(kotlin.String){}[0]
-    final fun maxOutputTokens(kotlin/Long): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.maxOutputTokens|maxOutputTokens(kotlin.Long){}[0]
-    final fun model(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.model|model(kotlin.String){}[0]
-    final fun systemMessageContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.systemMessageContains|systemMessageContains(kotlin.String){}[0]
-    final fun temperature(kotlin/Double): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.temperature|temperature(kotlin.Double){}[0]
-    final fun toolCall(kotlin/String, kotlin/String, kotlin/String?): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.toolCall|toolCall(kotlin.String;kotlin.String;kotlin.String?){}[0]
-    final fun toolResultContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.toolResultContains|toolResultContains(kotlin.String){}[0]
-    final fun topP(kotlin/Double): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.topP|topP(kotlin.Double){}[0]
-    final fun userMessageContains(kotlin/String): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/ResponsesStub.userMessageContains|userMessageContains(kotlin.String){}[0]
-    final suspend fun replyStream(kotlin.collections/List<kotlin/String>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/ResponsesStub.replyStream|replyStream(kotlin.collections.List<kotlin.String>){}[0]
-    final suspend fun replyText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/ResponsesStub.replyText|replyText(kotlin.String){}[0]
-    final suspend fun replyToolCalls(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/ResponsesStub.replyToolCalls|replyToolCalls(){}[0]
+final class dev.mokksy.kotlin.client.openai/ResponsesStub : dev.mokksy.kotlin.client/ChatStub<dev.mokksy.kotlin.client.openai/ResponsesStub, dev.mokksy.kotlin.client.openai/ResponsesSpec, dev.mokksy.kotlin.client/TextReply, dev.mokksy.kotlin.client/StreamReply, dev.mokksy.kotlin.client/TypedErrorReply> // dev.mokksy.kotlin.client.openai/ResponsesStub|null[0]
+
+final class dev.mokksy.kotlin.client/A2aBareOptions : dev.mokksy.kotlin.client/ReplyOptions { // dev.mokksy.kotlin.client/A2aBareOptions|null[0]
+    final var chunkDelay // dev.mokksy.kotlin.client/A2aBareOptions.chunkDelay|{}chunkDelay[0]
+        final fun <get-chunkDelay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/A2aBareOptions.chunkDelay.<get-chunkDelay>|<get-chunkDelay>(){}[0]
+        final fun <set-chunkDelay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/A2aBareOptions.chunkDelay.<set-chunkDelay>|<set-chunkDelay>(kotlin.time.Duration){}[0]
+}
+
+final class dev.mokksy.kotlin.client/A2aStreamOptions : dev.mokksy.kotlin.client/A2aOptions { // dev.mokksy.kotlin.client/A2aStreamOptions|null[0]
+    final var chunkDelay // dev.mokksy.kotlin.client/A2aStreamOptions.chunkDelay|{}chunkDelay[0]
+        final fun <get-chunkDelay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/A2aStreamOptions.chunkDelay.<get-chunkDelay>|<get-chunkDelay>(){}[0]
+        final fun <set-chunkDelay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/A2aStreamOptions.chunkDelay.<set-chunkDelay>|<set-chunkDelay>(kotlin.time.Duration){}[0]
+}
+
+final class dev.mokksy.kotlin.client/ChatReply : dev.mokksy.kotlin.client/ChatFields, dev.mokksy.kotlin.client/TextReply { // dev.mokksy.kotlin.client/ChatReply|null[0]
+    final var finishReason // dev.mokksy.kotlin.client/ChatReply.finishReason|{}finishReason[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/ChatReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/ChatReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+    final var messageId // dev.mokksy.kotlin.client/ChatReply.messageId|{}messageId[0]
+        final fun <get-messageId>(): kotlin/String? // dev.mokksy.kotlin.client/ChatReply.messageId.<get-messageId>|<get-messageId>(){}[0]
+        final fun <set-messageId>(kotlin/String?) // dev.mokksy.kotlin.client/ChatReply.messageId.<set-messageId>|<set-messageId>(kotlin.String?){}[0]
+}
+
+final class dev.mokksy.kotlin.client/ChatStreamReply : dev.mokksy.kotlin.client/ChatFields, dev.mokksy.kotlin.client/StreamReply { // dev.mokksy.kotlin.client/ChatStreamReply|null[0]
+    final var finishReason // dev.mokksy.kotlin.client/ChatStreamReply.finishReason|{}finishReason[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/ChatStreamReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/ChatStreamReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+    final var messageId // dev.mokksy.kotlin.client/ChatStreamReply.messageId|{}messageId[0]
+        final fun <get-messageId>(): kotlin/String? // dev.mokksy.kotlin.client/ChatStreamReply.messageId.<get-messageId>|<get-messageId>(){}[0]
+        final fun <set-messageId>(kotlin/String?) // dev.mokksy.kotlin.client/ChatStreamReply.messageId.<set-messageId>|<set-messageId>(kotlin.String?){}[0]
+}
+
+final class dev.mokksy.kotlin.client/CloseOptions : dev.mokksy.kotlin.client/StepOptions { // dev.mokksy.kotlin.client/CloseOptions|null[0]
+    final var code // dev.mokksy.kotlin.client/CloseOptions.code|{}code[0]
+        final fun <get-code>(): kotlin/Int? // dev.mokksy.kotlin.client/CloseOptions.code.<get-code>|<get-code>(){}[0]
+        final fun <set-code>(kotlin/Int?) // dev.mokksy.kotlin.client/CloseOptions.code.<set-code>|<set-code>(kotlin.Int?){}[0]
+    final var reason // dev.mokksy.kotlin.client/CloseOptions.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String? // dev.mokksy.kotlin.client/CloseOptions.reason.<get-reason>|<get-reason>(){}[0]
+        final fun <set-reason>(kotlin/String?) // dev.mokksy.kotlin.client/CloseOptions.reason.<set-reason>|<set-reason>(kotlin.String?){}[0]
 }
 
 final class dev.mokksy.kotlin.client/ClosestStub { // dev.mokksy.kotlin.client/ClosestStub|null[0]
@@ -425,53 +462,72 @@ final class dev.mokksy.kotlin.client/ConnectionEvent : dev.mokksy.kotlin.client/
         final fun <get-handshake>(): dev.mokksy.kotlin.client/RecordedRequest? // dev.mokksy.kotlin.client/ConnectionEvent.handshake.<get-handshake>|<get-handshake>(){}[0]
 }
 
-final class dev.mokksy.kotlin.client/ErrorReply { // dev.mokksy.kotlin.client/ErrorReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client/ErrorReply.<init>|<init>(){}[0]
+final class dev.mokksy.kotlin.client/GeminiReply : dev.mokksy.kotlin.client/GeminiFields, dev.mokksy.kotlin.client/TextReply { // dev.mokksy.kotlin.client/GeminiReply|null[0]
+    final var blockReason // dev.mokksy.kotlin.client/GeminiReply.blockReason|{}blockReason[0]
+        final fun <get-blockReason>(): kotlin/String? // dev.mokksy.kotlin.client/GeminiReply.blockReason.<get-blockReason>|<get-blockReason>(){}[0]
+        final fun <set-blockReason>(kotlin/String?) // dev.mokksy.kotlin.client/GeminiReply.blockReason.<set-blockReason>|<set-blockReason>(kotlin.String?){}[0]
+    final var finishReason // dev.mokksy.kotlin.client/GeminiReply.finishReason|{}finishReason[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/GeminiReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/GeminiReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+    final var messageId // dev.mokksy.kotlin.client/GeminiReply.messageId|{}messageId[0]
+        final fun <get-messageId>(): kotlin/String? // dev.mokksy.kotlin.client/GeminiReply.messageId.<get-messageId>|<get-messageId>(){}[0]
+        final fun <set-messageId>(kotlin/String?) // dev.mokksy.kotlin.client/GeminiReply.messageId.<set-messageId>|<set-messageId>(kotlin.String?){}[0]
+    final var usage // dev.mokksy.kotlin.client/GeminiReply.usage|{}usage[0]
+        final fun <get-usage>(): kotlin.collections/Map<kotlin/String, kotlin/Long>? // dev.mokksy.kotlin.client/GeminiReply.usage.<get-usage>|<get-usage>(){}[0]
+        final fun <set-usage>(kotlin.collections/Map<kotlin/String, kotlin/Long>?) // dev.mokksy.kotlin.client/GeminiReply.usage.<set-usage>|<set-usage>(kotlin.collections.Map<kotlin.String,kotlin.Long>?){}[0]
 
-    final var body // dev.mokksy.kotlin.client/ErrorReply.body|{}body[0]
-        final fun <get-body>(): kotlin/String // dev.mokksy.kotlin.client/ErrorReply.body.<get-body>|<get-body>(){}[0]
-        final fun <set-body>(kotlin/String) // dev.mokksy.kotlin.client/ErrorReply.body.<set-body>|<set-body>(kotlin.String){}[0]
-    final var contentType // dev.mokksy.kotlin.client/ErrorReply.contentType|{}contentType[0]
-        final fun <get-contentType>(): kotlin/String // dev.mokksy.kotlin.client/ErrorReply.contentType.<get-contentType>|<get-contentType>(){}[0]
-        final fun <set-contentType>(kotlin/String) // dev.mokksy.kotlin.client/ErrorReply.contentType.<set-contentType>|<set-contentType>(kotlin.String){}[0]
-    final var delay // dev.mokksy.kotlin.client/ErrorReply.delay|{}delay[0]
-        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/ErrorReply.delay.<get-delay>|<get-delay>(){}[0]
-        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/ErrorReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
-    final var status // dev.mokksy.kotlin.client/ErrorReply.status|{}status[0]
-        final fun <get-status>(): kotlin/Int // dev.mokksy.kotlin.client/ErrorReply.status.<get-status>|<get-status>(){}[0]
-        final fun <set-status>(kotlin/Int) // dev.mokksy.kotlin.client/ErrorReply.status.<set-status>|<set-status>(kotlin.Int){}[0]
+    final fun part(kotlin.collections/Map<kotlin/String, kotlin/Any?>) // dev.mokksy.kotlin.client/GeminiReply.part|part(kotlin.collections.Map<kotlin.String,kotlin.Any?>){}[0]
+    final fun safetyRating(kotlin/String, kotlin/String) // dev.mokksy.kotlin.client/GeminiReply.safetyRating|safetyRating(kotlin.String;kotlin.String){}[0]
 }
 
-final class dev.mokksy.kotlin.client/HttpStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/HttpStub> { // dev.mokksy.kotlin.client/HttpStub|null[0]
-    final suspend fun reply(kotlin/Int): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.reply|reply(kotlin.Int){}[0]
-    final suspend fun reply(kotlin/String, dev.mokksy.kotlin.client/HttpStub.BodyStatus = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.reply|reply(kotlin.String;dev.mokksy.kotlin.client.HttpStub.BodyStatus;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+final class dev.mokksy.kotlin.client/GeminiStreamReply : dev.mokksy.kotlin.client/GeminiFields, dev.mokksy.kotlin.client/StreamReply { // dev.mokksy.kotlin.client/GeminiStreamReply|null[0]
+    final var blockReason // dev.mokksy.kotlin.client/GeminiStreamReply.blockReason|{}blockReason[0]
+        final fun <get-blockReason>(): kotlin/String? // dev.mokksy.kotlin.client/GeminiStreamReply.blockReason.<get-blockReason>|<get-blockReason>(){}[0]
+        final fun <set-blockReason>(kotlin/String?) // dev.mokksy.kotlin.client/GeminiStreamReply.blockReason.<set-blockReason>|<set-blockReason>(kotlin.String?){}[0]
+    final var finishReason // dev.mokksy.kotlin.client/GeminiStreamReply.finishReason|{}finishReason[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/GeminiStreamReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/GeminiStreamReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+    final var messageId // dev.mokksy.kotlin.client/GeminiStreamReply.messageId|{}messageId[0]
+        final fun <get-messageId>(): kotlin/String? // dev.mokksy.kotlin.client/GeminiStreamReply.messageId.<get-messageId>|<get-messageId>(){}[0]
+        final fun <set-messageId>(kotlin/String?) // dev.mokksy.kotlin.client/GeminiStreamReply.messageId.<set-messageId>|<set-messageId>(kotlin.String?){}[0]
+    final var usage // dev.mokksy.kotlin.client/GeminiStreamReply.usage|{}usage[0]
+        final fun <get-usage>(): kotlin.collections/Map<kotlin/String, kotlin/Long>? // dev.mokksy.kotlin.client/GeminiStreamReply.usage.<get-usage>|<get-usage>(){}[0]
+        final fun <set-usage>(kotlin.collections/Map<kotlin/String, kotlin/Long>?) // dev.mokksy.kotlin.client/GeminiStreamReply.usage.<set-usage>|<set-usage>(kotlin.collections.Map<kotlin.String,kotlin.Long>?){}[0]
 
-    final enum class Method : kotlin/Enum<dev.mokksy.kotlin.client/HttpStub.Method> { // dev.mokksy.kotlin.client/HttpStub.Method|null[0]
-        enum entry DELETE // dev.mokksy.kotlin.client/HttpStub.Method.DELETE|null[0]
-        enum entry GET // dev.mokksy.kotlin.client/HttpStub.Method.GET|null[0]
-        enum entry HEAD // dev.mokksy.kotlin.client/HttpStub.Method.HEAD|null[0]
-        enum entry OPTIONS // dev.mokksy.kotlin.client/HttpStub.Method.OPTIONS|null[0]
-        enum entry PATCH // dev.mokksy.kotlin.client/HttpStub.Method.PATCH|null[0]
-        enum entry POST // dev.mokksy.kotlin.client/HttpStub.Method.POST|null[0]
-        enum entry PUT // dev.mokksy.kotlin.client/HttpStub.Method.PUT|null[0]
+    final fun part(kotlin.collections/Map<kotlin/String, kotlin/Any?>) // dev.mokksy.kotlin.client/GeminiStreamReply.part|part(kotlin.collections.Map<kotlin.String,kotlin.Any?>){}[0]
+    final fun safetyRating(kotlin/String, kotlin/String) // dev.mokksy.kotlin.client/GeminiStreamReply.safetyRating|safetyRating(kotlin.String;kotlin.String){}[0]
+}
 
-        final val entries // dev.mokksy.kotlin.client/HttpStub.Method.entries|#static{}entries[0]
-            final fun <get-entries>(): kotlin.enums/EnumEntries<dev.mokksy.kotlin.client/HttpStub.Method> // dev.mokksy.kotlin.client/HttpStub.Method.entries.<get-entries>|<get-entries>#static(){}[0]
+final class dev.mokksy.kotlin.client/HttpErrorReply : dev.mokksy.kotlin.client/ReplyOptions { // dev.mokksy.kotlin.client/HttpErrorReply|null[0]
+    final var json // dev.mokksy.kotlin.client/HttpErrorReply.json|{}json[0]
+        final fun <get-json>(): kotlin/Any? // dev.mokksy.kotlin.client/HttpErrorReply.json.<get-json>|<get-json>(){}[0]
+        final fun <set-json>(kotlin/Any?) // dev.mokksy.kotlin.client/HttpErrorReply.json.<set-json>|<set-json>(kotlin.Any?){}[0]
+    final var message // dev.mokksy.kotlin.client/HttpErrorReply.message|{}message[0]
+        final fun <get-message>(): kotlin/String? // dev.mokksy.kotlin.client/HttpErrorReply.message.<get-message>|<get-message>(){}[0]
+        final fun <set-message>(kotlin/String?) // dev.mokksy.kotlin.client/HttpErrorReply.message.<set-message>|<set-message>(kotlin.String?){}[0]
+    final var retryAfter // dev.mokksy.kotlin.client/HttpErrorReply.retryAfter|{}retryAfter[0]
+        final fun <get-retryAfter>(): kotlin.time/Duration? // dev.mokksy.kotlin.client/HttpErrorReply.retryAfter.<get-retryAfter>|<get-retryAfter>(){}[0]
+        final fun <set-retryAfter>(kotlin.time/Duration?) // dev.mokksy.kotlin.client/HttpErrorReply.retryAfter.<set-retryAfter>|<set-retryAfter>(kotlin.time.Duration?){}[0]
+}
 
-        final fun valueOf(kotlin/String): dev.mokksy.kotlin.client/HttpStub.Method // dev.mokksy.kotlin.client/HttpStub.Method.valueOf|valueOf#static(kotlin.String){}[0]
-        final fun values(): kotlin/Array<dev.mokksy.kotlin.client/HttpStub.Method> // dev.mokksy.kotlin.client/HttpStub.Method.values|values#static(){}[0]
-    }
+final class dev.mokksy.kotlin.client/HttpReply : dev.mokksy.kotlin.client/HttpOptions { // dev.mokksy.kotlin.client/HttpReply|null[0]
+    final var body // dev.mokksy.kotlin.client/HttpReply.body|{}body[0]
+        final fun <get-body>(): kotlin/String? // dev.mokksy.kotlin.client/HttpReply.body.<get-body>|<get-body>(){}[0]
+        final fun <set-body>(kotlin/String?) // dev.mokksy.kotlin.client/HttpReply.body.<set-body>|<set-body>(kotlin.String?){}[0]
+}
 
-    final value class BodyStatus { // dev.mokksy.kotlin.client/HttpStub.BodyStatus|null[0]
-        constructor <init>(kotlin/Int) // dev.mokksy.kotlin.client/HttpStub.BodyStatus.<init>|<init>(kotlin.Int){}[0]
+final class dev.mokksy.kotlin.client/HttpStub : dev.mokksy.kotlin.client/PlainStub<dev.mokksy.kotlin.client/HttpStub, dev.mokksy.kotlin.client/RequestSpec> { // dev.mokksy.kotlin.client/HttpStub|null[0]
+    final suspend fun reply(kotlin/Function1<dev.mokksy.kotlin.client/HttpReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.reply|reply(kotlin.Function1<dev.mokksy.kotlin.client.HttpReply,kotlin.Unit>){}[0]
+    final suspend fun replyJson(kotlin/Any?): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.replyJson|replyJson(kotlin.Any?){}[0]
+    final suspend fun replyJson(kotlin/Any?, kotlin/Function1<dev.mokksy.kotlin.client/HttpOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.replyJson|replyJson(kotlin.Any?;kotlin.Function1<dev.mokksy.kotlin.client.HttpOptions,kotlin.Unit>){}[0]
+    final suspend fun replyStatus(kotlin/Int): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.replyStatus|replyStatus(kotlin.Int){}[0]
+    final suspend fun replyStatus(kotlin/Int, kotlin/Function1<dev.mokksy.kotlin.client/HeaderOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.replyStatus|replyStatus(kotlin.Int;kotlin.Function1<dev.mokksy.kotlin.client.HeaderOptions,kotlin.Unit>){}[0]
+    final suspend fun replyText(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.replyText|replyText(kotlin.String){}[0]
+    final suspend fun replyText(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/HttpOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/HttpStub.replyText|replyText(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.HttpOptions,kotlin.Unit>){}[0]
+}
 
-        final val code // dev.mokksy.kotlin.client/HttpStub.BodyStatus.code|{}code[0]
-            final fun <get-code>(): kotlin/Int // dev.mokksy.kotlin.client/HttpStub.BodyStatus.code.<get-code>|<get-code>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // dev.mokksy.kotlin.client/HttpStub.BodyStatus.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // dev.mokksy.kotlin.client/HttpStub.BodyStatus.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // dev.mokksy.kotlin.client/HttpStub.BodyStatus.toString|toString(){}[0]
-    }
+final class dev.mokksy.kotlin.client/InputSpec : dev.mokksy.kotlin.client/ModelSpec { // dev.mokksy.kotlin.client/InputSpec|null[0]
+    final fun inputContains(kotlin/String) // dev.mokksy.kotlin.client/InputSpec.inputContains|inputContains(kotlin.String){}[0]
 }
 
 final class dev.mokksy.kotlin.client/LiveStream { // dev.mokksy.kotlin.client/LiveStream|null[0]
@@ -479,9 +535,19 @@ final class dev.mokksy.kotlin.client/LiveStream { // dev.mokksy.kotlin.client/Li
         final fun <get-id>(): kotlin/String // dev.mokksy.kotlin.client/LiveStream.id.<get-id>|<get-id>(){}[0]
 
     final suspend fun abort() // dev.mokksy.kotlin.client/LiveStream.abort|abort(){}[0]
-    final suspend fun chunk(kotlin/String, kotlin/String? = ...): dev.mokksy.kotlin.client/LiveStream // dev.mokksy.kotlin.client/LiveStream.chunk|chunk(kotlin.String;kotlin.String?){}[0]
     final suspend fun close() // dev.mokksy.kotlin.client/LiveStream.close|close(){}[0]
     final suspend fun error(kotlin/String): dev.mokksy.kotlin.client/LiveStream // dev.mokksy.kotlin.client/LiveStream.error|error(kotlin.String){}[0]
+    final suspend fun send(kotlin/Any): dev.mokksy.kotlin.client/LiveStream // dev.mokksy.kotlin.client/LiveStream.send|send(kotlin.Any){}[0]
+    final suspend fun send(kotlin/Any, kotlin/String): dev.mokksy.kotlin.client/LiveStream // dev.mokksy.kotlin.client/LiveStream.send|send(kotlin.Any;kotlin.String){}[0]
+}
+
+final class dev.mokksy.kotlin.client/Match { // dev.mokksy.kotlin.client/Match|null[0]
+    final object Companion { // dev.mokksy.kotlin.client/Match.Companion|null[0]
+        final fun contains(kotlin/String): dev.mokksy.kotlin.client/Match // dev.mokksy.kotlin.client/Match.Companion.contains|contains(kotlin.String){}[0]
+        final fun matches(kotlin/String): dev.mokksy.kotlin.client/Match // dev.mokksy.kotlin.client/Match.Companion.matches|matches(kotlin.String){}[0]
+        final fun near(kotlin/Double): dev.mokksy.kotlin.client/Match // dev.mokksy.kotlin.client/Match.Companion.near|near(kotlin.Double){}[0]
+        final fun near(kotlin/Double, kotlin/Double): dev.mokksy.kotlin.client/Match // dev.mokksy.kotlin.client/Match.Companion.near|near(kotlin.Double;kotlin.Double){}[0]
+    }
 }
 
 final class dev.mokksy.kotlin.client/MessageEvent : dev.mokksy.kotlin.client/Event { // dev.mokksy.kotlin.client/MessageEvent|null[0]
@@ -489,43 +555,62 @@ final class dev.mokksy.kotlin.client/MessageEvent : dev.mokksy.kotlin.client/Eve
         final fun <get-handshake>(): dev.mokksy.kotlin.client/RecordedRequest? // dev.mokksy.kotlin.client/MessageEvent.handshake.<get-handshake>|<get-handshake>(){}[0]
 }
 
-final class dev.mokksy.kotlin.client/MokksyServer : kotlin/AutoCloseable { // dev.mokksy.kotlin.client/MokksyServer|null[0]
-    final fun a2a(kotlin/String = ...): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client/MokksyServer.a2a|a2a(kotlin.String){}[0]
-    final fun anthropic(): dev.mokksy.kotlin.client.anthropic/Anthropic // dev.mokksy.kotlin.client/MokksyServer.anthropic|anthropic(){}[0]
-    final fun baseUrl(): kotlin/String // dev.mokksy.kotlin.client/MokksyServer.baseUrl|baseUrl(){}[0]
-    final fun close() // dev.mokksy.kotlin.client/MokksyServer.close|close(){}[0]
-    final fun gemini(): dev.mokksy.kotlin.client.gemini/Gemini // dev.mokksy.kotlin.client/MokksyServer.gemini|gemini(){}[0]
-    final fun mcp(kotlin/String = ...): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client/MokksyServer.mcp|mcp(kotlin.String){}[0]
-    final fun ollama(): dev.mokksy.kotlin.client.ollama/Ollama // dev.mokksy.kotlin.client/MokksyServer.ollama|ollama(){}[0]
-    final fun openai(): dev.mokksy.kotlin.client.openai/OpenAi // dev.mokksy.kotlin.client/MokksyServer.openai|openai(){}[0]
-    final fun scope(): dev.mokksy.kotlin.client/MokksyServer // dev.mokksy.kotlin.client/MokksyServer.scope|scope(){}[0]
-    final fun stream(kotlin/String): dev.mokksy.kotlin.client/StreamStub // dev.mokksy.kotlin.client/MokksyServer.stream|stream(kotlin.String){}[0]
-    final fun stub(dev.mokksy.kotlin.client/HttpStub.Method, kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyServer.stub|stub(dev.mokksy.kotlin.client.HttpStub.Method;kotlin.String){}[0]
-    final fun webSocket(kotlin/String): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/MokksyServer.webSocket|webSocket(kotlin.String){}[0]
-    final fun webSocketMessage(kotlin/String): dev.mokksy.kotlin.client/WebSocketMessageStub // dev.mokksy.kotlin.client/MokksyServer.webSocketMessage|webSocketMessage(kotlin.String){}[0]
-    final suspend fun <#A1: dev.mokksy.kotlin.client/Event> awaitEvent(dev.mokksy.kotlin.client/EventQuery<#A1>, kotlin.time/Duration = ...): #A1 // dev.mokksy.kotlin.client/MokksyServer.awaitEvent|awaitEvent(dev.mokksy.kotlin.client.EventQuery<0:0>;kotlin.time.Duration){0§<dev.mokksy.kotlin.client.Event>}[0]
-    final suspend fun <#A1: dev.mokksy.kotlin.client/Event> awaitEvents(dev.mokksy.kotlin.client/EventQuery<#A1>, kotlin/Int, kotlin.time/Duration = ...): kotlin.collections/List<#A1> // dev.mokksy.kotlin.client/MokksyServer.awaitEvents|awaitEvents(dev.mokksy.kotlin.client.EventQuery<0:0>;kotlin.Int;kotlin.time.Duration){0§<dev.mokksy.kotlin.client.Event>}[0]
-    final suspend fun <#A1: dev.mokksy.kotlin.client/Event> events(dev.mokksy.kotlin.client/EventQuery<#A1>): kotlin.collections/List<#A1> // dev.mokksy.kotlin.client/MokksyServer.events|events(dev.mokksy.kotlin.client.EventQuery<0:0>){0§<dev.mokksy.kotlin.client.Event>}[0]
-    final suspend fun <#A1: kotlin/Any?> withScope(kotlin.coroutines/SuspendFunction1<dev.mokksy.kotlin.client/MokksyServer, #A1>): #A1 // dev.mokksy.kotlin.client/MokksyServer.withScope|withScope(kotlin.coroutines.SuspendFunction1<dev.mokksy.kotlin.client.MokksyServer,0:0>){0§<kotlin.Any?>}[0]
-    final suspend fun agentCard(kotlin/String, kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyServer.agentCard|agentCard(kotlin.String;kotlin.String;kotlin.time.Duration){}[0]
-    final suspend fun awaitLiveStream(kotlin/String, kotlin.time/Duration): dev.mokksy.kotlin.client/LiveStream // dev.mokksy.kotlin.client/MokksyServer.awaitLiveStream|awaitLiveStream(kotlin.String;kotlin.time.Duration){}[0]
-    final suspend fun awaitOrder(kotlin/Array<out dev.mokksy.kotlin.client/EventQuery<*>>..., kotlin.time/Duration = ...): kotlin.collections/List<dev.mokksy.kotlin.client/Event> // dev.mokksy.kotlin.client/MokksyServer.awaitOrder|awaitOrder(kotlin.Array<out|dev.mokksy.kotlin.client.EventQuery<*>>...;kotlin.time.Duration){}[0]
-    final suspend fun awaitWebSocket(kotlin/String, kotlin.time/Duration): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/MokksyServer.awaitWebSocket|awaitWebSocket(kotlin.String;kotlin.time.Duration){}[0]
-    final suspend fun register(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyServer.register|register(kotlin.String){}[0]
-    final suspend fun removeStub(kotlin/String): kotlin/Boolean // dev.mokksy.kotlin.client/MokksyServer.removeStub|removeStub(kotlin.String){}[0]
-    final suspend fun requests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/MokksyServer.requests|requests(){}[0]
-    final suspend fun reset() // dev.mokksy.kotlin.client/MokksyServer.reset|reset(){}[0]
-    final suspend fun unmatchedRequests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/MokksyServer.unmatchedRequests|unmatchedRequests(){}[0]
-    final suspend fun verifyEvents(dev.mokksy.kotlin.client/EventQuery<*>, kotlin/Int) // dev.mokksy.kotlin.client/MokksyServer.verifyEvents|verifyEvents(dev.mokksy.kotlin.client.EventQuery<*>;kotlin.Int){}[0]
-    final suspend fun verifyNoEvents(dev.mokksy.kotlin.client/EventQuery<*>, kotlin.time/Duration) // dev.mokksy.kotlin.client/MokksyServer.verifyNoEvents|verifyNoEvents(dev.mokksy.kotlin.client.EventQuery<*>;kotlin.time.Duration){}[0]
-    final suspend fun verifyNoUnexpectedMessages() // dev.mokksy.kotlin.client/MokksyServer.verifyNoUnexpectedMessages|verifyNoUnexpectedMessages(){}[0]
-    final suspend fun verifyNoUnexpectedRequests() // dev.mokksy.kotlin.client/MokksyServer.verifyNoUnexpectedRequests|verifyNoUnexpectedRequests(){}[0]
-    final suspend fun verifyNoUnmatchedStubs() // dev.mokksy.kotlin.client/MokksyServer.verifyNoUnmatchedStubs|verifyNoUnmatchedStubs(){}[0]
-    final suspend fun verifyOrder(kotlin/Array<out dev.mokksy.kotlin.client/EventQuery<*>>...) // dev.mokksy.kotlin.client/MokksyServer.verifyOrder|verifyOrder(kotlin.Array<out|dev.mokksy.kotlin.client.EventQuery<*>>...){}[0]
+final class dev.mokksy.kotlin.client/ModerationReply : dev.mokksy.kotlin.client/ReplyOptions { // dev.mokksy.kotlin.client/ModerationReply|null[0]
+    final var flagged // dev.mokksy.kotlin.client/ModerationReply.flagged|{}flagged[0]
+        final fun <get-flagged>(): kotlin/Boolean? // dev.mokksy.kotlin.client/ModerationReply.flagged.<get-flagged>|<get-flagged>(){}[0]
+        final fun <set-flagged>(kotlin/Boolean?) // dev.mokksy.kotlin.client/ModerationReply.flagged.<set-flagged>|<set-flagged>(kotlin.Boolean?){}[0]
 
-    final object Companion { // dev.mokksy.kotlin.client/MokksyServer.Companion|null[0]
-        final suspend fun connect(kotlin/String): dev.mokksy.kotlin.client/MokksyServer // dev.mokksy.kotlin.client/MokksyServer.Companion.connect|connect(kotlin.String){}[0]
+    final fun category(kotlin/String, kotlin/Double, kotlin/Array<out kotlin/String>...) // dev.mokksy.kotlin.client/ModerationReply.category|category(kotlin.String;kotlin.Double;kotlin.Array<out|kotlin.String>...){}[0]
+}
+
+final class dev.mokksy.kotlin.client/Mokksy : dev.mokksy.kotlin.client/MokksyClient { // dev.mokksy.kotlin.client/Mokksy|null[0]
+    final fun close() // dev.mokksy.kotlin.client/Mokksy.close|close(){}[0]
+    final fun scope(): dev.mokksy.kotlin.client/MokksyScope // dev.mokksy.kotlin.client/Mokksy.scope|scope(){}[0]
+    final suspend fun <#A1: kotlin/Any?> withScope(kotlin.coroutines/SuspendFunction1<dev.mokksy.kotlin.client/MokksyScope, #A1>): #A1 // dev.mokksy.kotlin.client/Mokksy.withScope|withScope(kotlin.coroutines.SuspendFunction1<dev.mokksy.kotlin.client.MokksyScope,0:0>){0§<kotlin.Any?>}[0]
+
+    final object Companion { // dev.mokksy.kotlin.client/Mokksy.Companion|null[0]
+        final suspend fun connect(kotlin/String): dev.mokksy.kotlin.client/Mokksy // dev.mokksy.kotlin.client/Mokksy.Companion.connect|connect(kotlin.String){}[0]
     }
+}
+
+final class dev.mokksy.kotlin.client/MokksyScope : dev.mokksy.kotlin.client/MokksyClient { // dev.mokksy.kotlin.client/MokksyScope|null[0]
+    final fun close() // dev.mokksy.kotlin.client/MokksyScope.close|close(){}[0]
+}
+
+final class dev.mokksy.kotlin.client/OllamaChatReply : dev.mokksy.kotlin.client/TextReply { // dev.mokksy.kotlin.client/OllamaChatReply|null[0]
+    final var finishReason // dev.mokksy.kotlin.client/OllamaChatReply.finishReason|{}finishReason[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/OllamaChatReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/OllamaChatReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+}
+
+final class dev.mokksy.kotlin.client/OllamaChatStreamReply : dev.mokksy.kotlin.client/StreamReply { // dev.mokksy.kotlin.client/OllamaChatStreamReply|null[0]
+    final var finishReason // dev.mokksy.kotlin.client/OllamaChatStreamReply.finishReason|{}finishReason[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/OllamaChatStreamReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/OllamaChatStreamReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+}
+
+final class dev.mokksy.kotlin.client/OllamaGenerateReply : dev.mokksy.kotlin.client/ReplyOptions, dev.mokksy.kotlin.client/TextContent { // dev.mokksy.kotlin.client/OllamaGenerateReply|null[0]
+    final var finishReason // dev.mokksy.kotlin.client/OllamaGenerateReply.finishReason|{}finishReason[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/OllamaGenerateReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/OllamaGenerateReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+    final var text // dev.mokksy.kotlin.client/OllamaGenerateReply.text|{}text[0]
+        final fun <get-text>(): kotlin/String? // dev.mokksy.kotlin.client/OllamaGenerateReply.text.<get-text>|<get-text>(){}[0]
+        final fun <set-text>(kotlin/String?) // dev.mokksy.kotlin.client/OllamaGenerateReply.text.<set-text>|<set-text>(kotlin.String?){}[0]
+}
+
+final class dev.mokksy.kotlin.client/OllamaGenerateStreamReply : dev.mokksy.kotlin.client/ReplyOptions, dev.mokksy.kotlin.client/StreamContent { // dev.mokksy.kotlin.client/OllamaGenerateStreamReply|null[0]
+    final var chunkDelay // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.chunkDelay|{}chunkDelay[0]
+        final fun <get-chunkDelay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.chunkDelay.<get-chunkDelay>|<get-chunkDelay>(){}[0]
+        final fun <set-chunkDelay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.chunkDelay.<set-chunkDelay>|<set-chunkDelay>(kotlin.time.Duration){}[0]
+    final var chunks // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.chunks|{}chunks[0]
+        final fun <get-chunks>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.chunks.<get-chunks>|<get-chunks>(){}[0]
+        final fun <set-chunks>(kotlin.collections/List<kotlin/String>?) // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.chunks.<set-chunks>|<set-chunks>(kotlin.collections.List<kotlin.String>?){}[0]
+    final var finishReason // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.finishReason|{}finishReason[0]
+        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
+        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
+    final var responseFlow // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.responseFlow|{}responseFlow[0]
+        final fun <get-responseFlow>(): kotlinx.coroutines.flow/Flow<kotlin/String>? // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.responseFlow.<get-responseFlow>|<get-responseFlow>(){}[0]
+        final fun <set-responseFlow>(kotlinx.coroutines.flow/Flow<kotlin/String>?) // dev.mokksy.kotlin.client/OllamaGenerateStreamReply.responseFlow.<set-responseFlow>|<set-responseFlow>(kotlinx.coroutines.flow.Flow<kotlin.String>?){}[0]
 }
 
 final class dev.mokksy.kotlin.client/RecordedRequest { // dev.mokksy.kotlin.client/RecordedRequest|null[0]
@@ -558,28 +643,14 @@ final class dev.mokksy.kotlin.client/RegisteredStub { // dev.mokksy.kotlin.clien
     final val id // dev.mokksy.kotlin.client/RegisteredStub.id|{}id[0]
         final fun <get-id>(): kotlin/String // dev.mokksy.kotlin.client/RegisteredStub.id.<get-id>|<get-id>(){}[0]
 
-    final suspend fun awaitRequests(kotlin/Int, kotlin.time/Duration = ...) // dev.mokksy.kotlin.client/RegisteredStub.awaitRequests|awaitRequests(kotlin.Int;kotlin.time.Duration){}[0]
+    final suspend fun awaitRequests(kotlin/Int) // dev.mokksy.kotlin.client/RegisteredStub.awaitRequests|awaitRequests(kotlin.Int){}[0]
+    final suspend fun awaitRequests(kotlin/Int, kotlin.time/Duration) // dev.mokksy.kotlin.client/RegisteredStub.awaitRequests|awaitRequests(kotlin.Int;kotlin.time.Duration){}[0]
     final suspend fun matchCount(): kotlin/Int // dev.mokksy.kotlin.client/RegisteredStub.matchCount|matchCount(){}[0]
     final suspend fun remove(): kotlin/Boolean // dev.mokksy.kotlin.client/RegisteredStub.remove|remove(){}[0]
     final suspend fun requests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/RegisteredStub.requests|requests(){}[0]
     final suspend fun verify(kotlin/Int) // dev.mokksy.kotlin.client/RegisteredStub.verify|verify(kotlin.Int){}[0]
-}
-
-final class dev.mokksy.kotlin.client/Reply { // dev.mokksy.kotlin.client/Reply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client/Reply.<init>|<init>(){}[0]
-
-    final var delay // dev.mokksy.kotlin.client/Reply.delay|{}delay[0]
-        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/Reply.delay.<get-delay>|<get-delay>(){}[0]
-        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/Reply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
-    final var finishReason // dev.mokksy.kotlin.client/Reply.finishReason|{}finishReason[0]
-        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/Reply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
-        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/Reply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
-    final var messageId // dev.mokksy.kotlin.client/Reply.messageId|{}messageId[0]
-        final fun <get-messageId>(): kotlin/String? // dev.mokksy.kotlin.client/Reply.messageId.<get-messageId>|<get-messageId>(){}[0]
-        final fun <set-messageId>(kotlin/String?) // dev.mokksy.kotlin.client/Reply.messageId.<set-messageId>|<set-messageId>(kotlin.String?){}[0]
-    final var text // dev.mokksy.kotlin.client/Reply.text|{}text[0]
-        final fun <get-text>(): kotlin/String // dev.mokksy.kotlin.client/Reply.text.<get-text>|<get-text>(){}[0]
-        final fun <set-text>(kotlin/String) // dev.mokksy.kotlin.client/Reply.text.<set-text>|<set-text>(kotlin.String){}[0]
+    final suspend fun verifyAtLeast(kotlin/Int) // dev.mokksy.kotlin.client/RegisteredStub.verifyAtLeast|verifyAtLeast(kotlin.Int){}[0]
+    final suspend fun verifyNever() // dev.mokksy.kotlin.client/RegisteredStub.verifyNever|verifyNever(){}[0]
 }
 
 final class dev.mokksy.kotlin.client/RequestEvent : dev.mokksy.kotlin.client/Event { // dev.mokksy.kotlin.client/RequestEvent|null[0]
@@ -592,44 +663,34 @@ final class dev.mokksy.kotlin.client/ResponseEvent : dev.mokksy.kotlin.client/Ev
         final fun <get-status>(): kotlin/Int // dev.mokksy.kotlin.client/ResponseEvent.status.<get-status>|<get-status>(){}[0]
 }
 
-final class dev.mokksy.kotlin.client/StreamReply { // dev.mokksy.kotlin.client/StreamReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client/StreamReply.<init>|<init>(){}[0]
-
-    final var chunks // dev.mokksy.kotlin.client/StreamReply.chunks|{}chunks[0]
-        final fun <get-chunks>(): kotlin.collections/List<kotlin/String> // dev.mokksy.kotlin.client/StreamReply.chunks.<get-chunks>|<get-chunks>(){}[0]
-        final fun <set-chunks>(kotlin.collections/List<kotlin/String>) // dev.mokksy.kotlin.client/StreamReply.chunks.<set-chunks>|<set-chunks>(kotlin.collections.List<kotlin.String>){}[0]
-    final var delay // dev.mokksy.kotlin.client/StreamReply.delay|{}delay[0]
-        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/StreamReply.delay.<get-delay>|<get-delay>(){}[0]
-        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/StreamReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
-    final var delayBetweenChunks // dev.mokksy.kotlin.client/StreamReply.delayBetweenChunks|{}delayBetweenChunks[0]
-        final fun <get-delayBetweenChunks>(): kotlin.time/Duration // dev.mokksy.kotlin.client/StreamReply.delayBetweenChunks.<get-delayBetweenChunks>|<get-delayBetweenChunks>(){}[0]
-        final fun <set-delayBetweenChunks>(kotlin.time/Duration) // dev.mokksy.kotlin.client/StreamReply.delayBetweenChunks.<set-delayBetweenChunks>|<set-delayBetweenChunks>(kotlin.time.Duration){}[0]
-    final var finishReason // dev.mokksy.kotlin.client/StreamReply.finishReason|{}finishReason[0]
-        final fun <get-finishReason>(): kotlin/String? // dev.mokksy.kotlin.client/StreamReply.finishReason.<get-finishReason>|<get-finishReason>(){}[0]
-        final fun <set-finishReason>(kotlin/String?) // dev.mokksy.kotlin.client/StreamReply.finishReason.<set-finishReason>|<set-finishReason>(kotlin.String?){}[0]
-    final var messageId // dev.mokksy.kotlin.client/StreamReply.messageId|{}messageId[0]
-        final fun <get-messageId>(): kotlin/String? // dev.mokksy.kotlin.client/StreamReply.messageId.<get-messageId>|<get-messageId>(){}[0]
-        final fun <set-messageId>(kotlin/String?) // dev.mokksy.kotlin.client/StreamReply.messageId.<set-messageId>|<set-messageId>(kotlin.String?){}[0]
-    final var responseFlow // dev.mokksy.kotlin.client/StreamReply.responseFlow|{}responseFlow[0]
-        final fun <get-responseFlow>(): kotlinx.coroutines.flow/Flow<kotlin/String>? // dev.mokksy.kotlin.client/StreamReply.responseFlow.<get-responseFlow>|<get-responseFlow>(){}[0]
-        final fun <set-responseFlow>(kotlinx.coroutines.flow/Flow<kotlin/String>?) // dev.mokksy.kotlin.client/StreamReply.responseFlow.<set-responseFlow>|<set-responseFlow>(kotlinx.coroutines.flow.Flow<kotlin.String>?){}[0]
+final class dev.mokksy.kotlin.client/SendOptions : dev.mokksy.kotlin.client/StepOptions { // dev.mokksy.kotlin.client/SendOptions|null[0]
+    final var event // dev.mokksy.kotlin.client/SendOptions.event|{}event[0]
+        final fun <get-event>(): kotlin/String? // dev.mokksy.kotlin.client/SendOptions.event.<get-event>|<get-event>(){}[0]
+        final fun <set-event>(kotlin/String?) // dev.mokksy.kotlin.client/SendOptions.event.<set-event>|<set-event>(kotlin.String?){}[0]
 }
 
-final class dev.mokksy.kotlin.client/StreamScript { // dev.mokksy.kotlin.client/StreamScript|null[0]
+final class dev.mokksy.kotlin.client/StreamScript : dev.mokksy.kotlin.client/EndedScript { // dev.mokksy.kotlin.client/StreamScript|null[0]
     constructor <init>() // dev.mokksy.kotlin.client/StreamScript.<init>|<init>(){}[0]
+    constructor <init>(kotlin.time/Duration) // dev.mokksy.kotlin.client/StreamScript.<init>|<init>(kotlin.time.Duration){}[0]
 
-    final fun abort(kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.abort|abort(kotlin.time.Duration){}[0]
-    final fun chunk(kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.chunk|chunk(kotlin.String;kotlin.time.Duration){}[0]
-    final fun chunkBytes(kotlin/ByteArray, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.chunkBytes|chunkBytes(kotlin.ByteArray;kotlin.time.Duration){}[0]
-    final fun chunkJson(kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.chunkJson|chunkJson(kotlin.String;kotlin.time.Duration){}[0]
-    final fun close(kotlin/Int? = ..., kotlin/String? = ..., kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.close|close(kotlin.Int?;kotlin.String?;kotlin.time.Duration){}[0]
-    final fun error(kotlin/String, kotlin.time/Duration = ...): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.error|error(kotlin.String;kotlin.time.Duration){}[0]
+    final fun abort(): dev.mokksy.kotlin.client/EndedScript // dev.mokksy.kotlin.client/StreamScript.abort|abort(){}[0]
+    final fun abort(kotlin/Function1<dev.mokksy.kotlin.client/StepOptions, kotlin/Unit>): dev.mokksy.kotlin.client/EndedScript // dev.mokksy.kotlin.client/StreamScript.abort|abort(kotlin.Function1<dev.mokksy.kotlin.client.StepOptions,kotlin.Unit>){}[0]
+    final fun close(): dev.mokksy.kotlin.client/EndedScript // dev.mokksy.kotlin.client/StreamScript.close|close(){}[0]
+    final fun close(kotlin/Function1<dev.mokksy.kotlin.client/CloseOptions, kotlin/Unit>): dev.mokksy.kotlin.client/EndedScript // dev.mokksy.kotlin.client/StreamScript.close|close(kotlin.Function1<dev.mokksy.kotlin.client.CloseOptions,kotlin.Unit>){}[0]
+    final fun error(kotlin/String): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.error|error(kotlin.String){}[0]
+    final fun error(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/StepOptions, kotlin/Unit>): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.error|error(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.StepOptions,kotlin.Unit>){}[0]
+    final fun send(kotlin/Any): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.send|send(kotlin.Any){}[0]
+    final fun send(kotlin/Any, kotlin/Function1<dev.mokksy.kotlin.client/SendOptions, kotlin/Unit>): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.send|send(kotlin.Any;kotlin.Function1<dev.mokksy.kotlin.client.SendOptions,kotlin.Unit>){}[0]
+    final fun sendBytes(kotlin/ByteArray): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.sendBytes|sendBytes(kotlin.ByteArray){}[0]
+    final fun sendBytes(kotlin/ByteArray, kotlin/Function1<dev.mokksy.kotlin.client/StepOptions, kotlin/Unit>): dev.mokksy.kotlin.client/StreamScript // dev.mokksy.kotlin.client/StreamScript.sendBytes|sendBytes(kotlin.ByteArray;kotlin.Function1<dev.mokksy.kotlin.client.StepOptions,kotlin.Unit>){}[0]
 }
 
-final class dev.mokksy.kotlin.client/StreamStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/StreamStub> { // dev.mokksy.kotlin.client/StreamStub|null[0]
+final class dev.mokksy.kotlin.client/StreamStub : dev.mokksy.kotlin.client/PlainStub<dev.mokksy.kotlin.client/StreamStub, dev.mokksy.kotlin.client/RequestSpec> { // dev.mokksy.kotlin.client/StreamStub|null[0]
     final fun framing(dev.mokksy.kotlin.client/StreamStub.Framing): dev.mokksy.kotlin.client/StreamStub // dev.mokksy.kotlin.client/StreamStub.framing|framing(dev.mokksy.kotlin.client.StreamStub.Framing){}[0]
     final suspend fun replyLive(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/StreamStub.replyLive|replyLive(){}[0]
-    final suspend fun replyScript(dev.mokksy.kotlin.client/StreamScript): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/StreamStub.replyScript|replyScript(dev.mokksy.kotlin.client.StreamScript){}[0]
+    final suspend fun replyLive(kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/StreamStub.replyLive|replyLive(kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
+    final suspend fun replyScript(dev.mokksy.kotlin.client/EndedScript): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/StreamStub.replyScript|replyScript(dev.mokksy.kotlin.client.EndedScript){}[0]
+    final suspend fun replyScript(dev.mokksy.kotlin.client/EndedScript, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/StreamStub.replyScript|replyScript(dev.mokksy.kotlin.client.EndedScript;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
 
     final enum class Framing : kotlin/Enum<dev.mokksy.kotlin.client/StreamStub.Framing> { // dev.mokksy.kotlin.client/StreamStub.Framing|null[0]
         enum entry NDJSON // dev.mokksy.kotlin.client/StreamStub.Framing.NDJSON|null[0]
@@ -644,30 +705,42 @@ final class dev.mokksy.kotlin.client/StreamStub : dev.mokksy.kotlin.client/Stub<
     }
 }
 
+final class dev.mokksy.kotlin.client/TypedErrorReply : dev.mokksy.kotlin.client/ErrorReply { // dev.mokksy.kotlin.client/TypedErrorReply|null[0]
+    final var type // dev.mokksy.kotlin.client/TypedErrorReply.type|{}type[0]
+        final fun <get-type>(): kotlin/String? // dev.mokksy.kotlin.client/TypedErrorReply.type.<get-type>|<get-type>(){}[0]
+        final fun <set-type>(kotlin/String?) // dev.mokksy.kotlin.client/TypedErrorReply.type.<set-type>|<set-type>(kotlin.String?){}[0]
+}
+
 final class dev.mokksy.kotlin.client/WebSocketConnection { // dev.mokksy.kotlin.client/WebSocketConnection|null[0]
     final val id // dev.mokksy.kotlin.client/WebSocketConnection.id|{}id[0]
         final fun <get-id>(): kotlin/String // dev.mokksy.kotlin.client/WebSocketConnection.id.<get-id>|<get-id>(){}[0]
 
     final suspend fun abort() // dev.mokksy.kotlin.client/WebSocketConnection.abort|abort(){}[0]
-    final suspend fun awaitMessage(kotlin.time/Duration = ...): dev.mokksy.kotlin.client/RecordedRequest // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessage|awaitMessage(kotlin.time.Duration){}[0]
-    final suspend fun awaitMessageEvent(kotlin.time/Duration = ...): dev.mokksy.kotlin.client/MessageEvent // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessageEvent|awaitMessageEvent(kotlin.time.Duration){}[0]
-    final suspend fun close(kotlin/Int? = ..., kotlin/String? = ...) // dev.mokksy.kotlin.client/WebSocketConnection.close|close(kotlin.Int?;kotlin.String?){}[0]
-    final suspend fun send(kotlin/String): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/WebSocketConnection.send|send(kotlin.String){}[0]
+    final suspend fun awaitMessage(): dev.mokksy.kotlin.client/RecordedRequest // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessage|awaitMessage(){}[0]
+    final suspend fun awaitMessage(kotlin.time/Duration): dev.mokksy.kotlin.client/RecordedRequest // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessage|awaitMessage(kotlin.time.Duration){}[0]
+    final suspend fun awaitMessageEvent(): dev.mokksy.kotlin.client/MessageEvent // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessageEvent|awaitMessageEvent(){}[0]
+    final suspend fun awaitMessageEvent(kotlin.time/Duration): dev.mokksy.kotlin.client/MessageEvent // dev.mokksy.kotlin.client/WebSocketConnection.awaitMessageEvent|awaitMessageEvent(kotlin.time.Duration){}[0]
+    final suspend fun close() // dev.mokksy.kotlin.client/WebSocketConnection.close|close(){}[0]
+    final suspend fun close(kotlin/Int, kotlin/String?) // dev.mokksy.kotlin.client/WebSocketConnection.close|close(kotlin.Int;kotlin.String?){}[0]
+    final suspend fun send(kotlin/Any): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/WebSocketConnection.send|send(kotlin.Any){}[0]
     final suspend fun sendBytes(kotlin/ByteArray): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/WebSocketConnection.sendBytes|sendBytes(kotlin.ByteArray){}[0]
 }
 
-final class dev.mokksy.kotlin.client/WebSocketMessageStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/WebSocketMessageStub> { // dev.mokksy.kotlin.client/WebSocketMessageStub|null[0]
-    final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client/WebSocketMessageStub // dev.mokksy.kotlin.client/WebSocketMessageStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
-    final suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketMessageStub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]
-    final suspend fun replyMessages(dev.mokksy.kotlin.client/StreamScript): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketMessageStub.replyMessages|replyMessages(dev.mokksy.kotlin.client.StreamScript){}[0]
+final class dev.mokksy.kotlin.client/WebSocketHandshakeStub : dev.mokksy.kotlin.client/AbstractWebSocketStub<dev.mokksy.kotlin.client/WebSocketHandshakeStub> // dev.mokksy.kotlin.client/WebSocketHandshakeStub|null[0]
+
+final class dev.mokksy.kotlin.client/WebSocketMessageStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/WebSocketMessageStub, dev.mokksy.kotlin.client/RequestSpec> { // dev.mokksy.kotlin.client/WebSocketMessageStub|null[0]
+    final suspend fun reply(dev.mokksy.kotlin.client/EndedScript): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketMessageStub.reply|reply(dev.mokksy.kotlin.client.EndedScript){}[0]
+    final suspend fun reply(dev.mokksy.kotlin.client/EndedScript, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketMessageStub.reply|reply(dev.mokksy.kotlin.client.EndedScript;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
 }
 
-final class dev.mokksy.kotlin.client/WebSocketStub : dev.mokksy.kotlin.client/Stub<dev.mokksy.kotlin.client/WebSocketStub> { // dev.mokksy.kotlin.client/WebSocketStub|null[0]
-    final fun delayBetweenChunks(kotlin.time/Duration): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/WebSocketStub.delayBetweenChunks|delayBetweenChunks(kotlin.time.Duration){}[0]
-    final fun onOpen(dev.mokksy.kotlin.client/StreamScript): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/WebSocketStub.onOpen|onOpen(dev.mokksy.kotlin.client.StreamScript){}[0]
-    final fun replyHeader(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/WebSocketStub.replyHeader|replyHeader(kotlin.String;kotlin.String){}[0]
-    final suspend fun replyError(kotlin/Int, kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketStub.replyError|replyError(kotlin.Int;kotlin.String;kotlin.String){}[0]
-    final suspend fun replyWebSocket(): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketStub.replyWebSocket|replyWebSocket(){}[0]
+final class dev.mokksy.kotlin.client/WebSocketOpen { // dev.mokksy.kotlin.client/WebSocketOpen|null[0]
+    final suspend fun reply(dev.mokksy.kotlin.client/EndedScript): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketOpen.reply|reply(dev.mokksy.kotlin.client.EndedScript){}[0]
+    final suspend fun reply(dev.mokksy.kotlin.client/EndedScript, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/WebSocketOpen.reply|reply(dev.mokksy.kotlin.client.EndedScript;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
+}
+
+final class dev.mokksy.kotlin.client/WebSocketStub : dev.mokksy.kotlin.client/AbstractWebSocketStub<dev.mokksy.kotlin.client/WebSocketStub> { // dev.mokksy.kotlin.client/WebSocketStub|null[0]
+    final fun onMessage(): dev.mokksy.kotlin.client/WebSocketMessageStub // dev.mokksy.kotlin.client/WebSocketStub.onMessage|onMessage(){}[0]
+    final fun onMessage(kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/WebSocketMessageStub // dev.mokksy.kotlin.client/WebSocketStub.onMessage|onMessage(kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
 }
 
 final class dev.mokksy.kotlin.client/WebhookReplyEvent : dev.mokksy.kotlin.client/Event { // dev.mokksy.kotlin.client/WebhookReplyEvent|null[0]
@@ -676,8 +749,6 @@ final class dev.mokksy.kotlin.client/WebhookReplyEvent : dev.mokksy.kotlin.clien
 }
 
 open class dev.mokksy.kotlin.client.a2a/RpcReply { // dev.mokksy.kotlin.client.a2a/RpcReply|null[0]
-    constructor <init>() // dev.mokksy.kotlin.client.a2a/RpcReply.<init>|<init>(){}[0]
-
     final var delay // dev.mokksy.kotlin.client.a2a/RpcReply.delay|{}delay[0]
         final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client.a2a/RpcReply.delay.<get-delay>|<get-delay>(){}[0]
         final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client.a2a/RpcReply.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
@@ -687,6 +758,35 @@ open class dev.mokksy.kotlin.client.a2a/RpcReply { // dev.mokksy.kotlin.client.a
     final var id // dev.mokksy.kotlin.client.a2a/RpcReply.id|{}id[0]
         final fun <get-id>(): kotlin/Any? // dev.mokksy.kotlin.client.a2a/RpcReply.id.<get-id>|<get-id>(){}[0]
         final fun <set-id>(kotlin/Any?) // dev.mokksy.kotlin.client.a2a/RpcReply.id.<set-id>|<set-id>(kotlin.Any?){}[0]
+}
+
+open class dev.mokksy.kotlin.client.gemini/GeminiModelSpec : dev.mokksy.kotlin.client/RequestSpec { // dev.mokksy.kotlin.client.gemini/GeminiModelSpec|null[0]
+    final var model // dev.mokksy.kotlin.client.gemini/GeminiModelSpec.model|{}model[0]
+        final fun <get-model>(): kotlin/String? // dev.mokksy.kotlin.client.gemini/GeminiModelSpec.model.<get-model>|<get-model>(){}[0]
+        final fun <set-model>(kotlin/String?) // dev.mokksy.kotlin.client.gemini/GeminiModelSpec.model.<set-model>|<set-model>(kotlin.String?){}[0]
+}
+
+open class dev.mokksy.kotlin.client/A2aOptions : dev.mokksy.kotlin.client/ReplyOptions { // dev.mokksy.kotlin.client/A2aOptions|null[0]
+    final var responseId // dev.mokksy.kotlin.client/A2aOptions.responseId|{}responseId[0]
+        final fun <get-responseId>(): kotlin/Any? // dev.mokksy.kotlin.client/A2aOptions.responseId.<get-responseId>|<get-responseId>(){}[0]
+        final fun <set-responseId>(kotlin/Any?) // dev.mokksy.kotlin.client/A2aOptions.responseId.<set-responseId>|<set-responseId>(kotlin.Any?){}[0]
+}
+
+open class dev.mokksy.kotlin.client/ChatSpec : dev.mokksy.kotlin.client/ChatMatchers, dev.mokksy.kotlin.client/GenerationSpec { // dev.mokksy.kotlin.client/ChatSpec|null[0]
+    open fun systemMessageContains(kotlin/String) // dev.mokksy.kotlin.client/ChatSpec.systemMessageContains|systemMessageContains(kotlin.String){}[0]
+    open fun toolResultContains(kotlin/String) // dev.mokksy.kotlin.client/ChatSpec.toolResultContains|toolResultContains(kotlin.String){}[0]
+    open fun userMessageContains(kotlin/String) // dev.mokksy.kotlin.client/ChatSpec.userMessageContains|userMessageContains(kotlin.String){}[0]
+}
+
+open class dev.mokksy.kotlin.client/EndedScript // dev.mokksy.kotlin.client/EndedScript|null[0]
+
+open class dev.mokksy.kotlin.client/ErrorReply : dev.mokksy.kotlin.client/ReplyOptions { // dev.mokksy.kotlin.client/ErrorReply|null[0]
+    final var message // dev.mokksy.kotlin.client/ErrorReply.message|{}message[0]
+        final fun <get-message>(): kotlin/String? // dev.mokksy.kotlin.client/ErrorReply.message.<get-message>|<get-message>(){}[0]
+        final fun <set-message>(kotlin/String?) // dev.mokksy.kotlin.client/ErrorReply.message.<set-message>|<set-message>(kotlin.String?){}[0]
+    final var retryAfter // dev.mokksy.kotlin.client/ErrorReply.retryAfter|{}retryAfter[0]
+        final fun <get-retryAfter>(): kotlin.time/Duration? // dev.mokksy.kotlin.client/ErrorReply.retryAfter.<get-retryAfter>|<get-retryAfter>(){}[0]
+        final fun <set-retryAfter>(kotlin.time/Duration?) // dev.mokksy.kotlin.client/ErrorReply.retryAfter.<set-retryAfter>|<set-retryAfter>(kotlin.time.Duration?){}[0]
 }
 
 open class dev.mokksy.kotlin.client/Event { // dev.mokksy.kotlin.client/Event|null[0]
@@ -733,16 +833,134 @@ open class dev.mokksy.kotlin.client/Event { // dev.mokksy.kotlin.client/Event|nu
     open fun toString(): kotlin/String // dev.mokksy.kotlin.client/Event.toString|toString(){}[0]
 }
 
-final fun (dev.mokksy.kotlin.client.anthropic/Anthropic).dev.mokksy.kotlin.client.anthropic/messages(kotlin/Function1<dev.mokksy.kotlin.client.anthropic/AnthropicSpec, kotlin/Unit>): dev.mokksy.kotlin.client.anthropic/AnthropicMessagesStub // dev.mokksy.kotlin.client.anthropic/messages|messages@dev.mokksy.kotlin.client.anthropic.Anthropic(kotlin.Function1<dev.mokksy.kotlin.client.anthropic.AnthropicSpec,kotlin.Unit>){}[0]
-final fun (dev.mokksy.kotlin.client.openai/OpenAi).dev.mokksy.kotlin.client.openai/responses(kotlin/Function1<dev.mokksy.kotlin.client.openai/ResponsesSpec, kotlin/Unit>): dev.mokksy.kotlin.client.openai/ResponsesStub // dev.mokksy.kotlin.client.openai/responses|responses@dev.mokksy.kotlin.client.openai.OpenAi(kotlin.Function1<dev.mokksy.kotlin.client.openai.ResponsesSpec,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.gemini/GeminiStub).dev.mokksy.kotlin.client.gemini/responds(kotlin/Function1<dev.mokksy.kotlin.client/Reply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/responds|responds@dev.mokksy.kotlin.client.gemini.GeminiStub(kotlin.Function1<dev.mokksy.kotlin.client.Reply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.gemini/GeminiStub).dev.mokksy.kotlin.client.gemini/respondsStream(kotlin/Function1<dev.mokksy.kotlin.client/StreamReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.gemini/respondsStream|respondsStream@dev.mokksy.kotlin.client.gemini.GeminiStub(kotlin.Function1<dev.mokksy.kotlin.client.StreamReply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.ollama/OllamaStub<*>).dev.mokksy.kotlin.client.ollama/responds(kotlin/Function1<dev.mokksy.kotlin.client/Reply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.ollama/responds|responds@dev.mokksy.kotlin.client.ollama.OllamaStub<*>(kotlin.Function1<dev.mokksy.kotlin.client.Reply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.ollama/OllamaStub<*>).dev.mokksy.kotlin.client.ollama/respondsStream(kotlin/Function1<dev.mokksy.kotlin.client/StreamReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.ollama/respondsStream|respondsStream@dev.mokksy.kotlin.client.ollama.OllamaStub<*>(kotlin.Function1<dev.mokksy.kotlin.client.StreamReply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.openai/EmbeddingsStub).dev.mokksy.kotlin.client.openai/responds(kotlin/Function1<dev.mokksy.kotlin.client.openai/EmbeddingsReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/responds|responds@dev.mokksy.kotlin.client.openai.EmbeddingsStub(kotlin.Function1<dev.mokksy.kotlin.client.openai.EmbeddingsReply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.openai/ModerationStub).dev.mokksy.kotlin.client.openai/responds(kotlin/Function1<dev.mokksy.kotlin.client.openai/ModerationReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/responds|responds@dev.mokksy.kotlin.client.openai.ModerationStub(kotlin.Function1<dev.mokksy.kotlin.client.openai.ModerationReply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.openai/ResponsesStub).dev.mokksy.kotlin.client.openai/responds(kotlin/Function1<dev.mokksy.kotlin.client/Reply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/responds|responds@dev.mokksy.kotlin.client.openai.ResponsesStub(kotlin.Function1<dev.mokksy.kotlin.client.Reply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client.openai/ResponsesStub).dev.mokksy.kotlin.client.openai/respondsStream(kotlin/Function1<dev.mokksy.kotlin.client/StreamReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client.openai/respondsStream|respondsStream@dev.mokksy.kotlin.client.openai.ResponsesStub(kotlin.Function1<dev.mokksy.kotlin.client.StreamReply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client/ChatStub<*>).dev.mokksy.kotlin.client/responds(kotlin/Function1<dev.mokksy.kotlin.client/Reply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/responds|responds@dev.mokksy.kotlin.client.ChatStub<*>(kotlin.Function1<dev.mokksy.kotlin.client.Reply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client/ChatStub<*>).dev.mokksy.kotlin.client/respondsStream(kotlin/Function1<dev.mokksy.kotlin.client/StreamReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/respondsStream|respondsStream@dev.mokksy.kotlin.client.ChatStub<*>(kotlin.Function1<dev.mokksy.kotlin.client.StreamReply,kotlin.Unit>){}[0]
-final suspend fun (dev.mokksy.kotlin.client/Stub<*>).dev.mokksy.kotlin.client/respondsError(kotlin/Function1<dev.mokksy.kotlin.client/ErrorReply, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/respondsError|respondsError@dev.mokksy.kotlin.client.Stub<*>(kotlin.Function1<dev.mokksy.kotlin.client.ErrorReply,kotlin.Unit>){}[0]
+open class dev.mokksy.kotlin.client/GenerationSpec : dev.mokksy.kotlin.client/ModelSpec { // dev.mokksy.kotlin.client/GenerationSpec|null[0]
+    final var temperature // dev.mokksy.kotlin.client/GenerationSpec.temperature|{}temperature[0]
+        final fun <get-temperature>(): kotlin/Double? // dev.mokksy.kotlin.client/GenerationSpec.temperature.<get-temperature>|<get-temperature>(){}[0]
+        final fun <set-temperature>(kotlin/Double?) // dev.mokksy.kotlin.client/GenerationSpec.temperature.<set-temperature>|<set-temperature>(kotlin.Double?){}[0]
+    final var topP // dev.mokksy.kotlin.client/GenerationSpec.topP|{}topP[0]
+        final fun <get-topP>(): kotlin/Double? // dev.mokksy.kotlin.client/GenerationSpec.topP.<get-topP>|<get-topP>(){}[0]
+        final fun <set-topP>(kotlin/Double?) // dev.mokksy.kotlin.client/GenerationSpec.topP.<set-topP>|<set-topP>(kotlin.Double?){}[0]
+    open var maxOutputTokens // dev.mokksy.kotlin.client/GenerationSpec.maxOutputTokens|{}maxOutputTokens[0]
+        open fun <get-maxOutputTokens>(): kotlin/Long? // dev.mokksy.kotlin.client/GenerationSpec.maxOutputTokens.<get-maxOutputTokens>|<get-maxOutputTokens>(){}[0]
+        open fun <set-maxOutputTokens>(kotlin/Long?) // dev.mokksy.kotlin.client/GenerationSpec.maxOutputTokens.<set-maxOutputTokens>|<set-maxOutputTokens>(kotlin.Long?){}[0]
+}
+
+open class dev.mokksy.kotlin.client/HeaderOptions : dev.mokksy.kotlin.client/ReplyOptions { // dev.mokksy.kotlin.client/HeaderOptions|null[0]
+    final fun header(kotlin/String, kotlin/String) // dev.mokksy.kotlin.client/HeaderOptions.header|header(kotlin.String;kotlin.String){}[0]
+}
+
+open class dev.mokksy.kotlin.client/HttpOptions : dev.mokksy.kotlin.client/HeaderOptions { // dev.mokksy.kotlin.client/HttpOptions|null[0]
+    final var status // dev.mokksy.kotlin.client/HttpOptions.status|{}status[0]
+        final fun <get-status>(): kotlin/Int? // dev.mokksy.kotlin.client/HttpOptions.status.<get-status>|<get-status>(){}[0]
+        final fun <set-status>(kotlin/Int?) // dev.mokksy.kotlin.client/HttpOptions.status.<set-status>|<set-status>(kotlin.Int?){}[0]
+}
+
+open class dev.mokksy.kotlin.client/ModelSpec : dev.mokksy.kotlin.client/RequestSpec { // dev.mokksy.kotlin.client/ModelSpec|null[0]
+    open var model // dev.mokksy.kotlin.client/ModelSpec.model|{}model[0]
+        open fun <get-model>(): kotlin/String? // dev.mokksy.kotlin.client/ModelSpec.model.<get-model>|<get-model>(){}[0]
+        open fun <set-model>(kotlin/String?) // dev.mokksy.kotlin.client/ModelSpec.model.<set-model>|<set-model>(kotlin.String?){}[0]
+}
+
+open class dev.mokksy.kotlin.client/ReplyOptions { // dev.mokksy.kotlin.client/ReplyOptions|null[0]
+    final var delay // dev.mokksy.kotlin.client/ReplyOptions.delay|{}delay[0]
+        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/ReplyOptions.delay.<get-delay>|<get-delay>(){}[0]
+        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/ReplyOptions.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
+}
+
+open class dev.mokksy.kotlin.client/RequestSpec { // dev.mokksy.kotlin.client/RequestSpec|null[0]
+    final fun body(kotlin/String, kotlin/Any) // dev.mokksy.kotlin.client/RequestSpec.body|body(kotlin.String;kotlin.Any){}[0]
+    final fun bodyContains(kotlin/String) // dev.mokksy.kotlin.client/RequestSpec.bodyContains|bodyContains(kotlin.String){}[0]
+    final fun header(kotlin/String, kotlin/String) // dev.mokksy.kotlin.client/RequestSpec.header|header(kotlin.String;kotlin.String){}[0]
+    final fun query(kotlin/String, kotlin/String) // dev.mokksy.kotlin.client/RequestSpec.query|query(kotlin.String;kotlin.String){}[0]
+}
+
+open class dev.mokksy.kotlin.client/StepOptions { // dev.mokksy.kotlin.client/StepOptions|null[0]
+    final var delay // dev.mokksy.kotlin.client/StepOptions.delay|{}delay[0]
+        final fun <get-delay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/StepOptions.delay.<get-delay>|<get-delay>(){}[0]
+        final fun <set-delay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/StepOptions.delay.<set-delay>|<set-delay>(kotlin.time.Duration){}[0]
+}
+
+open class dev.mokksy.kotlin.client/StreamReply : dev.mokksy.kotlin.client/StreamContent, dev.mokksy.kotlin.client/ToolCallOptions { // dev.mokksy.kotlin.client/StreamReply|null[0]
+    open var chunkDelay // dev.mokksy.kotlin.client/StreamReply.chunkDelay|{}chunkDelay[0]
+        open fun <get-chunkDelay>(): kotlin.time/Duration // dev.mokksy.kotlin.client/StreamReply.chunkDelay.<get-chunkDelay>|<get-chunkDelay>(){}[0]
+        open fun <set-chunkDelay>(kotlin.time/Duration) // dev.mokksy.kotlin.client/StreamReply.chunkDelay.<set-chunkDelay>|<set-chunkDelay>(kotlin.time.Duration){}[0]
+    open var chunks // dev.mokksy.kotlin.client/StreamReply.chunks|{}chunks[0]
+        open fun <get-chunks>(): kotlin.collections/List<kotlin/String>? // dev.mokksy.kotlin.client/StreamReply.chunks.<get-chunks>|<get-chunks>(){}[0]
+        open fun <set-chunks>(kotlin.collections/List<kotlin/String>?) // dev.mokksy.kotlin.client/StreamReply.chunks.<set-chunks>|<set-chunks>(kotlin.collections.List<kotlin.String>?){}[0]
+    open var responseFlow // dev.mokksy.kotlin.client/StreamReply.responseFlow|{}responseFlow[0]
+        open fun <get-responseFlow>(): kotlinx.coroutines.flow/Flow<kotlin/String>? // dev.mokksy.kotlin.client/StreamReply.responseFlow.<get-responseFlow>|<get-responseFlow>(){}[0]
+        open fun <set-responseFlow>(kotlinx.coroutines.flow/Flow<kotlin/String>?) // dev.mokksy.kotlin.client/StreamReply.responseFlow.<set-responseFlow>|<set-responseFlow>(kotlinx.coroutines.flow.Flow<kotlin.String>?){}[0]
+}
+
+open class dev.mokksy.kotlin.client/TextReply : dev.mokksy.kotlin.client/TextContent, dev.mokksy.kotlin.client/ToolCallOptions { // dev.mokksy.kotlin.client/TextReply|null[0]
+    open var text // dev.mokksy.kotlin.client/TextReply.text|{}text[0]
+        open fun <get-text>(): kotlin/String? // dev.mokksy.kotlin.client/TextReply.text.<get-text>|<get-text>(){}[0]
+        open fun <set-text>(kotlin/String?) // dev.mokksy.kotlin.client/TextReply.text.<set-text>|<set-text>(kotlin.String?){}[0]
+}
+
+open class dev.mokksy.kotlin.client/ToolCallOptions : dev.mokksy.kotlin.client/ReplyOptions { // dev.mokksy.kotlin.client/ToolCallOptions|null[0]
+    final fun toolCall(kotlin/String) // dev.mokksy.kotlin.client/ToolCallOptions.toolCall|toolCall(kotlin.String){}[0]
+    final fun toolCall(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/Any?>) // dev.mokksy.kotlin.client/ToolCallOptions.toolCall|toolCall(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.Any?>){}[0]
+    final fun toolCall(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/Any?>, kotlin/String?) // dev.mokksy.kotlin.client/ToolCallOptions.toolCall|toolCall(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.Any?>;kotlin.String?){}[0]
+}
+
+sealed class dev.mokksy.kotlin.client/MokksyClient : kotlin/AutoCloseable { // dev.mokksy.kotlin.client/MokksyClient|null[0]
+    final val anthropic // dev.mokksy.kotlin.client/MokksyClient.anthropic|{}anthropic[0]
+        final fun <get-anthropic>(): dev.mokksy.kotlin.client.anthropic/Anthropic // dev.mokksy.kotlin.client/MokksyClient.anthropic.<get-anthropic>|<get-anthropic>(){}[0]
+    final val gemini // dev.mokksy.kotlin.client/MokksyClient.gemini|{}gemini[0]
+        final fun <get-gemini>(): dev.mokksy.kotlin.client.gemini/Gemini // dev.mokksy.kotlin.client/MokksyClient.gemini.<get-gemini>|<get-gemini>(){}[0]
+    final val ollama // dev.mokksy.kotlin.client/MokksyClient.ollama|{}ollama[0]
+        final fun <get-ollama>(): dev.mokksy.kotlin.client.ollama/Ollama // dev.mokksy.kotlin.client/MokksyClient.ollama.<get-ollama>|<get-ollama>(){}[0]
+    final val openai // dev.mokksy.kotlin.client/MokksyClient.openai|{}openai[0]
+        final fun <get-openai>(): dev.mokksy.kotlin.client.openai/OpenAi // dev.mokksy.kotlin.client/MokksyClient.openai.<get-openai>|<get-openai>(){}[0]
+
+    final fun a2a(): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client/MokksyClient.a2a|a2a(){}[0]
+    final fun a2a(kotlin/Function1<dev.mokksy.kotlin.client.a2a/A2aSpec, kotlin/Unit>): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client/MokksyClient.a2a|a2a(kotlin.Function1<dev.mokksy.kotlin.client.a2a.A2aSpec,kotlin.Unit>){}[0]
+    final fun a2a(kotlin/String): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client/MokksyClient.a2a|a2a(kotlin.String){}[0]
+    final fun a2a(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client.a2a/A2aSpec, kotlin/Unit>): dev.mokksy.kotlin.client.a2a/A2AStub // dev.mokksy.kotlin.client/MokksyClient.a2a|a2a(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.a2a.A2aSpec,kotlin.Unit>){}[0]
+    final fun baseUrl(): kotlin/String // dev.mokksy.kotlin.client/MokksyClient.baseUrl|baseUrl(){}[0]
+    final fun delete(kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.delete|delete(kotlin.String){}[0]
+    final fun delete(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.delete|delete(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final fun get(kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.get|get(kotlin.String){}[0]
+    final fun get(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.get|get(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final fun head(kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.head|head(kotlin.String){}[0]
+    final fun head(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.head|head(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final fun mcp(): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client/MokksyClient.mcp|mcp(){}[0]
+    final fun mcp(kotlin/Function1<dev.mokksy.kotlin.client.mcp/McpSpec, kotlin/Unit>): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client/MokksyClient.mcp|mcp(kotlin.Function1<dev.mokksy.kotlin.client.mcp.McpSpec,kotlin.Unit>){}[0]
+    final fun mcp(kotlin/String): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client/MokksyClient.mcp|mcp(kotlin.String){}[0]
+    final fun mcp(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client.mcp/McpSpec, kotlin/Unit>): dev.mokksy.kotlin.client.mcp/McpStub // dev.mokksy.kotlin.client/MokksyClient.mcp|mcp(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.mcp.McpSpec,kotlin.Unit>){}[0]
+    final fun options(kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.options|options(kotlin.String){}[0]
+    final fun options(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.options|options(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final fun patch(kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.patch|patch(kotlin.String){}[0]
+    final fun patch(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.patch|patch(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final fun post(kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.post|post(kotlin.String){}[0]
+    final fun post(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.post|post(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final fun put(kotlin/String): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.put|put(kotlin.String){}[0]
+    final fun put(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/HttpStub // dev.mokksy.kotlin.client/MokksyClient.put|put(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final fun stream(kotlin/String): dev.mokksy.kotlin.client/StreamStub // dev.mokksy.kotlin.client/MokksyClient.stream|stream(kotlin.String){}[0]
+    final fun stream(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/StreamStub // dev.mokksy.kotlin.client/MokksyClient.stream|stream(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final fun webSocket(kotlin/String): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/MokksyClient.webSocket|webSocket(kotlin.String){}[0]
+    final fun webSocket(kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/RequestSpec, kotlin/Unit>): dev.mokksy.kotlin.client/WebSocketStub // dev.mokksy.kotlin.client/MokksyClient.webSocket|webSocket(kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.RequestSpec,kotlin.Unit>){}[0]
+    final suspend fun <#A1: dev.mokksy.kotlin.client/Event> awaitEvent(dev.mokksy.kotlin.client/EventQuery<#A1>): #A1 // dev.mokksy.kotlin.client/MokksyClient.awaitEvent|awaitEvent(dev.mokksy.kotlin.client.EventQuery<0:0>){0§<dev.mokksy.kotlin.client.Event>}[0]
+    final suspend fun <#A1: dev.mokksy.kotlin.client/Event> awaitEvent(dev.mokksy.kotlin.client/EventQuery<#A1>, kotlin.time/Duration): #A1 // dev.mokksy.kotlin.client/MokksyClient.awaitEvent|awaitEvent(dev.mokksy.kotlin.client.EventQuery<0:0>;kotlin.time.Duration){0§<dev.mokksy.kotlin.client.Event>}[0]
+    final suspend fun <#A1: dev.mokksy.kotlin.client/Event> awaitEvents(dev.mokksy.kotlin.client/EventQuery<#A1>, kotlin/Int): kotlin.collections/List<#A1> // dev.mokksy.kotlin.client/MokksyClient.awaitEvents|awaitEvents(dev.mokksy.kotlin.client.EventQuery<0:0>;kotlin.Int){0§<dev.mokksy.kotlin.client.Event>}[0]
+    final suspend fun <#A1: dev.mokksy.kotlin.client/Event> awaitEvents(dev.mokksy.kotlin.client/EventQuery<#A1>, kotlin/Int, kotlin.time/Duration): kotlin.collections/List<#A1> // dev.mokksy.kotlin.client/MokksyClient.awaitEvents|awaitEvents(dev.mokksy.kotlin.client.EventQuery<0:0>;kotlin.Int;kotlin.time.Duration){0§<dev.mokksy.kotlin.client.Event>}[0]
+    final suspend fun <#A1: dev.mokksy.kotlin.client/Event> events(dev.mokksy.kotlin.client/EventQuery<#A1>): kotlin.collections/List<#A1> // dev.mokksy.kotlin.client/MokksyClient.events|events(dev.mokksy.kotlin.client.EventQuery<0:0>){0§<dev.mokksy.kotlin.client.Event>}[0]
+    final suspend fun agentCard(kotlin/String, kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyClient.agentCard|agentCard(kotlin.String;kotlin.String){}[0]
+    final suspend fun agentCard(kotlin/String, kotlin/String, kotlin/Function1<dev.mokksy.kotlin.client/ReplyOptions, kotlin/Unit>): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyClient.agentCard|agentCard(kotlin.String;kotlin.String;kotlin.Function1<dev.mokksy.kotlin.client.ReplyOptions,kotlin.Unit>){}[0]
+    final suspend fun awaitLiveStream(kotlin/String, kotlin.time/Duration): dev.mokksy.kotlin.client/LiveStream // dev.mokksy.kotlin.client/MokksyClient.awaitLiveStream|awaitLiveStream(kotlin.String;kotlin.time.Duration){}[0]
+    final suspend fun awaitOrder(kotlin.time/Duration, kotlin/Array<out dev.mokksy.kotlin.client/EventQuery<*>>...): kotlin.collections/List<dev.mokksy.kotlin.client/Event> // dev.mokksy.kotlin.client/MokksyClient.awaitOrder|awaitOrder(kotlin.time.Duration;kotlin.Array<out|dev.mokksy.kotlin.client.EventQuery<*>>...){}[0]
+    final suspend fun awaitOrder(kotlin/Array<out dev.mokksy.kotlin.client/EventQuery<*>>...): kotlin.collections/List<dev.mokksy.kotlin.client/Event> // dev.mokksy.kotlin.client/MokksyClient.awaitOrder|awaitOrder(kotlin.Array<out|dev.mokksy.kotlin.client.EventQuery<*>>...){}[0]
+    final suspend fun awaitWebSocket(kotlin/String, kotlin.time/Duration): dev.mokksy.kotlin.client/WebSocketConnection // dev.mokksy.kotlin.client/MokksyClient.awaitWebSocket|awaitWebSocket(kotlin.String;kotlin.time.Duration){}[0]
+    final suspend fun register(kotlin/String): dev.mokksy.kotlin.client/RegisteredStub // dev.mokksy.kotlin.client/MokksyClient.register|register(kotlin.String){}[0]
+    final suspend fun removeStub(kotlin/String): kotlin/Boolean // dev.mokksy.kotlin.client/MokksyClient.removeStub|removeStub(kotlin.String){}[0]
+    final suspend fun requests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/MokksyClient.requests|requests(){}[0]
+    final suspend fun reset() // dev.mokksy.kotlin.client/MokksyClient.reset|reset(){}[0]
+    final suspend fun unmatchedRequests(): kotlin.collections/List<dev.mokksy.kotlin.client/RecordedRequest> // dev.mokksy.kotlin.client/MokksyClient.unmatchedRequests|unmatchedRequests(){}[0]
+    final suspend fun verifyEvents(dev.mokksy.kotlin.client/EventQuery<*>, kotlin/Int) // dev.mokksy.kotlin.client/MokksyClient.verifyEvents|verifyEvents(dev.mokksy.kotlin.client.EventQuery<*>;kotlin.Int){}[0]
+    final suspend fun verifyNoEvents(dev.mokksy.kotlin.client/EventQuery<*>, kotlin.time/Duration) // dev.mokksy.kotlin.client/MokksyClient.verifyNoEvents|verifyNoEvents(dev.mokksy.kotlin.client.EventQuery<*>;kotlin.time.Duration){}[0]
+    final suspend fun verifyNoUnexpectedMessages() // dev.mokksy.kotlin.client/MokksyClient.verifyNoUnexpectedMessages|verifyNoUnexpectedMessages(){}[0]
+    final suspend fun verifyNoUnexpectedRequests() // dev.mokksy.kotlin.client/MokksyClient.verifyNoUnexpectedRequests|verifyNoUnexpectedRequests(){}[0]
+    final suspend fun verifyNoUnmatchedStubs() // dev.mokksy.kotlin.client/MokksyClient.verifyNoUnmatchedStubs|verifyNoUnmatchedStubs(){}[0]
+    final suspend fun verifyOrder(kotlin/Array<out dev.mokksy.kotlin.client/EventQuery<*>>...) // dev.mokksy.kotlin.client/MokksyClient.verifyOrder|verifyOrder(kotlin.Array<out|dev.mokksy.kotlin.client.EventQuery<*>>...){}[0]
+}

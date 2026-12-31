@@ -1,6 +1,8 @@
 package dev.mokksy.kotlin.client.a2a
 
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.A2aOptions
+import dev.mokksy.kotlin.client.MokksyClient
+import dev.mokksy.kotlin.client.MokksyDsl
 import dev.mokksy.kotlin.client.RegisteredStub
 
 import dev.mokksy.a2a.models.AgentCard
@@ -18,26 +20,34 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlin.time.Duration as KDuration
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-// Typed A2A 1.0.0 sugar: `a2a.sendMessage() responds { id = 1; task { ... } }`, over the version-agnostic [A2AStub].
+// Typed A2A 1.0.0 sugar: `a2a.sendMessage() reply { id = 1; task { ... } }`, over the version-agnostic [A2AStub].
 
 private val json = Json { encodeDefaults = true }
 
-/** A2A mock rooted at a unique path, so tests can share one server. */
+/** A2A mock rooted at a unique path, so tests can share one client. */
 @Suppress("TooManyFunctions") // one method per A2A JSON-RPC operation
 @OptIn(ExperimentalUuidApi::class)
-public class A2aMock(private val server: MokksyServer, private val prefix: String = "/a2a-${Uuid.random()}") {
-    public fun baseUrl(): String = server.baseUrl() + prefix
+public class A2aMock(
+    private val client: MokksyClient,
+    private val prefix: String,
+) {
+    /** A mock at a unique path. */
+    public constructor(client: MokksyClient) : this(client, "/a2a-${Uuid.random()}")
+
+    public fun baseUrl(): String = client.baseUrl() + prefix
 
     /**
      * Fails on unmatched requests under this mock's path; other tests sharing the server are ignored. Also fails if the
      * journal dropped any unmatched request, since its path is no longer known.
      */
     public suspend fun verifyNoUnexpectedRequests(): Unit =
-        server.verifyNoUnmatched { it.path == prefix || it.path.startsWith("$prefix/") }
+        client.verifyNoUnmatched { it.path == prefix || it.path.startsWith("$prefix/") }
 
     public fun sendMessage(): SendMessageStep = SendMessageStep(rpc(Methods.SEND_MESSAGE))
 
@@ -53,21 +63,22 @@ public class A2aMock(private val server: MokksyServer, private val prefix: Strin
 
     public fun getTaskPushNotificationConfig(): PushConfigStep = PushConfigStep(rpc(Methods.GET_PUSH_CONFIG))
 
-    public fun agentCard(): AgentCardStep = AgentCardStep(server, prefix)
+    public fun agentCard(): AgentCardStep = AgentCardStep(client, prefix)
 
     public fun getExtendedAgentCard(): ExtendedCardStep = ExtendedCardStep(rpc(Methods.GET_EXTENDED_AGENT_CARD))
 
-    private fun rpc(method: String) = server.a2a(prefix).method(method)
+    private fun rpc(rpcMethod: String) = client.a2a(prefix) { method = rpcMethod }
 }
 
 /** Fields shared by every JSON-RPC reply: the pinned response id, an error and a delay. */
-public open class RpcReply {
+@MokksyDsl
+public open class RpcReply internal constructor() {
     public var id: Any? = null
     public var error: JsonRpcError? = null
     public var delay: KDuration = KDuration.ZERO
 }
 
-public class TaskReply : RpcReply() {
+public class TaskReply internal constructor() : RpcReply() {
     public var result: Task? = null
 
     public fun result(block: TaskBuilder.() -> Unit) {
@@ -75,7 +86,7 @@ public class TaskReply : RpcReply() {
     }
 }
 
-public class SendMessageReply : RpcReply() {
+public class SendMessageReply internal constructor() : RpcReply() {
     public var result: SendMessageResult? = null
 
     public fun task(block: TaskBuilder.() -> Unit) {
@@ -87,7 +98,7 @@ public class SendMessageReply : RpcReply() {
     }
 }
 
-public class PushConfigReply : RpcReply() {
+public class PushConfigReply internal constructor() : RpcReply() {
     public var result: TaskPushNotificationConfig? = null
 
     public fun result(block: PushConfigBuilder.() -> Unit) {
@@ -95,7 +106,8 @@ public class PushConfigReply : RpcReply() {
     }
 }
 
-public class CardReply {
+@MokksyDsl
+public class CardReply internal constructor() {
     public var card: AgentCard? = null
 
     public var delay: KDuration = KDuration.ZERO
@@ -105,74 +117,91 @@ public class CardReply {
     }
 }
 
-public class EventsReply {
-    /** Collected in full when the stub is registered, so it must be finite; use [delayBetweenChunks] for timing. */
+@MokksyDsl
+public class EventsReply internal constructor() {
+    /** Collected in full when the stub is registered, so it must be finite; use [chunkDelay] for timing. */
     public var responseFlow: Flow<StreamResponse>? = null
-    public var delayBetweenChunks: KDuration = KDuration.ZERO
+    public var chunkDelay: KDuration = KDuration.ZERO
     public var delay: KDuration = KDuration.ZERO
 }
 
-public class TaskStep(private val stub: A2AStub) {
-    public suspend infix fun responds(block: TaskReply.() -> Unit): RegisteredStub {
-        val r = TaskReply().also { it.delay = stub.initialDelay }.apply(block)
+public class TaskStep internal constructor(
+    private val stub: A2AStub,
+) {
+    public suspend infix fun reply(block: TaskReply.() -> Unit): RegisteredStub {
+        val r = TaskReply().apply(block)
         return stub.reply(r, r.result, Task.serializer())
     }
 }
 
-public class SendMessageStep(private val stub: A2AStub) {
-    public suspend infix fun responds(block: SendMessageReply.() -> Unit): RegisteredStub {
-        val r = SendMessageReply().also { it.delay = stub.initialDelay }.apply(block)
+public class SendMessageStep internal constructor(
+    private val stub: A2AStub,
+) {
+    public suspend infix fun reply(block: SendMessageReply.() -> Unit): RegisteredStub {
+        val r = SendMessageReply().apply(block)
         return stub.reply(r, r.result, SendMessageResult.serializer())
     }
 }
 
-public class PushConfigStep(private val stub: A2AStub) {
-    public suspend infix fun responds(block: PushConfigReply.() -> Unit): RegisteredStub {
-        val r = PushConfigReply().also { it.delay = stub.initialDelay }.apply(block)
+public class PushConfigStep internal constructor(
+    private val stub: A2AStub,
+) {
+    public suspend infix fun reply(block: PushConfigReply.() -> Unit): RegisteredStub {
+        val r = PushConfigReply().apply(block)
         return stub.reply(r, r.result, TaskPushNotificationConfig.serializer())
     }
 }
 
-public class StreamStep(private val stub: A2AStub) {
-    public suspend infix fun responds(block: EventsReply.() -> Unit): RegisteredStub {
-        val r =
-            EventsReply().also {
-                it.delay = stub.initialDelay
-                it.delayBetweenChunks = stub.chunkDelay
-            }.apply(block)
+public class StreamStep internal constructor(
+    private val stub: A2AStub,
+) {
+    public suspend infix fun reply(block: EventsReply.() -> Unit): RegisteredStub {
+        val r = EventsReply().apply(block)
         val events = requireNotNull(r.responseFlow) { "responseFlow is required" }.toList()
-        return stub.delay(r.delay).delayBetweenChunks(r.delayBetweenChunks)
-            .replyEvents(events.map { json.encodeToString(StreamResponse.serializer(), it) })
+        return stub.replyEvents(events.map { it.toJsonObject(StreamResponse.serializer()) }) {
+            delay = r.delay
+            chunkDelay = r.chunkDelay
+        }
     }
 }
 
-public class AgentCardStep(private val server: MokksyServer, private val prefix: String) {
-    public suspend infix fun responds(block: CardReply.() -> Unit): RegisteredStub {
-        val reply = CardReply().apply(block)
-        val card = json.encodeToString(requireNotNull(reply.card) { "card is required" })
-        return server.agentCard(prefix, card, reply.delay)
+public class AgentCardStep internal constructor(
+    private val client: MokksyClient,
+    private val prefix: String,
+) {
+    public suspend infix fun reply(block: CardReply.() -> Unit): RegisteredStub {
+        val card = CardReply().apply(block)
+        val json = json.encodeToString(requireNotNull(card.card) { "card is required" })
+        return client.agentCard(prefix, json) { delay = card.delay }
     }
 }
 
-public class ExtendedCardStep(private val stub: A2AStub) {
-    public suspend infix fun responds(block: CardReply.() -> Unit): RegisteredStub {
-        val reply = CardReply().also { it.delay = stub.initialDelay }.apply(block)
-        val card = json.encodeToString(requireNotNull(reply.card) { "card is required" })
-        return stub.delay(reply.delay).replyResult(card)
+public class ExtendedCardStep internal constructor(
+    private val stub: A2AStub,
+) {
+    public suspend infix fun reply(block: CardReply.() -> Unit): RegisteredStub {
+        val card = CardReply().apply(block)
+        val result = requireNotNull(card.card) { "card is required" }.toJsonObject(AgentCard.serializer())
+        return stub.replyResult(result) { delay = card.delay }
     }
 }
+
+private fun <T> T.toJsonObject(serializer: KSerializer<T>): JsonObject =
+    json.encodeToJsonElement(serializer, this).jsonObject
 
 private suspend fun <T : Any> A2AStub.reply(
     r: RpcReply,
     result: T?,
     serializer: KSerializer<T>,
 ): RegisteredStub {
-    val delayed = delay(r.delay)
-    val stub = r.id?.let { delayed.responseId(if (it is String) Json.encodeToString(it) else it.toString()) } ?: delayed
     val error = r.error
+    val options: A2aOptions.() -> Unit = {
+        responseId = r.id
+        delay = r.delay
+    }
     return if (error != null) {
-        stub.replyRpcError(error.code, error.message)
+        replyRpcError(error.code, error.message, options)
     } else {
-        stub.replyResult(json.encodeToString(serializer, requireNotNull(result) { "result or error is required" }))
+        replyResult(requireNotNull(result) { "result or error is required" }.toJsonObject(serializer), options)
     }
 }

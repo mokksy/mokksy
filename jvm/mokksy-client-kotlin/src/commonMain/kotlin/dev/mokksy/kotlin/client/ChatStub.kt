@@ -2,103 +2,166 @@
 
 package dev.mokksy.kotlin.client
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.time.Duration
 
-internal fun strings(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
-
-internal fun rows(vectors: Array<out FloatArray>) =
-    JsonArray(vectors.map { row -> JsonArray(row.map { JsonPrimitive(it) }) })
+/** Matches the request's `stream` flag; [whenMissing] is the API's default, which an absent flag also satisfies. */
+internal fun streamIs(
+    value: Boolean,
+    whenMissing: Boolean,
+) = buildJsonObject {
+    put("path", "/stream")
+    put(if (value == whenMissing) "equalsOrMissing" else "equals", JsonPrimitive(value))
+}
 
 /**
- * Shared builder of the OpenAI chat-completions and Anthropic messages stubs, see
- * [dev.mokksy.kotlin.client.openai.OpenaiChatStub] and [dev.mokksy.kotlin.client.anthropic.AnthropicMessagesStub].
- *
- * ```kotlin
- * mokksy.openai().chat().userMessageContains("weather")
- *     .toolCall("get_weather", """{"city":"Tallinn"}""")
- *     .replyToolCalls()
- * // the next turn carries the tool result; this stub is more specific, so it wins
- * mokksy.openai().chat().userMessageContains("weather")
- *     .toolResultContains("sunny")
- *     .replyText("It is sunny")
- * ```
+ * A text generation endpoint. [reply] and [replyText] answer a request that asks for no stream, [replyStream] one that
+ * does, [replyError] both.
  */
-@Suppress("AbstractClassCanBeConcreteClass", "LongParameterList")
-public abstract class ChatStub<S : ChatStub<S>> internal constructor(
-    server: MokksyServer,
+public abstract class GenerationStub<S, M, W, T, E> internal constructor(
+    client: MokksyClient,
     path: String,
     private val kind: String,
-    private val finishKey: String,
-    private val systemPath: String,
-    private val maxTokensPath: String,
-) : Stub<S>(server, path),
-    ChatApi<S> {
-    public fun model(value: String): S = matchValue("/model", value)
+    private val streamsByDefault: Boolean,
+) : ProviderStub<S, M, E>(client, path, kind.substringBefore('.'))
+    where S : GenerationStub<S, M, W, T, E>,
+          M : GenerationSpec,
+          W : ReplyOptions,
+          W : TextContent,
+          T : ReplyOptions,
+          T : StreamContent,
+          E : ErrorReply {
+    internal abstract fun wholeReply(): W
 
-    public fun temperature(value: Double): S = matchNear("/temperature", value)
+    internal abstract fun streamedReply(): T
 
-    public fun topP(value: Double): S = matchNear("/top_p", value)
+    override val errorOffset: Boolean get() = true
 
-    override fun maxOutputTokens(value: Long): S = matchValue(maxTokensPath, value)
+    /** The route a whole or streamed reply answers. */
+    internal open fun route(stream: Boolean): Route = Route(match = listOf(streamIs(stream, streamsByDefault)))
 
-    override fun userMessageContains(text: String): S = matchContains("/messages/[role=user]/content", text)
-
-    override fun systemMessageContains(text: String): S = matchContains(systemPath, text)
-
-    /** Pins the id of the reply (Anthropic message id, OpenAI completion id). */
-    public fun messageId(value: String): S = derive { copy(messageId = value) }
-
-    public fun finishReason(value: String): S = derive { copy(finishReason = value) }
-
-    override fun delayBetweenChunks(value: Duration): S = derive { copy(chunkDelay = value) }
-
-    /**
-     * Adds a tool call to the reply; [arguments] is a JSON object. The finish reason becomes
-     * `tool_calls` (OpenAI) or `tool_use` (Anthropic) unless [finishReason] is set.
-     */
-    override fun toolCall(
-        name: String,
-        arguments: String,
-        id: String?,
-    ): S = addToolCall(name, arguments, id)
-
-    init {
-        errorPriority = 1
-        errorMatch = listOf(matcher("method", "equals", JsonPrimitive("POST")))
-    }
-
-    override suspend fun replyText(text: String): RegisteredStub {
-        return send(kind, extraMatch = listOf(streamMatch("equalsOrMissing", false))) {
-            put("text", text)
-            putOptions()
+    /** Rejects a reply the provider cannot send. */
+    internal open fun validate(reply: W) {
+        require(reply.text != null || (reply as? ToolCallOptions)?.toolCalls?.isNotEmpty() == true) {
+            if (reply is ToolCallOptions) "Reply needs text or a tool call" else "Reply needs text"
         }
     }
 
-    override suspend fun replyToolCalls(): RegisteredStub {
-        requireToolCalls()
-        return send(kind, extraMatch = listOf(streamMatch("equalsOrMissing", false))) { putOptions() }
+    internal open fun validateStream(
+        reply: T,
+        chunks: List<String>,
+    ) {
+        // an empty stream is valid
     }
 
-    override suspend fun replyStream(chunks: List<String>): RegisteredStub {
-        return send("$kind.stream", extraMatch = listOf(streamMatch("equals", true))) {
-            put("chunks", strings(chunks))
-            putOptions()
-            putChunkDelay(chunkDelay)
+    /** A reply field by field, e.g. `reply { toolCall("get_weather") }`. */
+    public suspend infix fun reply(block: W.() -> Unit): RegisteredStub = whole(wholeReply().apply(block))
+
+    /** Replies with text. */
+    public suspend infix fun replyText(text: String): RegisteredStub = replyText(text) {}
+
+    /** Replies with text and other reply fields. */
+    public suspend fun replyText(
+        text: String,
+        block: W.() -> Unit,
+    ): RegisteredStub {
+        val reply = wholeReply().apply(block)
+        require(reply.text == null) { "The text is already given" }
+        reply.text = text
+        return whole(reply)
+    }
+
+    /** A streamed reply, for example `replyStream { chunks = listOf("Hel", "lo") }`. */
+    public suspend infix fun replyStream(block: T.() -> Unit): RegisteredStub =
+        streamed(streamedReply().apply(block))
+
+    /** A streamed reply, one event per chunk. */
+    public suspend infix fun replyStream(chunks: List<String>): RegisteredStub = replyStream(chunks) {}
+
+    /** Streams [chunks], with options. */
+    public suspend fun replyStream(
+        chunks: List<String>,
+        block: T.() -> Unit,
+    ): RegisteredStub {
+        val reply = streamedReply().apply(block)
+        require(reply.chunks == null && reply.responseFlow == null) { "The chunks are already given" }
+        reply.chunks = chunks
+        return streamed(reply)
+    }
+
+    private suspend fun whole(reply: W): RegisteredStub {
+        validate(reply)
+        return answer(kind, reply, route(stream = false)) {
+            reply.text?.let { put("text", it) }
+            putModel()
         }
     }
 
-    private fun streamMatch(
-        condition: String,
-        value: Boolean,
-    ) = matcher("/stream", condition, JsonPrimitive(value))
+    private suspend fun streamed(reply: T): RegisteredStub {
+        require(reply.chunks == null || reply.responseFlow == null) { "Give chunks or responseFlow, not both" }
+        val chunks = reply.chunks ?: reply.responseFlow?.toList().orEmpty()
+        validateStream(reply, chunks)
+        return answer("$kind.stream", reply, route(stream = true)) {
+            put("chunks", jsonOf(chunks))
+            putMillis("chunkDelayMs", reply.chunkDelay)
+            putModel()
+        }
+    }
 
-    private fun JsonObjectBuilder.putOptions() {
-        putToolCalls()
-        definition.finishReason?.let { put(finishKey, it) }
-        definition.messageId?.let { put("messageId", it) }
+    // a model that names the route is also the model version of the reply
+    private fun kotlinx.serialization.json.JsonObjectBuilder.putModel() {
+        definition.model?.let { put("model", it) }
     }
 }
+
+/**
+ * What the chat builders of every provider offer, under the same names. Use it for provider-neutral test helpers:
+ *
+ * ```kotlin
+ * suspend fun ChatApi<*, *, *, *>.askForWeather() =
+ *     reply { toolCall("get_weather", mapOf("city" to "Tallinn")) }
+ *
+ * mokksy.openai.chat { model = "gpt-6-luna" }.askForWeather()
+ * mokksy.gemini.generateContent().askForWeather()
+ * ```
+ */
+public sealed interface ChatApi<out M : ChatMatchers, out W : TextReply, out T : StreamReply, out E : ErrorReply> {
+    /** A copy that also matches what [block] sets. */
+    public operator fun invoke(block: M.() -> Unit): ChatApi<M, W, T, E>
+
+    public suspend infix fun reply(block: W.() -> Unit): RegisteredStub
+
+    public suspend infix fun replyText(text: String): RegisteredStub
+
+    public suspend fun replyText(
+        text: String,
+        block: W.() -> Unit,
+    ): RegisteredStub
+
+    public suspend infix fun replyStream(block: T.() -> Unit): RegisteredStub
+
+    public suspend infix fun replyStream(chunks: List<String>): RegisteredStub
+
+    public suspend fun replyStream(
+        chunks: List<String>,
+        block: T.() -> Unit,
+    ): RegisteredStub
+
+    public suspend fun replyError(
+        status: Int,
+        block: E.() -> Unit,
+    ): RegisteredStub
+}
+
+/** A chat endpoint. */
+@Suppress("AbstractClassCanBeConcreteClass") // one base per provider stub, not instantiable
+public abstract class ChatStub<S, M, W, T, E> internal constructor(
+    client: MokksyClient,
+    path: String,
+    kind: String,
+    streamsByDefault: Boolean,
+) : GenerationStub<S, M, W, T, E>(client, path, kind, streamsByDefault),
+    ChatApi<M, W, T, E>
+    where S : ChatStub<S, M, W, T, E>, M : ChatSpec, W : TextReply, T : StreamReply, E : ErrorReply

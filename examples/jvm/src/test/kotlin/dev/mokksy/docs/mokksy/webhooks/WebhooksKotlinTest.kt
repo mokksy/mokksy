@@ -2,7 +2,6 @@ package dev.mokksy.docs.mokksy.webhooks
 
 import dev.mokksy.docs.mokksy.sharedMokksy
 import dev.mokksy.kotlin.client.EventQuery
-import dev.mokksy.kotlin.client.HttpStub
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -46,12 +45,12 @@ class WebhooksKotlinTest {
         // [CLIENT-80]
         runBlocking {
 // snips-start: webhooks_receive
-mokksy.stub(HttpStub.Method.POST, "/hooks/orders").reply(204)
+mokksy.post("/hooks/orders").replyStatus(204)
 
 shipOrder("${mokksy.baseUrl()}/hooks/orders") // your code
 
 val webhook = mokksy.awaitEvent(
-    EventQuery.request("/hooks/orders").matchEquals("/event", "\"order.shipped\""),
+    EventQuery.request("/hooks/orders").body("/event", "order.shipped"),
 )
 webhook.request.headers["x-signature"] shouldBe "sha256=abc"
 // snips-end: webhooks_receive
@@ -63,8 +62,8 @@ webhook.request.headers["x-signature"] shouldBe "sha256=abc"
         // [CLIENT-80, CLIENT-81, SRV-61]
         runBlocking {
 // snips-start: webhooks_retry
-mokksy.stub(HttpStub.Method.POST, "/hooks/orders").once().reply(503)
-val accepted = mokksy.stub(HttpStub.Method.POST, "/hooks/orders").reply(204)
+mokksy.post("/hooks/orders").once().replyStatus(503)
+val accepted = mokksy.post("/hooks/orders").replyStatus(204)
 
 shipOrderWithRetry("${mokksy.baseUrl()}/hooks/orders") // your code
 
@@ -78,7 +77,7 @@ mokksy.verifyEvents(EventQuery.request("/hooks/orders"), 2)
     fun `send`() {
         // [SRV-163, SRV-164, SRV-169]
         runBlocking {
-mokksy.stub(HttpStub.Method.POST, "/app/payment-hook").reply(204)
+mokksy.post("/app/payment-hook").replyStatus(204)
 val appUrl = "${mokksy.baseUrl()}/app"
 // snips-start: webhooks_send
 // appUrl is the address of your application

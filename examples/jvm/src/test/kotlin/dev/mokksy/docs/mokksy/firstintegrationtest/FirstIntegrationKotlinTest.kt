@@ -1,7 +1,6 @@
 package dev.mokksy.docs.mokksy.firstintegrationtest
 
-import dev.mokksy.kotlin.client.HttpStub
-import dev.mokksy.kotlin.client.MokksyServer
+import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.kotlin.client.start
 import java.net.URI
 import java.net.http.HttpClient
@@ -30,12 +29,15 @@ class RiskClient(private val baseUrl: String) {
     }
 }
 
-MokksyServer.start().use { mokksy ->
+Mokksy.start().use { mokksy ->
     val body = """{"decision":"review"}"""
-    val stub = mokksy.stub(HttpStub.Method.POST, "/risk/check")
-        .matchEquals("/customerId", "123")
-        .matchEquals("/amount", "2500")
-        .reply(body, status = HttpStub.BodyStatus(202), contentType = "application/json")
+    val stub = mokksy.post("/risk/check") {
+        body("/customerId", 123)
+        body("/amount", 2500)
+    } reply {
+        this.body = body
+        status = 202
+    }
 
     val response = RiskClient(mokksy.baseUrl()).check(123, 2500)
 

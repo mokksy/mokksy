@@ -29,7 +29,7 @@ internal class TasksConformanceTest : AbstractA2aConformanceTest() {
 
     @Test
     suspend fun `SendMessage returns the stubbed task unchanged`() {
-        a2aServer.sendMessage() responds {
+        a2aServer.sendMessage() reply {
             id = 1
             result = SendMessageResult(task = joke)
         }
@@ -43,14 +43,14 @@ internal class TasksConformanceTest : AbstractA2aConformanceTest() {
     @Test
     suspend fun `SendMessage returns the stubbed message unchanged`() {
         val answer = Message("m2", Role.AGENT, listOf(Part.text("Why did the chicken cross the road?")))
-        a2aServer.sendMessage() responds { message(answer) }
+        a2aServer.sendMessage() reply { message(answer) }
 
         client.sendMessage(SendMessageParams(ask)).result shouldBe SendMessageResult(message = answer)
     }
 
     @Test
     suspend fun `GetTask returns the stubbed task unchanged`() {
-        a2aServer.getTask() responds {
+        a2aServer.getTask() reply {
             id = 1
             result = joke
         }
@@ -60,14 +60,14 @@ internal class TasksConformanceTest : AbstractA2aConformanceTest() {
 
     @Test
     suspend fun `GetTask accepts historyLength`() {
-        a2aServer.getTask() responds { result = joke }
+        a2aServer.getTask() reply { result = joke }
 
         client.getTask(UUID.randomUUID().toString(), historyLength = 3).result shouldBe joke
     }
 
     @Test
     suspend fun `GetTask reports TaskNotFound`() {
-        a2aServer.getTask() responds { error = JsonRpcError(ErrorCodes.TASK_NOT_FOUND, "Task not found") }
+        a2aServer.getTask() reply { error = JsonRpcError(ErrorCodes.TASK_NOT_FOUND, "Task not found") }
 
         val reply = client.getTask("missing")
 
@@ -78,7 +78,7 @@ internal class TasksConformanceTest : AbstractA2aConformanceTest() {
     @Test
     suspend fun `CancelTask returns the canceled task unchanged`() {
         val canceled = joke.copy(status = TaskStatus(TaskState.TASK_STATE_CANCELED))
-        a2aServer.cancelTask() responds {
+        a2aServer.cancelTask() reply {
             id = 1
             result = canceled
         }

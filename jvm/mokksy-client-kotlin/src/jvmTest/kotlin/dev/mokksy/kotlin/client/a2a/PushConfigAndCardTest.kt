@@ -8,7 +8,7 @@ internal class PushConfigAndCardTest : AbstractTest() {
     @Test
     suspend fun `Should create push notification config`() {
         // [KT-40, CLIENT-20]
-        a2aServer.createTaskPushNotificationConfig() responds {
+        a2aServer.createTaskPushNotificationConfig() reply {
             result {
                 taskId = "tid_1"
                 id = "cfg_1"
@@ -27,7 +27,7 @@ internal class PushConfigAndCardTest : AbstractTest() {
     @Test
     suspend fun `Should get push notification config`() {
         // [KT-40, CLIENT-20]
-        a2aServer.getTaskPushNotificationConfig() responds {
+        a2aServer.getTaskPushNotificationConfig() reply {
             result {
                 taskId = "tid_1"
                 id = "cfg_1"
@@ -42,7 +42,7 @@ internal class PushConfigAndCardTest : AbstractTest() {
     @Test
     suspend fun `Should serve the agent card`() {
         // [KT-40, CLIENT-25, CLIENT-20]
-        a2aServer.agentCard() responds {
+        a2aServer.agentCard() reply {
             card {
                 name = "Joker"
                 description = "Tells jokes"
@@ -63,7 +63,7 @@ internal class PushConfigAndCardTest : AbstractTest() {
     @Test
     suspend fun `Should serve the extended agent card`() {
         // [KT-40, CLIENT-20]
-        a2aServer.getExtendedAgentCard() responds {
+        a2aServer.getExtendedAgentCard() reply {
             card {
                 name = "Joker Pro"
                 description = "Extended"

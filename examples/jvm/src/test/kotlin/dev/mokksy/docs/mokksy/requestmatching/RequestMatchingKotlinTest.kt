@@ -1,6 +1,5 @@
 package dev.mokksy.docs.mokksy.requestmatching
 
-import dev.mokksy.kotlin.client.HttpStub
 import dev.mokksy.docs.mokksy.sharedMokksy
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -28,10 +27,10 @@ class RequestMatchingKotlinTest {
         runBlocking {
 // snips-start: request_matching_specificity
 // Generic: matches any POST to /users
-mokksy.stub(HttpStub.Method.POST, "/users").reply("any user")
+mokksy.post("/users").replyText("any user")
 
 // Specific: matches only requests whose body contains "admin"
-mokksy.stub(HttpStub.Method.POST, "/users").bodyContains("admin").reply("admin user")
+mokksy.post("/users") { bodyContains("admin") } replyText "admin user"
 
 client.post("${mokksy.baseUrl()}/users") { setBody("admin") }.bodyAsText() shouldBe "admin user"
 client.post("${mokksy.baseUrl()}/users") { setBody("regular") }.bodyAsText() shouldBe "any user"
@@ -52,9 +51,7 @@ mokksy.register(
 )
 
 // Specific: the default priority is 0
-mokksy.stub(HttpStub.Method.POST, "/v1/chat/completions")
-    .matchEquals("/model", "\"gpt-6.2-sol\"")
-    .reply("gpt-6.2-sol reply")
+mokksy.post("/v1/chat/completions") { body("/model", "gpt-6.2-sol") } replyText "gpt-6.2-sol reply"
 
 client.post("${mokksy.baseUrl()}/v1/chat/completions") { setBody("""{"model":"gpt-6.2-sol"}""") }.status shouldBe HttpStatusCode.OK
 client.post("${mokksy.baseUrl()}/v1/chat/completions") { setBody("""{"model":"gpt-6-luna"}""") }.status shouldBe HttpStatusCode.BadRequest

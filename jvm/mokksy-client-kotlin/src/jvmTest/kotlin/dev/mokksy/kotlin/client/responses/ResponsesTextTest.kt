@@ -3,8 +3,6 @@ package dev.mokksy.kotlin.client.responses
 import com.openai.models.responses.ResponseCreateParams
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
-import dev.mokksy.kotlin.client.openai.responds
-import dev.mokksy.kotlin.client.openai.respondsStream
 import org.junit.jupiter.api.Test
 import kotlin.jvm.optionals.getOrNull
 import kotlin.time.Duration.Companion.milliseconds
@@ -23,7 +21,7 @@ internal class ResponsesTextTest : AbstractOpenaiResponsesTest() {
             maxOutputTokens = maxCompletionTokensValue
             systemMessageContains(expectedInstructions)
             userMessageContains(userInput)
-        } responds {
+        } reply {
             text = "Find. Create. Sell."
             delay = 200.milliseconds
         }
@@ -33,8 +31,7 @@ internal class ResponsesTextTest : AbstractOpenaiResponsesTest() {
 
         val timedValue =
             measureTimedValue {
-                client
-                    .responses()
+                client.responses()
                     .create(params)
             }
 
@@ -60,15 +57,15 @@ internal class ResponsesTextTest : AbstractOpenaiResponsesTest() {
             model = modelName
             topP = 0.9
             userMessageContains(userInput)
-        } respondsStream {
+        } replyStream {
             chunks = listOf("1", "2")
-            delayBetweenChunks = 5.milliseconds
+            chunkDelay = 5.milliseconds
         }
 
         openai.responses {
             model = modelName
             userMessageContains(userInput)
-        } respondsStream { chunks = listOf("other") }
+        } replyStream { chunks = listOf("other") }
 
         streamedDeltas(userInput, topP = 0.9) shouldBe listOf("1", "2")
         streamedDeltas(userInput, topP = 0.1) shouldBe listOf("other")

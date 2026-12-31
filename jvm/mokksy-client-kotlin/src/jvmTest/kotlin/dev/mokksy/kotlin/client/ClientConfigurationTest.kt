@@ -1,6 +1,5 @@
 package dev.mokksy.kotlin.client
 
-import dev.mokksy.kotlin.client.anthropic.messages
 import dev.mokksy.kotlin.client.a2a.A2aMock
 import dev.mokksy.a2a.client.A2AClientFactory
 import dev.mokksy.a2a.models.Message
@@ -23,10 +22,10 @@ internal class ClientConfigurationTest {
     suspend fun `should match the last value assigned to a spec property`() {
         // [KT-34]
         val expected = "claude-${Random.nextInt(100000)}"
-        mokksy.anthropic().messages {
+        mokksy.anthropic.messages {
             model = "overridden"
             model = expected
-        } responds { text = "last wins" }
+        } replyText "last wins"
 
         HttpClient().use { http ->
             http
@@ -39,7 +38,7 @@ internal class ClientConfigurationTest {
     suspend fun `should verify only requests under the A2A mock path`() {
         // [KT-41, KT-42, CLIENT-40]
         // leaves an unmatched request behind, so it cannot use the shared server
-        MokksyServer.start().use { server ->
+        Mokksy.start().use { server ->
             val quiet = A2aMock(server)
             val noisy = A2aMock(server)
             HttpClient().use { it.post("${noisy.baseUrl()}/nothing") }
@@ -54,7 +53,7 @@ internal class ClientConfigurationTest {
     suspend fun `should report a stub that never matched`() {
         // [CLIENT-41]
         // the check covers every stub, so it cannot use the shared server
-        MokksyServer.start().use { server ->
+        Mokksy.start().use { server ->
             server.register("""{"path":"/ping","reply":{"kind":"raw"}}""")
             shouldThrow<AssertionError> { server.verifyNoUnmatchedStubs() }.message shouldContain "/ping"
 
@@ -68,7 +67,7 @@ internal class ClientConfigurationTest {
     suspend fun `should configure a supplied HttpClient for A2A`() {
         // [CLIENT-20]
         val a2a = A2aMock(mokksy)
-        a2a.sendMessage() responds { message(Message("m2", Role.AGENT, listOf(Part.text("configured")))) }
+        a2a.sendMessage() reply { message(Message("m2", Role.AGENT, listOf(Part.text("configured")))) }
 
         HttpClient().use { bare ->
             val client = A2AClientFactory.create(a2a.baseUrl(), httpClient = bare)

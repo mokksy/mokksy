@@ -14,7 +14,7 @@ internal class LocalServerTest {
         val previous = System.getProperty("mokksy.bin")
         System.setProperty("mokksy.bin", missing)
         try {
-            shouldThrow<IllegalStateException> { MokksyServer.start() }.message shouldContain missing
+            shouldThrow<IllegalStateException> { Mokksy.start() }.message shouldContain missing
         } finally {
             if (previous == null) System.clearProperty("mokksy.bin") else System.setProperty("mokksy.bin", previous)
         }

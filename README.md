@@ -82,10 +82,10 @@ try (var mokksy = Mokksy.start()) {
 **Kotlin**
 
 ```kotlin
-MokksyServer.start().use { mokksy -> // JVM; in common code, MokksyServer.connect(url)
-    mokksy.openai().chat().model("gpt-6-luna").userMessageContains("stream me") respondsStream {
+Mokksy.start().use { mokksy -> // JVM; in common code, Mokksy.connect(url)
+    mokksy.openai.chat { model = "gpt-6-luna"; userMessageContains("stream me") } replyStream {
         chunks = listOf("All", " we", " need")
-        delayBetweenChunks = 10.milliseconds
+        chunkDelay = 10.milliseconds
     }
     // point the OpenAI SDK at mokksy.baseUrl() + "/v1"
 }

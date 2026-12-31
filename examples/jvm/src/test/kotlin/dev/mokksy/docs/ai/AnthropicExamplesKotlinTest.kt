@@ -5,9 +5,6 @@ import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.models.messages.MessageCreateParams
 import dev.langchain4j.model.anthropic.AnthropicChatModel
 import dev.mokksy.docs.mokksy.sharedMokksy
-import dev.mokksy.kotlin.client.responds
-import dev.mokksy.kotlin.client.respondsError
-import dev.mokksy.kotlin.client.respondsStream
 import io.kotest.matchers.shouldBe
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.runBlocking
@@ -38,9 +35,7 @@ val client = AnthropicOkHttpClient.builder()
         runBlocking {
 val client = client()
 // snips-start: kotlin_anthropic_messages
-mokksy.anthropic().messages()
-    .model("claude-sonnet-4-5")
-    .userMessageContains("say 'Hello!'") responds {
+mokksy.anthropic.messages { model = "claude-sonnet-4-5"; userMessageContains("say 'Hello!'") } reply {
     text = "Hello!"
     finishReason = "end_turn"
 }
@@ -63,16 +58,16 @@ message.content().first().text().get().text() shouldBe "Hello!"
         // [SRV-82, CLIENT-23]
         runBlocking {
 // snips-start: kotlin_anthropic_stream
-mokksy.anthropic().messages().userMessageContains("count") respondsStream {
+mokksy.anthropic.messages { userMessageContains("count") } replyStream {
     chunks = listOf("One", ", two", ", three")
-    delayBetweenChunks = 50.milliseconds
+    chunkDelay = 50.milliseconds
 }
 // snips-end: kotlin_anthropic_stream
 
 // snips-start: kotlin_anthropic_errors
-mokksy.anthropic().messages().userMessageContains("boom") respondsError {
-    status = 529
-    body = """{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"""
+mokksy.anthropic.messages { userMessageContains("boom") } .replyError(529) {
+    message = "Overloaded"
+    type = "overloaded_error"
 }
 // snips-end: kotlin_anthropic_errors
         }
@@ -83,7 +78,7 @@ mokksy.anthropic().messages().userMessageContains("boom") respondsError {
         // [SRV-82]
         runBlocking {
 // snips-start: kotlin_anthropic_langchain4j
-mokksy.anthropic().messages().model("claude-sonnet-4-5").userMessageContains("LangChain4j") responds { text = "Hello" }
+mokksy.anthropic.messages { model = "claude-sonnet-4-5"; userMessageContains("LangChain4j") } reply { text = "Hello" }
 
 val model = AnthropicChatModel.builder()
     .apiKey("test-key")

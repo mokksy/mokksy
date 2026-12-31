@@ -1,6 +1,5 @@
 package dev.mokksy.kotlin.client
 
-import dev.mokksy.kotlin.client.openai.responds
 import com.openai.models.embeddings.EmbeddingCreateParams
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
@@ -16,10 +15,10 @@ internal class EmbeddingsTest : AbstractOpenaiTest() {
         // [CLIENT-27]
         val inputModel = "text-embedding-3-small"
         val input = "Hello world $seedValue"
-        mokksy.openai().embeddings().model(inputModel).inputContains(input) responds {
-            delay = 200.milliseconds
-            embeddings(listOf(0.1f, 0.2f, 0.3f))
-        }
+        mokksy.openai.embeddings {
+            model = inputModel
+            inputContains(input)
+        }.replyEmbeddings(floatArrayOf(0.1f, 0.2f, 0.3f)) { delay = 200.milliseconds }
         val params =
             EmbeddingCreateParams.builder().model(inputModel).input(EmbeddingCreateParams.Input.ofString(input)).build()
 
@@ -37,10 +36,10 @@ internal class EmbeddingsTest : AbstractOpenaiTest() {
         // [CLIENT-27]
         val inputModel = "text-embedding-3-small"
         val inputs = listOf("Hello", "world", "$seedValue")
-        mokksy.openai().embeddings().model(inputModel).inputContains("$seedValue") responds {
-            delay = 100.milliseconds
-            embeddings(listOf(0.1f, 0.2f, 0.3f), listOf(0.4f, 0.5f, 0.6f))
-        }
+        mokksy.openai.embeddings {
+            model = inputModel
+            inputContains("$seedValue")
+        }.replyEmbeddings(floatArrayOf(0.1f, 0.2f, 0.3f), floatArrayOf(0.4f, 0.5f, 0.6f)) { delay = 100.milliseconds }
         val params =
             EmbeddingCreateParams
                 .builder()
