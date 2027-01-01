@@ -25,6 +25,21 @@
       "automerge": true
     },
     {
+      "description": "GitHub Actions: auto-merge patches only (overrides the rule above)",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "digest"],
+      "automerge": false
+    },
+    {
+      "description": "tungstenite must match the version axum uses; bump both by hand with axum",
+      "matchManagers": ["cargo"],
+      "matchDepNames": [
+        "tungstenite",
+        "tokio-tungstenite"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Keep the minimum Node.js version; bump it by hand",
       "matchDepNames": ["node"],
       "enabled": false
