@@ -1,13 +1,8 @@
 package dev.mokksy.kotlin.client
 
-import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlin.coroutines.CoroutineContext
-import kotlin.time.TimeSource
-import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeIn
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.HttpClient
@@ -21,13 +16,19 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import io.ktor.websocket.send
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonPrimitive
+import org.junit.jupiter.api.Test
+import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import org.junit.jupiter.api.Test
+import kotlin.time.TimeSource
 
 internal class WebSocketTest {
     private val path = "/ws-${Random.nextLong().toULong()}"
@@ -104,7 +105,11 @@ internal class WebSocketTest {
         lateinit var realtime: LiveStub<WebSocketConnection>
         withSocket({ mokksy ->
             realtime = mokksy.webSocket(path).onOpen().reply(StreamScript())
-            mokksy.webSocket(path).onMessage { bodyContains("ping") }.reply(StreamScript().send("pong"))
+            mokksy
+                .webSocket(
+                    path,
+                ).onMessage { bodyContains("ping") }
+                .reply(StreamScript().send("pong"))
         }) { mokksy ->
             val connection = realtime.awaitConnection(5.seconds)
             send("ping")
@@ -114,7 +119,9 @@ internal class WebSocketTest {
             send("surprise")
             connection.awaitMessage()
 
-            val failure = shouldThrow<AssertionError> { mokksy.verifyNoUnexpectedMessages() }.message
+            val failure =
+                shouldThrow<AssertionError> { mokksy.verifyNoUnexpectedMessages() }
+                    .message
             failure shouldContain "Unexpected messages"
             failure shouldContain "surprise"
         }
@@ -124,7 +131,10 @@ internal class WebSocketTest {
     suspend fun `replyHeader is sent with a refused handshake`() {
         // [CLIENT-84]
         Mokksy.shared().withScope { mokksy ->
-            mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401) { message = "no" }
+            mokksy.webSocket(path).replyHeader("WWW-Authenticate", "Bearer").replyError(401) {
+                message =
+                    "no"
+            }
             HttpClient().use { http ->
                 http.get(mokksy.baseUrl() + path).headers["WWW-Authenticate"] shouldBe "Bearer"
             }
@@ -135,7 +145,12 @@ internal class WebSocketTest {
     suspend fun `replyHeader chooses the subprotocol`() {
         // [CLIENT-84]
         Mokksy.shared().withScope { mokksy ->
-            mokksy.webSocket(path).replyHeader("Sec-WebSocket-Protocol", "realtime").onOpen().reply(StreamScript())
+            mokksy
+                .webSocket(
+                    path,
+                ).replyHeader("Sec-WebSocket-Protocol", "realtime")
+                .onOpen()
+                .reply(StreamScript())
             HttpClient { install(WebSockets) }.use { http ->
                 http.webSocket(
                     mokksy.baseUrl().replaceFirst("http", "ws") + path,
@@ -155,8 +170,18 @@ internal class WebSocketTest {
         withSocket({ mokksy ->
             mokksy.webSocket(path).onOpen().reply(StreamScript())
             first =
-                mokksy.webSocket(path).onMessage { bodyContains("ping") }.once().reply(StreamScript().send("first"))
-            rest = mokksy.webSocket(path).onMessage { bodyContains("ping") }.reply(StreamScript().send("again"))
+                mokksy
+                    .webSocket(
+                        path,
+                    ).onMessage { bodyContains("ping") }
+                    .once()
+                    .reply(StreamScript().send("first"))
+            rest =
+                mokksy
+                    .webSocket(
+                        path,
+                    ).onMessage { bodyContains("ping") }
+                    .reply(StreamScript().send("again"))
         }) {
             send("ping 1")
             next() shouldBe "text:first"
@@ -176,7 +201,12 @@ internal class WebSocketTest {
         lateinit var realtime: LiveStub<WebSocketConnection>
         withSocket({ mokksy ->
             realtime = mokksy.webSocket(path).onOpen().reply(StreamScript())
-            stub = mokksy.webSocket(path).onMessage { bodyContains("ping") }.reply(StreamScript().send("pong"))
+            stub =
+                mokksy
+                    .webSocket(
+                        path,
+                    ).onMessage { bodyContains("ping") }
+                    .reply(StreamScript().send("pong"))
         }) { _ ->
             send("pang")
             realtime.awaitConnection(5.seconds).awaitMessage()
@@ -206,7 +236,8 @@ internal class WebSocketTest {
             binary.handshake?.path shouldBe binary.path
             binary.stream shouldBe connection.id
             // the handshake request and `open` have no frame
-            mokksy.events(EventQuery.any()).map { it.binary } shouldBe listOf(null, null, false, true)
+            mokksy.events(EventQuery.any()).map { it.binary } shouldBe
+                listOf(null, null, false, true)
             val failure = shouldThrow<AssertionError> { connection.awaitMessage(100.milliseconds) }
             failure.message shouldContain "exchange=#${binary.exchange} stream=${connection.id}"
 
@@ -232,7 +263,11 @@ internal class WebSocketTest {
 
                     first.awaitMessage().body() shouldBe JsonPrimitive("older")
                     second.awaitMessage().body() shouldBe JsonPrimitive("newer")
-                    shouldThrow<IllegalStateException> { realtime.awaitConnection(100.milliseconds) }
+                    shouldThrow<IllegalStateException> {
+                        realtime.awaitConnection(
+                            100.milliseconds,
+                        )
+                    }
                 }
             }
         }
@@ -271,10 +306,21 @@ internal class WebSocketTest {
             val realtime = mokksy.webSocket(path).onOpen().reply(StreamScript())
             HttpClient().use { http ->
                 coroutineScope {
-                    val body = async { http.preparePost(mokksy.baseUrl() + path).execute { it.bodyAsText() } }
+                    val body =
+                        async {
+                            http
+                                .preparePost(
+                                    mokksy.baseUrl() + path,
+                                ).execute { it.bodyAsText() }
+                        }
                     val live = stream.awaitConnection(5.seconds)
 
-                    val failure = shouldThrow<IllegalStateException> { realtime.awaitConnection(200.milliseconds) }
+                    val failure =
+                        shouldThrow<IllegalStateException> {
+                            realtime.awaitConnection(
+                                200.milliseconds,
+                            )
+                        }
 
                     failure.message shouldContain "No connection of stub ${realtime.id}"
                     live.close()
@@ -299,29 +345,33 @@ internal class WebSocketTest {
     @Test
     suspend fun `a cancelled awaitConnection leaves the connection for the next one`() {
         // [CLIENT-85]
-        lateinit var realtime: LiveStub<WebSocketConnection>
-        withSocket({ realtime = it.webSocket(path).onOpen().reply(StreamScript()) }) { _ ->
-            // holds back every resumption, to cancel between the claim and the caller receiving it
-            val held = Channel<Runnable>(Channel.UNLIMITED)
-            val dispatcher =
-                object : CoroutineDispatcher() {
-                    override fun dispatch(
-                        context: CoroutineContext,
-                        block: Runnable,
-                    ) {
-                        held.trySend(block)
-                    }
+        // holds back every resumption, to cancel between the claim and the caller receiving it
+        val held = Channel<Runnable>(Channel.UNLIMITED)
+        val dispatcher =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    held.trySend(block)
                 }
-            coroutineScope {
-                val waiting = async(dispatcher) { realtime.awaitConnection(5.seconds) }
+            }
+        coroutineScope {
+            lateinit var realtime: LiveStub<WebSocketConnection>
+            lateinit var waiting: Deferred<WebSocketConnection>
+            withSocket({
+                realtime = it.webSocket(path).onOpen().reply(StreamScript())
+                waiting = async(dispatcher) { realtime.awaitConnection(5.seconds) }
+                // before the client connects, so the wait suspends instead of finishing at once
                 held.receive().run()
+            }) { _ ->
                 val resume = held.receive()
                 waiting.cancel()
                 resume.run()
                 while (!waiting.isCompleted) held.receive().run()
-            }
 
-            realtime.awaitConnection(5.seconds).close()
+                realtime.awaitConnection(5.seconds).close()
+            }
         }
     }
 }
