@@ -14,7 +14,7 @@ import java.util.List;
  * assertThat(weather.requests().get(0).body("/messages/0/content")).contains("Tallinn");
  * }</pre>
  */
-public final class RegisteredStub {
+public sealed class RegisteredStub permits LiveStub {
   private final MokksyClient server;
   private final String id;
   private final String name;
@@ -27,6 +27,10 @@ public final class RegisteredStub {
 
   public String id() {
     return id;
+  }
+
+  final MokksyClient server() {
+    return server;
   }
 
   /** How many requests this stub has served since the request log was last cleared. */

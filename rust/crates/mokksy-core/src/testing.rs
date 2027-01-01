@@ -49,8 +49,8 @@ pub fn frames(plan: Plan) -> Vec<Frame> {
     steps
         .into_iter()
         .map(|s| match s {
-            Step::Chunk { frame: (event, data), .. } => (event, String::from_utf8(data).expect("a UTF-8 frame")),
-            Step::Abort { .. } | Step::Close { .. } => panic!("unexpected end"),
+            Step::Chunk { frame, .. } => (frame.event, String::from_utf8(frame.data).expect("a UTF-8 frame")),
+            _ => panic!("not a frame"),
         })
         .collect()
 }

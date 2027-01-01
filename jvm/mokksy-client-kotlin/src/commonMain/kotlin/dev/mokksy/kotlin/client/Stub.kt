@@ -35,7 +35,7 @@ private const val LAST_ERROR_STATUS = 599
 public abstract class Stub<S : Stub<S, M>, M : RequestSpec> internal constructor(
     internal val client: MokksyClient,
     internal val path: String,
-    internal val method: String,
+    internal val method: String?,
 ) {
     internal var definition: Definition = Definition()
         private set
@@ -97,7 +97,7 @@ public abstract class Stub<S : Stub<S, M>, M : RequestSpec> internal constructor
     ): RegisteredStub {
         val stub =
             buildJsonObject {
-                put("method", method)
+                method?.let { put("method", it) }
                 put("path", route.path ?: path)
                 if (route.isRegex) put("pathIsRegex", true)
                 with(definition) {
@@ -141,6 +141,17 @@ public abstract class Stub<S : Stub<S, M>, M : RequestSpec> internal constructor
         val always = if (offset) listOf(matcher("method", JsonPrimitive(method))) else emptyList()
         return answer(kind, options, Route(route.path, route.isRegex, route.match + always), 1, fields)
     }
+}
+
+/** As [Stub.answer], for a reply whose connections the test drives. */
+internal suspend fun <C> Stub<*, *>.answerLive(
+    kind: String,
+    options: ReplyOptions,
+    connect: (String) -> C,
+    fields: JsonObjectBuilder.() -> Unit = {},
+): LiveStub<C> {
+    val stub = answer(kind, options, fields = fields)
+    return LiveStub(client, stub.id, definition.name, connect)
 }
 
 /** A stub of a provider's endpoint; [replyError] sends that provider's error body. */

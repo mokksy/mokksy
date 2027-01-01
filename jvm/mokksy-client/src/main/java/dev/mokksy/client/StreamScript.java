@@ -2,9 +2,6 @@ package dev.mokksy.client;
 
 import com.google.gson.JsonObject;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.List;
 
 /**
  * Scripted stream: messages, errors and how it ends, each step after its own delay. Strings are sent as text; other
@@ -25,35 +22,21 @@ public final class StreamScript extends EndedScript {
 
   /** Creates an empty script with a pause between steps. */
   public StreamScript(Duration chunkDelay) {
-    this(List.of(), chunkDelay);
-    Json.millis(chunkDelay, "chunkDelay");
+    this(Steps.empty(chunkDelay));
   }
 
-  private StreamScript(List<JsonObject> steps, Duration chunkDelay) {
-    super(steps, chunkDelay);
+  private StreamScript(Steps steps) {
+    super(steps);
   }
 
-  /** Sends {@code data}: an SSE {@code data:} line, an NDJSON line or raw bytes, depending on the framing. */
+  /** Sends {@code data}: an NDJSON line or raw bytes, depending on the framing. */
   public StreamScript send(Object data) {
-    return send(data, Duration.ZERO, null);
+    return send(data, Duration.ZERO);
   }
 
   /** Sends {@code data} after a delay. */
   public StreamScript send(Object data, Duration delay) {
-    return send(data, delay, null);
-  }
-
-  /** Sends {@code data} with an SSE event name. */
-  public StreamScript send(Object data, String event) {
-    return send(data, Duration.ZERO, event);
-  }
-
-  /** Sends {@code data} after a delay, with an SSE event name. */
-  public StreamScript send(Object data, Duration delay, String event) {
-    var step = action("send");
-    step.add("data", Json.GSON.toJsonTree(data));
-    if (event != null) step.addProperty("event", event);
-    return then(step, delay);
+    return then(Steps.action("send", data), delay);
   }
 
   /** Sends {@code data} as it is; a binary frame on a WebSocket. */
@@ -63,21 +46,37 @@ public final class StreamScript extends EndedScript {
 
   /** {@link #sendBytes(byte[])} after a delay. */
   public StreamScript sendBytes(byte[] data, Duration delay) {
-    var step = action("send");
-    step.addProperty("dataBase64", Base64.getEncoder().encodeToString(data));
-    return then(step, delay);
+    return then(Steps.action("send", data), delay);
   }
 
-  /** Sends an error frame (SSE {@code event: error}) and keeps streaming. */
+  /** Writes {@code data} without the framing, to break the protocol. A WebSocket rejects it. */
+  public StreamScript sendRaw(String data) {
+    return sendRaw(data, Duration.ZERO);
+  }
+
+  /** {@link #sendRaw(String)} after a delay. */
+  public StreamScript sendRaw(String data, Duration delay) {
+    return then(Steps.action("raw", (Object) data), delay);
+  }
+
+  /** As {@link #sendRaw(String)}, with any bytes. */
+  public StreamScript sendRaw(byte[] data) {
+    return sendRaw(data, Duration.ZERO);
+  }
+
+  /** {@link #sendRaw(byte[])} after a delay. */
+  public StreamScript sendRaw(byte[] data, Duration delay) {
+    return then(Steps.action("raw", data), delay);
+  }
+
+  /** Sends an error message and keeps streaming. A WebSocket rejects it. */
   public StreamScript error(String message) {
     return error(message, Duration.ZERO);
   }
 
   /** {@link #error(String)} after a delay. */
   public StreamScript error(String message, Duration delay) {
-    var step = action("error");
-    step.addProperty("data", message);
-    return then(step, delay);
+    return then(Steps.action("error", (Object) message), delay);
   }
 
   /** Closes a WebSocket without a code. HTTP streams reject it. */
@@ -87,7 +86,7 @@ public final class StreamScript extends EndedScript {
 
   /** {@link #close()} after a delay. */
   public EndedScript close(Duration delay) {
-    return end(action("close"), delay);
+    return end(Steps.action("close"), delay);
   }
 
   /** Closes a WebSocket with a code and reason. */
@@ -97,7 +96,7 @@ public final class StreamScript extends EndedScript {
 
   /** {@link #close(int, String)} after a delay. */
   public EndedScript close(int code, String reason, Duration delay) {
-    var step = action("close");
+    var step = Steps.action("close");
     step.addProperty("code", code);
     if (reason != null) step.addProperty("reason", reason);
     return end(step, delay);
@@ -110,23 +109,14 @@ public final class StreamScript extends EndedScript {
 
   /** {@link #abort()} after a delay. */
   public EndedScript abort(Duration delay) {
-    return end(action("abort"), delay);
-  }
-
-  private static JsonObject action(String name) {
-    var step = new JsonObject();
-    step.addProperty("action", name);
-    return step;
+    return end(Steps.action("abort"), delay);
   }
 
   private StreamScript then(JsonObject step, Duration delay) {
-    Json.putMillis(step, "delayMs", delay);
-    var next = new ArrayList<>(steps);
-    next.add(step);
-    return new StreamScript(next, chunkDelay);
+    return new StreamScript(steps.then(step, delay));
   }
 
   private EndedScript end(JsonObject step, Duration delay) {
-    return new EndedScript(then(step, delay).steps, chunkDelay);
+    return new EndedScript(steps.then(step, delay));
   }
 }

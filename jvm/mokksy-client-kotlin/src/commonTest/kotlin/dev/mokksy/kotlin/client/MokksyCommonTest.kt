@@ -43,11 +43,11 @@ internal class MokksyCommonTest {
             // [CLIENT-61]
             testServer().withScope { mokksy ->
                 val path = "/live-${Random.nextInt(100000)}"
-                mokksy.stream(path).replyLive()
+                val stub = mokksy.sse(path).replyLive()
 
                 HttpClient().use { http ->
                     val body = async { http.post(mokksy.baseUrl() + path).bodyAsText() }
-                    mokksy.awaitLiveStream(path, 5.seconds).send("first").close()
+                    stub.awaitConnection(5.seconds).send("first").close()
 
                     body.await() shouldContain "data: first"
                 }
@@ -61,11 +61,12 @@ internal class MokksyCommonTest {
             val path = "/never-${Random.nextInt(100000)}"
 
             val server = testServer()
+            val stub = server.stream(path).replyLive()
             val (e, elapsed) =
-                measureTimedValue { shouldThrow<IllegalStateException> { server.awaitLiveStream(path, 1.seconds) } }
+                measureTimedValue { shouldThrow<IllegalStateException> { stub.awaitConnection(1.seconds) } }
 
             elapsed shouldBeGreaterThanOrEqualTo 1.seconds
-            e.message shouldBe "No live stream opened on $path within 1s"
+            e.message shouldBe "No connection of stub ${stub.id} opened within 1s"
         }
 
     @Test

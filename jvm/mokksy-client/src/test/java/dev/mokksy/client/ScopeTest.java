@@ -125,8 +125,9 @@ class ScopeTest {
     });
     http.start();
     try (var client = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
-      assertThatThrownBy(() -> client.awaitLiveStream("/events", Duration.ofMillis(200)))
-          .isInstanceOf(IllegalStateException.class).hasMessageContaining("No live stream opened");
+      var stub = new LiveStub<>(client, "s1", null, id -> id);
+      assertThatThrownBy(() -> stub.awaitConnection(Duration.ofMillis(200)))
+          .isInstanceOf(IllegalStateException.class).hasMessageContaining("No connection of stub");
     } finally {
       release.countDown();
       http.stop(0);
@@ -296,13 +297,13 @@ class ScopeTest {
   void liveStreamIsFoundWithinItsScope() throws Exception {
     // [CLIENT-61]
     try (var scope = mokksy.scope()) {
-      scope.stream("/events").replyLive();
+      var stub = scope.sse("/events").replyLive();
       var request = HttpRequest.newBuilder(URI.create(scope.baseUrl() + "/events"))
           .POST(HttpRequest.BodyPublishers.noBody()).build();
       var response = HttpClient.newHttpClient()
           .sendAsync(request, HttpResponse.BodyHandlers.ofLines());
 
-      var live = scope.awaitLiveStream("/events", Duration.ofSeconds(5));
+      var live = stub.awaitConnection(Duration.ofSeconds(5));
       live.send("hello");
       live.close();
 

@@ -38,8 +38,19 @@ from mokksy._openai import (
     ResponsesStub,
 )
 from mokksy._reply import ToolCall
-from mokksy._streams import EndedScript, Framing, LiveStream, StreamScript, StreamStub
-from mokksy._stub import HttpStub, RegisteredStub, Stub
+from mokksy._streams import (
+    EndedScript,
+    EndedSseScript,
+    Framing,
+    LiveSse,
+    LiveStream,
+    SseScript,
+    SseStub,
+    StreamingStub,
+    StreamScript,
+    StreamStub,
+)
+from mokksy._stub import HttpStub, LiveStub, RegisteredStub, Stub
 from mokksy._websockets import (
     WebSocketConnection,
     WebSocketHandshakeStub,
@@ -57,6 +68,7 @@ __all__ = [
     "ConnectionEvent",
     "EmbeddingsStub",
     "EndedScript",
+    "EndedSseScript",
     "Event",
     "EventQuery",
     "FieldInfo",
@@ -70,7 +82,9 @@ __all__ = [
     "HttpStub",
     "JsonValue",
     "KindInfo",
+    "LiveSse",
     "LiveStream",
+    "LiveStub",
     "Match",
     "McpStub",
     "MessageEvent",
@@ -91,8 +105,11 @@ __all__ = [
     "ResponseEvent",
     "ResponsesStub",
     "SafetyRating",
+    "SseScript",
+    "SseStub",
     "StreamScript",
     "StreamStub",
+    "StreamingStub",
     "Stub",
     "StubInfo",
     "ToolCall",

@@ -35,7 +35,7 @@ tags:
     description: The request journal, which records every mock request, matched or not.
   - name: Streams
     description: >-
-      Drive the connections held open by `live` and `websocket` stubs. `GET /__mokksy/streams/{id}/ws` accepts the same commands as
+      Drive the connections held open by `live`, `sse.live` and `websocket` stubs. `GET /__mokksy/streams/{id}/ws` accepts the same commands as
       JSON text messages over a WebSocket; OpenAPI 3.0 cannot describe it, so it is not listed as an operation.
 paths:
   /__mokksy/openapi.yaml:
@@ -388,7 +388,7 @@ paths:
       operationId: listStreams
       summary: Open live streams and WebSockets
       description: >
-        Connections held open by `reply.kind: "live"` and `"websocket"` stubs. The id is also sent to the client in the
+        Connections held open by `reply.kind: "live"`, `"sse.live"` and `"websocket"` stubs. The id is also sent to the client in the
         `x-mokksy-stream-id` response header. Listed in opening order.
       parameters:
         - $ref: "#/components/parameters/Scope"
@@ -589,15 +589,16 @@ components:
       type: object
       required: [action]
       description: >
-        A live command; it has the shape of a `stream` step (`{action, data?, dataBase64?, event?, delayMs?}`)
-        without `delayMs` and with `close`. Payloads are sent as given, including invalid UTF-8 and malformed JSON.
+        A live command; it has the shape of a `stream` or `sse` step without `delayMs` and with `close`. Payloads are sent as given, including invalid UTF-8 and malformed JSON.
       properties:
         action:
           type: string
-          enum: [send, error, close, abort]
+          enum: [send, error, comment, raw, close, abort]
           description: >
             `send` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body
-            cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`.
+            cleanly; `abort` drops the connection mid-body. `raw` writes its payload without framing, on HTTP streams
+            only; `comment` writes SSE comment lines. `raw` and `comment` take only the payload; `close` and `abort`
+            take no `data`, `dataBase64`, `event`, `id` or `retryMs`.
             A WebSocket takes only `send` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close`
             and `abort`.
         data:
@@ -611,12 +612,135 @@ components:
           type: string
           nullable: true
           description: SSE event name; must not contain a line break.
+        id:
+          type: string
+          nullable: true
+          description: SSE `id` field, only on an SSE stream; must not contain a line break. Empty resets the last ID.
+        retryMs:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: SSE `retry` field, only on an SSE stream.
         code:
           type: integer
           description: "Close code of a WebSocket `close`: 1000-1003, 1007-1014 or 3000-4999."
         reason:
           type: string
           description: Close reason of a WebSocket `close`, at most 123 bytes; the code defaults to 1000.
+    StreamStep:
+      example: {"action": "send", "data": {"delta": "Hel"}, "delayMs": 50}
+      description: >-
+        A step of a `stream` reply. `send` and `error` write `data` or `dataBase64` in the stream's framing, `raw`
+        writes it without framing, and `abort` drops the connection.
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [send, error, raw, abort]
+        data:
+          description: A string is sent as is, anything else (including `null`) as compact JSON.
+        dataBase64:
+          type: string
+          description: Payload as standard base64. Mutually exclusive with `data`.
+        event:
+          type: string
+          nullable: true
+          description: Accepted only as `null`; a `stream` has no SSE fields.
+        id:
+          type: string
+          nullable: true
+          description: Accepted only as `null`; a `stream` has no SSE fields.
+        retryMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: Accepted only as `null`; a `stream` has no SSE fields.
+        delayMs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Milliseconds to wait before this step.
+    SseStep:
+      example: {"action": "send", "event": "delta", "id": "1", "data": {"text": "Hel"}}
+      description: >-
+        A step of an `sse` reply. `send` and `error` write one event (`error` names it `error` by default), `comment`
+        writes `: ` lines, `raw` writes its payload as is, to break the protocol, and `abort` drops the connection.
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [send, error, comment, raw, abort]
+        data:
+          description: A string is sent as is, anything else (including `null`) as compact JSON.
+        dataBase64:
+          type: string
+          description: Payload as standard base64. Mutually exclusive with `data`.
+        event:
+          type: string
+          nullable: true
+        id:
+          type: string
+          nullable: true
+          description: Empty resets the client's last ID.
+        retryMs:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        delayMs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Milliseconds to wait before this step.
+    StreamReply:
+      example: {"kind": "stream", "framing": "ndjson", "steps": [{"action": "send", "data": {"n": 1}}]}
+      description: The reply of kind `stream`. Kind `live` takes the same fields without `steps`.
+      type: object
+      required: [kind, steps]
+      properties:
+        kind:
+          type: string
+          enum: [stream]
+        framing:
+          type: string
+          enum: [ndjson, raw]
+          default: raw
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/StreamStep"
+        contentType:
+          type: string
+          description: Overrides the framing's content type.
+        status:
+          type: integer
+          default: 200
+    SseReply:
+      example: {"kind": "sse", "steps": [{"action": "comment", "data": "keep-alive"}, {"action": "send", "data": "hi", "id": "1"}]}
+      description: >-
+        The reply of kind `sse`: server-sent events. Kind `sse.live` takes the same fields without `steps` and is fed
+        by live commands.
+      type: object
+      required: [kind, steps]
+      properties:
+        kind:
+          type: string
+          enum: [sse]
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/SseStep"
+        contentType:
+          type: string
+          description: Overrides `text/event-stream`.
+        status:
+          type: integer
+          default: 200
     Stub:
       example: {"id": "chat", "name": "chat completion", "method": "POST", "path": "/v1/chat/completions", "match": [{"path": "/model", "equals": "gpt-6-luna"}], "reply": {"kind": "openai.chat", "text": "Hello!"}}
       description: >-
@@ -797,11 +921,11 @@ components:
       type: object
       description: >
         `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject
-        unknown fields and fields of the wrong type. `raw`, `stream` and `live` accept `status` (default 200).
+        unknown fields and fields of the wrong type. `raw`, `stream`, `live`, `sse` and `sse.live` accept `status` (default 200).
         `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the
         messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its
         `steps` in reply.
-        `GET /__mokksy/kinds` lists every kind and its fields.
+        `GET /__mokksy/kinds` lists every kind and its fields. `StreamReply` and `SseReply` describe the streams.
       required: [kind]
       properties:
         kind:

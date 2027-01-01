@@ -40,12 +40,12 @@ test("the official SDK receives a notification on its open GET stream", async (m
     serverInfo: { name: "mokksy", version: "1.2.3" },
   });
   await mokksy.post(path).body("/method", "notifications/initialized").replyStatus(202);
-  await mokksy.register({ method: "GET", path, reply: { kind: "live" } });
+  const events = await mokksy.sse(path).header("accept", "text/event-stream").replyLive(); // the GET only, not POSTs
   const client = new Client({ name: "test", version: "1.0.0" });
   t.after(() => client.close());
   const changed = new Promise((resolve) => client.setNotificationHandler(ToolListChangedNotificationSchema, resolve));
   await client.connect(new StreamableHTTPClientTransport(new URL(`${mokksy.baseUrl}${path}`)), { timeout: 5_000 });
-  const live = await mokksy.awaitLiveStream(path, 2_000);
+  const live = await events.awaitConnection(2_000);
   await live.send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("no notification within 2s")), 2_000); });

@@ -1,5 +1,5 @@
 //! Open live streams and WebSockets: connections held by stubs, fed through the admin API.
-use crate::registration::check_step;
+use crate::registration::{check_step, Transport};
 use crate::stream::socket::Connection;
 use mokksy_core::plan::Step;
 use mokksy_core::request::ScopeFilter;
@@ -31,7 +31,11 @@ pub(crate) enum Refused {
 /// The bytes of a step that wait in memory.
 fn payload(step: &Step) -> usize {
     match step {
-        Step::Chunk { frame: (event, data), .. } => event.as_ref().map_or(0, String::len) + data.len(),
+        Step::Chunk { frame, .. } => {
+            let text = |field: &Option<String>| field.as_ref().map_or(0, String::len);
+            text(&frame.event) + text(&frame.id) + frame.data.len()
+        }
+        Step::Raw { data, .. } | Step::Comment { data, .. } => data.len(),
         Step::Close { status, .. } => status.as_ref().map_or(0, |(_, reason)| reason.len()),
         Step::Abort { .. } => 0,
     }
@@ -47,6 +51,7 @@ struct Open {
     /// Room left for waiting commands, by number and by payload bytes.
     count: Arc<Semaphore>,
     bytes: Arc<Semaphore>,
+    transport: Transport,
     /// Set for a WebSocket, to journal what happens on it.
     socket: Option<Arc<Connection>>,
 }
@@ -86,6 +91,7 @@ impl Streams {
         path: String,
         scope: Option<String>,
         stub_id: Option<String>,
+        transport: Transport,
         socket: Option<Arc<Connection>>,
     ) -> (mpsc::UnboundedSender<T>, mpsc::UnboundedReceiver<T>, oneshot::Receiver<()>) {
         let (sender, queued) = mpsc::unbounded_channel();
@@ -94,7 +100,8 @@ impl Streams {
         let command = Box::new(move |command: Command| commands.send(command.into()).is_ok());
         let count = Arc::new(Semaphore::new(MAX_PENDING_COMMANDS));
         let bytes = Arc::new(Semaphore::new(self.max_pending_bytes));
-        let open = Open { path, scope, stub_id, _close_on_drop: close_on_drop, command, count, bytes, socket };
+        let open =
+            Open { path, scope, stub_id, _close_on_drop: close_on_drop, command, count, bytes, transport, socket };
         self.connections.lock().unwrap().open.insert(id, open);
         (sender, queued, closed)
     }
@@ -193,7 +200,7 @@ impl Streams {
     pub fn send(&self, id: &str, step: Step) -> Result<(), Refused> {
         let connections = self.connections.lock().unwrap();
         let Some(o) = connections.open.get(id) else { return Err(Refused::NotOpen) };
-        check_step(o.socket.is_some(), &step).map_err(Refused::Invalid)?;
+        check_step(o.transport, &step).map_err(Refused::Invalid)?;
         let full = || {
             let bytes = self.max_pending_bytes;
             Refused::Full(format!("pending commands are limited to {MAX_PENDING_COMMANDS} commands and {bytes} bytes"))
@@ -227,7 +234,8 @@ mod tests {
         // [SRV-160, SRV-175]
         let streams = Streams::new(0);
         let (id, scope) = ("stream-0", Some("blue".to_owned()));
-        let _open = streams.register::<Command>(id.into(), "/live".into(), scope, Some("stub".into()), None);
+        let stub = Some("stub".into());
+        let _open = streams.register::<Command>(id.into(), "/live".into(), scope, stub, Transport::Sse, None);
         let mut recorded = 0;
         // stub removal keeps the journal, and so does the reset of another scope
         streams.close_stub("stub");
@@ -243,7 +251,7 @@ mod tests {
     fn an_ended_stream_is_forgotten() {
         // [SRV-175]
         let streams = Streams::new(0);
-        let _open = streams.register::<Command>("stream-0".into(), "/live".into(), None, None, None);
+        let _open = streams.register::<Command>("stream-0".into(), "/live".into(), None, None, Transport::Sse, None);
         streams.close(ScopeFilter::All);
         streams.remove("stream-0", |_| {});
         assert!(!streams.record("stream-0", || panic!("recorded")));

@@ -80,7 +80,7 @@ public sealed class MokksyClient(
     internal val scope: String?,
     internal val http: HttpClient,
 ) : AutoCloseable {
-    /** The WebSocket connections [awaitWebSocket] has returned. */
+    /** The connections [LiveStub.awaitConnection] has returned. */
     private val handedOut = mutableSetOf<String>()
     private val handOut = Mutex()
 
@@ -203,13 +203,21 @@ public sealed class MokksyClient(
         block: McpSpec.() -> Unit,
     ): McpStub = mcp(path)(block)
 
-    /** Scripted or live stream at a concrete POST path. */
+    /** Scripted or live NDJSON or raw stream at a concrete POST path. */
     public fun stream(path: String): StreamStub = StreamStub(this, path)
 
     public fun stream(
         path: String,
         block: RequestSpec.() -> Unit,
     ): StreamStub = stream(path)(block)
+
+    /** Scripted or live server-sent events at a concrete path, for any HTTP method. */
+    public fun sse(path: String): SseStub = SseStub(this, path)
+
+    public fun sse(
+        path: String,
+        block: RequestSpec.() -> Unit,
+    ): SseStub = sse(path)(block)
 
     /**
      * Serves the agent card at `/.well-known/agent-card.json`. The card is a native value that becomes a JSON object,
@@ -259,33 +267,10 @@ public sealed class MokksyClient(
         block: RequestSpec.() -> Unit,
     ): WebSocketStub = webSocket(path)(block)
 
-    /** Waits until a client has connected to the live stub at [path]; returns the handle that feeds it. */
-    public suspend fun awaitLiveStream(
-        path: String,
-        timeout: Duration,
-    ): LiveStream = LiveStream(this, awaitStream(path, timeout, webSocket = false, "live stream"))
-
-    /**
-     * Waits until a WebSocket is open on [path]; returns the connection, to send to it and await its messages.
-     * This client returns each connection once, the oldest open one first. A client of the whole server also gets
-     * the connections of every [Mokksy.scope].
-     * Only connections still open are seen, not one that has already closed.
-     *
-     * ```kotlin
-     * val connection = mokksy.awaitWebSocket("/realtime", 5.seconds)
-     * ```
-     */
-    public suspend fun awaitWebSocket(
-        path: String,
-        timeout: Duration,
-    ): WebSocketConnection = WebSocketConnection(this, awaitStream(path, timeout, webSocket = true, "WebSocket"))
-
     @Suppress("InjectDispatcher") // only leaves a test dispatcher's virtual clock
-    private suspend fun awaitStream(
-        path: String,
+    internal suspend fun awaitStream(
+        stubId: String,
         timeout: Duration,
-        webSocket: Boolean,
-        what: String,
     ): String {
         require(!timeout.isNegative()) { "timeout must not be negative, got $timeout" }
         var claimed: String? = null
@@ -295,8 +280,8 @@ public sealed class MokksyClient(
             val id =
                 withContext(Dispatchers.Default) {
                     // bounds the requests too, not only the pauses between them
-                    checkNotNull(withTimeoutOrNull(timeout) { pollStream(path, webSocket) { claimed = it } }) {
-                        "No $what opened on $path within $timeout"
+                    checkNotNull(withTimeoutOrNull(timeout) { pollStream(stubId) { claimed = it } }) {
+                        "No connection of stub $stubId opened within $timeout"
                     }
                 }
             delivered = true
@@ -309,21 +294,17 @@ public sealed class MokksyClient(
     }
 
     private suspend fun pollStream(
-        path: String,
-        webSocket: Boolean,
+        stubId: String,
         claim: (String) -> Unit,
     ): String {
-        val query = "/__mokksy/streams?path=${path.encodeURLParameter()}"
         while (true) {
-            val response = send(HttpMethod.Get, query)
+            val response = send(HttpMethod.Get, "/__mokksy/streams")
             val body = response.bodyAsText()
             check(response.status == HttpStatusCode.OK) { "Cannot list streams: ${response.status.value} $body" }
-            val open = Json.parseToJsonElement(body).jsonArray
-            // only a WebSocket is listed with a kind
-            for (stream in open.map { it.jsonObject }) {
-                if (("kind" in stream) != webSocket) continue
+            for (stream in Json.parseToJsonElement(body).jsonArray.map { it.jsonObject }) {
+                if ((stream["stubId"] as? JsonPrimitive)?.contentOrNull != stubId) continue
                 val id = stream.getValue("id").jsonPrimitive.content
-                if (!webSocket || handOut.withLock { handedOut.add(id).also { if (it) claim(id) } }) return id
+                if (handOut.withLock { handedOut.add(id).also { if (it) claim(id) } }) return id
             }
             delay(20.milliseconds)
         }

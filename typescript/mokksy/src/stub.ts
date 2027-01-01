@@ -1,5 +1,5 @@
 import { AssertionError } from "node:assert";
-import { DEFAULT_AWAIT, pause, requireDuration, within } from "./events.ts";
+import { DEFAULT_AWAIT, pause, requireDuration, within, type Event, type EventQuery } from "./events.ts";
 import { describeMisses, type JsonValue, type RecordedRequest } from "./journal.ts";
 import { matcher, type Match } from "./match.ts";
 import { defined, finiteJson, requireCount, requireErrorStatus } from "./reply.ts";
@@ -15,9 +15,17 @@ export interface StubAdmin {
   removeStub(id: string): Promise<boolean>;
 }
 
-/** The one thing a stub needs from the client: registering itself in the server's JSON format. */
+/** What a live connection needs from the client. */
+export interface LiveAdmin {
+  streamCommand(id: string, command: object): Promise<void>;
+  awaitEvent<E extends Event>(query: EventQuery<E>, timeout: number): Promise<E>;
+}
+
+/** What a stub needs from the client: registering itself in the server's JSON format. */
 export interface StubRegistry {
   register(stub: object): Promise<RegisteredStub>;
+  /** `stub` as a {@link LiveStub}, whose connections `connect` turns into handles. */
+  live<C>(stub: RegisteredStub, connect: (admin: LiveAdmin, id: string) => C): LiveStub<C>;
 }
 
 /**
@@ -96,6 +104,31 @@ export class RegisteredStub {
   }
 }
 
+/**
+ * A registered stub that holds its connections open, so the test can drive them.
+ *
+ * ```ts
+ * const events = await mokksy.sse("/events").replyLive();
+ * // ... the client connects
+ * await (await events.awaitConnection(5_000)).send("hi");
+ * ```
+ */
+export class LiveStub<C> extends RegisteredStub {
+  #connect: (timeout: number) => Promise<C>;
+
+  /** Built by `replyLive` and `webSocket(path).onOpen().reply`. */
+  constructor(admin: StubAdmin, id: string, name: string | undefined, connect: (timeout: number) => Promise<C>) {
+    super(admin, id, name);
+    this.#connect = connect;
+  }
+
+  /**
+   * Waits up to `timeout` milliseconds for a connection this stub opened and returns its handle. Each connection is
+   * returned once, the oldest first, so a second call waits for the client to connect again.
+   */
+  awaitConnection(timeout: number): Promise<C> { return this.#connect(timeout); }
+}
+
 function requireTimes(times: number): void {
   if (!Number.isInteger(times) || times < 0) throw new TypeError(`times must be a non-negative integer, got ${times}`);
 }
@@ -122,9 +155,10 @@ export type Route = {
  */
 export class Stub {
   // not `#private`: `copy` carries only ordinary properties
-  private readonly registry: StubRegistry;
+  protected readonly registry: StubRegistry;
   protected readonly path: string;
-  private readonly httpMethod: string;
+  /** `null` to match any method. */
+  private readonly httpMethod: string | null;
   private readonly matches: readonly object[] = [];
   /** The condition each single-valued matcher added, by pointer. */
   private readonly shortcuts: Readonly<Record<string, object>> = {};
@@ -136,7 +170,7 @@ export class Stub {
   private readonly stubName?: string;
   private readonly recording?: boolean;
 
-  constructor(registry: StubRegistry, path: string, method = "POST") {
+  constructor(registry: StubRegistry, path: string, method: string | null = "POST") {
     this.registry = registry;
     this.path = path;
     this.httpMethod = method;
@@ -199,7 +233,7 @@ export class Stub {
     const priority = this.priorityValue ?? route.priority ?? 0;
     if (!Number.isInteger(priority)) throw new RangeError(`priority must be an integer, got ${priority}`);
     const stub = {
-      method: this.httpMethod,
+      ...(this.httpMethod !== null && { method: this.httpMethod }),
       path: route.path ?? this.path,
       ...(route.pathIsRegex && { pathIsRegex: true }),
       ...(Object.keys(this.headers).length > 0 && { headers: this.headers }),

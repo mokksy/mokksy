@@ -139,13 +139,13 @@ class WebSocketTest {
   @Test
   void unexpectedMessagesFailVerification() throws Exception {
     // [CLIENT-87]
-    mokksy.webSocket(path).onOpen().reply(new StreamScript());
+    var realtime = mokksy.webSocket(path).onOpen().reply(new StreamScript());
     mokksy.webSocket(path).onMessage().bodyContains("ping").reply(new StreamScript().send("pong"));
     var client = new Client();
     client.socket = http.newWebSocketBuilder()
         .buildAsync(URI.create(mokksy.baseUrl().replaceFirst("^http", "ws") + path), client)
         .join();
-    var connection = mokksy.awaitWebSocket(path, WAIT);
+    var connection = realtime.awaitConnection(WAIT);
     client.send("ping");
     connection.awaitMessage();
     mokksy.verifyNoUnexpectedMessages();
@@ -208,12 +208,12 @@ class WebSocketTest {
   @Test
   void verificationFailureListsTheMessagesThatCameClose() {
     // [CLIENT-34, SRV-143]
-    mokksy.webSocket(path).onOpen().reply(new StreamScript());
+    var realtime = mokksy.webSocket(path).onOpen().reply(new StreamScript());
     var stub = mokksy.webSocket(path).onMessage().bodyContains("ping").reply(new StreamScript().send("pong"));
     var client = connect();
 
     client.send("pang");
-    mokksy.awaitWebSocket(path, WAIT).awaitMessage();
+    realtime.awaitConnection(WAIT).awaitMessage();
 
     assertThatThrownBy(() -> stub.verify(1))
         .isInstanceOf(AssertionError.class)
@@ -224,11 +224,11 @@ class WebSocketTest {
   @Test
   void connectionSendsAndAwaitsMessagesInOrder() throws Exception {
     // [CLIENT-80, CLIENT-85, CLIENT-86]
-    mokksy.webSocket(path).onOpen().reply(new StreamScript());
+    var realtime = mokksy.webSocket(path).onOpen().reply(new StreamScript());
     var client = connect();
     client.send("{\"n\":1}");
     client.socket.sendBinary(ByteBuffer.wrap(new byte[] {0, -1}), true).join();
-    var connection = mokksy.awaitWebSocket(path, WAIT);
+    var connection = realtime.awaitConnection(WAIT);
 
     RecordedRequest text = connection.awaitMessage(WAIT);
     assertThat(text.body("/n")).isEqualTo("1");
@@ -254,47 +254,48 @@ class WebSocketTest {
   @Test
   void eachOpenConnectionIsHandedOutOnceOldestFirst() throws Exception {
     // [CLIENT-85]
-    mokksy.webSocket(path).onOpen().reply(new StreamScript());
+    var realtime = mokksy.webSocket(path).onOpen().reply(new StreamScript());
     var older = connect();
     var newer = connect();
     older.send("older");
     newer.send("newer");
 
-    var first = mokksy.awaitWebSocket(path, WAIT);
+    var first = realtime.awaitConnection(WAIT);
 
-    var second = mokksy.awaitWebSocket(path, WAIT);
+    var second = realtime.awaitConnection(WAIT);
 
     assertThat(first.awaitMessage().body()).isEqualTo("older");
     assertThat(second.awaitMessage().body()).isEqualTo("newer");
-    assertThatThrownBy(() -> mokksy.awaitWebSocket(path, Duration.ofMillis(100)))
+    assertThatThrownBy(() -> realtime.awaitConnection(Duration.ofMillis(100)))
         .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
   void connectionClosesAndAborts() throws Exception {
     // [CLIENT-85]
-    mokksy.webSocket(path).onOpen().reply(new StreamScript());
+    var realtime = mokksy.webSocket(path).onOpen().reply(new StreamScript());
 
     var closed = connect();
-    mokksy.awaitWebSocket(path, WAIT).close();
+    realtime.awaitConnection(WAIT).close();
     assertThat(closed.next()).startsWith("close:1005");
 
     var aborted = connect();
-    mokksy.awaitWebSocket(path, WAIT).abort();
+    realtime.awaitConnection(WAIT).abort();
     // 1006: dropped without a close frame
     assertThat(aborted.next()).isIn("close:1006 ", "error");
   }
 
   @Test
-  void awaitingAConnectionIgnoresHttpStreamsAndTimesOut() {
+  void awaitingAConnectionIgnoresOtherStubsAndTimesOut() {
     // [CLIENT-85, CLIENT-62]
-    mokksy.stream(path).replyLive();
+    var stream = mokksy.stream(path).replyLive();
+    var realtime = mokksy.webSocket(path).onOpen().reply(new StreamScript());
     http.sendAsync(HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + path)).POST(HttpRequest.BodyPublishers.noBody()).build(),
         HttpResponse.BodyHandlers.discarding());
-    var live = mokksy.awaitLiveStream(path, WAIT);
-    assertThatThrownBy(() -> mokksy.awaitWebSocket(path, Duration.ofMillis(200)))
+    var live = stream.awaitConnection(WAIT);
+    assertThatThrownBy(() -> realtime.awaitConnection(Duration.ofMillis(200)))
         .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("No WebSocket opened on " + path);
+        .hasMessageContaining("No connection of stub " + realtime.id());
     live.close();
   }
 

@@ -23,10 +23,10 @@ def run(mokksy: MokksyScope) -> None:
     assert httpx.get(f"{mokksy.base_url}/ping").text == "pong"
 
     # snips-start: clients_stream_python
-    from mokksy import StreamScript
+    from mokksy import SseScript
 
-    mokksy.stream("/events").reply_script(
-        StreamScript()
+    mokksy.sse("/events").reply_script(
+        SseScript()
         .send("hello")
         .error("upstream failed", delay=0.2)
         .abort(delay=0.05)
@@ -52,9 +52,9 @@ def run(mokksy: MokksyScope) -> None:
     with ThreadPoolExecutor(max_workers=1) as executor:
         reader = executor.submit(read_live)
         # snips-start: clients_live_python
-        mokksy.stream("/live").reply_live()
+        events = mokksy.sse("/live").reply_live()
         # your client sends POST /live and starts reading, then:
-        live = mokksy.await_live_stream("/live", 5)
+        live = events.await_connection(5)
         live.send("hello")
         live.close()
         # snips-end: clients_live_python

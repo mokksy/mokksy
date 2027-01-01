@@ -32,14 +32,14 @@ async fn bad_respond_fields_are_rejected_with_a_reason() {
         (json!({"kind": "ollama.embed", "embeddings": [["a"]]}), "must be an array of numbers"),
         // [SRV-29]
         (
-            json!({"kind": "stream", "steps": [{"action": "send", "data": "x", "event": "a\nb"}]}),
+            json!({"kind": "sse", "steps": [{"action": "send", "data": "x", "event": "a\nb"}]}),
             "`event` must not contain a line break",
         ),
         (
-            json!({"kind": "stream", "steps": [{"action": "send", "data": "x", "event": "a\rb"}]}),
+            json!({"kind": "sse", "steps": [{"action": "send", "data": "x", "event": "a\rb"}]}),
             "`event` must not contain a line break",
         ),
-        (json!({"kind": "stream", "steps": [{"action": "send", "data": "x", "event": 5}]}), "`event` must be a string"),
+        (json!({"kind": "sse", "steps": [{"action": "send", "data": "x", "event": 5}]}), "`event` must be a string"),
     ] {
         let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": "/x", "reply": reply})).await;
         assert_eq!(status, 400, "{reply} -> {body}");

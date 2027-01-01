@@ -1,6 +1,6 @@
 package dev.mokksy.docs.mokksy.clients
 
-import dev.mokksy.kotlin.client.StreamScript
+import dev.mokksy.kotlin.client.SseScript
 import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.docs.mokksy.sharedMokksy
 import kotlin.time.Duration.Companion.milliseconds
@@ -56,8 +56,8 @@ mokksy.register("""{"method":"GET","path":"/ping","reply":{"kind":"raw","body":"
 
     private suspend fun scriptedStream() {
 // snips-start: clients_stream_kotlin
-mokksy.stream("/events").replyScript(
-    StreamScript()
+mokksy.sse("/events").replyScript(
+    SseScript()
         .send("hello")
         .error("upstream failed") { delay = 200.milliseconds }
         .abort { delay = 50.milliseconds },
@@ -65,12 +65,12 @@ mokksy.stream("/events").replyScript(
 // snips-end: clients_stream_kotlin
     }
 
-    /** Compiled only: `awaitLiveStream` needs a client that is reading the stream. */
+    /** Compiled only: `awaitConnection` needs a client that is reading the stream. */
     private suspend fun liveStream() {
 // snips-start: clients_live_kotlin
-mokksy.stream("/live").replyLive()
+val events = mokksy.sse("/live").replyLive()
 // your client sends POST /live and starts reading, then:
-val live = mokksy.awaitLiveStream("/live", 5.seconds)
+val live = events.awaitConnection(5.seconds)
 live.send("hello")
 live.close()
 // snips-end: clients_live_kotlin

@@ -3,6 +3,9 @@
 from mokksy import (
     ChatApi,
     JsonValue,
+    LiveSse,
+    LiveStream,
+    LiveStub,
     Match,
     ModerationCategory,
     Mokksy,
@@ -11,6 +14,7 @@ from mokksy import (
     RecordedRequest,
     RegisteredStub,
     SafetyRating,
+    SseScript,
     StreamScript,
     ToolCall,
 )
@@ -55,6 +59,11 @@ def check() -> None:
         Mokksy.connect("http://localhost:1")
     except MokksyError:
         pass
+
+
+def accepts(stub: LiveStub[LiveStream]) -> RegisteredStub:
+    stub.await_connection(1).send("a")
+    return stub
 
 
 def check_providers(mokksy: MokksyScope) -> None:
@@ -102,7 +111,16 @@ def check_providers(mokksy: MokksyScope) -> None:
     mokksy.a2a().reply_events([{"a": 1}], response_id="x", chunk_delay=1)
     mokksy.a2a().reply_events_then_error([], 1, "m")
     mokksy.a2a().reply_bare_events([])
-    script = StreamScript(chunk_delay=1).send("a", event="e").send_bytes(b"b").error("e").close(1000, "bye")
+    script = StreamScript(chunk_delay=1).send("a").send_bytes(b"b").send_raw("c").error("e").close(1000, "bye")
+    events = SseScript().send("a", event="e", id="1", retry=1).comment("c").send_raw(b"r").error("e").abort()
+    mokksy.sse("/s").reply_script(events)
+    # the reply decides the stub's type; an SSE connection is a live stream, so one helper takes both
+    accepts(mokksy.sse("/s").reply_live())
+    sse: LiveStub[LiveSse] = mokksy.sse("/s").reply_live()
+    # a chain keeps the SSE type
+    sse.await_connection(1).send("a", id="1").comment("still here").send_raw("x").comment("too")
+    mokksy.stream("/s").reply_live().await_connection(1).send("a").close()
+    mokksy.web_socket("/ws").on_open().reply(StreamScript()).await_connection(1).send_bytes(b"b")
     mokksy.stream("/s").framing("ndjson").reply_script(script, delay=1)
     mokksy.web_socket("/ws").header("a", "b").on_message().body("/type", "ping").reply(StreamScript())
     mokksy.web_socket("/ws").reply_header("a", "b").header("c", "d").on_open().reply(script)

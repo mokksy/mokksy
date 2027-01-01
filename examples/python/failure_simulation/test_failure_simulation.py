@@ -32,7 +32,7 @@ def test_delayed_chunks(mokksy: MokksyScope) -> None:
 # [SRV-76]
 # snips-start: failure_simulation_hang
 def test_hanging_stream(mokksy: MokksyScope) -> None:
-    mokksy.register({"method": "GET", "path": "/never-finishes", "reply": {"kind": "live", "framing": "sse"}})
+    mokksy.register({"method": "GET", "path": "/never-finishes", "reply": {"kind": "sse.live"}})
 
     with pytest.raises(httpx.ReadTimeout):
         httpx.get(f"{mokksy.base_url}/never-finishes", timeout=0.5)

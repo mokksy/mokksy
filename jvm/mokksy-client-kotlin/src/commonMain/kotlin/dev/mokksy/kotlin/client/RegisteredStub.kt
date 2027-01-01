@@ -16,7 +16,7 @@ import kotlin.time.TimeSource
  * weather.requests().single().body("/messages/0/content") shouldBe JsonPrimitive("weather in Tallinn")
  * ```
  */
-public class RegisteredStub internal constructor(
+public open class RegisteredStub internal constructor(
     private val client: MokksyClient,
     public val id: String,
     private val name: String? = null,

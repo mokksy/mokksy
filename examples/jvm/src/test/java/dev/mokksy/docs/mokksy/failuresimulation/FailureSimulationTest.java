@@ -65,7 +65,7 @@ assertThat(response.body()).isEqualTo("first\nsecond\n");
         // [SRV-76]
 // snips-start: failure_simulation_hang
 mokksy.register("""
-    {"method":"GET","path":"/never-finishes","reply":{"kind":"live","framing":"sse"}}
+    {"method":"GET","path":"/never-finishes","reply":{"kind":"sse.live"}}
     """);
 
 var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/never-finishes")).build();

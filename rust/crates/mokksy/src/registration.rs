@@ -1,7 +1,7 @@
 //! Turns a client's stub description into a registered [`Stub`]; shared by the admin API and the config file.
 use crate::State;
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
-use mokksy_core::plan::{Plan, Step};
+use mokksy_core::plan::{Framing, Plan, Step};
 use mokksy_core::stub::{Stub, StubSpec};
 use serde_json::Value;
 
@@ -44,11 +44,11 @@ pub(crate) fn apply_response_headers(reply: &Value, headers: &mut HeaderMap) -> 
 pub(crate) fn check_plan(plan: &Plan) -> Result<(), String> {
     let (status, content_type) = match plan {
         Plan::Socket { open: steps } | Plan::Reply { steps } => {
-            return steps.iter().try_for_each(|step| check_step(true, step))
+            return steps.iter().try_for_each(|step| check_step(Transport::WebSocket, step))
         }
         Plan::Body { status, content_type, .. } => (Some(*status), Some(content_type)),
-        Plan::Script { status, content_type, steps, .. } => {
-            steps.iter().try_for_each(|step| check_step(false, step))?;
+        Plan::Script { framing, status, content_type, steps } => {
+            steps.iter().try_for_each(|step| check_step(Transport::of(*framing), step))?;
             (*status, content_type.as_ref())
         }
         Plan::Live { status, content_type, .. } => (*status, content_type.as_ref()),
@@ -65,12 +65,50 @@ pub(crate) fn check_plan(plan: &Plan) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks that a WebSocket, or an HTTP stream, has a form for `step`.
-pub(crate) fn check_step(websocket: bool, step: &Step) -> Result<(), String> {
+/// What carries the steps, which decides the ones it has a form for.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Transport {
+    Sse,
+    /// An HTTP stream without SSE framing.
+    Http,
+    WebSocket,
+}
+
+impl Transport {
+    pub fn of(framing: Framing) -> Self {
+        match framing {
+            Framing::Sse => Transport::Sse,
+            Framing::Lines | Framing::Raw => Transport::Http,
+        }
+    }
+}
+
+/// Checks that `transport` has a form for `step`.
+pub(crate) fn check_step(transport: Transport, step: &Step) -> Result<(), String> {
+    let websocket = transport == Transport::WebSocket;
     match step {
-        Step::Chunk { frame: (Some(_), _), .. } if websocket => {
+        Step::Chunk { frame, error, .. } if websocket && (*error || frame.event.is_some()) => {
             Err("`error` and `event` have no WebSocket form; use `send` without `event`".into())
         }
+        Step::Chunk { frame, .. }
+            if transport != Transport::Sse
+                && (frame.event.is_some() || frame.id.is_some() || frame.retry_ms.is_some()) =>
+        {
+            if websocket {
+                return Err("`event`, `id` and `retryMs` need an SSE stream".into());
+            }
+            let field = match (&frame.event, &frame.id) {
+                (Some(_), _) => "event",
+                (None, Some(_)) => "id",
+                (None, None) => "retryMs",
+            };
+            Err(format!("`{field}` needs an SSE stream; use the kind `sse`"))
+        }
+        Step::Comment { .. } if websocket => Err("`comment` needs an SSE stream".into()),
+        Step::Comment { .. } if transport != Transport::Sse => {
+            Err("`comment` needs an SSE stream; use the kind `sse`".into())
+        }
+        Step::Raw { .. } if websocket => Err("`raw` has no WebSocket form; use `send` with `dataBase64`".into()),
         Step::Close { status: Some(_), .. } if !websocket => {
             Err("`code` and `reason` of `close` are for WebSockets".into())
         }

@@ -1,4 +1,4 @@
-import { RegisteredStub, unfinished, type StubAdmin } from "./stub.ts";
+import { LiveStub, type LiveAdmin, RegisteredStub, unfinished, type StubAdmin } from "./stub.ts";
 import { AssertionError } from "node:assert";
 import { describeMisses, RecordedRequest, type WireJournalEntry } from "./journal.ts";
 import { DEFAULT_AWAIT, EventQuery, pause, requireDuration, toEvent, within, type Event, type WireEvent } from "./events.ts";
@@ -10,9 +10,9 @@ import { McpStub } from "./mcp.ts";
 import { ollama } from "./ollama.ts";
 import { openai } from "./openai.ts";
 import { MokksyServer } from "./server.ts";
-import { LiveStream, StreamStub } from "./streams.ts";
+import { SseStub, StreamStub } from "./streams.ts";
 import { defined, finiteJson, requireCount, type ReplyOptions } from "./reply.ts";
-import { WebSocketConnection, WebSocketStub } from "./websockets.ts";
+import { WebSocketStub } from "./websockets.ts";
 import type { JsonValue } from "./journal.ts";
 
 /** `Mokksy` or a subclass with the same constructor; its factories return instances of the class they are called on. */
@@ -38,7 +38,7 @@ export class Mokksy implements StubAdmin {
   #scope: string | undefined;
   #ownedServer: MokksyServer | undefined;
   #closed = false;
-  /** The WebSocket connections `awaitWebSocket` has returned. */
+  /** The connections `LiveStub.awaitConnection` has returned. */
   #handedOut = new Set<string>();
 
   constructor(baseUrl: string, scope?: string) {
@@ -212,6 +212,9 @@ export class Mokksy implements StubAdmin {
   /** A streaming stub for any POST endpoint. */
   stream(path: string): StreamStub { return new StreamStub(this, path); }
 
+  /** Scripted or live server-sent events at a concrete path, for any HTTP method. */
+  sse(path: string): SseStub { return new SseStub(this, path); }
+
   /**
    * A WebSocket endpoint: `webSocket(path).onOpen().reply(script)` and `webSocket(path).onMessage().reply(script)`.
    *
@@ -219,45 +222,27 @@ export class Mokksy implements StubAdmin {
    */
   webSocket(path: string): WebSocketStub { return new WebSocketStub(this, path); }
 
-  /** Waits up to `timeout` milliseconds for a client to open a live stream on `path`. */
-  async awaitLiveStream(path: string, timeout: number): Promise<LiveStream> {
-    const id = await this.#awaitStream(path, timeout, false, "live stream");
-    return new LiveStream({
-      sendStreamCommand: (id, action, data, event) => this.#streamCommand(id, {
-        action, ...(data !== undefined && { data }), ...(event !== undefined && { event }),
-      }),
-    }, id);
-  }
-
-  /**
-   * Waits up to `timeout` milliseconds until a WebSocket is open on `path`; returns the connection, to send to it and
-   * await its messages. This client returns each connection once, the oldest open one first. A client of the whole
-   * server also gets the connections of every `scope()`.
-   * Only connections still open are seen, not one that has already closed.
-   *
-   * ```ts
-   * const connection = await mokksy.awaitWebSocket("/realtime", 5_000);
-   * ```
-   */
-  async awaitWebSocket(path: string, timeout: number): Promise<WebSocketConnection> {
-    const id = await this.#awaitStream(path, timeout, true, "WebSocket");
-    return new WebSocketConnection({
+  /** @internal {@link StubRegistry.live}: the handles of the connections `stub` opens. */
+  live<C>(stub: RegisteredStub, connect: (admin: LiveAdmin, id: string) => C): LiveStub<C> {
+    const admin: LiveAdmin = {
       streamCommand: (id, command) => this.#streamCommand(id, command),
       awaitEvent: (query, timeout) => this.awaitEvent(query, timeout),
-    }, id);
+    };
+    return new LiveStub(this, stub.id, stub.name,
+      async (timeout) => connect(admin, await this.#awaitStream(stub.id, timeout)));
   }
 
-  async #awaitStream(path: string, timeout: number, webSocket: boolean, what: string): Promise<string> {
+  async #awaitStream(stubId: string, timeout: number): Promise<string> {
     if (!Number.isFinite(timeout) || timeout < 0) throw new RangeError("timeout must be a non-negative finite number");
     const deadline = performance.now() + timeout;
     while (performance.now() < deadline) {
       const remaining = deadline - performance.now();
-      let streams: { id: string; kind?: string }[];
+      let streams: { id: string; stubId?: string }[];
       try {
-        const r = await this.#send("GET", `/__mokksy/streams?path=${encodeURIComponent(path)}`, undefined,
+        const r = await this.#send("GET", "/__mokksy/streams", undefined,
           AbortSignal.timeout(Math.max(1, Math.ceil(Math.min(remaining, 2_147_483_647)))));
         if (!r.ok) throw new Error(`Cannot list streams: ${r.status} ${await r.text()}`);
-        streams = await r.json() as { id: string; kind?: string }[];
+        streams = await r.json() as { id: string; stubId?: string }[];
         if (performance.now() >= deadline) break;
       } catch (cause) {
         if (cause instanceof DOMException && cause.name === "TimeoutError") {
@@ -266,16 +251,14 @@ export class Mokksy implements StubAdmin {
         }
         throw cause;
       }
-      // only a WebSocket is listed with a kind
-      const open = streams.find((stream) =>
-        (stream.kind !== undefined) === webSocket && !(webSocket && this.#handedOut.has(stream.id)));
+      const open = streams.find((stream) => stream.stubId === stubId && !this.#handedOut.has(stream.id));
       if (open !== undefined) {
-        if (webSocket) this.#handedOut.add(open.id);
+        this.#handedOut.add(open.id);
         return open.id;
       }
       await new Promise((resolve) => setTimeout(resolve, Math.min(20, Math.max(0, deadline - performance.now()))));
     }
-    throw new Error(`No ${what} opened on ${path} within ${timeout}ms`);
+    throw new Error(`No connection of stub ${stubId} opened within ${timeout} ms`);
   }
 
   async #streamCommand(id: string, command: object): Promise<void> {

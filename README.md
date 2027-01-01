@@ -207,13 +207,13 @@ socket with `1008`.
 The Java, Kotlin, TypeScript and Python clients register these stubs and drive an open socket (Java shown):
 
 ```java
-mokksy.webSocket("/realtime")
+var realtime = mokksy.webSocket("/realtime")
     .onOpen().reply(new StreamScript().send("{\"type\":\"session.created\"}"));
 var reply = mokksy.webSocket("/realtime").onMessage()
     .body("/type", "response.create")
     .reply(new StreamScript().send("{\"type\":\"response.done\"}"));
 // ...the code under test connects and sends a message...
-var connection = mokksy.awaitWebSocket("/realtime", Duration.ofSeconds(5));
+var connection = realtime.awaitConnection(Duration.ofSeconds(5));
 connection.awaitMessage().body("/type"); // "response.create"; binary() is false for a text frame
 reply.verify(1);
 connection.close(1000, "done");

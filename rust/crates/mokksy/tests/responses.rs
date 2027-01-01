@@ -77,7 +77,7 @@ async fn a_stub_that_records_replies_keeps_the_body_and_each_frame() {
     // [SRV-181, SRV-184]
     let s = server().await;
     s.stub(json!({"path": "/b", "recordResponse": true, "reply": {"kind": "raw", "body": {"ok": true}}})).await;
-    s.stub(json!({"path": "/s", "recordResponse": true, "reply": {"kind": "stream", "steps": [
+    s.stub(json!({"path": "/s", "recordResponse": true, "reply": {"kind": "sse", "steps": [
         {"action": "send", "data": "a\nb", "event": "delta"}, {"action": "send", "data": {"n": 2}}]}}))
         .await;
 
@@ -96,6 +96,24 @@ async fn a_stub_that_records_replies_keeps_the_body_and_each_frame() {
         assert_eq!(event["stream"], events[1]["stream"], "{event}");
         assert_eq!(event["exchange"], events[0]["seq"], "{event}");
     }
+}
+
+#[tokio::test]
+async fn a_comment_is_not_journaled_and_raw_bytes_are_a_chunk_without_an_event_name() {
+    // [SRV-189, SRV-190, SRV-181]
+    let s = server().await;
+    s.stub(json!({"path": "/s", "recordResponse": true, "reply": {"kind": "sse", "steps": [
+        {"action": "comment", "data": "keep-alive"},
+        {"action": "send", "data": "a", "event": "delta"},
+        {"action": "raw", "data": "data: cut"}]}}))
+        .await;
+
+    s.get("/s").await.text().await.unwrap();
+
+    let events = s.events(json!({"path": "/s"})).await;
+    assert_eq!(types(&events), ["request", "response", "chunk", "chunk", "close"]);
+    assert_eq!((&events[2]["bodyText"], &events[2]["event"]), (&json!("a"), &json!("delta")));
+    assert_eq!((&events[3]["bodyText"], &events[3]["event"]), (&json!("data: cut"), &Value::Null));
 }
 
 #[tokio::test]

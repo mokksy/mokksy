@@ -1,4 +1,5 @@
 //! Fallback handler: any non-admin request is matched against stubs and answered via the stub's encoder.
+use crate::registration::Transport;
 use crate::reply::{Recorder, Reply};
 use crate::scope::split_scope;
 use crate::stream::live::Registration;
@@ -155,8 +156,8 @@ async fn respond(
         }
         Ok(Plan::Live { framing, content_type, status }) => {
             let id = stream_id();
-            let (_, commands, closed) =
-                s.streams.register(id.clone(), req.path.clone(), req.scope.clone(), stub.id.clone(), None);
+            let (path, scope, transport) = (req.path.clone(), req.scope.clone(), Transport::of(framing));
+            let (_, commands, closed) = s.streams.register(id.clone(), path, scope, stub.id.clone(), transport, None);
             let recorder = record_stream(reply, stub, req, status.unwrap_or(200), || id.clone());
             let registration = Registration { state: s.clone(), id: id.clone() };
             let response =

@@ -58,7 +58,7 @@ async fn steps_and_commands_share_one_shape_and_reject_the_same_mistakes() {
         (json!({"action": "abort", "data": "x"}), "`abort` takes no `data`"),
         (json!({"action": "abort", "event": "e"}), "`abort` takes no `event`"),
     ] {
-        let stream = json!({"path": "/x", "reply": {"kind": "stream", "steps": [item]}});
+        let stream = json!({"path": "/x", "reply": {"kind": "sse", "steps": [item]}});
         let (status, body) = post(format!("{base}/__mokksy/stubs"), &stream).await;
         assert!(status == 400 && body.contains(reason), "step {item} -> {status} {body}");
         let (status, body) = send(&base, "nope", item.clone()).await;
@@ -101,10 +101,10 @@ async fn sse_frames_invalid_utf8_and_nul_bytes_without_decoding_them() {
     let chunk = json!({"action": "send", "dataBase64": b64(MALFORMED)});
     let error = json!({"action": "error", "dataBase64": b64(b"\xc3")});
     let error_frame: &[u8] = b"event: error\ndata: \xc3\n\n";
-    register(&base, "/script", json!({"kind": "stream", "steps": [chunk, error]})).await;
+    register(&base, "/script", json!({"kind": "sse", "steps": [chunk, error]})).await;
     assert_eq!(get_bytes(format!("{base}/script")).await.1, [MALFORMED_SSE, error_frame].concat());
 
-    register(&base, "/live", json!({"kind": "live"})).await;
+    register(&base, "/live", json!({"kind": "sse.live"})).await;
     let (mut response, id) = open(&base, "/live").await;
     assert_eq!(send(&base, &id, chunk.clone()).await.0, 204);
     expect_bytes(&mut response, MALFORMED_SSE).await;
@@ -169,6 +169,44 @@ async fn stream_and_live_content_type_can_be_overridden() {
     let bad = json!({"path": "/bad", "reply": {"kind": "stream", "contentType": "a\nb", "steps": []}});
     let (status, body) = post(format!("{base}/__mokksy/stubs"), &bad).await;
     assert!(status == 400 && body.contains("invalid contentType"), "{body}");
+}
+
+#[tokio::test]
+async fn sse_and_sse_live_content_type_can_be_overridden() {
+    // [SRV-152, SRV-189]
+    let base = serve(mokksy::app()).await;
+    register(&base, "/sse", json!({"kind": "sse", "contentType": "text/plain", "steps": []})).await;
+    assert_eq!(get_bytes(format!("{base}/sse")).await.0["content-type"], "text/plain");
+
+    register(&base, "/live", json!({"kind": "sse.live", "contentType": "application/grpc"})).await;
+    let (response, _) = open(&base, "/live").await;
+    assert_eq!(response.headers()["content-type"], "application/grpc");
+}
+
+#[tokio::test]
+async fn a_null_event_of_a_stream_step_counts_as_absent() {
+    // [SRV-146]
+    let base = serve(mokksy::app()).await;
+    let step = json!({"action": "send", "data": "a", "event": null, "id": null, "retryMs": null});
+    register(&base, "/s", json!({"kind": "stream", "steps": [step]})).await;
+    assert_eq!(get_bytes(format!("{base}/s")).await.1, b"a");
+}
+
+#[tokio::test]
+async fn an_unknown_action_lists_the_actions_of_its_place() {
+    // [SRV-146]
+    let base = serve(mokksy::app()).await;
+    let step = json!({"action": "zzz"});
+    for (reply, expected) in [
+        (json!({"kind": "stream", "steps": [step]}), "send, error, raw, abort\""),
+        (json!({"kind": "sse", "steps": [step]}), "send, error, raw, comment, abort\""),
+        (json!({"kind": "websocket", "open": [step]}), "send, abort, close\""),
+    ] {
+        let (status, body) = post(format!("{base}/__mokksy/stubs"), &json!({"path": "/x", "reply": reply})).await;
+        assert!(status == 400 && body.contains(expected), "{reply} -> {status} {body}");
+    }
+    let (status, body) = send(&base, "nope", step).await;
+    assert!(status == 400 && body.contains("send, error, raw, comment, abort, close\""), "{body}");
 }
 
 #[tokio::test]

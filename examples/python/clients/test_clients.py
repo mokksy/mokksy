@@ -24,12 +24,12 @@ def test_stub_examples_run(mokksy: MokksyScope) -> None:
 
 # [CLIENT-84, CLIENT-85]
 def test_mocks_a_web_socket(mokksy: MokksyScope) -> None:
-    mokksy.web_socket("/realtime").on_open().reply(StreamScript())
+    realtime = mokksy.web_socket("/realtime").on_open().reply(StreamScript())
     mokksy.web_socket("/realtime").on_message().reply(StreamScript().send("pong"))
 
     with connect(mokksy.base_url.replace("http", "ws", 1) + "/realtime") as socket:
         socket.send('"ping"')
-        connection = mokksy.await_web_socket("/realtime", 5)
+        connection = realtime.await_connection(5)
 
         assert connection.await_message().body() == "ping"
         assert socket.recv(timeout=5) == "pong"

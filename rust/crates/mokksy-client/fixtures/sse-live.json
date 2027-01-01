@@ -1,0 +1,4 @@
+{
+  "path": "/live",
+  "reply": {"kind": "sse.live"}
+}

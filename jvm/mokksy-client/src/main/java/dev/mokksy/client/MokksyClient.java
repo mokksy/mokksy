@@ -53,7 +53,7 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
   private final String scope;
   private boolean closed;
   private final Map<Object, String> unfinished = Collections.synchronizedMap(new IdentityHashMap<>());
-  /** The WebSocket connections {@link #awaitWebSocket} has returned. */
+  /** The connections {@link LiveStub#awaitConnection} has returned. */
   private final Set<String> handedOut = ConcurrentHashMap.newKeySet();
 
   MokksyClient(Server server) {
@@ -149,9 +149,14 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
     return new Ollama(this);
   }
 
-  /** Scripted or live stream at a concrete POST path. */
+  /** Scripted or live NDJSON or raw stream at a concrete POST path. */
   public StreamStub stream(String path) {
     return new StreamStub(this, path);
+  }
+
+  /** Scripted or live server-sent events at a concrete path, for any HTTP method. */
+  public SseStub sse(String path) {
+    return new SseStub(this, path);
   }
 
   /** A WebSocket endpoint, e.g. {@code webSocket("/realtime").onOpen().reply(script)}. */
@@ -159,31 +164,11 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
     return new WebSocketStub(this, path);
   }
 
-  /** Waits until a client has connected to the live stub at {@code path}; returns the handle that feeds it. */
-  public LiveStream awaitLiveStream(String path, Duration timeout) {
-    return new LiveStream(this, awaitStream(path, timeout, false, "live stream"));
-  }
-
-  /**
-   * Waits until a WebSocket is open on {@code path}; returns the connection, to send to it and await its messages.
-   * This client returns each connection once, the oldest open one first. A client of the whole server also gets the
-   * connections of every {@link Mokksy#scope()}.
-   * Only connections still open are seen, not one that has already closed.
-   *
-   * <pre>{@code
-   * var connection = mokksy.awaitWebSocket("/realtime", Duration.ofSeconds(5));
-   * var type = connection.awaitMessage().body("/type");
-   * connection.send("{\"type\":\"done\"}").close();
-   * }</pre>
-   */
-  public WebSocketConnection awaitWebSocket(String path, Duration timeout) {
-    return new WebSocketConnection(this, awaitStream(path, timeout, true, "WebSocket"));
-  }
-
-  private String awaitStream(String path, Duration timeout, boolean webSocket, String what) {
+  /** The id of the oldest open connection of the stub that has not been handed out, waiting for one. */
+  String awaitStream(String stubId, Duration timeout) {
     requireNotNegative(timeout);
     var deadline = System.nanoTime() + timeout.toNanos();
-    var query = "/__mokksy/streams?path=" + URLEncoder.encode(path, StandardCharsets.UTF_8);
+    var query = "/__mokksy/streams";
     long remaining;
     while ((remaining = deadline - System.nanoTime()) > 0) {
       var pending = http.sendAsync(request("GET", query, null, null), HttpResponse.BodyHandlers.ofString());
@@ -192,7 +177,7 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
         if (response.statusCode() != 200) {
           throw new IllegalStateException("Cannot list streams: " + response.statusCode() + " " + response.body());
         }
-        var id = openStream(response.body(), webSocket);
+        var id = openStream(response.body(), stubId);
         if (id != null) return id;
         TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(20), deadline - System.nanoTime()));
       } catch (TimeoutException e) {
@@ -206,16 +191,14 @@ public sealed abstract class MokksyClient implements Server permits Mokksy, Mokk
         throw new IllegalStateException(e.getCause());
       }
     }
-    throw new IllegalStateException("No " + what + " opened on " + path + " within " + timeout);
+    throw new IllegalStateException("No connection of stub " + stubId + " opened within " + timeout);
   }
 
-  /** The id of the first listed stream of that type, or {@code null}; each WebSocket is given out once. */
-  private String openStream(String streams, boolean webSocket) {
+  private String openStream(String streams, String stubId) {
     for (var element : JsonParser.parseString(streams).getAsJsonArray()) {
       var open = element.getAsJsonObject();
-      // only a WebSocket is listed with a kind
       var id = open.get("id").getAsString();
-      if (open.has("kind") == webSocket && (!webSocket || handedOut.add(id))) return id;
+      if (open.has("stubId") && open.get("stubId").getAsString().equals(stubId) && handedOut.add(id)) return id;
     }
     return null;
   }

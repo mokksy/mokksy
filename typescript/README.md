@@ -68,7 +68,19 @@ MCP, A2A, plain HTTP and raw streams:
 await mokksy.mcp().method("tools/call").toolName("weather").replyToolText("Sunny", { delayMs: 10 });
 await mokksy.a2a().method("GetTask").replyRpcError(-32001, "Task not found");
 await mokksy.get("/ping").replyText("pong");
-await mokksy.stream("/events").replyScript(new StreamScript({ chunkDelayMs: 50 }).send("hello").abort());
+await mokksy.stream("/download").replyScript(new StreamScript({ chunkDelayMs: 50 }).send("part").abort());
+```
+
+Server-sent events have their own stub. `sse(path)` matches any HTTP method, and its script takes event names, IDs,
+retry times, comments and raw bytes. `replyLive` returns a stub whose connections the test drives:
+
+```ts
+await mokksy.sse("/events").replyScript(new SseScript().comment("keep-alive").send({ n: 1 }, { event: "delta", id: "1" }));
+
+const live = await mokksy.sse("/live").replyLive();
+const events = await live.awaitConnection(5_000); // once the client under test has connected
+await events.send("hello", { id: "2" });
+await events.close();
 ```
 
 Tests that share a server can each take a scope, with private stubs and a private request log:

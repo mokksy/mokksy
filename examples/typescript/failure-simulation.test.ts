@@ -36,7 +36,7 @@ test("hang", async () => {
 await mokksy.register({
   method: "GET",
   path: "/never-finishes",
-  reply: { kind: "live", framing: "sse" },
+  reply: { kind: "sse.live" },
 });
 // snips-end: ts_hang
   const response = await fetch(`${mokksy.baseUrl}/never-finishes`, { signal: AbortSignal.timeout(500) });

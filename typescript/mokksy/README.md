@@ -80,17 +80,18 @@ await scope.openai.chat().replyText("Hello");
 ## WebSockets
 
 WebSocket messaging is experimental. `webSocket(path).onOpen()` scripts what the server sends first,
-`webSocket(path).onMessage()` answers messages, and `awaitWebSocket(path, timeout)` drives an open socket from the test:
+`webSocket(path).onMessage()` answers messages, and `awaitConnection(timeout)` of the `onOpen` stub drives an open socket from the
+test:
 
 ```ts
 import { StreamScript } from "@mokksy/mokksy";
 
-await mokksy.webSocket("/realtime").onOpen().reply(new StreamScript().send({ type: "session.created" }));
+const realtime = await mokksy.webSocket("/realtime").onOpen().reply(new StreamScript().send({ type: "session.created" }));
 const reply = await mokksy.webSocket("/realtime").onMessage()
   .body("/type", "response.create")
   .reply(new StreamScript().send({ type: "response.done" }));
 // ...the code under test connects and sends a message...
-const connection = await mokksy.awaitWebSocket("/realtime", 5_000);
+const connection = await realtime.awaitConnection(5_000);
 (await connection.awaitMessage()).body("/type"); // "response.create"; .binary is false for a text frame
 await reply.verify(1);
 await connection.close(1000, "done"); // also: send, sendBytes, abort

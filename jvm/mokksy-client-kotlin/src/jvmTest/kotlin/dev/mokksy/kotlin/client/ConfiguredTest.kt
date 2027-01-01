@@ -82,8 +82,8 @@ internal class ConfiguredTest {
         // [CLIENT-60]
         val path = "/script-${Random.nextInt(1_000_000)}"
         mokksy.withScope { scope ->
-            scope.stream(path).replyScript(
-                StreamScript()
+            scope.sse(path).replyScript(
+                SseScript()
                     .send("one")
                     .send(mapOf("n" to 2)) { delay = 30.milliseconds }
                     .error("boom"),

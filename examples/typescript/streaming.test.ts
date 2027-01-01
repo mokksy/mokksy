@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { Mokksy, MokksyServer, StreamScript, type MokksyScope } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer, SseScript, StreamScript, type MokksyScope } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
 const root = new Mokksy(server.baseUrl);
@@ -15,10 +15,10 @@ test.after(() => server.close());
 test("live", async () => {
   // [CLIENT-61, CLIENT-63]
 // snips-start: ts_live
-await mokksy.stream("/sse-ll").replyLive();
+const events = await mokksy.sse("/sse-ll").replyLive();
 
 const response = await fetch(`${mokksy.baseUrl}/sse-ll`, { method: "POST" });
-const live = await mokksy.awaitLiveStream("/sse-ll", 5_000);
+const live = await events.awaitConnection(5_000);
 await live.send("heartbeat");
 await live.close();
 
@@ -41,8 +41,8 @@ assert.equal(await response.text(), "part-1\npart-2\n");
 test("sse", async () => {
   // [SRV-75, SRV-76]
 // snips-start: ts_sse
-await mokksy.stream("/sse").replyScript(
-  new StreamScript().send("One", { delayMs: 200 }).send("Two", { delayMs: 50 }),
+await mokksy.sse("/sse").replyScript(
+  new SseScript().send("One", { delayMs: 200 }).send("Two", { delayMs: 50 }),
 );
 
 const response = await fetch(`${mokksy.baseUrl}/sse`, { method: "POST" });

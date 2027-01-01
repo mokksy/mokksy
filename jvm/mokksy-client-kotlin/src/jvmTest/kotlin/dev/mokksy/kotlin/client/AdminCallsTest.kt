@@ -71,12 +71,12 @@ internal class AdminCallsTest {
     suspend fun `live stream sends error frames`(): Unit = mokksy.withScope { scope ->
         // [CLIENT-63]
         val path = "/live-error-${Random.nextInt(100000)}"
-        scope.stream(path).replyLive()
+        val stub = scope.sse(path).replyLive()
         HttpClient().use { http ->
             coroutineScope {
                 val body = async { http.post(scope.baseUrl() + path).bodyAsText() }
 
-                scope.awaitLiveStream(path, 5.seconds).send("a").error("boom").close()
+                stub.awaitConnection(5.seconds).send("a").error("boom").close()
 
                 withTimeout(5.seconds) { body.await() } shouldBe "data: a\n\nevent: error\ndata: boom\n\n"
             }
@@ -87,12 +87,12 @@ internal class AdminCallsTest {
     suspend fun `live stream abort breaks the connection`(): Unit = mokksy.withScope { scope ->
         // [CLIENT-63]
         val path = "/live-abort-${Random.nextInt(100000)}"
-        scope.stream(path).replyLive()
+        val stub = scope.sse(path).replyLive()
         HttpClient().use { http ->
             coroutineScope {
                 val body = async { runCatching { http.post(scope.baseUrl() + path).bodyAsText() } }
 
-                scope.awaitLiveStream(path, 5.seconds).abort()
+                stub.awaitConnection(5.seconds).abort()
 
                 withTimeout(5.seconds) { body.await() }.isFailure shouldBe true
             }
@@ -123,7 +123,8 @@ internal class AdminCallsTest {
     suspend fun `live stream commands fail when the server rejects them`() {
         // [CLIENT-63]
         withRefusingServer { server ->
-            val live = server.awaitLiveStream("/events", 5.seconds)
+            // the server refuses every call, so the handle is built directly
+            val live = LiveStream(server, "s1")
 
             shouldThrow<IllegalStateException> { live.send("x") }
             shouldThrow<IllegalStateException> { live.error("x") }

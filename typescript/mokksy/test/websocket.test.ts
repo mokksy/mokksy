@@ -103,14 +103,14 @@ test("a message stub answers matching messages once and is verified", () => scop
 
 test("a verification failure lists the messages that came close", () => scoped(async (mokksy, path) => {
   // [CLIENT-34, SRV-143]
-  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
+  const realtime = await mokksy.webSocket(path).onOpen().reply(new StreamScript());
   const stub = await mokksy.webSocket(path).onMessage().body("", Match.contains("ping"))
     .reply(new StreamScript().send("pong"));
   const client = connect(mokksy, path);
   await client.opened;
 
   client.socket.send('"pang"');
-  await (await mokksy.awaitWebSocket(path, 5_000)).awaitMessage();
+  await (await realtime.awaitConnection(5_000)).awaitMessage();
 
   await assert.rejects(stub.verify(1),
     (e: Error) => e instanceof AssertionError && e.message.includes("Unmatched requests that came closest")
@@ -119,11 +119,11 @@ test("a verification failure lists the messages that came close", () => scoped(a
 
 test("unexpected messages fail verification", () => scoped(async (mokksy, path) => {
   // [CLIENT-87]
-  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
+  const realtime = await mokksy.webSocket(path).onOpen().reply(new StreamScript());
   await mokksy.webSocket(path).onMessage().body("/type", "ping").reply(new StreamScript().send("pong"));
   const client = connect(mokksy, path);
   await client.opened;
-  const connection = await mokksy.awaitWebSocket(path, 5_000);
+  const connection = await realtime.awaitConnection(5_000);
   client.socket.send('{"type":"ping"}');
   await connection.awaitMessage();
   await mokksy.verifyNoUnexpectedMessages();
@@ -136,12 +136,12 @@ test("unexpected messages fail verification", () => scoped(async (mokksy, path) 
 
 test("a connection sends and awaits messages in order", () => scoped(async (mokksy, path) => {
   // [CLIENT-80, CLIENT-85, CLIENT-86]
-  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
+  const realtime = await mokksy.webSocket(path).onOpen().reply(new StreamScript());
   const client = connect(mokksy, path);
   await client.opened;
   client.socket.send('{"n":1}');
   client.socket.send(new Uint8Array([0, 255]));
-  const connection = await mokksy.awaitWebSocket(path, 5_000);
+  const connection = await realtime.awaitConnection(5_000);
 
   const text = await connection.awaitMessage(5_000);
   assert.equal(text.body("/n"), 1);
@@ -166,7 +166,7 @@ test("a connection sends and awaits messages in order", () => scoped(async (mokk
 
 test("each open connection is handed out once, oldest first", () => scoped(async (mokksy, path) => {
   // [CLIENT-85]
-  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
+  const realtime = await mokksy.webSocket(path).onOpen().reply(new StreamScript());
   const older = connect(mokksy, path);
   await older.opened;
   const newer = connect(mokksy, path);
@@ -174,41 +174,43 @@ test("each open connection is handed out once, oldest first", () => scoped(async
   older.socket.send('"older"');
   newer.socket.send('"newer"');
 
-  const first = await mokksy.awaitWebSocket(path, 5_000);
-  const second = await mokksy.awaitWebSocket(path, 5_000);
+  const first = await realtime.awaitConnection(5_000);
+  const second = await realtime.awaitConnection(5_000);
 
   assert.equal((await first.awaitMessage()).body(), "older");
   assert.equal((await second.awaitMessage()).body(), "newer");
-  await assert.rejects(mokksy.awaitWebSocket(path, 100), /No WebSocket opened on/);
+  await assert.rejects(realtime.awaitConnection(100), /No connection of stub/);
 }));
 
 test("a connection closes without a code, or aborts without a close frame", () => scoped(async (mokksy, path) => {
   // [CLIENT-85]
-  await mokksy.webSocket(path).onOpen().reply(new StreamScript());
+  const realtime = await mokksy.webSocket(path).onOpen().reply(new StreamScript());
 
   const closed = connect(mokksy, path);
   await closed.opened;
-  await (await mokksy.awaitWebSocket(path, 5_000)).close();
+  await (await realtime.awaitConnection(5_000)).close();
   assert.equal(await closed.next(), "close:1005 ");
 
   const aborted = connect(mokksy, path);
   await aborted.opened;
-  await (await mokksy.awaitWebSocket(path, 5_000)).abort();
+  await (await realtime.awaitConnection(5_000)).abort();
   // 1006: dropped without a close frame
   assert.equal(await aborted.next(), "close:1006 ");
 }));
 
-test("awaiting a connection ignores HTTP streams and times out", () => scoped(async (mokksy, path) => {
+test("awaiting a connection ignores other stubs and times out", () => scoped(async (mokksy, path) => {
   // [CLIENT-85, CLIENT-62]
-  await mokksy.stream(path).replyLive();
+  const stream = await mokksy.stream(path).replyLive();
+  const realtime = await mokksy.webSocket(path).onOpen().reply(new StreamScript());
   const response = fetch(mokksy.baseUrl + path, { method: "POST" }).then((r) => r.text());
-  const live = await mokksy.awaitLiveStream(path, 5_000);
+  const live = await stream.awaitConnection(5_000);
 
-  await assert.rejects(mokksy.awaitWebSocket(path, 200), new RegExp(`No WebSocket opened on ${path}`));
+  await assert.rejects(realtime.awaitConnection(200), new RegExp(`No connection of stub ${realtime.id}`));
 
   await live.close();
   await response;
 }));
+
 
 test("HTTP only features fail", () => scoped(async (mokksy, path) => {
   // [CLIENT-84]

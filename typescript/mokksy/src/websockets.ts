@@ -1,14 +1,14 @@
-import { DEFAULT_AWAIT, EventQuery, type Event, type MessageEvent } from "./events.ts";
+import { DEFAULT_AWAIT, EventQuery, type MessageEvent } from "./events.ts";
 import { PlainStub } from "./http.ts";
 import type { JsonValue, RecordedRequest } from "./journal.ts";
 import { defined, type ReplyOptions } from "./reply.ts";
 import type { EndedScript } from "./streams.ts";
-import { Stub, type RegisteredStub, type Route, type StubRegistry } from "./stub.ts";
+import { Stub, type LiveAdmin, type LiveStub, type RegisteredStub, type Route, type StubRegistry } from "./stub.ts";
 
 /** What answers once a WebSocket is open. */
 export type WebSocketOpen = {
   /** The connection stays open unless the script closes or aborts it; an empty script sends nothing. */
-  reply(script: EndedScript, options?: ReplyOptions): Promise<RegisteredStub>;
+  reply(script: EndedScript, options?: ReplyOptions): Promise<LiveStub<WebSocketConnection>>;
 };
 
 /**
@@ -31,8 +31,11 @@ export class WebSocketStub extends PlainStub {
   /** What to play once the connection is open. */
   onOpen(): WebSocketOpen {
     return {
-      reply: (script, options) =>
-        this.answer("websocket", { ...options, chunkDelayMs: script.chunkDelayMs, open: script.steps() }),
+      reply: async (script, options) => {
+        const stub = await this.answer("websocket",
+          { ...options, chunkDelayMs: script.chunkDelayMs, open: script.steps() });
+        return this.registry.live(stub, (admin, id) => new WebSocketConnection(admin, id));
+      },
     };
   }
 
@@ -67,17 +70,13 @@ export class WebSocketMessageStub extends Stub {
   }
 }
 
-interface WebSocketAdmin {
-  streamCommand(id: string, command: object): Promise<void>;
-  awaitEvent<E extends Event>(query: EventQuery<E>, timeout: number): Promise<E>;
-}
-
 /**
- * One open WebSocket of the server, returned by `awaitWebSocket`. Every method acts on this connection only and
+ * One open WebSocket of the server, returned by {@link LiveStub.awaitConnection}. Every method acts on this connection only and
  * rejects when the server does, such as after it closed.
  *
  * ```ts
- * const connection = await mokksy.awaitWebSocket("/realtime", 5_000);
+ * const realtime = await mokksy.webSocket("/realtime").onOpen().reply(new StreamScript());
+ * const connection = await realtime.awaitConnection(5_000);
  * (await connection.awaitMessage()).body("/type");
  * await connection.send({ type: "done" });
  * await connection.close(1000, "bye");
@@ -85,11 +84,11 @@ interface WebSocketAdmin {
  */
 export class WebSocketConnection {
   readonly id: string;
-  #admin: WebSocketAdmin;
+  #admin: LiveAdmin;
   #lastMessage = 0;
 
-  /** Built by {@link Mokksy.awaitWebSocket}. */
-  constructor(admin: WebSocketAdmin, id: string) {
+  /** Built by {@link LiveStub.awaitConnection}. */
+  constructor(admin: LiveAdmin, id: string) {
     this.#admin = admin;
     this.id = id;
   }

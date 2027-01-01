@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.mokksy.client.HttpStub;
 import dev.mokksy.client.Mokksy;
 import dev.mokksy.client.MokksyScope;
+import dev.mokksy.client.SseScript;
 import dev.mokksy.client.StreamScript;
 import dev.mokksy.client.StreamStub;
 import java.net.URI;
@@ -29,7 +30,7 @@ class StreamingTest {
     void sse() throws Exception {
         // [CLIENT-60, SRV-75]
 // snips-start: streaming_sse
-mokksy.stream("/sse").replyScript(new StreamScript()
+mokksy.sse("/sse").replyScript(new SseScript()
     .send("One", Duration.ofMillis(200))
     .send("Two", Duration.ofMillis(50)));
 
@@ -50,7 +51,7 @@ assertThat(response.body()).containsSubsequence("data: One", "data: Two");
     void live() throws Exception {
         // [CLIENT-61, CLIENT-63]
 // snips-start: streaming_live
-mokksy.stream("/sse-ll").replyLive();
+var events = mokksy.sse("/sse-ll").replyLive();
 
 var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/sse-ll"))
     .POST(HttpRequest.BodyPublishers.noBody())
@@ -58,7 +59,7 @@ var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/sse-ll"))
 var pending = httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString());
 
 // the stream stays open until the test closes it
-var live = mokksy.awaitLiveStream("/sse-ll", Duration.ofSeconds(5));
+var live = events.awaitConnection(Duration.ofSeconds(5));
 live.send("heartbeat");
 live.close();
 

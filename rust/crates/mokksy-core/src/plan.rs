@@ -6,7 +6,16 @@ use serde_json::Value;
 pub type Frame = (Option<String>, String);
 
 /// A frame whose data is bytes, so stream steps and live commands can send any payload unchanged.
-pub type ByteFrame = (Option<String>, Vec<u8>);
+#[derive(Clone, Debug, Default)]
+pub struct ByteFrame {
+    /// The SSE event name.
+    pub event: Option<String>,
+    /// The SSE `id` field; other framings have none.
+    pub id: Option<String>,
+    /// The SSE `retry` field, in milliseconds; other framings have none.
+    pub retry_ms: Option<u64>,
+    pub data: Vec<u8>,
+}
 
 /// How chunks are put on the wire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +39,6 @@ impl Framing {
 
     pub fn parse(name: &str) -> Option<Self> {
         match name {
-            "sse" => Some(Framing::Sse),
             "ndjson" | "lines" => Some(Framing::Lines),
             "raw" => Some(Framing::Raw),
             _ => None,
@@ -40,13 +48,30 @@ impl Framing {
 
 /// One scripted action of a stream, performed after its own delay.
 pub enum Step {
-    /// Send a frame; an error is just a frame the script marks as one (SSE `event: error` by default).
+    /// Send a frame; `error` marks it as one, which an SSE stream names `event: error` unless the frame has a name.
     /// `binary` says it was given as bytes (`dataBase64`): a WebSocket sends a binary frame, HTTP ignores it.
-    Chunk { delay_ms: u64, frame: ByteFrame, binary: bool },
+    Chunk { delay_ms: u64, frame: ByteFrame, binary: bool, error: bool },
+    /// Send `data` without framing, so a stream can break its own protocol. HTTP only.
+    Raw { delay_ms: u64, data: Vec<u8> },
+    /// Send SSE comment lines.
+    Comment { delay_ms: u64, data: Vec<u8> },
     /// Drop the connection mid-body, so the client sees a transport failure instead of a clean end.
     Abort { delay_ms: u64 },
     /// End cleanly; `status` is the code and reason of a WebSocket close frame, which HTTP has no form for.
     Close { delay_ms: u64, status: Option<(u16, String)> },
+}
+
+impl Step {
+    /// The step's own wait.
+    pub fn delay_ms(&self) -> u64 {
+        match self {
+            Step::Chunk { delay_ms, .. }
+            | Step::Raw { delay_ms, .. }
+            | Step::Comment { delay_ms, .. }
+            | Step::Abort { delay_ms }
+            | Step::Close { delay_ms, .. } => *delay_ms,
+        }
+    }
 }
 
 /// What to send back, independent of delays.
@@ -91,8 +116,9 @@ impl Plan {
     fn chunks(framing: Framing, frames: Vec<Frame>) -> Self {
         let steps = frames.into_iter().map(|(event, data)| Step::Chunk {
             delay_ms: 0,
-            frame: (event, data.into_bytes()),
+            frame: ByteFrame { event, data: data.into_bytes(), ..Default::default() },
             binary: false,
+            error: false,
         });
         Plan::Script { framing, content_type: None, steps: steps.collect(), status: None }
     }

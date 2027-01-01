@@ -2,7 +2,7 @@ package dev.mokksy.docs.mokksy.clients;
 
 import dev.mokksy.client.Mokksy;
 import dev.mokksy.client.MokksyScope;
-import dev.mokksy.client.StreamScript;
+import dev.mokksy.client.SseScript;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -40,20 +40,20 @@ mokksy.register("{\"method\":\"GET\",\"path\":\"/ping\",\"reply\":{\"kind\":\"ra
 // snips-end: clients_raw_java
 
 // snips-start: clients_stream_java
-mokksy.stream("/events").replyScript(
-    new StreamScript()
+mokksy.sse("/events").replyScript(
+    new SseScript()
         .send("hello")
         .error("upstream failed", Duration.ofMillis(200))
         .abort(Duration.ofMillis(50)));
 // snips-end: clients_stream_java
     }
 
-    /** Compiled only: {@code awaitLiveStream} needs a client that is reading the stream. */
+    /** Compiled only: {@code awaitConnection} needs a client that is reading the stream. */
     void liveStream() {
 // snips-start: clients_live_java
-mokksy.stream("/live").replyLive();
+var events = mokksy.sse("/live").replyLive();
 // your client sends POST /live and starts reading, then:
-var live = mokksy.awaitLiveStream("/live", Duration.ofSeconds(5));
+var live = events.awaitConnection(Duration.ofSeconds(5));
 live.send("hello");
 live.close();
 // snips-end: clients_live_java

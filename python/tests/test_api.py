@@ -17,6 +17,7 @@ from mokksy import (
     Mokksy,
     MokksyError,
     MokksyScope,
+    SseScript,
     StreamScript,
     ToolCall,
     WebSocketStub,
@@ -243,7 +244,7 @@ def test_a_discarded_on_open_leaves_its_web_socket_stub_unfinished(mokksy_server
 
 def test_a_scripted_stream_waits_between_its_steps(mokksy: MokksyScope) -> None:
     # [CLIENT-112, CLIENT-60]
-    mokksy.stream("/script").reply_script(StreamScript(chunk_delay=0.001).send("a").send("b"))
+    mokksy.sse("/script").reply_script(SseScript(chunk_delay=0.001).send("a").send("b"))
 
     assert post(mokksy, "/script", {}).text == "data: a\n\ndata: b\n\n"
 

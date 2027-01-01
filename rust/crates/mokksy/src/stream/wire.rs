@@ -8,43 +8,68 @@ use std::time::Duration;
 use tokio::sync::{mpsc::UnboundedReceiver, oneshot};
 use tokio::time::sleep;
 
-pub(crate) fn sse_frame((event, data): ByteFrame) -> Vec<u8> {
+pub(crate) fn sse_frame(frame: ByteFrame) -> Vec<u8> {
+    let ByteFrame { event, id, retry_ms, data } = frame;
     let mut out = Vec::with_capacity(data.len() + 16);
-    if let Some(e) = event {
-        out.extend_from_slice(format!("event: {e}\n").as_bytes());
+    let fields = [("event", event), ("id", id), ("retry", retry_ms.map(|ms| ms.to_string()))];
+    for (name, value) in fields {
+        if let Some(value) = value {
+            out.extend_from_slice(format!("{name}: {value}\n").as_bytes());
+        }
     }
+    sse_lines(&mut out, b"data: ", &data);
+    out.push(b'\n');
+    out
+}
+
+/// Writes `data` as lines that each start with `prefix`.
+fn sse_lines(out: &mut Vec<u8>, prefix: &[u8], data: &[u8]) {
     // CR, LF and CRLF all end an SSE line; empty and trailing lines are kept. The bytes are never decoded.
-    let mut rest = &data[..];
+    let mut rest = data;
     loop {
         let end = rest.iter().position(|b| matches!(b, b'\n' | b'\r'));
-        out.extend_from_slice(b"data: ");
+        out.extend_from_slice(prefix);
         out.extend_from_slice(&rest[..end.unwrap_or(rest.len())]);
         out.push(b'\n');
         let Some(end) = end else { break };
         rest = &rest[end + if rest[end..].starts_with(b"\r\n") { 2 } else { 1 }..];
     }
-    out.push(b'\n');
-    out
 }
 
-fn encode(framing: Framing, (event, mut data): ByteFrame) -> Vec<u8> {
-    match framing {
-        Framing::Sse => sse_frame((event, data)),
-        Framing::Lines => {
-            data.push(b'\n');
-            data
-        }
-        Framing::Raw => data,
+fn encode(framing: Framing, frame: ByteFrame) -> Vec<u8> {
+    let mut data = match framing {
+        Framing::Sse => return sse_frame(frame),
+        Framing::Lines | Framing::Raw => frame.data,
+    };
+    if framing == Framing::Lines {
+        data.push(b'\n');
     }
+    data
 }
 
-/// The bytes of a frame on the wire, after recording it.
-fn take(recorder: &mut Option<Recorder>, framing: Framing, frame: ByteFrame) -> Bytes {
-    let Some(recorder) = recorder else { return Bytes::from(encode(framing, frame)) };
-    let kept = recorder.captures().then(|| frame.clone());
-    let wire = encode(framing, frame);
-    recorder.chunk(kept, wire.len());
-    Bytes::from(wire)
+/// The bytes a step sends, after recording them; a step that ends the body comes back.
+fn take(recorder: &mut Option<Recorder>, framing: Framing, step: Step) -> Result<Bytes, Step> {
+    let captures = recorder.as_ref().is_some_and(Recorder::captures);
+    let (kept, wire) = match step {
+        Step::Chunk { mut frame, error, .. } => {
+            if error && framing == Framing::Sse {
+                frame.event.get_or_insert_with(|| "error".into());
+            }
+            (captures.then(|| frame.clone()), encode(framing, frame))
+        }
+        Step::Raw { data, .. } => (captures.then(|| ByteFrame { data: data.clone(), ..Default::default() }), data),
+        // no client receives a comment as data, so it is not journaled
+        Step::Comment { data, .. } => {
+            let mut wire = Vec::with_capacity(data.len() + 3);
+            sse_lines(&mut wire, b": ", &data);
+            (None, wire)
+        }
+        end @ (Step::Abort { .. } | Step::Close { .. }) => return Err(end),
+    };
+    if let Some(recorder) = recorder {
+        recorder.chunk(kept, wire.len());
+    }
+    Ok(Bytes::from(wire))
 }
 
 fn end(recorder: &mut Option<Recorder>, aborted: bool) {
@@ -76,21 +101,15 @@ pub(crate) fn script(
         sleep(initial).await;
         for (i, step) in steps.into_iter().enumerate() {
             if i > 0 { sleep(between).await; }
-            match step {
-                Step::Chunk { delay_ms, frame, .. } => {
-                    sleep(Duration::from_millis(delay_ms)).await;
-                    yield Ok::<_, io::Error>(take(&mut recorder, framing, frame));
-                }
-                Step::Abort { delay_ms } => {
-                    sleep(Duration::from_millis(delay_ms)).await;
+            sleep(Duration::from_millis(step.delay_ms())).await;
+            match take(&mut recorder, framing, step) {
+                Ok(bytes) => yield Ok::<_, io::Error>(bytes),
+                Err(Step::Abort { .. }) => {
                     end(&mut recorder, true);
                     yield Err(io::Error::new(io::ErrorKind::ConnectionAborted, "aborted by stub"));
                     return;
                 }
-                Step::Close { delay_ms, .. } => {
-                    sleep(Duration::from_millis(delay_ms)).await;
-                    break;
-                }
+                Err(_) => break,
             }
         }
         // before the library sees the end, so a client that has read it finds the event
@@ -128,14 +147,15 @@ pub(crate) fn live(
                 _ = &mut closed => break,
                 command = commands.recv() => command.map(|c| c.step),
             };
-            match command {
-                Some(Step::Chunk { frame, .. }) => yield Ok::<_, io::Error>(take(&mut recorder, framing, frame)),
-                Some(Step::Close { .. }) | None => break,
-                Some(Step::Abort { .. }) => {
+            let Some(step) = command else { break };
+            match take(&mut recorder, framing, step) {
+                Ok(bytes) => yield Ok::<_, io::Error>(bytes),
+                Err(Step::Abort { .. }) => {
                     end(&mut recorder, true);
                     yield Err(io::Error::new(io::ErrorKind::ConnectionAborted, "aborted by admin"));
                     return;
                 }
+                Err(_) => break,
             }
         }
         end(&mut recorder, false);
@@ -146,6 +166,7 @@ pub(crate) fn live(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registration::Transport;
     use crate::stream::live::Streams;
     use futures_util::StreamExt;
     use mokksy_core::request::ScopeFilter;
@@ -154,12 +175,13 @@ mod tests {
     async fn dropping_live_stream_registration_discards_queued_chunks_during_initial_delay() {
         // [SRV-115]
         let streams = Streams::new(1024);
-        let (_, commands, closed) = streams.register("live".into(), "/live".into(), None, None, None);
+        let (_, commands, closed) = streams.register("live".into(), "/live".into(), None, None, Transport::Http, None);
         let mut body = live(Framing::Raw, None, None, commands, closed, Duration::from_secs(60), (), None)
             .into_body()
             .into_data_stream();
 
-        let queued = Step::Chunk { delay_ms: 0, frame: (None, b"queued".to_vec()), binary: false };
+        let frame = ByteFrame { data: b"queued".to_vec(), ..Default::default() };
+        let queued = Step::Chunk { delay_ms: 0, frame, binary: false, error: false };
         assert!(streams.send("live", queued).is_ok());
         assert!(futures_util::poll!(body.next()).is_pending());
         streams.close(ScopeFilter::All);
@@ -169,7 +191,7 @@ mod tests {
     #[test]
     fn sse_frame_keeps_empty_and_multiline_data() {
         // [SRV-74, SRV-148]
-        let data = |d: &[u8]| sse_frame((None, d.to_vec()));
+        let data = |d: &[u8]| sse_frame(ByteFrame { data: d.to_vec(), ..Default::default() });
         assert_eq!(data(b""), b"data: \n\n");
         assert_eq!(data(b"a\n"), b"data: a\ndata: \n\n");
         assert_eq!(data(b"a\r\nb\rc"), b"data: a\ndata: b\ndata: c\n\n");
