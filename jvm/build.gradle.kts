@@ -32,7 +32,7 @@ allprojects {
         resolutionStrategy {
             // org.lz4 has no fix; the maintained fork is a drop-in replacement
             dependencySubstitution {
-                substitute(module("org.lz4:lz4-java")).using(module("at.yawk.lz4:lz4-java:1.16.0"))
+                substitute(module("org.lz4:lz4-java")).using(module("at.yawk.lz4:lz4-java:1.17.1"))
             }
             eachDependency {
                 val pinned =
