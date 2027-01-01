@@ -8,7 +8,6 @@ import dev.mokksy.client.Mokksy;
 import dev.mokksy.client.MokksyScope;
 import dev.mokksy.client.SseScript;
 import dev.mokksy.client.StreamScript;
-import dev.mokksy.client.StreamStub;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -71,11 +70,9 @@ assertThat(pending.join().body()).contains("data: heartbeat");
     void raw() throws Exception {
         // [SRV-76]
 // snips-start: streaming_raw
-mokksy.stream("/download")
-    .framing(StreamStub.Framing.RAW)
-    .replyScript(new StreamScript()
-        .send("part-1\n")
-        .send("part-2\n", Duration.ofMillis(50)));
+mokksy.stream("/download").replyScript(new StreamScript()
+    .send("part-1\n")
+    .send("part-2\n", Duration.ofMillis(50)));
 
 var response = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/download"))

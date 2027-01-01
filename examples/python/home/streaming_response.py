@@ -8,7 +8,6 @@ with Mokksy.start() as mokksy:
         "path": "/stream",
         "reply": {
             "kind": "stream",
-            "framing": "raw",
             "steps": [{"action": "send", "data": "Hello"}, {"action": "send", "data": " World", "delayMs": 50}],
         },
     })

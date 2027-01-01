@@ -29,7 +29,7 @@ assert.match(await response.text(), /data: heartbeat/);
 test("raw", async () => {
   // [SRV-76]
 // snips-start: ts_raw
-await mokksy.stream("/download").framing("raw").replyScript(
+await mokksy.stream("/download").replyScript(
   new StreamScript().send("part-1\n").send("part-2\n", { delayMs: 50 }),
 );
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { Mokksy, MokksyServer } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer, SseScript } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
 const mokksy = new Mokksy(server.baseUrl);
@@ -22,7 +22,7 @@ await mokksy.register({
   method: "GET",
   path: "/slow-stream",
   reply: {
-    kind: "stream", framing: "raw",
+    kind: "stream",
     steps: [{ action: "send", data: "first\n" }, { action: "send", data: "second\n", delayMs: 500 }],
   },
 });
@@ -64,15 +64,7 @@ await mokksy.register({
 test("malformed SSE", async () => {
   // [SRV-145]
 // snips-start: ts_malformed
-await mokksy.register({
-  method: "GET",
-  path: "/malformed-sse",
-  reply: {
-    kind: "stream", framing: "raw",
-    contentType: "text/event-stream",
-    steps: [{ action: "send", data: "data: {invalid json}\n\n" }],
-  },
-});
+await mokksy.sse("/malformed-sse").replyScript(new SseScript().sendRaw("data: {invalid json}\n\n"));
 // snips-end: ts_malformed
   assert.equal(await (await fetch(`${mokksy.baseUrl}/malformed-sse`)).text(), "data: {invalid json}\n\n");
 });
@@ -103,7 +95,7 @@ await mokksy.register({
   method: "GET",
   path: "/partial-stream",
   reply: {
-    kind: "stream", framing: "raw",
+    kind: "stream",
     steps: [{ action: "send", data: "first\n" }, { action: "abort", delayMs: 50 }],
   },
 });

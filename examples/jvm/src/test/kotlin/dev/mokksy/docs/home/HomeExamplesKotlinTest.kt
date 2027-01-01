@@ -4,7 +4,6 @@ import com.openai.client.okhttp.OpenAIOkHttpClient
 import com.openai.models.chat.completions.ChatCompletionCreateParams
 import dev.mokksy.kotlin.client.Mokksy
 import dev.mokksy.kotlin.client.StreamScript
-import dev.mokksy.kotlin.client.StreamStub
 import dev.mokksy.kotlin.client.shared
 import dev.mokksy.kotlin.client.start
 import io.kotest.matchers.shouldBe
@@ -47,7 +46,6 @@ Mokksy.start().use { mokksy ->
 // snips-start: kotlin_home_streaming_response
 Mokksy.start().use { mokksy ->
     mokksy.stream("/stream")
-        .framing(StreamStub.Framing.RAW)
         .replyScript(
             StreamScript()
                 .send("Hello")

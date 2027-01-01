@@ -7,7 +7,7 @@ await mokksy.register({
   method: "GET",
   path: "/stream",
   reply: {
-    kind: "stream", framing: "raw",
+    kind: "stream",
     steps: [{ action: "send", data: "Hello" }, { action: "send", data: " World", delayMs: 50 }],
   },
 });
