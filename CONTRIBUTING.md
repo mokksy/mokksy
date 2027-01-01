@@ -27,13 +27,10 @@ The [`Makefile`](Makefile) includes several helpful targets to make your develop
   - Generates API documentation using Dokka and places it in `docs/public/apidocs`.
 
 - **`lint`**:
-  - Prepares the environment and checks code style using `ktlint` and Maven `spotless:check`.
+  - Runs detekt, and checks the formatting of the Java and Kotlin files that differ from `origin/main`.
 
 - **`format`**:
-  - Formats the code using `ktlint --format` and applies `spotless` and OpenRewrite best practices.
-
-- **`prepare`**:
-  - Installs `ktlint` via Homebrew if not already installed.
+  - Formats the Java (google-java-format) and Kotlin (ktlint) files that differ from `origin/main`, using Spotless.
 
 - **`all`**:
   - Executes `format`, `lint`, and `build` sequentially.

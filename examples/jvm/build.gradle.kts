@@ -34,7 +34,7 @@ java {
 }
 
 // Spring AI needs an older openai-java than the OpenAI page shows, so it gets a classpath of its own
-val springAiTest: SourceSet by sourceSets.creating
+val springAiTest: SourceSet = sourceSets.create("springAiTest")
 
 dependencies {
     // Enforced, because the SDKs ask for a newer Kotlin

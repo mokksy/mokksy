@@ -204,3 +204,4 @@ coverage.xml
 
 dist/
 examples/jvm/bin/
+jvm/settings-gradle.lockfile

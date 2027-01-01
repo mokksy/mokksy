@@ -15,6 +15,7 @@ plugins {
     alias(libs.plugins.detekt)
     alias(libs.plugins.kover)
     alias(libs.plugins.openrewrite)
+    alias(libs.plugins.spotless)
     alias(libs.plugins.kotlin.serialization) apply false
     id("dokka-convention")
     signing
@@ -115,6 +116,22 @@ kover {
                 }
             }
         }
+    }
+}
+
+// `make format` and `make lint`. The examples are left out: the docs show them verbatim.
+spotless {
+    // only files that differ from main, so old code is not reformatted wholesale
+    ratchetFrom("origin/main")
+    // `build` must not need origin/main, which a shallow CI checkout lacks
+    isEnforceCheck = false
+    java {
+        target("*/src/**/*.java")
+        googleJavaFormat()
+    }
+    kotlin {
+        target("*/src/**/*.kt")
+        ktlint().setEditorConfigPath(file("../.editorconfig"))
     }
 }
 

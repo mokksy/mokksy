@@ -25,6 +25,7 @@ mokksy = "0.11.0"
 openai = "5.13.0"
 openrewrite = "7.39.0"
 slf4j = "2.0.20"
+spotless = "8.12.0"
 spring = "7.1.1"
 spring-ai = "2.1.1"
 vanniktechMavenPublish = "0.37.0"
@@ -90,3 +91,4 @@ detekt = { id = "dev.detekt", version.ref = "detekt" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 openrewrite = { id = "org.openrewrite.rewrite", version.ref = "openrewrite" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
