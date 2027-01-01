@@ -7,7 +7,6 @@ import dev.mokksy.client.HttpStub;
 import dev.mokksy.client.Mokksy;
 import dev.mokksy.client.MokksyClient;
 import dev.mokksy.client.StreamScript;
-import dev.mokksy.client.StreamStub;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -42,11 +41,9 @@ try (var mokksy = Mokksy.start()) {
         // [SRV-75, SRV-76]
 // snips-start: java_home_streaming_response
 try (var mokksy = Mokksy.start()) {
-    mokksy.stream("/stream")
-        .framing(StreamStub.Framing.RAW)
-        .replyScript(new StreamScript()
-            .send("Hello")
-            .send(" World", Duration.ofMillis(50)));
+    mokksy.stream("/stream").replyScript(new StreamScript()
+        .send("Hello")
+        .send(" World", Duration.ofMillis(50)));
 
     var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/stream"))
         .POST(HttpRequest.BodyPublishers.noBody()).build();

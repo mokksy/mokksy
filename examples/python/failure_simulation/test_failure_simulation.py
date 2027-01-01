@@ -3,7 +3,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from mokksy import MokksyScope
+from mokksy import MokksyScope, SseScript
 
 
 # [CLIENT-21, SRV-70]
@@ -22,7 +22,7 @@ def test_delayed_chunks(mokksy: MokksyScope) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/slow-stream",
-        "reply": {"kind": "stream", "framing": "raw", "steps": [{"action": "send", "data": "first\n"}, {"action": "send", "data": "second\n", "delayMs": 500}]},
+        "reply": {"kind": "stream", "steps": [{"action": "send", "data": "first\n"}, {"action": "send", "data": "second\n", "delayMs": 500}]},
     })
 
     assert httpx.get(f"{mokksy.base_url}/slow-stream").text == "first\nsecond\n"
@@ -54,16 +54,7 @@ def test_rate_limit(mokksy: MokksyScope) -> None:
 # [SRV-76, SRV-145]
 # snips-start: failure_simulation_malformed
 def test_malformed_sse(mokksy: MokksyScope) -> None:
-    mokksy.register({
-        "method": "GET",
-        "path": "/malformed-sse",
-        "reply": {
-            "kind": "stream",
-            "framing": "raw",
-            "contentType": "text/event-stream",
-            "steps": [{"action": "send", "data": "data: {invalid json}\n\n"}],
-        },
-    })
+    mokksy.sse("/malformed-sse").reply_script(SseScript().send_raw("data: {invalid json}\n\n"))
 
     assert httpx.get(f"{mokksy.base_url}/malformed-sse").text == "data: {invalid json}\n\n"
 # snips-end: failure_simulation_malformed
@@ -75,7 +66,7 @@ def test_partial_failure(mokksy: MokksyScope) -> None:
     mokksy.register({
         "method": "GET",
         "path": "/partial-stream",
-        "reply": {"kind": "stream", "framing": "raw", "steps": [{"action": "send", "data": "first\n"}, {"action": "abort", "delayMs": 50}]},
+        "reply": {"kind": "stream", "steps": [{"action": "send", "data": "first\n"}, {"action": "abort", "delayMs": 50}]},
     })
 
     with pytest.raises(httpx.RemoteProtocolError):

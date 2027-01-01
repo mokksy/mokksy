@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.mokksy.client.HttpStub;
 import dev.mokksy.client.Mokksy;
 import dev.mokksy.client.MokksyScope;
+import dev.mokksy.client.SseScript;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -49,7 +50,7 @@ assertThatThrownBy(() -> httpClient.send(request, HttpResponse.BodyHandlers.ofSt
         // [SRV-75]
 // snips-start: failure_simulation_chunks
 mokksy.register("""
-    {"method":"GET","path":"/slow-stream","reply":{"kind":"stream","framing":"raw","steps":[{"action":"send","data":"first\\n"},{"action":"send","data":"second\\n","delayMs":500}]}}
+    {"method":"GET","path":"/slow-stream","reply":{"kind":"stream","steps":[{"action":"send","data":"first\\n"},{"action":"send","data":"second\\n","delayMs":500}]}}
     """);
 
 var response = httpClient.send(
@@ -99,9 +100,7 @@ assertThat(response.headers().firstValue("Retry-After")).hasValue("30");
     void malformed() throws Exception {
         // [SRV-76]
 // snips-start: failure_simulation_malformed
-mokksy.register("""
-    {"method":"GET","path":"/malformed-sse","reply":{"kind":"stream","framing":"raw","contentType":"text/event-stream","steps":[{"action":"send","data":"data: {invalid json}\\n\\n"}]}}
-    """);
+mokksy.sse("/malformed-sse").replyScript(new SseScript().sendRaw("data: {invalid json}\n\n"));
 
 var response = httpClient.send(
     HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/malformed-sse")).build(),
@@ -116,7 +115,7 @@ assertThat(response.body()).isEqualTo("data: {invalid json}\n\n");
         // [SRV-75]
 // snips-start: failure_simulation_partial
 mokksy.register("""
-    {"method":"GET","path":"/partial-stream","reply":{"kind":"stream","framing":"raw","steps":[{"action":"send","data":"first\\n"},{"action":"abort","delayMs":50}]}}
+    {"method":"GET","path":"/partial-stream","reply":{"kind":"stream","steps":[{"action":"send","data":"first\\n"},{"action":"abort","delayMs":50}]}}
     """);
 
 var request = HttpRequest.newBuilder(URI.create(mokksy.baseUrl() + "/partial-stream")).build();

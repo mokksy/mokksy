@@ -1,6 +1,7 @@
 package dev.mokksy.docs.mokksy.failuresimulation
 
 import dev.mokksy.docs.mokksy.sharedMokksy
+import dev.mokksy.kotlin.client.SseScript
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -46,7 +47,7 @@ shouldThrow<TimeoutCancellationException> {
         // [SRV-75]
         runBlocking {
 // snips-start: failure_simulation_chunks
-mokksy.register("""{"method":"GET","path":"/slow-stream","reply":{"kind":"stream","framing":"raw","steps":[{"action":"send","data":"first\n"},{"action":"send","data":"second\n","delayMs":500}]}}""")
+mokksy.register("""{"method":"GET","path":"/slow-stream","reply":{"kind":"stream","steps":[{"action":"send","data":"first\n"},{"action":"send","data":"second\n","delayMs":500}]}}""")
 
 client.get("${mokksy.baseUrl()}/slow-stream").bodyAsText() shouldBe "first\nsecond\n"
 // snips-end: failure_simulation_chunks
@@ -91,7 +92,7 @@ response.headers["Retry-After"] shouldBe "30"
         // [SRV-76]
         runBlocking {
 // snips-start: failure_simulation_malformed
-mokksy.register("""{"method":"GET","path":"/malformed-sse","reply":{"kind":"stream","framing":"raw","contentType":"text/event-stream","steps":[{"action":"send","data":"data: {invalid json}\n\n"}]}}""")
+mokksy.sse("/malformed-sse").replyScript(SseScript().sendRaw("data: {invalid json}\n\n"))
 
 client.get("${mokksy.baseUrl()}/malformed-sse").bodyAsText() shouldBe "data: {invalid json}\n\n"
 // snips-end: failure_simulation_malformed
@@ -103,7 +104,7 @@ client.get("${mokksy.baseUrl()}/malformed-sse").bodyAsText() shouldBe "data: {in
         // [SRV-75]
         runBlocking {
 // snips-start: failure_simulation_partial
-mokksy.register("""{"method":"GET","path":"/partial-stream","reply":{"kind":"stream","framing":"raw","steps":[{"action":"send","data":"first\n"},{"action":"abort","delayMs":50}]}}""")
+mokksy.register("""{"method":"GET","path":"/partial-stream","reply":{"kind":"stream","steps":[{"action":"send","data":"first\n"},{"action":"abort","delayMs":50}]}}""")
 
 shouldThrow<IOException> { client.get("${mokksy.baseUrl()}/partial-stream").bodyAsText() }
 // snips-end: failure_simulation_partial

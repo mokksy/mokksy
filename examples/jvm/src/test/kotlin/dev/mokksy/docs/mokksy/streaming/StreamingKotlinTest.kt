@@ -3,7 +3,6 @@ package dev.mokksy.docs.mokksy.streaming
 import dev.mokksy.docs.mokksy.sharedMokksy
 import dev.mokksy.kotlin.client.SseScript
 import dev.mokksy.kotlin.client.StreamScript
-import dev.mokksy.kotlin.client.StreamStub
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.HttpClient
@@ -75,7 +74,6 @@ coroutineScope {
         runBlocking {
 // snips-start: streaming_raw
 mokksy.stream("/download")
-    .framing(StreamStub.Framing.RAW)
     .replyScript(
         StreamScript()
             .send("part-1\n")

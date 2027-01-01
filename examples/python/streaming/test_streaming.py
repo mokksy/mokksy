@@ -33,7 +33,7 @@ def test_long_lived(mokksy: MokksyScope) -> None:
 # [SRV-76]
 # snips-start: streaming_raw
 def test_raw_stream(mokksy: MokksyScope) -> None:
-    mokksy.stream("/download").framing("raw").reply_script(
+    mokksy.stream("/download").reply_script(
         StreamScript().send("part-1\n").send("part-2\n", delay=0.05),
     )
 

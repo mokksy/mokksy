@@ -13,7 +13,6 @@ stubs:
     path: /feed
     reply:
       kind: stream
-      framing: raw
       steps:
         - {action: send, data: "chunk-one\n"}
         - {action: send, data: "chunk-two\n", delayMs: 50}
