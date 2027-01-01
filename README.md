@@ -43,7 +43,7 @@ Add the client as a test dependency. It includes the server, so there is nothing
 | TypeScript | `npm install --save-dev @mokksy/mokksy`                          | Node 22.18+  |
 | Python     | `pip install mokksy` (with a pytest plugin)                      | Python 3.13+ |
 | Java       | Maven `dev.mokksy:mokksy` (scope `test`)                         | Java 17+     |
-| Kotlin     | `testImplementation("dev.mokksy:mokksy-kotlin:$mokksyVersion")`  | Java 17+     |
+| Kotlin     | `testImplementation("dev.mokksy:mokksy-kotlin:$mokksyVersion")`  | Java 17+, Kotlin 2.3+     |
 
 Use the [current version on Maven Central](https://central.sonatype.com/artifact/dev.mokksy/mokksy) for the JVM.
 The bundled server runs on Linux (x86_64, aarch64), macOS (aarch64) and Windows (x86_64).
@@ -265,6 +265,27 @@ In GitHub Actions, [Setup Mokksy](https://github.com/marketplace/actions/setup-m
 [Admin API reference](https://mokksy.dev/api/)
 
 ## How it works
+
+```mermaid
+flowchart LR
+    test["Your test<br/>client library or plain HTTP"]
+
+    subgraph server["mokksy server (Rust)"]
+        admin["Admin API<br/>/__mokksy/*"]
+        stubs[("Stubs")]
+        journal[("Journal")]
+        mock["Mock endpoints"]
+        admin -->|register| stubs
+        admin -->|query| journal
+        stubs -->|match| mock
+        journal ---|record| mock
+    end
+
+    app["Your application<br/>with its real SDK"]
+
+    test <-->|"stub, verify"| admin
+    mock <-->|"HTTP, SSE, NDJSON,<br/>WebSocket, webhooks"| app
+```
 
 The mock engine is one standalone Rust binary, `mokksy`. Your SDK sends requests to its mock endpoints. Your test
 registers stubs and reads the request journal through the admin API under `/__mokksy/*`, either directly or through
