@@ -38,12 +38,12 @@ apidocs:
 
 .PHONY: lint
 lint:
-	@$(GRADLE) detekt
+	@$(GRADLE) spotlessCheck detekt
 
-# https://docs.openrewrite.org/recipes/maven/bestpractices
+# Formats the Java and Kotlin files that differ from origin/main
 .PHONY: format
 format:
-	@$(GRADLE) detekt --auto-correct
+	@$(GRADLE) spotlessApply
 
 # --- Rust server (rust/) -------------------------------------------------
 
