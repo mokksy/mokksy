@@ -16,7 +16,7 @@ mokksy-gemini.workspace = true
 mokksy-a2a.workspace = true
 serde_json.workspace = true
 axum = { version = "0.8", features = ["ws", "multipart", "http2"] }
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-std", "io-util", "sync", "time"] }
 async-stream = "0.3"
 bytes = "1"
 futures-util = { version = "0.3", features = ["sink"] }
@@ -31,8 +31,8 @@ tungstenite = { version = "0.29", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["json", "http2"] }
 tempfile = "3"
 base64.workspace = true
-tokio-tungstenite = "0.30"
-tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = "0.29"
+tokio = { version = "1", features = ["process"] }
 
 [[test]]
 name = "extension"
