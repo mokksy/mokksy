@@ -1,13 +1,31 @@
+@file:OptIn(ExperimentalBuildToolsApi::class, ExperimentalKotlinGradlePluginApi::class)
+
 import dev.detekt.gradle.Detekt
+import org.jetbrains.kotlin.buildtools.api.ExperimentalBuildToolsApi
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 // Java and Kotlin behind the code blocks of mokksy.dev. Not published.
 plugins {
     kotlin("jvm")
 }
 
+// The oldest Kotlin the libraries support: compiling and running the examples with it proves they still work there
+val oldestKotlin = libs.versions.kotlinStdlib.get()
+
 kotlin {
     jvmToolchain(17)
+    compilerVersion = oldestKotlin
+    coreLibrariesVersion = oldestKotlin
 }
+
+// The compiler loads only plugins of its own version; kotlin-bom does not list them
+configurations
+    .matching { it.name.startsWith("kotlinCompilerPluginClasspath") }
+    .configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.jetbrains.kotlin") useVersion(oldestKotlin)
+        }
+    }
 
 java {
     toolchain {
@@ -19,6 +37,11 @@ java {
 val springAiTest: SourceSet by sourceSets.creating
 
 dependencies {
+    // Enforced, because the SDKs ask for a newer Kotlin
+    val kotlinBom = enforcedPlatform(kotlin("bom", oldestKotlin))
+    testImplementation(kotlinBom)
+    springAiTest.implementationConfigurationName(kotlinBom)
+
     testImplementation(project(":mokksy-client"))
     testImplementation(project(":mokksy-client-kotlin"))
 
