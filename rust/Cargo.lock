@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "async-stream",
  "axum",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy-a2a"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "mokksy-core",
  "serde_json",
@@ -994,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy-anthropic"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "mokksy-core",
  "serde_json",
@@ -1002,7 +1002,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy-client"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "openapiv3",
  "prettyplease",
@@ -1017,7 +1017,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy-core"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "base64 0.23.1",
  "form_urlencoded",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy-gemini"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "mokksy-core",
  "serde_json",
@@ -1037,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy-mcp"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "mokksy-core",
  "serde_json",
@@ -1045,7 +1045,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy-ollama"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "mokksy-core",
  "serde_json",
@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "mokksy-openai"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "base64 0.23.1",
  "mokksy-core",
