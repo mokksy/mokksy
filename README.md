@@ -1,4 +1,12 @@
-# Mokksy: mock server for LLM, agent and HTTP API tests
+<div align="center">
+
+<img src="docs/mokksy-mascot-256.png" alt="Mokksy mascot" width="180">
+
+# Mokksy
+
+**A mock server for testing code that calls LLMs, agents and HTTP APIs.**
+
+[Website](https://mokksy.dev/) · [Quick start](#get-started) · [Examples](#examples) · [Guides](https://mokksy.dev/docs/mokksy/) · [Blog](https://mokksy.dev/blog/)
 
 [![Documentation](https://img.shields.io/badge/docs-mokksy.dev-blue)](https://mokksy.dev/)
 [![Build](https://github.com/mokksy/mokksy/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/mokksy/mokksy/actions/workflows/build.yml)
@@ -8,119 +16,209 @@
 ![Python](https://img.shields.io/badge/Python-3.13+-%233776AB.svg?logo=python&logoColor=white)
 ![Java](https://img.shields.io/badge/JVM-17+-%23ED8B00.svg)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-%237F52FF.svg?logo=kotlin&logoColor=white)
+</div>
 
-<img src="docs/mokksy-mascot-256.png" alt="Mokksy mascot" width="200" align="right">
+> [!NOTE]
+> Mokksy 1.0 is in preview, and APIs may still change. Coming from `1.0.0-alpha.2` or earlier? Read the
+> [breaking changes](CHANGELOG.md#100-alpha3).
 
-**Mokksy** is a local mock server for integration tests of code that calls **OpenAI, Anthropic, Google Gemini,
-Ollama, MCP and A2A** APIs, or any other HTTP API. Your code keeps using its real SDK (the official OpenAI client,
-LangChain4j, Spring AI and so on). It just points at Mokksy instead of the provider, and gets back the responses
-you stubbed, including true **SSE and NDJSON streaming**, tool calls, delays and errors.
+Mokksy stands in for **OpenAI, Anthropic, Google Gemini, Ollama, MCP, A2A** and any other HTTP API while your tests run.
+Your code keeps its real SDK and only changes the base URL. It is one native server written in Rust, with clients for
+TypeScript, Python, Java and Kotlin.
 
-- **No API keys, no token bills, no flaky network:** tests are fast and deterministic, locally and in CI.
-- **Real wire format:** streams are sent chunk by chunk, so you test what your client actually parses.
-- **Any language:** clients for Java, Kotlin, TypeScript and Python, and a plain HTTP admin API for everything else.
-- **Failure paths:** stub HTTP errors, slow chunks, broken streams and dropped connections.
+- **No API keys, no token bills.** Tests run locally and in CI, with the same answer every time.
+- **Real wire format.** [SSE and NDJSON streams](https://mokksy.dev/docs/mokksy/server/#scripted-streams) are sent chunk by chunk, so you test what your client actually parses.
+- **Failures on demand.** [Provider errors, slow replies, broken streams and dropped connections](https://mokksy.dev/blog/test-http-failures/).
+- **Streams you can drive.** Hold an [SSE or HTTP stream](https://mokksy.dev/docs/mokksy/server/#live-streams) or a WebSocket open and send each message from the test.
+- **See what your code sent.** [Verify requests](https://mokksy.dev/docs/mokksy/clients/#verification), and wait for requests, replies and webhooks in one [ordered journal](https://mokksy.dev/docs/mokksy/server/#query-events).
+- **Same names in every language.** `sse`, `replyStream` and `verify` mean the same in all four clients (Python uses `reply_stream`).
+- **No client needed.** Any language can use the [HTTP admin API](https://mokksy.dev/docs/mokksy/server/#admin-api) or [YAML stub files](https://mokksy.dev/docs/mokksy/file-config/).
 
-📖 **Documentation: [mokksy.dev](https://mokksy.dev/)** ·
-[Quick start](https://mokksy.dev/docs/mokksy/quick-start/) ·
-[LLM and agent APIs](https://mokksy.dev/docs/ai/) ·
-[Framework integrations](https://mokksy.dev/docs/integrations/) ·
-[Mokksy vs WireMock](https://mokksy.dev/docs/compare/wiremock/)
+## Get started
 
-> AI agents: read [mokksy.dev/llms.txt](https://mokksy.dev/llms.txt).
+Add the client as a test dependency. It includes the server, so there is nothing else to install.
 
-## Install
+| Language   | Install                                                          | Needs        |
+|------------|------------------------------------------------------------------|--------------|
+| TypeScript | `npm install --save-dev @mokksy/mokksy`                          | Node 22.18+  |
+| Python     | `pip install mokksy` (with a pytest plugin)                      | Python 3.13+ |
+| Java       | Maven `dev.mokksy:mokksy` (scope `test`)                         | Java 17+     |
+| Kotlin     | `testImplementation("dev.mokksy:mokksy-kotlin:$mokksyVersion")`  | Java 17+     |
 
-Add the client as a test dependency. The client package already contains the server for Linux (x86_64, aarch64),
-macOS (aarch64) and Windows (x86_64), so there is nothing else to install.
+Use the [current version on Maven Central](https://central.sonatype.com/artifact/dev.mokksy/mokksy) for the JVM.
+The bundled server runs on Linux (x86_64, aarch64), macOS (aarch64) and Windows (x86_64).
 
-| Language   | Install                                                                 | Needs        |
-|------------|-------------------------------------------------------------------------|--------------|
-| TypeScript | `npm install --save-dev @mokksy/mokksy`                                 | Node 22.18+  |
-| Python     | `pip install mokksy` (with a pytest plugin)                             | Python 3.13+ |
-| Java       | Maven `dev.mokksy:mokksy` (scope `test`)                                | Java 17+     |
-| Kotlin     | `testImplementation("dev.mokksy:mokksy-kotlin:$mokksyVersion")`         | Java 17+     |
-
-To run the server on its own, for other languages or for sharing one server between services:
-
-```shell
-docker run --rm --init -p 127.0.0.1:4242:4242 mokksy/mokksy:<version>
-# or
-brew tap mokksy/mokksy https://github.com/mokksy/mokksy && brew install mokksy
-```
-
-Binaries for each platform are also on the [Releases](https://github.com/mokksy/mokksy/releases) page. See
-[Docker](https://mokksy.dev/docs/mokksy/docker/) and [Server](https://mokksy.dev/docs/mokksy/server/).
-
-In GitHub Actions, use [Setup Mokksy on GitHub Marketplace](https://github.com/marketplace/actions/setup-mokksy)
-to install the binary and start it for the job:
-
-```yaml
-- uses: mokksy/setup-mokksy@v1
-  with:
-    start-server: true
-```
-
-See the [GitHub Actions guide](https://mokksy.dev/docs/mokksy/github-actions/) for a workflow that loads stubs and checks a response.
-
-## First test
-
-Start Mokksy, stub a reply, and point the provider SDK at the server URL:
-
-**Java**
-
-```java
-try (var mokksy = Mokksy.start()) {
-    mokksy.openai().chat()
-        .model("gpt-6-luna")
-        .userMessageContains("hello")
-        .replyText("Hi there");
-    // point the official OpenAI SDK at mokksy.baseUrl() + "/v1"
-}
-```
-
-**Kotlin**
-
-```kotlin
-Mokksy.start().use { mokksy -> // JVM; in common code, Mokksy.connect(url)
-    mokksy.openai.chat { model = "gpt-6-luna"; userMessageContains("stream me") } replyStream {
-        chunks = listOf("All", " we", " need")
-        chunkDelay = 10.milliseconds
-    }
-    // point the OpenAI SDK at mokksy.baseUrl() + "/v1"
-}
-```
-
-**TypeScript**
+Then stub a reply and point your SDK at the server:
 
 ```ts
 import { Mokksy } from "@mokksy/mokksy";
 
 const mokksy = await Mokksy.start();
-await mokksy.openai.chat()
-  .model("gpt-6-luna")
-  .userMessageContains("hello")
-  .replyText("Hi there");
-// point the OpenAI SDK at mokksy.baseUrl + "/v1"
+await mokksy.openai.chat().userMessageContains("hello").replyText("Hi there");
+// new OpenAI({ apiKey: "test", baseURL: `${mokksy.baseUrl}/v1` }) now answers "Hi there"
 await mokksy.close();
 ```
 
-**Python**
+<details>
+<summary>Python</summary>
 
 ```python
 from mokksy import Mokksy
 
 with Mokksy.start() as mokksy:
-    mokksy.openai.chat().model("gpt-6-luna").user_message_contains("hello").reply_text("Hi there")
-    # point the OpenAI SDK at mokksy.base_url + "/v1"
+    mokksy.openai.chat().user_message_contains("hello").reply_text("Hi there")
+    # OpenAI(api_key="test", base_url=f"{mokksy.base_url}/v1")
 ```
 
 In pytest, the `mokksy` fixture gives each test its own scope of a shared server.
 
-Every `reply*` call returns the stub, so you can check what it received with `verify(...)` and `requests()`.
-The OpenAI, Anthropic, Gemini and Ollama builders use the same method names in every client (Python uses snake_case).
+</details>
 
-The full walkthrough is in the [quick start](https://mokksy.dev/docs/mokksy/quick-start/).
+<details>
+<summary>Java</summary>
+
+```java
+try (var mokksy = Mokksy.start()) {
+    mokksy.openai().chat().userMessageContains("hello").replyText("Hi there");
+    // point the OpenAI SDK at mokksy.baseUrl() + "/v1"
+}
+```
+
+</details>
+
+<details>
+<summary>Kotlin</summary>
+
+```kotlin
+Mokksy.start().use { mokksy -> // JVM; in common code, Mokksy.connect(url)
+    mokksy.openai.chat { userMessageContains("hello") } replyText "Hi there"
+    // point the OpenAI SDK at mokksy.baseUrl() + "/v1"
+}
+```
+
+</details>
+
+Or paste this prompt into your coding agent:
+
+```text
+Read https://mokksy.dev/llms.txt, then add Mokksy to this project and write a test that mocks the LLM or HTTP API it calls.
+```
+
+Next: [Quick start](https://mokksy.dev/docs/mokksy/quick-start/) ·
+[First integration test](https://mokksy.dev/docs/mokksy/first-integration-test/) ·
+[Client libraries](https://mokksy.dev/docs/mokksy/clients/)
+
+## Examples
+
+The examples use TypeScript and assume `const mokksy = await Mokksy.start()` from above.
+
+### Test what your UI does with a streaming answer
+
+```ts
+await mokksy.openai.chat().model("train").replyStream(["The train leaves", " at 18:10."], { chunkDelayMs: 50 });
+```
+
+The official SDK receives two deltas. [How to test streaming LLM responses](https://mokksy.dev/blog/test-streaming-llm-responses/)
+
+### Drop the connection halfway through
+
+`sse(path)` scripts the events yourself, including the ways they go wrong.
+
+```ts
+import { SseScript } from "@mokksy/mokksy";
+
+await mokksy.sse("/events").replyScript(
+  new SseScript()
+    .comment("keep-alive")
+    .send({ text: "Hel" }, { event: "delta", id: "1" })
+    .sendRaw('data: {"cut off') // broken on purpose
+    .abort({ delayMs: 50 }),
+);
+```
+
+### Hit a rate limit
+
+The server builds the error body the provider's SDK expects, so your code gets its real `RateLimitError`.
+
+```ts
+await mokksy.openai.chat().model("busy").replyError(429, { message: "Slow down", retryAfterMs: 2_000 });
+```
+
+### Make the model call a tool
+
+Script the tool call, then answer the follow-up that carries the result.
+
+```ts
+await mokksy.openai.chat().model("agent").once()
+  .reply({ toolCall: { name: "get_weather", arguments: { city: "Tallinn" } } });
+await mokksy.openai.chat().model("agent").toolResultContains("sunny").replyText("It is sunny in Tallinn.");
+```
+
+[How to verify a tool call used the right order](https://mokksy.dev/blog/test-llm-tool-workflows/)
+
+### Mock a REST API and check the request
+
+```ts
+const rates = await mokksy.post("/v1/rates").body("/weight_grams", 750)
+  .replyJson({ amount_minor: 695, currency: "EUR" });
+// ...run your checkout...
+await rates.verify(1);
+await mokksy.verifyNoUnexpectedRequests();
+```
+
+[Testing a third-party API](https://mokksy.dev/blog/mock-third-party-http/) ·
+[Request matching](https://mokksy.dev/docs/mokksy/server/#request-part-matchers)
+
+### Send each event from the test
+
+A live stub holds the connection open, so the test decides when the next event arrives.
+
+```ts
+const feed = await mokksy.sse("/feed").replyLive();
+// ...your client connects to `${mokksy.baseUrl}/feed`...
+const stream = await feed.awaitConnection(5_000);
+await stream.send({ status: "queued" });
+await stream.send({ status: "done" });
+await stream.close();
+```
+
+### Call your application back with a webhook
+
+As a payment provider would, and wait until your application accepts it.
+
+```ts
+import { EventQuery } from "@mokksy/mokksy";
+
+await mokksy.register({
+  method: "POST",
+  path: "/payments",
+  reply: { kind: "raw", status: 202 },
+  then: [{ action: "webhook", url: "http://127.0.0.1:9000/hook", data: { status: "paid" }, delayMs: 200 }],
+});
+// ...your application pays...
+await mokksy.awaitOrder([EventQuery.request("/payments"), EventQuery.webhookReply().status(200)]);
+```
+
+Only `http` URLs on loopback hosts are accepted unless you list others in `MOKKSY_WEBHOOK_HOSTS`.
+[Webhooks](https://mokksy.dev/docs/mokksy/server/#webhooks)
+
+### Mock a WebSocket API
+
+Greet on connect, answer matching messages, and read what your client sent.
+
+```ts
+import { StreamScript } from "@mokksy/mokksy";
+
+const realtime = await mokksy.webSocket("/realtime")
+  .onOpen().reply(new StreamScript().send({ type: "session.created" }));
+await mokksy.webSocket("/realtime").onMessage()
+  .body("/type", "response.create")
+  .reply(new StreamScript().send({ type: "response.done" }));
+// ...your client connects and sends a message...
+const socket = await realtime.awaitConnection(5_000);
+const message = await socket.awaitMessage(5_000);
+await socket.close(1000, "done");
+```
 
 ## Supported APIs
 
@@ -132,111 +230,39 @@ The full walkthrough is in the [quick start](https://mokksy.dev/docs/mokksy/quic
 | **Embeddings**      | ✅                        | -         | ✅                        | ✅        | -                         | -                    |
 | **Other**           | Responses API, moderation | -         | Vertex AI, `countTokens` | Generate | Agent card                | -                    |
 
-To mock a provider's error, call `replyError` on its builder, or register a stub with the reply kind `openai.error`,
-`anthropic.error`, `gemini.error` or `ollama.error`: the server builds the body the official SDK expects from `status`, `message` and, except for Ollama,
-an optional `type`, as in `{"kind": "openai.error", "status": 429, "message": "Slow down"}`.
+To mock a provider's error, call `replyError` on its builder, or register the reply kind `openai.error`,
+`anthropic.error`, `gemini.error` or `ollama.error` with `status`, `message` and, except for Ollama, an optional `type`.
 
-Any other HTTP API works too: [plain stubs](https://mokksy.dev/docs/mokksy/stubbing/),
-[request matching](https://mokksy.dev/docs/mokksy/request-matching/),
-[SSE and scripted or live streams](https://mokksy.dev/docs/mokksy/streaming/),
-[failure simulation](https://mokksy.dev/docs/mokksy/failure-simulation/),
-[multipart uploads](https://mokksy.dev/docs/mokksy/multipart/),
-[request verification](https://mokksy.dev/docs/mokksy/verification/) and
-[YAML stub files](https://mokksy.dev/docs/mokksy/file-config/).
+Framework and SDK guides: [OpenAI SDK](https://mokksy.dev/docs/integrations/openai-sdk/),
+[Anthropic SDK](https://mokksy.dev/docs/integrations/anthropic-sdk/),
+[LangChain4j](https://mokksy.dev/docs/integrations/langchain4j/),
+[Spring AI](https://mokksy.dev/docs/integrations/spring-ai/),
+[Spring Boot](https://mokksy.dev/docs/integrations/spring-boot/),
+[Quarkus](https://mokksy.dev/docs/integrations/quarkus/).
+Coming from WireMock? Read the [comparison](https://mokksy.dev/docs/compare/wiremock/).
 
-## Webhooks
+## Run it anywhere
 
-A stub can call your application back after it matches, as a payment provider would:
+Run the server on its own for other languages, or to share one between services:
 
-```json
-{"path": "/payments", "reply": {"kind": "raw", "status": 202},
- "then": [{"action": "webhook", "url": "http://127.0.0.1:9000/hook", "headers": {"x-sig": "abc"},
-           "data": {"status": "paid"}, "delayMs": 200}]}
+```shell
+docker run --rm --init -p 127.0.0.1:4242:4242 mokksy/mokksy
+# or
+brew tap mokksy/mokksy https://github.com/mokksy/mokksy && brew install mokksy
 ```
 
-The webhook is sent `reply.delayMs` plus `delayMs` after the request, even if the client has gone. `method`
-defaults to `POST`; the body is `data` or `dataBase64`, as in a stream step. Each delivery records a `webhook` and a
-`webhookReply` event (with `status` or `error`), which `EventQuery.any()` includes. Removing the stub or resetting
-its scope cancels what is still pending; a webhook that was already being sent gets a reply event with the error
-`cancelled`. A consumed `once` stub is already gone: removing it returns `404` and cancels nothing, but
-`DELETE /__mokksy/stubs` or a reset does cancel its webhooks.
+In GitHub Actions, [Setup Mokksy](https://github.com/marketplace/actions/setup-mokksy) installs it and starts it for the job:
 
-Only `http` URLs on loopback hosts are accepted. List other host names, without ports and comma-separated, in
-`MOKKSY_WEBHOOK_HOSTS` (`*` allows all). Redirects and proxies are not used, and a delivery is given up after 10
-seconds. The `content-length` and `transfer-encoding` headers are refused. A webhook aimed at its own stub loops
-forever.
-
-## WebSockets
-
-A `websocket` stub accepts the upgrade and plays its `open` steps. A plain request gets `426`, but still counts as a
-match, so it uses up a `once` stub:
-
-```json
-{"path": "/realtime", "reply": {"kind": "websocket", "open": [
-  {"action": "send", "data": {"type": "session.created"}},
-  {"action": "send", "dataBase64": "AAEC", "delayMs": 50},
-  {"action": "close", "code": 1000, "reason": "done"}]}}
+```yaml
+- uses: mokksy/setup-mokksy@v1
+  with:
+    start-server: true
 ```
 
-`data` is sent as a text frame and `dataBase64` as a binary one. `close` (`code` and `reason` optional) and `abort`
-end the connection; without them it stays open for `send`, `close` and `abort` commands on
-`POST /__mokksy/streams/{id}/commands` (or a WebSocket on `/__mokksy/streams/{id}/ws`), with the id from
-`x-mokksy-stream-id`; each takes effect after the script that is playing. At most
-10000 commands, with payloads of 16 times `MOKKSY_MAX_BODY_BYTES`, wait for one connection (live HTTP streams too); more get
-`429`, or an `error` message on the WebSocket. `reply.headers` go on the `101`, for
-example `sec-websocket-protocol`. The `open`, `sent` and `close` events of a connection are queried with
-`{"stream": "<id>"}`. `sent` is recorded once the write succeeds (handed to the socket, not
-necessarily read), so your client may get a message just before the event is visible, and the `received` event of its
-answer may come first: await `sent` instead of querying once. A message over `MOKKSY_MAX_BODY_BYTES` closes the socket with `1009`; a reset or stub removal
-with `1001`.
-
-A `websocketMessage` stub answers messages. Each message is matched like a request: the handshake's method, path,
-headers, query and scope, with the message as body, so matchers, `priority` and `once` work as usual. The winner's
-`steps` are played on that socket, one reply after another:
-
-```json
-{"path": "/realtime", "match": [{"path": "/type", "equals": "response.create"}],
- "reply": {"kind": "websocketMessage", "steps": [{"action": "send", "data": {"type": "response.done"}}]}}
-```
-
-HTTP requests never match these stubs. A matched message counts in the stub's `matchCount`; every message is a
-`received` event, and one that no stub matches gets no reply; `verifyNoUnexpectedMessages()` fails on those
-(`GET /__mokksy/unmatched/messages`). More than 32 replies waiting, ones without steps included, closes the
-socket with `1008`.
-
-The Java, Kotlin, TypeScript and Python clients register these stubs and drive an open socket (Java shown):
-
-```java
-var realtime = mokksy.webSocket("/realtime")
-    .onOpen().reply(new StreamScript().send("{\"type\":\"session.created\"}"));
-var reply = mokksy.webSocket("/realtime").onMessage()
-    .body("/type", "response.create")
-    .reply(new StreamScript().send("{\"type\":\"response.done\"}"));
-// ...the code under test connects and sends a message...
-var connection = realtime.awaitConnection(Duration.ofSeconds(5));
-connection.awaitMessage().body("/type"); // "response.create"; binary() is false for a text frame
-reply.verify(1);
-connection.close(1000, "done");
-```
-
-## Events
-
-Use `awaitMessageEvent()` (Python `await_message_event()`) to read a WebSocket message with its stream and exchange IDs.
-It shares the cursor with `awaitMessage()`.
-
-Every request, reply, WebSocket message and webhook is an event in one journal, with one order. All four clients can
-wait for events of different kinds in order (Java shown):
-
-```java
-var events = mokksy.awaitOrder(Duration.ofSeconds(5),
-    EventQuery.request("/payments"),
-    EventQuery.webhook(),
-    EventQuery.webhookReply().status(200));
-```
-
-Other events may come between. A `response` means the reply was handed to the HTTP library, not that the client got
-it. Reply bodies and stream `chunk`s are kept only with `recordResponse(true)` on the stub or
-`MOKKSY_JOURNAL_RESPONSES=true` on the server.
+[Server](https://mokksy.dev/docs/mokksy/server/) · [Docker](https://mokksy.dev/docs/mokksy/docker/) ·
+[GitHub Actions](https://mokksy.dev/docs/mokksy/github-actions/) ·
+[Release binaries](https://github.com/mokksy/mokksy/releases) ·
+[Admin API reference](https://mokksy.dev/api/)
 
 ## How it works
 
