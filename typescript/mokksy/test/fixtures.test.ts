@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { Match, Mokksy, RegisteredStub, StreamScript, type ChatApi, type StubAdmin, HttpStub } from "../src/index.ts";
+import { Match, Mokksy, RegisteredStub, SseScript, StreamScript, type ChatApi, type StubAdmin, HttpStub } from "../src/index.ts";
 
 const fixtures = new URL("../../../rust/crates/mokksy-client/fixtures/", import.meta.url);
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`${name}.json`, fixtures), "utf8"));
@@ -38,7 +38,11 @@ const builders: Record<string, (m: Mokksy) => Promise<unknown>> = {
     .body("/reference", Match.matches("ord-[0-9]+")).body("/total", Match.near(9.99))
     .body("/rate", Match.near(0.5, 0.01)).replyStatus(204),
   "stream-script": (m) => m.stream("/events").replyScript(new StreamScript({ chunkDelayMs: 5 })
-    .send("Hel").send({ delta: "lo" }, { delayMs: 10, event: "delta" }).error("upstream failed").abort()),
+    .send("Hel").send({ delta: "lo" }, { delayMs: 10 }).error("upstream failed").abort()),
+  "sse-script": (m) => m.sse("/events").replyScript(new SseScript({ chunkDelayMs: 5 })
+    .comment("keep-alive").send("Hel").send({ delta: "lo" }, { delayMs: 10, event: "delta", id: "1", retryMs: 3_000 })
+    .sendRaw("data: cut").error("upstream failed").abort()),
+  "sse-live": (m) => m.sse("/live").replyLive(),
   "gemini-count-tokens": (m) => m.gemini.countTokens().model("gemini-2.0-flash").reply(42, 7),
   "websocket-message": (m) =>
     m.webSocket("/realtime").onMessage().body("/type", "ping").reply(new StreamScript().send({ type: "pong" })),

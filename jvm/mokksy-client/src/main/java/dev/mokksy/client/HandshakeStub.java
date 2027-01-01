@@ -59,15 +59,16 @@ public abstract sealed class HandshakeStub<S extends HandshakeStub<S>> extends P
     }
 
     /** Registers the opening script; the connection stays open unless it closes or aborts. */
-    public RegisteredStub reply(EndedScript script) {
+    public LiveStub<WebSocketConnection> reply(EndedScript script) {
       return reply(script, options -> {});
     }
 
     /** As {@link #reply(EndedScript)}, with options. */
-    public RegisteredStub reply(EndedScript script, Consumer<? super ReplyOptions> configure) {
+    public LiveStub<WebSocketConnection> reply(EndedScript script, Consumer<? super ReplyOptions> configure) {
       var fields = options(configure);
-      script.addTo(fields, "open");
-      return stub.answer("websocket", fields, Route.SAME);
+      script.steps.addTo(fields, "open");
+      var server = stub.server();
+      return stub.answerLive("websocket", fields, id -> new WebSocketConnection(server, id));
     }
   }
 }

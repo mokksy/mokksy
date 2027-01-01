@@ -6,7 +6,7 @@
     "chunkDelayMs": 5,
     "steps": [
       {"action": "send", "data": "Hel"},
-      {"action": "send", "data": {"delta": "lo"}, "delayMs": 10, "event": "delta"},
+      {"action": "send", "data": {"delta": "lo"}, "delayMs": 10},
       {"action": "error", "data": "upstream failed"},
       {"action": "abort"}
     ]

@@ -82,12 +82,14 @@ class StreamInfo:
 
 class Action(StrEnum):
     """
-    `send` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`. A WebSocket takes only `send` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
+    `send` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `raw` writes its payload without framing, on HTTP streams only; `comment` writes SSE comment lines. `raw` and `comment` take only the payload; `close` and `abort` take no `data`, `dataBase64`, `event`, `id` or `retryMs`. A WebSocket takes only `send` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
 
     """
 
     send = 'send'
     error = 'error'
+    comment = 'comment'
+    raw = 'raw'
     close = 'close'
     abort = 'abort'
 
@@ -95,13 +97,13 @@ class Action(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class StreamCommand:
     """
-    A live command; it has the shape of a `stream` step (`{action, data?, dataBase64?, event?, delayMs?}`) without `delayMs` and with `close`. Payloads are sent as given, including invalid UTF-8 and malformed JSON.
+    A live command; it has the shape of a `stream` or `sse` step without `delayMs` and with `close`. Payloads are sent as given, including invalid UTF-8 and malformed JSON.
 
     """
 
     action: Action
     """
-    `send` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `close` and `abort` take no `data`, `dataBase64` or `event`. A WebSocket takes only `send` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
+    `send` and `error` send a frame (an SSE `error` event by default for `error`); `close` ends the body cleanly; `abort` drops the connection mid-body. `raw` writes its payload without framing, on HTTP streams only; `comment` writes SSE comment lines. `raw` and `comment` take only the payload; `close` and `abort` take no `data`, `dataBase64`, `event`, `id` or `retryMs`. A WebSocket takes only `send` (`data` as a text frame, `dataBase64` as a binary one, no `event`), `close` and `abort`.
 
     """
     data: Any | None = None
@@ -117,6 +119,14 @@ class StreamCommand:
     """
     SSE event name; must not contain a line break.
     """
+    id: str | None = None
+    """
+    SSE `id` field, only on an SSE stream; must not contain a line break. Empty resets the last ID.
+    """
+    retry_ms: int | None = None
+    """
+    SSE `retry` field, only on an SSE stream.
+    """
     code: int | None = None
     """
     Close code of a WebSocket `close`: 1000-1003, 1007-1014 or 3000-4999.
@@ -128,6 +138,125 @@ class StreamCommand:
 
 
 class Action1(StrEnum):
+    send = 'send'
+    error = 'error'
+    raw = 'raw'
+    abort = 'abort'
+
+
+@dataclass(frozen=True, kw_only=True)
+class StreamStep:
+    """
+    A step of a `stream` reply. `send` and `error` write `data` or `dataBase64` in the stream's framing, `raw` writes it without framing, and `abort` drops the connection.
+    """
+
+    action: Action1
+    data: Any | None = None
+    """
+    A string is sent as is, anything else (including `null`) as compact JSON.
+    """
+    data_base64: str | None = None
+    """
+    Payload as standard base64. Mutually exclusive with `data`.
+    """
+    event: str | None = None
+    """
+    Accepted only as `null`; a `stream` has no SSE fields.
+    """
+    id: str | None = None
+    """
+    Accepted only as `null`; a `stream` has no SSE fields.
+    """
+    retry_ms: int | None = None
+    """
+    Accepted only as `null`; a `stream` has no SSE fields.
+    """
+    delay_ms: int | None = None
+    """
+    Milliseconds to wait before this step.
+    """
+
+
+class Action2(StrEnum):
+    send = 'send'
+    error = 'error'
+    comment = 'comment'
+    raw = 'raw'
+    abort = 'abort'
+
+
+@dataclass(frozen=True, kw_only=True)
+class SseStep:
+    """
+    A step of an `sse` reply. `send` and `error` write one event (`error` names it `error` by default), `comment` writes `: ` lines, `raw` writes its payload as is, to break the protocol, and `abort` drops the connection.
+    """
+
+    action: Action2
+    data: Any | None = None
+    """
+    A string is sent as is, anything else (including `null`) as compact JSON.
+    """
+    data_base64: str | None = None
+    """
+    Payload as standard base64. Mutually exclusive with `data`.
+    """
+    event: str | None = None
+    id: str | None = None
+    """
+    Empty resets the client's last ID.
+    """
+    retry_ms: int | None = None
+    delay_ms: int | None = None
+    """
+    Milliseconds to wait before this step.
+    """
+
+
+class Kind(StrEnum):
+    stream = 'stream'
+
+
+class Framing(StrEnum):
+    ndjson = 'ndjson'
+    raw = 'raw'
+
+
+@dataclass(frozen=True, kw_only=True)
+class StreamReply:
+    """
+    The reply of kind `stream`. Kind `live` takes the same fields without `steps`.
+    """
+
+    kind: Kind
+    steps: list[StreamStep]
+    framing: Framing | None = Framing.raw
+    content_type: str | None = None
+    """
+    Overrides the framing's content type.
+    """
+    status: int | None = None
+
+
+class Kind1(StrEnum):
+    sse = 'sse'
+
+
+@dataclass(frozen=True, kw_only=True)
+class SseReply:
+    """
+    The reply of kind `sse`: server-sent events. Kind `sse.live` takes the same fields without `steps` and is fed by live commands.
+    """
+
+    kind: Kind1
+    steps: list[SseStep]
+    content_type: str | None = None
+    """
+    Overrides `text/event-stream`.
+    """
+    status: int | None = None
+
+
+class Action3(StrEnum):
     webhook = 'webhook'
 
 
@@ -138,7 +267,7 @@ class Webhook:
 
     """
 
-    action: Action1
+    action: Action3
     url: str
     """
     Where to send, an `http` URL.
@@ -206,7 +335,7 @@ class Match:
 @dataclass(frozen=True, kw_only=True)
 class Reply:
     """
-    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `stream` and `live` accept `status` (default 200). `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its `steps` in reply. `GET /__mokksy/kinds` lists every kind and its fields.
+    `kind` selects a registered encoder; the other fields are encoder-specific. The bundled encoders reject unknown fields and fields of the wrong type. `raw`, `stream`, `live`, `sse` and `sse.live` accept `status` (default 200). `websocket` upgrades the connection (`426` otherwise) and plays its `open` steps. `websocketMessage` matches the messages of such a connection (the handshake with the message as body), never HTTP requests, and plays its `steps` in reply. `GET /__mokksy/kinds` lists every kind and its fields. `StreamReply` and `SseReply` describe the streams.
 
     """
 

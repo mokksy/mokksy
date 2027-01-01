@@ -24,7 +24,7 @@ internal data class Definition(
     val name: String? = null,
     val recordResponse: Boolean? = null,
     val replyHeaders: Map<String, String> = emptyMap(),
-    val framing: StreamStub.Framing = StreamStub.Framing.SSE,
+    val framing: StreamStub.Framing = StreamStub.Framing.RAW,
 )
 
 /**

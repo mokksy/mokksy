@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { AssertionError } from "node:assert";
-import { Match, Mokksy, StreamScript, type MokksyScope } from "../src/index.ts";
+import { Match, Mokksy, SseScript, StreamScript, type MokksyScope } from "../src/index.ts";
 
 let server: Mokksy;
 
@@ -157,11 +157,11 @@ test("await using keeps the test failure beside the unfinished stub", { skip: Nu
 
 test("a script sends, then ends, over a live and a scripted stream", () => scoped(async (mokksy) => {
   // [CLIENT-112, CLIENT-113]
-  await mokksy.stream("/script").replyScript(new StreamScript({ chunkDelayMs: 1 }).send("a").send("b"));
+  await mokksy.sse("/script").replyScript(new SseScript({ chunkDelayMs: 1 }).send("a").send("b"));
   assert.equal(await (await post(mokksy, "/script", {})).text(), "data: a\n\ndata: b\n\n");
-  await mokksy.stream("/live").replyLive();
+  const stub = await mokksy.sse("/live").replyLive();
   const response = await post(mokksy, "/live", {});
-  const live = await mokksy.awaitLiveStream("/live", 5_000);
+  const live = await stub.awaitConnection(5_000);
   await (await live.send("hello")).close();
   assert.equal(await response.text(), "data: hello\n\n");
 }));
@@ -201,11 +201,25 @@ test("an unfinished stub fails only its own scope", async () => {
   await assert.rejects(a.close(), /^Error: Unfinished stub/);
 });
 
+test("retryMs that is not a count is refused, in a script and live", () => scoped(async (mokksy) => {
+  // [CLIENT-60, CLIENT-63]
+  const stub = await mokksy.sse("/live").replyLive();
+  const response = await post(mokksy, "/live", {});
+  const live = await stub.awaitConnection(5_000);
+  for (const retryMs of [NaN, Infinity, -1, 0.5]) {
+    assert.throws(() => new SseScript().send("x", { retryMs }), RangeError);
+    await assert.rejects(live.send("x", { retryMs }), RangeError);
+    await assert.rejects(live.error("x", { retryMs }), RangeError);
+  }
+  await live.close();
+  assert.equal(await response.text(), "");
+}));
+
 test("a live stream sends an event name as a script does", () => scoped(async (mokksy) => {
   // [CLIENT-113, CLIENT-63]
-  await mokksy.stream("/live").replyLive();
+  const stub = await mokksy.sse("/live").replyLive();
   const response = await post(mokksy, "/live", {});
-  const live = await mokksy.awaitLiveStream("/live", 5_000);
+  const live = await stub.awaitConnection(5_000);
   await (await live.send("hello", { event: "greeting" })).close();
   assert.equal(await response.text(), "event: greeting\ndata: hello\n\n");
 }));

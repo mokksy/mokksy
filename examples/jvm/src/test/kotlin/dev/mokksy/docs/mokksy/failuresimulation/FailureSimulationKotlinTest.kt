@@ -58,7 +58,7 @@ client.get("${mokksy.baseUrl()}/slow-stream").bodyAsText() shouldBe "first\nseco
         // [SRV-76]
         runBlocking {
 // snips-start: failure_simulation_hang
-mokksy.register("""{"method":"GET","path":"/never-finishes","reply":{"kind":"live","framing":"sse"}}""")
+mokksy.register("""{"method":"GET","path":"/never-finishes","reply":{"kind":"sse.live"}}""")
 
 shouldThrow<TimeoutCancellationException> {
     withTimeout(500.milliseconds) { client.get("${mokksy.baseUrl()}/never-finishes").bodyAsText() }

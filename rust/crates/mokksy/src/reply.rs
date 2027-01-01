@@ -95,7 +95,7 @@ impl Recorder {
     /// A frame the HTTP library takes, `wire` bytes long on the wire; `kept` is it without its framing.
     pub fn chunk(&mut self, kept: Option<ByteFrame>, wire: usize) {
         self.sent += wire as u64;
-        let Some((name, data)) = kept else { return };
+        let Some(ByteFrame { event: name, data, .. }) = kept else { return };
         let kind = EventKind::Chunk { stream: self.stream.clone(), name };
         if data.len() > self.reply.state.max_body_bytes {
             self.reply.record(kind, RequestBody::default(), Some("tooLarge"));

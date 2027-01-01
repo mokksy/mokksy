@@ -6,7 +6,17 @@ from typing import Any
 import pytest
 from fake_admin import FakeAdmin, payloads
 
-from mokksy import ChatApi, Match, ModerationCategory, Mokksy, OpenAIChatStub, RegisteredStub, StreamScript, ToolCall
+from mokksy import (
+    ChatApi,
+    Match,
+    ModerationCategory,
+    Mokksy,
+    OpenAIChatStub,
+    RegisteredStub,
+    SseScript,
+    StreamScript,
+    ToolCall,
+)
 
 FIXTURES = Path(__file__).parents[2] / "rust/crates/mokksy-client/fixtures"
 
@@ -56,17 +66,23 @@ BUILDERS: dict[str, Callable[[Mokksy], RegisteredStub]] = {
         .reply_status(204)
     ),
     "stream-script": lambda m: m.stream("/events").reply_script(
-        StreamScript(chunk_delay=0.005)
-        .send("Hel")
-        .send({"delta": "lo"}, delay=0.01, event="delta")
-        .error("upstream failed")
-        .abort()
+        StreamScript(chunk_delay=0.005).send("Hel").send({"delta": "lo"}, delay=0.01).error("upstream failed").abort()
     ),
     "gemini-count-tokens": lambda m: m.gemini.count_tokens().model("gemini-2.0-flash").reply(42, cached=7),
     "websocket-message": lambda m: (
         m.web_socket("/realtime").on_message().body("/type", "ping").reply(StreamScript().send({"type": "pong"}))
     ),
     "live-stream": lambda m: m.stream("/live").framing("ndjson").reply_live(),
+    "sse-script": lambda m: m.sse("/events").reply_script(
+        SseScript(chunk_delay=0.005)
+        .comment("keep-alive")
+        .send("Hel")
+        .send({"delta": "lo"}, delay=0.01, event="delta", id="1", retry=3)
+        .send_raw("data: cut")
+        .error("upstream failed")
+        .abort()
+    ),
+    "sse-live": lambda m: m.sse("/live").reply_live(),
     "openai-embeddings": lambda m: m.openai.embeddings().model("text-embedding-3-small").reply_embeddings([0.5, 0.25]),
     "openai-moderation": lambda m: m.openai.moderations().reply(
         flagged=True, category=ModerationCategory("violence", 0.5)
@@ -98,7 +114,7 @@ def test_stream_and_moderation_defaults(fake_registry: FakeAdmin) -> None:
     assert [s["reply"] for s in payloads(fake_registry)] == [
         {"kind": "stream", "steps": []},
         {"kind": "live"},
-        {"kind": "live", "framing": "raw"},
+        {"kind": "live"},
         {"kind": "openai.moderation", "categories": []},
         {"kind": "openai.moderation", "categories": [{"name": "violence", "score": 0.5}], "flagged": True},
     ]

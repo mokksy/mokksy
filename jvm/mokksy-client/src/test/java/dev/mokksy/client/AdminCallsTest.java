@@ -67,7 +67,7 @@ class AdminCallsTest {
     // [CLIENT-63]
     var http = refusingServer();
     try (var client = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
-      var live = client.awaitLiveStream("/events", Duration.ofSeconds(5));
+      var live = new LiveStream(client, "s1");
 
       assertThatThrownBy(() -> live.send("x")).isInstanceOf(IllegalStateException.class);
       assertThatThrownBy(() -> live.error("x")).isInstanceOf(IllegalStateException.class);

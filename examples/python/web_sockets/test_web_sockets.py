@@ -2,14 +2,18 @@ import json
 from collections.abc import Iterator
 
 import pytest
-from mokksy import MokksyScope, StreamScript
+from mokksy import LiveStub, MokksyScope, StreamScript, WebSocketConnection
 from websockets.sync.client import ClientConnection, connect
 
 
 @pytest.fixture
-def socket(mokksy: MokksyScope) -> Iterator[ClientConnection]:
+def chat(mokksy: MokksyScope) -> LiveStub[WebSocketConnection]:
+    return mokksy.web_socket("/chat").on_open().reply(StreamScript().send({"type": "ready"}))
+
+
+@pytest.fixture
+def socket(mokksy: MokksyScope, chat: LiveStub[WebSocketConnection]) -> Iterator[ClientConnection]:
     """Stands in for the code under test."""
-    mokksy.web_socket("/chat").on_open().reply(StreamScript().send({"type": "ready"}))
     with connect(mokksy.base_url.replace("http", "ws", 1) + "/chat") as client:
         yield client
 
@@ -38,12 +42,13 @@ def test_reply(mokksy: MokksyScope, socket: ClientConnection) -> None:
 
 
 # [CLIENT-85]
-def test_drive(mokksy: MokksyScope, socket: ClientConnection) -> None:
+def test_drive(chat: LiveStub[WebSocketConnection], socket: ClientConnection) -> None:
     assert read(socket) == {"type": "ready"}
     socket.send('{"type": "subscribe", "topic": "prices"}')
 
     # snips-start: websockets_drive
-    connection = mokksy.await_web_socket("/chat", 5)
+    # chat = mokksy.web_socket("/chat").on_open().reply(...)
+    connection = chat.await_connection(5)
     subscribe = connection.await_message()
     assert subscribe.body("/topic") == "prices"
 

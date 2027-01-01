@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Base fluent builder of a stub: what it matches and how it is served. Subclasses add matchers and the
@@ -231,6 +232,12 @@ public abstract class Stub<S extends Stub<S>> implements Cloneable {
     return register(kind, fields, route, priority != null ? priority : 0);
   }
 
+  /** As {@link #answer}, for a reply whose connections the test drives. */
+  final <C> LiveStub<C> answerLive(String kind, JsonObject fields, Function<String, C> connection) {
+    var stub = answer(kind, fields, Route.SAME);
+    return new LiveStub<>(server, stub.id(), name, connection);
+  }
+
   /**
    * As {@link #answer}, for an error: priority 1 wins against an equally specific reply. Where the replies carry a
    * {@code stream} condition, {@code offset} adds an always-true one, as specificity is compared before priority.
@@ -261,7 +268,7 @@ public abstract class Stub<S extends Stub<S>> implements Cloneable {
 
   private RegisteredStub register(String kind, JsonObject fields, Route route, int priority) {
     var stub = new JsonObject();
-    stub.addProperty("method", method);
+    if (method != null) stub.addProperty("method", method);
     stub.addProperty("path", route.path() != null ? route.path() : path);
     if (route.pathIsRegex()) stub.addProperty("pathIsRegex", true);
     if (name != null) stub.addProperty("name", name);

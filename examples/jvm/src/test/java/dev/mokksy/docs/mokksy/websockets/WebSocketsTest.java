@@ -74,12 +74,12 @@ mokksy.verifyNoUnexpectedMessages();
     @Test
     void drive() throws Exception {
         // [CLIENT-85]
-mokksy.webSocket("/feed").onOpen().reply(new StreamScript());
-var socket = new Socket("/feed");
+// snips-start: websockets_drive
+var feed = mokksy.webSocket("/feed").onOpen().reply(new StreamScript());
+var socket = new Socket("/feed"); // your code
 socket.send("{\"type\":\"subscribe\",\"topic\":\"prices\"}");
 
-// snips-start: websockets_drive
-var connection = mokksy.awaitWebSocket("/feed", Duration.ofSeconds(5));
+var connection = feed.awaitConnection(Duration.ofSeconds(5));
 var subscribe = connection.awaitMessage();
 assertThat(subscribe.body("/topic")).isEqualTo("prices");
 

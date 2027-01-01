@@ -30,9 +30,9 @@ from mokksy._ollama import Ollama
 from mokksy._openai import OpenAI
 from mokksy._reply import NO_DATA, Absent, require_count
 from mokksy._server import launch, require_http_url
-from mokksy._streams import LiveStream, StreamStub
+from mokksy._streams import SseStub, StreamStub
 from mokksy._stub import HttpStub, RegisteredStub, Stub
-from mokksy._websockets import WebSocketConnection, WebSocketStub
+from mokksy._websockets import WebSocketStub
 
 _log = logging.getLogger("mokksy")
 
@@ -55,7 +55,7 @@ class MokksyScope:
         http: httpx.Client | None = None,
         stop: Callable[[], None] | None = None,
     ) -> None:
-        # the WebSocket connections await_web_socket has returned
+        # the connections _await_connection_id has returned
         self._handed_out: set[str] = set()
         self._hand_out = threading.Lock()
         self._root = base_url.rstrip("/")
@@ -97,41 +97,24 @@ class MokksyScope:
         """A streaming `POST` stub: a scripted stream or a live one driven from the test."""
         return StreamStub(self, path)
 
+    def sse(self, path: str) -> SseStub:
+        """Server-sent events at `path`, for any HTTP method: scripted, or live and driven from the test."""
+        return SseStub(self, path)
+
     def web_socket(self, path: str) -> WebSocketStub:
         """A WebSocket endpoint: `web_socket(path).on_open().reply(script)` and
         `web_socket(path).on_message().reply(script)`."""
         return WebSocketStub(self, path)
 
-    def await_web_socket(self, path: str, timeout: float) -> WebSocketConnection:
-        """Waits up to `timeout` seconds until a WebSocket is open on `path`; raises [MokksyError] on expiry.
-
-        Returns the connection, to send to it and await its messages. This client returns each connection once, the
-        oldest open one first. A client of the whole server also gets the connections of every [scope].
-        Only connections still open are seen, not one that has already closed.
-
-        ```python
-        connection = mokksy.await_web_socket("/realtime", 5)
-        ```
-        """
-        return WebSocketConnection(self, self._await_stream(path, timeout, web_socket=True, what="WebSocket"))
-
-    def await_live_stream(self, path: str, timeout: float) -> LiveStream:
-        """Waits up to `timeout` seconds for a client to open a live stream on `path`; raises [MokksyError] on expiry.
-
-        Roughly bounds the whole wait, including a stalled admin response. `timeout=0` never polls and always
-        raises. On a root client a stream on the same path from another scope or a second open stream may be
-        picked: use unique paths, or a [scope].
-        """
-        return LiveStream(self, self._await_stream(path, timeout, web_socket=False, what="live stream"))
-
-    def _await_stream(self, path: str, timeout: float, *, web_socket: bool, what: str) -> str:
+    def _await_connection_id(self, stub_id: str, timeout: float) -> str:
+        """The id of the next connection of the stub; [LiveStub.await_connection] turns it into a handle."""
         require_duration(timeout)  # validates before any request
         deadline = time.monotonic() + timeout
         last: httpx.TimeoutException | None = None
         while (remaining := deadline - time.monotonic()) > 0:
             try:
                 # clamped: huge values overflow
-                r = self._send("GET", "/__mokksy/streams", params={"path": path}, timeout=min(remaining, 3600))
+                r = self._send("GET", "/__mokksy/streams", timeout=min(remaining, 3600))
             except MokksyError as e:
                 if isinstance(e.__cause__, httpx.TimeoutException):
                     last = e.__cause__
@@ -139,24 +122,19 @@ class MokksyScope:
                 raise
             _require_ok(r, "Cannot list streams")
             streams = [from_wire(StreamInfo, s) for s in r.json()]
-            for stream in streams:
-                if (stream.kind is not None) != web_socket:  # only a WebSocket is listed with a kind
-                    continue
-                if not web_socket:
-                    return stream.id
-                with self._hand_out:
-                    if stream.id not in self._handed_out:
+            with self._hand_out:
+                for stream in streams:
+                    if stream.stub_id == stub_id and stream.id not in self._handed_out:
                         self._handed_out.add(stream.id)
                         return stream.id
             time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
-        raise MokksyError(f"No {what} opened on {path} within {timeout}s") from last
+        raise MokksyError(f"No connection of stub {stub_id} opened within {timeout}s") from last
 
     def stream_command(
         self,
         id: str,
         action: str,
         data: JsonValue | Absent = NO_DATA,
-        event: str | None = None,
         *,
         fields: Mapping[str, JsonValue] | None = None,
     ) -> None:
@@ -164,8 +142,6 @@ class MokksyScope:
         body: dict[str, JsonValue] = {"action": action, **(fields or {})}
         if not isinstance(data, Absent):
             body["data"] = data
-        if event is not None:
-            body["event"] = event
         r = self._send(
             "POST",
             f"/__mokksy/streams/{quote(id, safe='')}/commands",
@@ -553,7 +529,7 @@ class MokksyScope:
         try:
             return self._http.send(request) if timeout is None else self._send_within(request, timeout)
         except httpx.HTTPError as e:
-            # await_live_stream relies on this `__cause__` chain to tell timeouts from other failures
+            # _await_connection_id relies on this `__cause__` chain to tell timeouts from other failures
             raise MokksyError(f"{method} {path} failed: {e!r}") from e
 
 

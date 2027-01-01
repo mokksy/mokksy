@@ -1,24 +1,23 @@
 from base64 import b64encode
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
-from typing import Protocol, Self
+from typing import Self
 
 from mokksy._errors import MokksyError
-from mokksy._events import DEFAULT_AWAIT, Event, EventQuery, MessageEvent, received_query
+from mokksy._events import DEFAULT_AWAIT, MessageEvent, received_query
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
-from mokksy._reply import NO_DATA, Absent
 from mokksy._streams import EndedScript, close_fields
-from mokksy._stub import PlainStub, RegisteredStub, Stub, StubAdmin
+from mokksy._stub import LiveStub, PlainStub, RegisteredStub, Stub, StubAdmin
 
 
 class WebSocketOpen:
     """What answers once a WebSocket is open."""
 
-    def __init__(self, reply: Callable[[EndedScript, float], RegisteredStub]) -> None:
+    def __init__(self, reply: "Callable[[EndedScript, float], LiveStub[WebSocketConnection]]") -> None:
         self._reply = reply
 
-    def reply(self, script: EndedScript, *, delay: float = 0) -> RegisteredStub:
+    def reply(self, script: EndedScript, *, delay: float = 0) -> "LiveStub[WebSocketConnection]":
         """The connection stays open unless the script closes or aborts it; an empty script sends nothing."""
         return self._reply(script, delay)
 
@@ -34,8 +33,11 @@ class WebSocketHandshakeStub(PlainStub):
     def on_open(self) -> WebSocketOpen:
         """What to play once the connection is open."""
 
-        def reply(script: EndedScript, delay: float) -> RegisteredStub:
-            return self._answer("websocket", {"open": script.steps()}, delay=delay, chunk_delay=script.chunk_delay)
+        def reply(script: EndedScript, delay: float) -> LiveStub[WebSocketConnection]:
+            fields: dict[str, JsonValue] = {"open": script.steps()}
+            return self._answer_live(
+                "websocket", fields, WebSocketConnection, delay=delay, chunk_delay=script.chunk_delay
+            )
 
         return WebSocketOpen(reply)
 
@@ -75,36 +77,19 @@ class WebSocketMessageStub(Stub):
         return self._answer("websocketMessage", {"steps": script.steps()}, delay=delay, chunk_delay=script.chunk_delay)
 
 
-class WebSocketAdmin(Protocol):
-    def stream_command(
-        self,
-        id: str,
-        action: str,
-        data: JsonValue | Absent = NO_DATA,
-        event: str | None = None,
-        *,
-        fields: Mapping[str, JsonValue] | None = None,
-    ) -> None:
-        """Sends a command to the open connection `id`."""
-        raise NotImplementedError
-
-    def await_event[E: Event](self, query: EventQuery[E], timeout: float = DEFAULT_AWAIT) -> E:
-        """The first event that meets the query."""
-        raise NotImplementedError
-
-
 class WebSocketConnection:
-    """One open WebSocket of the server, returned by `await_web_socket`. Every method acts on this connection only and
+    """One open WebSocket of the server, returned by [LiveStub.await_connection]. Every method acts on this connection only and
     raises [MokksyError] when the server rejects it, such as after it closed.
 
     ```python
-    connection = mokksy.await_web_socket("/realtime", 5)
+    realtime = mokksy.web_socket("/realtime").on_open().reply(StreamScript())
+    connection = realtime.await_connection(5)
     connection.await_message().body("/type")
     connection.send({"type": "done"}).close(1000, "bye")
     ```
     """
 
-    def __init__(self, admin: WebSocketAdmin, id: str) -> None:
+    def __init__(self, admin: StubAdmin, id: str) -> None:
         self._admin = admin
         self._id = id
         self._last_message = 0

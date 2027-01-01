@@ -183,7 +183,7 @@ async fn kinds_publish_kind_specific_defaults() {
     assert_eq!(default("raw", "status"), Some(json!(200)));
     assert_eq!(default("raw", "contentType"), None);
     assert_eq!(default("raw", "body"), None);
-    assert_eq!(default("stream", "framing"), Some(json!("sse")));
+    assert_eq!(default("stream", "framing"), Some(json!("raw")));
     assert_eq!(default("a2a.stream", "bare"), Some(json!(false)));
     assert_eq!(default("anthropic.messages", "finishReason"), None);
     assert_eq!(default("openai.chat", "finishReason"), None);

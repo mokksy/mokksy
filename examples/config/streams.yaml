@@ -3,8 +3,7 @@ stubs:
     method: POST
     path: /orders/stream
     reply:
-      kind: stream
-      framing: sse
+      kind: sse
       steps:
         - {action: send, data: {status: processing}}
         - {action: send, data: {status: shipped}, delayMs: 100}

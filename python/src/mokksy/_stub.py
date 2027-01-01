@@ -3,12 +3,12 @@ import json
 import os
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Protocol, Self, overload
 
 from mokksy._duration import require_duration, to_ms
 from mokksy._errors import MokksyError
-from mokksy._events import DEFAULT_AWAIT, pause, within
+from mokksy._events import DEFAULT_AWAIT, Event, EventQuery, pause, within
 from mokksy._journal import RecordedRequest, describe_misses
 from mokksy._json import JsonValue
 from mokksy._match import Match, matcher
@@ -28,7 +28,7 @@ _PACKAGE = os.path.dirname(__file__) + os.sep
 
 
 class StubAdmin(Protocol):
-    """What stubs need from the client: registration, their own journal and removal."""
+    """What stubs and their connections need from the client: registration, their journal, removal and streams."""
 
     def register(self, stub: Mapping[str, JsonValue] | str) -> "RegisteredStub":
         """Registers a stub from a mapping or raw JSON."""
@@ -54,6 +54,20 @@ class StubAdmin(Protocol):
 
     def remove_stub(self, id: str) -> bool:
         """Removes the stub; `False` if it was already gone."""
+        raise NotImplementedError
+
+    def _await_connection_id(self, stub_id: str, timeout: float) -> str:
+        """The id of the next connection `stub_id` opened, waiting up to `timeout` seconds for it."""
+        raise NotImplementedError
+
+    def stream_command(
+        self, id: str, action: str, data: JsonValue | Absent = NO_DATA, *, fields: Mapping[str, JsonValue] | None = None
+    ) -> None:
+        """Sends a command to the open connection `id`."""
+        raise NotImplementedError
+
+    def await_event[E: Event](self, query: EventQuery[E], timeout: float = DEFAULT_AWAIT) -> E:
+        """The first event that meets the query."""
         raise NotImplementedError
 
 
@@ -152,6 +166,31 @@ def _call_site() -> str:
     return f"{frame.f_code.co_filename}:{frame.f_lineno}"
 
 
+class LiveStub[C](RegisteredStub):
+    """A registered stub that holds its connections open, so the test can drive them.
+
+    ```python
+    events = mokksy.sse("/events").reply_live()
+    # ... the client connects
+    events.await_connection(5).send("hi")
+    ```
+    """
+
+    def __init__(self, admin: StubAdmin, id: str, name: str | None, connect: Callable[[StubAdmin, str], C]) -> None:
+        super().__init__(admin, id, name)
+        self._connect = connect
+
+    def await_connection(self, timeout: float) -> C:
+        """Waits up to `timeout` seconds for a connection this stub opened and returns it; raises [MokksyError] on
+        expiry.
+
+        Each connection is returned once, the oldest first, so a second call waits for the client to connect again.
+        Only connections still open are seen, not one that has already closed. Roughly bounds the whole wait, including
+        a stalled admin response. `timeout=0` never polls and always raises.
+        """
+        return self._connect(self._admin, self._admin._await_connection_id(self._id, timeout))  # pyright: ignore[reportPrivateUsage]
+
+
 class Stub:
     """A stub under construction: what it matches and how it is served. A `reply*` method of a subclass registers it
     and returns the [RegisteredStub].
@@ -159,7 +198,8 @@ class Stub:
     Builders are immutable: every other method returns a changed copy, so one can be reused.
     """
 
-    def __init__(self, admin: StubAdmin, path: str, method: str = "POST") -> None:
+    def __init__(self, admin: StubAdmin, path: str, method: str | None = "POST") -> None:
+        """`method` is `None` to match any."""
         self._admin = admin
         self._path = path
         self._method = method
@@ -274,6 +314,19 @@ class Stub:
         self._finish()
         return self._admin.register(stub)
 
+    def _answer_live[C](
+        self,
+        kind: str,
+        fields: Mapping[str, JsonValue],
+        connect: Callable[[StubAdmin, str], C],
+        *,
+        delay: float = 0,
+        chunk_delay: float | None = None,
+    ) -> "LiveStub[C]":
+        """As [_answer], for a reply whose connections the test drives."""
+        stub = self._answer(kind, fields, delay=delay, chunk_delay=chunk_delay)
+        return LiveStub(self._admin, stub.id, stub.name, connect)
+
     def _conditions(
         self, route: tuple[str, bool], match: Sequence[JsonValue], default_priority: int
     ) -> dict[str, JsonValue]:
@@ -281,7 +334,7 @@ class Stub:
         path, path_is_regex = route
         priority = default_priority if self._priority is None else self._priority
         conditions = [*self._matches, *match]
-        stub: dict[str, JsonValue] = {"method": self._method, "path": path}
+        stub: dict[str, JsonValue] = {**given(method=self._method), "path": path}
         if path_is_regex:
             stub["pathIsRegex"] = True
         if self._headers:

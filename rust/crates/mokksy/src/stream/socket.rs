@@ -1,5 +1,6 @@
 //! WebSockets held by `websocket` stubs: one task per socket, which plays the `open` steps, answers messages with the
 //! stubs for them, takes live commands and journals what happens.
+use crate::registration::Transport;
 use crate::stream::live::{Command, Registration};
 use crate::{body, log, mock, webhook, Shared};
 use axum::body::Bytes;
@@ -9,7 +10,7 @@ use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, Stream, StreamExt};
 use mokksy_core::engine::{Engine, Found};
 use mokksy_core::journal::{EventKind, StreamEvent};
-use mokksy_core::plan::{Plan, Step};
+use mokksy_core::plan::{ByteFrame, Plan, Step};
 use mokksy_core::request::Request;
 use mokksy_core::stub::Stub;
 use std::error::Error as _;
@@ -117,8 +118,7 @@ impl Script {
         async_stream::stream! {
             for (i, step) in self.steps.into_iter().enumerate() {
                 pause(if i == 0 { self.initial } else { self.between }).await;
-                let (Step::Chunk { delay_ms, .. } | Step::Abort { delay_ms } | Step::Close { delay_ms, .. }) = &step;
-                pause(Duration::from_millis(*delay_ms)).await;
+                pause(Duration::from_millis(step.delay_ms())).await;
                 yield (step, self.stub.clone());
             }
         }
@@ -166,6 +166,7 @@ pub(crate) fn accept(
         request.path.clone(),
         request.scope.clone(),
         stub.id.clone(),
+        Transport::WebSocket,
         Some(connection.clone()),
     );
     // dropped with the callback if the upgrade never completes, which removes the socket
@@ -358,7 +359,7 @@ async fn write(
     let mut steps = pin!(steps);
     while let Some((step, stub)) = steps.next().await {
         match step {
-            Step::Chunk { frame: (_, data), binary, .. } => {
+            Step::Chunk { frame: ByteFrame { data, .. }, binary, .. } => {
                 let sent = message_request(state, connection, Bytes::from(data.clone())).await;
                 let message = message_of(data, binary);
                 // what goes on the wire, which is binary also for a text step that is not UTF-8
@@ -374,6 +375,8 @@ async fn write(
             }
             Step::Close { status, .. } => return End::Close(status),
             Step::Abort { .. } => return End::Abort,
+            // no WebSocket form: registration and live commands reject them
+            Step::Raw { .. } | Step::Comment { .. } => {}
         }
     }
     End::Abort

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, test } from "node:test";
-import { Mokksy, MokksyServer, StreamScript, type MokksyScope } from "@mokksy/mokksy";
+import { Mokksy, MokksyServer, SseScript, StreamScript, type MokksyScope } from "@mokksy/mokksy";
 
 const server = await MokksyServer.start();
 const sharedMokksy = new Mokksy(server.baseUrl);
@@ -52,8 +52,8 @@ await mokksy.register({ method: "GET", path: "/ping", reply: { kind: "raw", body
 test("scripts a stream", async () => {
   // [CLIENT-60]
 // snips-start: ts_clients_stream
-await mokksy.stream("/events").replyScript(
-  new StreamScript()
+await mokksy.sse("/events").replyScript(
+  new SseScript()
     .send("hello")
     .error("upstream failed", { delayMs: 200 })
     .abort({ delayMs: 50 }),
@@ -67,10 +67,10 @@ await mokksy.stream("/events").replyScript(
 test("feeds a live stream", async () => {
   // [CLIENT-61, CLIENT-63]
 // snips-start: ts_clients_live
-await mokksy.stream("/live").replyLive();
+const events = await mokksy.sse("/live").replyLive();
 
 const response = await fetch(`${mokksy.baseUrl}/live`, { method: "POST" });
-const live = await mokksy.awaitLiveStream("/live", 5_000);
+const live = await events.awaitConnection(5_000);
 await live.send("hello");
 await live.close();
 // snips-end: ts_clients_live
@@ -80,7 +80,7 @@ await live.close();
 
 test("mocks a WebSocket", async () => {
   // [CLIENT-84, CLIENT-85]
-  await mokksy.webSocket("/realtime").onOpen().reply(new StreamScript());
+  const realtime = await mokksy.webSocket("/realtime").onOpen().reply(new StreamScript());
   await mokksy.webSocket("/realtime").onMessage().reply(new StreamScript().send("pong"));
   const socket = new WebSocket(`${mokksy.baseUrl.replace(/^http/, "ws")}/realtime`);
   const reply = new Promise((resolve, reject) => {
@@ -91,7 +91,7 @@ test("mocks a WebSocket", async () => {
   });
   socket.onopen = () => socket.send('"ping"');
 
-  const connection = await mokksy.awaitWebSocket("/realtime", 5_000);
+  const connection = await realtime.awaitConnection(5_000);
 
   assert.equal((await connection.awaitMessage()).body(), "ping");
   assert.equal(await reply, "pong");

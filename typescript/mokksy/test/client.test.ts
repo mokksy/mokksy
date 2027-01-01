@@ -5,7 +5,7 @@ import { createServer as createHttpServer, request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { AssertionError } from "node:assert";
 import {
-  Gemini, GeminiStub, HttpStub, Match, Mokksy, MokksyServer, StreamScript, type MokksyScope, type RegisteredStub,
+  Gemini, GeminiStub, HttpStub, Match, Mokksy, MokksyServer, SseScript, StreamScript, type LiveStream, type MokksyScope, type RegisteredStub,
 } from "../src/index.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -20,7 +20,10 @@ let mokksy: Mokksy;
 test("near matcher omits only the default epsilon", async () => {
   // [CLIENT-97, SRV-51]
   let sent: object = {};
-  const stub = new HttpStub({ register: async (value) => { sent = value; return {} as RegisteredStub; } }, "/test", "POST");
+  const stub = new HttpStub({
+    register: async (value) => { sent = value; return {} as RegisteredStub; },
+    live: () => { throw new Error("no live reply here"); },
+  }, "/test", "POST");
   await stub.body("/a", Match.near(1)).body("/b", Match.near(1, 1e-6)).body("/c", Match.near(1, 0)).replyStatus(400);
   assert.deepEqual((sent as { match: object[] }).match, [
     { path: "/a", near: 1 }, { path: "/b", near: 1 }, { path: "/c", near: 1, epsilon: 0 },
@@ -31,7 +34,7 @@ test("scripted streams send chunks, errors and aborts", async () => {
   // [CLIENT-60]
   const s = mokksy.scope();
   try {
-    await s.stream("/script").replyScript(new StreamScript().send("first").error("oops").send("last"));
+    await s.sse("/script").replyScript(new SseScript().send("first").error("oops").send("last"));
     const response = await fetch(s.baseUrl + "/script", { method: "POST" });
     assert.equal(response.status, 200);
     assert.equal(await response.text(), "data: first\n\nevent: error\ndata: oops\n\ndata: last\n\n");
@@ -44,26 +47,27 @@ test("scripted streams send chunks, errors and aborts", async () => {
   }
 });
 
-test("awaitLiveStream waits for a GET stream and sends live commands", async () => {
-  // [CLIENT-61, CLIENT-63]
+test("a live SSE stub waits for a GET connection and sends live commands", async () => {
+  // [CLIENT-61, CLIENT-63, CLIENT-125, CLIENT-126]
   const s = mokksy.scope();
   const path = `/live-${crypto.randomUUID()}`;
   const controller = new AbortController();
   try {
-    await s.register({ method: "GET", path, reply: { kind: "live" } });
+    const stub = await s.sse(path).replyLive();
     const responsePromise = fetch(s.baseUrl + path, { signal: controller.signal });
-    const livePromise = s.awaitLiveStream(path, 2_000);
-    const live = await livePromise;
+    const live = await stub.awaitConnection(2_000);
     const response = await responsePromise;
-    await live.send("hello");
-    await live.error("boom");
+    // a helper for any stream takes the SSE one, and a chain keeps its type
+    const sendHello = (stream: LiveStream) => stream.send("hello");
+    await sendHello(live);
+    await (await (await live.send("b", { event: "e", id: "1", retryMs: 0 })).comment("still here")).sendRaw("x");
+    await live.error("boom", { id: "2" });
     await live.close();
-    assert.equal(await response.text(), "data: hello\n\nevent: error\ndata: boom\n\n");
-    const abortPath = `${path}-abort`;
-    await s.register({ method: "GET", path: abortPath, reply: { kind: "live" } });
-    const abortResponse = await fetch(s.baseUrl + abortPath);
-    const abortStream = await s.awaitLiveStream(abortPath, 2_000);
-    await abortStream.abort();
+    assert.equal(await response.text(),
+      "data: hello\n\nevent: e\nid: 1\nretry: 0\ndata: b\n\n: still here\nxevent: error\nid: 2\ndata: boom\n\n");
+    const abortStub = await s.sse(`${path}-abort`).replyLive();
+    const abortResponse = await fetch(s.baseUrl + `${path}-abort`);
+    await (await abortStub.awaitConnection(2_000)).abort();
     await assert.rejects(abortResponse.text());
   } finally {
     controller.abort();
@@ -71,35 +75,69 @@ test("awaitLiveStream waits for a GET stream and sends live commands", async () 
   }
 });
 
-test("awaitLiveStream timeout bounds the wait", async () => {
-  // [CLIENT-62]
+test("each stub finds its own connections one by one", async () => {
+  // [CLIENT-126]
   const s = mokksy.scope();
+  const path = `/two-${crypto.randomUUID()}`;
   try {
-    await assert.rejects(s.awaitLiveStream("/never-opened", 30), /No live stream opened/);
+    const first = await s.sse(path).header("x-n", "1").replyLive();
+    const second = await s.sse(path).header("x-n", "2").replyLive();
+    const open = (n: string) => fetch(s.baseUrl + path, { headers: { "x-n": n } });
+    const [two, one, again] = [await open("2"), await open("1"), await open("1")];
+    const a = await first.awaitConnection(2_000);
+    const b = await first.awaitConnection(2_000);
+    assert.notEqual(a.id, b.id);
+    await (await a.send("a")).close();
+    await (await b.send("b")).close();
+    await (await (await second.awaitConnection(2_000)).send("c")).close();
+    assert.equal(await two.text(), "data: c\n\n");
+    assert.deepEqual([await one.text(), await again.text()].sort(), ["data: a\n\n", "data: b\n\n"]);
+    await assert.rejects(first.awaitConnection(100), new RegExp(`No connection of stub ${first.id}`));
   } finally {
     await s.reset();
   }
 });
 
-test("awaitLiveStream timeout includes a stalled server response", async () => {
+
+test("awaitConnection timeout bounds the wait", async () => {
   // [CLIENT-62]
-  const http = createHttpServer(() => {});
+  const s = mokksy.scope();
+  try {
+    const stub = await s.sse("/never-opened").replyLive();
+    await assert.rejects(stub.awaitConnection(30), /No connection of stub/);
+  } finally {
+    await s.reset();
+  }
+});
+
+
+test("awaitConnection timeout includes a stalled server response", async () => {
+  // [CLIENT-62]
+  const http = createHttpServer((request, response) => {
+    // registration answers, the stream listing never does
+    if (request.url === "/__mokksy/stubs") response.writeHead(201).end('{"id":"s1"}');
+  });
   http.listen(0, "127.0.0.1");
   await once(http, "listening");
   const address = http.address() as AddressInfo;
   try {
-    await assert.rejects(new Mokksy(`http://127.0.0.1:${address.port}`).awaitLiveStream("/events", 30), /No live stream opened/);
+    const stub = await new Mokksy(`http://127.0.0.1:${address.port}`).sse("/events").replyLive();
+    await assert.rejects(stub.awaitConnection(30), /No connection of stub/);
   } finally {
+    http.closeAllConnections();
     http.close();
     await once(http, "close");
   }
 });
 
+
 test("live stream commands report server rejection", async () => {
   // [CLIENT-63]
   const http = createHttpServer((request, response) => {
-    if (request.url?.startsWith("/__mokksy/streams?")) {
-      response.writeHead(200, { "content-type": "application/json" }).end('[{"id":"stream-1"}]');
+    if (request.url === "/__mokksy/stubs") {
+      response.writeHead(201).end('{"id":"s1"}');
+    } else if (request.url === "/__mokksy/streams") {
+      response.writeHead(200, { "content-type": "application/json" }).end('[{"id":"stream-1","stubId":"s1"}]');
     } else {
       response.writeHead(500).end("refused");
     }
@@ -108,7 +146,8 @@ test("live stream commands report server rejection", async () => {
   await once(http, "listening");
   const address = http.address() as AddressInfo;
   try {
-    const live = await new Mokksy(`http://127.0.0.1:${address.port}`).awaitLiveStream("/events", 100);
+    const stub = await new Mokksy(`http://127.0.0.1:${address.port}`).sse("/events").replyLive();
+    const live = await stub.awaitConnection(100);
     await assert.rejects(live.send("hello"), (error) => error instanceof Error && error.message.includes("500 refused"));
   } finally {
     http.close();

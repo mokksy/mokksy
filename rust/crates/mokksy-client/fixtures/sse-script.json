@@ -1,0 +1,15 @@
+{
+  "path": "/events",
+  "reply": {
+    "kind": "sse",
+    "chunkDelayMs": 5,
+    "steps": [
+      {"action": "comment", "data": "keep-alive"},
+      {"action": "send", "data": "Hel"},
+      {"action": "send", "data": {"delta": "lo"}, "delayMs": 10, "event": "delta", "id": "1", "retryMs": 3000},
+      {"action": "raw", "data": "data: cut"},
+      {"action": "error", "data": "upstream failed"},
+      {"action": "abort"}
+    ]
+  }
+}

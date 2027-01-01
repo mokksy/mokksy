@@ -5,7 +5,22 @@ An ignore that stops being needed is an error here, so every line is proof that 
 
 # pyright: reportUnnecessaryTypeIgnoreComment=true
 
-from mokksy import ChatApi, Match, Mokksy, MokksyScope, RegisteredStub, StreamScript, ToolCall
+from mokksy import (
+    ChatApi,
+    LiveSse,
+    LiveStub,
+    Match,
+    Mokksy,
+    MokksyScope,
+    RegisteredStub,
+    SseScript,
+    StreamScript,
+    ToolCall,
+)
+
+
+def takes_sse(stub: LiveStub[LiveSse]) -> None:
+    stub.await_connection(1).comment("c")
 
 
 def invalid_calls(mokksy: Mokksy, scope: MokksyScope, stub: RegisteredStub, chat: ChatApi) -> None:
@@ -33,6 +48,15 @@ def invalid_calls(mokksy: Mokksy, scope: MokksyScope, stub: RegisteredStub, chat
     gemini.reply_text("x", chunk_delay=1)  # pyright: ignore[reportCallIssue]
     mokksy.get("/x").reply_text("x", chunk_delay=1)  # pyright: ignore[reportCallIssue]
     mokksy.stream("/s").reply_live(chunk_delay=1)  # pyright: ignore[reportCallIssue]
+    # a script of one protocol is not the reply of the other
+    mokksy.sse("/s").reply_script(StreamScript())  # pyright: ignore[reportArgumentType]
+    mokksy.stream("/s").reply_script(SseScript())  # pyright: ignore[reportArgumentType]
+    mokksy.web_socket("/ws").on_open().reply(SseScript())  # pyright: ignore[reportArgumentType]
+    # only server-sent events have event names
+    StreamScript().send("a", event="e")  # pyright: ignore[reportCallIssue]
+    # a scripted reply holds no connection
+    mokksy.sse("/s").reply_script(SseScript()).await_connection(1)  # pyright: ignore
+    takes_sse(mokksy.stream("/s").reply_live())  # pyright: ignore[reportArgumentType]
 
     # an empty tool-call list, and a list that may be empty
     openai.reply(tool_call=())  # pyright: ignore[reportArgumentType]

@@ -101,12 +101,12 @@ def test_verification_failure_lists_the_messages_that_came_close(
     mokksy: MokksyScope, path: str, sockets: ExitStack
 ) -> None:
     # [CLIENT-34, SRV-143]
-    mokksy.web_socket(path).on_open().reply(StreamScript())
+    realtime = mokksy.web_socket(path).on_open().reply(StreamScript())
     stub = mokksy.web_socket(path).on_message().body_contains("ping").reply(StreamScript().send("pong"))
     socket = open_socket(mokksy, path, sockets)
 
     socket.send("pang")
-    mokksy.await_web_socket(path, 5).await_message()
+    realtime.await_connection(5).await_message()
 
     with pytest.raises(AssertionError, match=r"(?s)Unmatched requests that came closest.*ping"):
         stub.verify(1)
@@ -114,10 +114,10 @@ def test_verification_failure_lists_the_messages_that_came_close(
 
 def test_unexpected_messages_fail_verification(mokksy: MokksyScope, path: str, sockets: ExitStack) -> None:
     # [CLIENT-87]
-    mokksy.web_socket(path).on_open().reply(StreamScript())
+    realtime = mokksy.web_socket(path).on_open().reply(StreamScript())
     mokksy.web_socket(path).on_message().body_contains("ping").reply(StreamScript().send("pong"))
     socket = open_socket(mokksy, path, sockets)
-    connection = mokksy.await_web_socket(path, 5)
+    connection = realtime.await_connection(5)
     socket.send("ping")
     connection.await_message()
     mokksy.verify_no_unexpected_messages()
@@ -131,11 +131,11 @@ def test_unexpected_messages_fail_verification(mokksy: MokksyScope, path: str, s
 
 def test_connection_sends_and_awaits_messages_in_order(mokksy: MokksyScope, path: str, sockets: ExitStack) -> None:
     # [CLIENT-80, CLIENT-85, CLIENT-86]
-    mokksy.web_socket(path).on_open().reply(StreamScript())
+    realtime = mokksy.web_socket(path).on_open().reply(StreamScript())
     socket = open_socket(mokksy, path, sockets)
     socket.send('{"n":1}')
     socket.send(bytes([0, 255]))
-    connection = mokksy.await_web_socket(path, 5)
+    connection = realtime.await_connection(5)
 
     text = connection.await_message(5)
     assert text.body("/n") == 1
@@ -161,44 +161,45 @@ def test_each_open_connection_is_handed_out_once_oldest_first(
     mokksy: MokksyScope, path: str, sockets: ExitStack
 ) -> None:
     # [CLIENT-85]
-    mokksy.web_socket(path).on_open().reply(StreamScript())
+    realtime = mokksy.web_socket(path).on_open().reply(StreamScript())
     older = open_socket(mokksy, path, sockets)
     newer = open_socket(mokksy, path, sockets)
     older.send('"older"')
     newer.send('"newer"')
 
-    first = mokksy.await_web_socket(path, 5)
-    second = mokksy.await_web_socket(path, 5)
+    first = realtime.await_connection(5)
+    second = realtime.await_connection(5)
 
     assert first.await_message().body() == "older"
     assert second.await_message().body() == "newer"
-    with pytest.raises(MokksyError, match="No WebSocket opened on"):
-        mokksy.await_web_socket(path, 0.1)
+    with pytest.raises(MokksyError, match="No connection of stub"):
+        realtime.await_connection(0.1)
 
 
 def test_connection_closes_without_a_code_or_aborts_without_a_close_frame(
     mokksy: MokksyScope, path: str, sockets: ExitStack
 ) -> None:
     # [CLIENT-85]
-    mokksy.web_socket(path).on_open().reply(StreamScript())
+    realtime = mokksy.web_socket(path).on_open().reply(StreamScript())
 
     socket = open_socket(mokksy, path, sockets)
-    mokksy.await_web_socket(path, 5).close()
+    realtime.await_connection(5).close()
     assert closed(socket) == (1005, "")
 
     socket = open_socket(mokksy, path, sockets)
-    mokksy.await_web_socket(path, 5).abort()
+    realtime.await_connection(5).abort()
     assert closed(socket) is None
 
 
-def test_awaiting_a_connection_ignores_http_streams_and_times_out(mokksy: MokksyScope, path: str) -> None:
+def test_awaiting_a_connection_ignores_other_stubs_and_times_out(mokksy: MokksyScope, path: str) -> None:
     # [CLIENT-85, CLIENT-62]
-    mokksy.stream(path).reply_live()
+    stream = mokksy.stream(path).reply_live()
+    realtime = mokksy.web_socket(path).on_open().reply(StreamScript())
     with httpx.Client() as http, http.stream("POST", mokksy.base_url + path) as response:
-        live = mokksy.await_live_stream(path, 5)
+        live = stream.await_connection(5)
 
-        with pytest.raises(MokksyError, match=f"No WebSocket opened on {path}"):
-            mokksy.await_web_socket(path, 0.2)
+        with pytest.raises(MokksyError, match=f"No connection of stub {realtime.id}"):
+            realtime.await_connection(0.2)
 
         live.close()
         response.read()

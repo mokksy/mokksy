@@ -7,12 +7,16 @@
 The client API is reshaped in every client, and some wire names changed with it. No old name is kept as an alias.
 Upgrade the server and the clients together, and recompile Java and Kotlin tests.
 
+**A `stream` or `live` stub without `framing` now sends raw bytes, not server-sent events.** Use the kind `sse` or
+`sse.live`, or `sse(path)` in a client. `framing: sse` is rejected with `400`, and so are `event` steps on a `stream`.
+
 #### Wire format and admin API
 
 | Was | Now |
 | --- | --- |
 | Stub field `respond` (admin API and YAML stub files; errors said `respond.kind`) | `reply` (`reply.kind`). The server rejects `respond` with `400`, and a YAML file that uses it stops the start |
-| Reply kind `sse` with `frames: [{event?, data}]` | Kind `stream` with `steps: [{"action": "send", "event"?, "data"}]`. `sse` is rejected with `400` |
+| Reply kind `sse` with `frames: [{event?, data}]` | Kind `sse` with `steps: [{"action": "send", "event"?, "id"?, "retryMs"?, "data"}]`; `frames` is rejected with `400` |
+| Kinds `stream` and `live` with `framing: sse`, their default | Kinds `sse` and `sse.live`. `stream` and `live` take `ndjson` or `raw`, the default |
 | Action `chunk` in `stream`, `websocket` and `websocketMessage` steps and in live stream commands | `send`. `chunk` journal events, `chunks` and `chunkDelayMs` are unchanged |
 | OpenAPI schemas `Respond` and `Matcher`, and the generated Rust and Python types of those names | `Reply` and `Match`. The stub field `match` is unchanged |
 | OpenAPI schema `JournalEntry`, field `receivedAtMs` | `Event`, field `timestampMs`; on `RecordedRequest` too (Python `timestamp_ms`) |
@@ -33,6 +37,9 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
 
 | Was | Now |
 | --- | --- |
+| `replyLive()` returned a `RegisteredStub`, and `awaitLiveStream(path, timeout)` found the connection (Python `reply_live`, `await_live_stream`) | `replyLive()` returns a `LiveStub`; call `awaitConnection(timeout)` (`await_connection`) on it |
+| `awaitWebSocket(path, timeout)` (`await_web_socket`) | `awaitConnection(timeout)` on the stub that `webSocket(path).onOpen().reply(script)` returns |
+| `stream(path)` for server-sent events, with `event` on its `send` | `sse(path)` with an `SseScript` and a `LiveSse`; `StreamScript` and `LiveStream` have no `event`, and there is no `SSE` framing |
 | A builder method, such as a matcher or `once`, changed the builder | It returns a changed copy. Chain the calls or keep the returned builder: a discarded result has no effect |
 | An unfinished builder was ignored | Closing a scope resets it, then fails when one of its builders was neither extended nor answered |
 | `replyError(status, body, contentType)` on a provider stub | `replyError` with a status and a `message` (and `type`, except on Ollama, and a retry-after time), which sends the provider's error body. For a custom body use `post(path)` with matchers at least as specific as those of the competing reply, such as `/stream` equal to `false` for a client that sends the flag |
@@ -172,6 +179,10 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
 
 ### Added
 
+- **Server-sent events.** The kinds `sse` and `sse.live`, and `sse(path)` in all four clients for any HTTP method, with
+  `event`, `id` and `retry` fields and comments.
+- **Raw steps.** `sendRaw` on scripts and live streams writes bytes outside the framing, to break the protocol.
+- **Typed stubs.** `replyLive` returns a `LiveStub` that hands out its own connections, one at a time.
 - **Python.** `query`, `priority`, `named`, `verify_at_least` and `verify_never`.
 - **TypeScript.** `get`, `post`, `put`, `patch`, `delete`, `head` and `options(path)` stubs; `query`, `bodyContains`,
   `priority` and `named` on every stub builder.
@@ -190,7 +201,7 @@ Upgrade the server and the clients together, and recompile Java and Kotlin tests
   `recordResponse(false)` overrides the server setting.
 - **WebSocket mocks in all four clients.** Use `webSocket` for upgrades, `webSocket(path).onMessage()`
   (Kotlin: `webSocket(path).onMessage`) for scripted replies,
-  and `awaitWebSocket` for live commands. The journal records opens, text and binary messages, and closes.
+  and `awaitConnection` for live commands. The journal records opens, text and binary messages, and closes.
   `awaitMessageEvent` returns the typed message and shares a cursor with `awaitMessage`, which still returns
   `RecordedRequest`. A scripted reply runs before live commands issued after its message was recorded.
   Use `verifyNoUnexpectedMessages` to check for unmatched messages.

@@ -1,6 +1,7 @@
 package dev.mokksy.docs.mokksy.streaming
 
 import dev.mokksy.docs.mokksy.sharedMokksy
+import dev.mokksy.kotlin.client.SseScript
 import dev.mokksy.kotlin.client.StreamScript
 import dev.mokksy.kotlin.client.StreamStub
 import io.kotest.matchers.shouldBe
@@ -32,8 +33,8 @@ class StreamingKotlinTest {
         // [CLIENT-60, SRV-75]
         runBlocking {
 // snips-start: streaming_sse
-mokksy.stream("/sse").replyScript(
-    StreamScript()
+mokksy.sse("/sse").replyScript(
+    SseScript()
         .send("One") { delay = 200.milliseconds }
         .send("Two") { delay = 50.milliseconds },
 )
@@ -52,13 +53,13 @@ response.bodyAsText() shouldContain "data: One"
         // [CLIENT-61, CLIENT-63]
         runBlocking {
 // snips-start: streaming_live
-mokksy.stream("/sse-ll").replyLive()
+val events = mokksy.sse("/sse-ll").replyLive()
 
 coroutineScope {
     val pending = async { client.post("${mokksy.baseUrl()}/sse-ll").bodyAsText() }
 
     // the stream stays open until the test closes it
-    val live = mokksy.awaitLiveStream("/sse-ll", 5.seconds)
+    val live = events.awaitConnection(5.seconds)
     live.send("heartbeat")
     live.close()
 

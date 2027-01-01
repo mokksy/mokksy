@@ -53,12 +53,12 @@ await mokksy.verifyNoUnexpectedMessages();
 
 test("drive", async () => {
   // [CLIENT-85]
-await mokksy.webSocket("/feed").onOpen().reply(new StreamScript());
-const socket = await connect("/feed");
+// snips-start: ts_websocket_drive
+const feed = await mokksy.webSocket("/feed").onOpen().reply(new StreamScript());
+const socket = await connect("/feed"); // your code
 socket.send('{"type":"subscribe","topic":"prices"}');
 
-// snips-start: ts_websocket_drive
-const connection = await mokksy.awaitWebSocket("/feed", 5_000);
+const connection = await feed.awaitConnection(5_000);
 const subscribe = await connection.awaitMessage();
 assert.equal(subscribe.body("/topic"), "prices");
 

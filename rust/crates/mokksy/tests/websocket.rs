@@ -3,7 +3,7 @@ mod common;
 
 use common::serve;
 use futures_util::{SinkExt, StreamExt};
-use mokksy_core::plan::{Plan, Step};
+use mokksy_core::plan::{ByteFrame, Plan, Step};
 use mokksy_core::registry::Registry;
 use mokksy_core::request::Request;
 use serde_json::{json, Value};
@@ -607,7 +607,10 @@ async fn too_many_pending_replies_close_1008() {
 
 /// An extension's kind: it only returns [`Plan::Reply`], built from the message.
 fn echo_type(spec: &Value, request: &Request, _: u64) -> Result<Plan, String> {
-    let reply = |data: String| Step::Chunk { delay_ms: 0, frame: (None, data.into_bytes()), binary: false };
+    let reply = |data: String| {
+        let frame = ByteFrame { data: data.into_bytes(), ..Default::default() };
+        Step::Chunk { delay_ms: 0, frame, binary: false, error: false }
+    };
     match request.value()["type"].as_str() {
         Some("fail") => Err("cannot answer".into()),
         Some("body") => Ok(Plan::json(200, &json!({}))),

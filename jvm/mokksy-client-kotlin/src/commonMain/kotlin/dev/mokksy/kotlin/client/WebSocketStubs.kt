@@ -1,6 +1,5 @@
 package dev.mokksy.kotlin.client
 
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
@@ -70,16 +69,17 @@ public class WebSocketOpen internal constructor(
     private val stub: AbstractWebSocketStub<*>,
 ) {
     /** An empty script sends nothing. */
-    public suspend infix fun reply(script: EndedScript): RegisteredStub = reply(script) {}
+    public suspend infix fun reply(script: EndedScript): LiveStub<WebSocketConnection> = reply(script) {}
 
     public suspend fun reply(
         script: EndedScript,
         block: ReplyOptions.() -> Unit,
-    ): RegisteredStub =
-        stub.answer("websocket", ReplyOptions().apply(block)) {
-            putMillis("chunkDelayMs", script.chunkDelay)
-            put("open", JsonArray(script.steps))
+    ): LiveStub<WebSocketConnection> {
+        val client = stub.client
+        return stub.answerLive("websocket", ReplyOptions().apply(block), { WebSocketConnection(client, it) }) {
+            putSteps("open", script.steps, script.chunkDelay)
         }
+    }
 }
 
 /**
@@ -101,17 +101,17 @@ public class WebSocketMessageStub internal constructor(
         block: ReplyOptions.() -> Unit,
     ): RegisteredStub =
         answer("websocketMessage", ReplyOptions().apply(block)) {
-            putMillis("chunkDelayMs", script.chunkDelay)
-            put("steps", JsonArray(script.steps))
+            putSteps("steps", script.steps, script.chunkDelay)
         }
 }
 
 /**
- * One open WebSocket of the server, returned by [MokksyClient.awaitWebSocket]. Every method acts on this
+ * One open WebSocket of the server, returned by [LiveStub.awaitConnection]. Every method acts on this
  * connection only and throws [IllegalStateException] when the server rejects it, such as after it closed.
  *
  * ```kotlin
- * val connection = mokksy.awaitWebSocket("/realtime", 5.seconds)
+ * val realtime = mokksy.webSocket("/realtime").onOpen().reply(StreamScript())
+ * val connection = realtime.awaitConnection(5.seconds)
  * connection.awaitMessage().body("/type")
  * connection.send(mapOf("type" to "done")).close(1000, "bye")
  * ```

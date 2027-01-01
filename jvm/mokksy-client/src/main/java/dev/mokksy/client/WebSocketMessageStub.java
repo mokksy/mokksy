@@ -25,7 +25,7 @@ public final class WebSocketMessageStub extends Stub<WebSocketMessageStub> {
   /** As {@link #reply(EndedScript)}, with options. */
   public RegisteredStub reply(EndedScript script, Consumer<? super ReplyOptions> configure) {
     var fields = options(configure);
-    script.addTo(fields, "steps");
+    script.steps.addTo(fields, "steps");
     return answer("websocketMessage", fields, Route.SAME);
   }
 }

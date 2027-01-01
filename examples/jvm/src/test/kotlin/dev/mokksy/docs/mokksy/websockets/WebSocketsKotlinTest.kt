@@ -63,21 +63,21 @@ mokksy.verifyNoUnexpectedMessages()
     fun `drive`() {
         // [CLIENT-85]
         runBlocking {
-            mokksy.webSocket("/feed").onOpen().reply(StreamScript())
-            connect("/feed") {
-                send("""{"type":"subscribe","topic":"prices"}""")
-
 // snips-start: websockets_drive
-val connection = mokksy.awaitWebSocket("/feed", 5.seconds)
-val subscribe = connection.awaitMessage()
-subscribe.body("/topic") shouldBe JsonPrimitive("prices")
+val feed = mokksy.webSocket("/feed").onOpen().reply(StreamScript())
+connect("/feed") { // your code
+    send("""{"type":"subscribe","topic":"prices"}""")
 
-connection.send("""{"price":42}""")
-next() shouldBe """{"price":42}""" // your code received it
+    val connection = feed.awaitConnection(5.seconds)
+    val subscribe = connection.awaitMessage()
+    subscribe.body("/topic") shouldBe JsonPrimitive("prices")
 
-connection.close(1001, "going away")
+    connection.send("""{"price":42}""")
+    next() shouldBe """{"price":42}""" // your code received it
+
+    connection.close(1001, "going away")
+}
 // snips-end: websockets_drive
-            }
         }
     }
 }

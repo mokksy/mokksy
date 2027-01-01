@@ -11,10 +11,10 @@ pub fn check_keys(item: &Value, allowed: &[&str], what: &str) -> Result<(), Stri
     }
 }
 
-/// Fails if an SSE event name holds a line break, which would end the `event:` field and start a forged one.
-pub fn check_event(event: &str) -> Result<(), String> {
-    match event.contains(['\n', '\r']) {
-        true => Err(format!("`event` must not contain a line break, got {event:?}")),
+/// Fails if a single-line SSE field holds a line break, which would end the field and start a forged one.
+pub(crate) fn check_line(field: &str, value: &str) -> Result<(), String> {
+    match value.contains(['\n', '\r']) {
+        true => Err(format!("`{field}` must not contain a line break, got {value:?}")),
         false => Ok(()),
     }
 }

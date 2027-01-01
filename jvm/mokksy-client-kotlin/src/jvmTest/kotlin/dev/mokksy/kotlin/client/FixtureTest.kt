@@ -153,7 +153,7 @@ internal class FixtureTest {
         assertPayload("""{"method":"POST","path":"/s","reply":{"kind":"stream","steps":[]}}""") {
             it.stream("/s").replyScript(StreamScript())
         }
-        assertPayload("""{"method":"POST","path":"/s","reply":{"kind":"live","framing":"raw"}}""") {
+        assertPayload("""{"method":"POST","path":"/s","reply":{"kind":"live"}}""") {
             it.stream("/s").framing(StreamStub.Framing.RAW).replyLive()
         }
         assertPayload(
@@ -250,11 +250,36 @@ internal class FixtureTest {
                     .send("Hel")
                     .send(mapOf("delta" to "lo")) {
                         delay = 10.milliseconds
-                        event = "delta"
                     }.error("upstream failed")
                     .abort(),
             )
         }
+    }
+
+    @Test
+    suspend fun `sse script`() {
+        // [CLIENT-66, CLIENT-125]
+        assertSends("sse-script") {
+            it.sse("/events").replyScript(
+                SseScript(5.milliseconds)
+                    .comment("keep-alive")
+                    .send("Hel")
+                    .send(mapOf("delta" to "lo")) {
+                        delay = 10.milliseconds
+                        event = "delta"
+                        id = "1"
+                        retry = 3.seconds
+                    }.sendRaw("data: cut")
+                    .error("upstream failed")
+                    .abort(),
+            )
+        }
+    }
+
+    @Test
+    suspend fun `sse live`() {
+        // [CLIENT-66, CLIENT-125]
+        assertSends("sse-live") { it.sse("/live").replyLive() }
     }
 
     @Test
@@ -308,7 +333,7 @@ internal class FixtureTest {
                 "openai-chat-text", "openai-chat-stream", "openai-chat-once-error", "openai-chat-tool-call",
                 "anthropic-text", "mcp-tool-text", "a2a-result", "ollama-chat-stream", "gemini-generate-text",
                 "http-get-raw", "http-post-json", "http-body-matchers", "stream-script", "gemini-count-tokens",
-                "websocket-message", "live-stream", "openai-embeddings", "openai-moderation",
+                "websocket-message", "live-stream", "openai-embeddings", "openai-moderation", "sse-script", "sse-live",
             )
         Files.list(fixtures).use { files ->
             files.map { it.fileName.toString().removeSuffix(".json") }.toList().toSet() shouldBe covered
@@ -383,8 +408,9 @@ internal class FixtureTest {
         shouldThrow<IllegalArgumentException> {
             sent { it.gemini.generateContent() reply { text = "x"; usage = mapOf("promptTokenCount" to -1L) } }
         }
-        shouldThrow<IllegalArgumentException> { sent { it.awaitLiveStream("/p", (-1).seconds) } }
-        shouldThrow<IllegalArgumentException> { sent { it.awaitWebSocket("/p", (-1).seconds) } }
+        shouldThrow<IllegalArgumentException> {
+            sent { it.stream("/p").replyLive().awaitConnection((-1).seconds) }
+        }
     }
 
     @Test
@@ -398,7 +424,7 @@ internal class FixtureTest {
         }.message shouldBe "Stubs that matched no request:\n  s1 (n) GET /a\n  s3  /c"
         shouldThrow<IllegalStateException> { withAdmin(500, "boom") { it.verifyNoUnmatchedStubs() } }
         shouldThrow<IllegalStateException> {
-            withAdmin(500, "boom") { it.awaitLiveStream("/p", 1.seconds) }
+            withAdmin(500, "boom") { LiveStub(it, "s1", null) { id -> id }.awaitConnection(1.seconds) }
         }.message shouldBe "Cannot list streams: 500 boom"
     }
 

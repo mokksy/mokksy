@@ -123,24 +123,29 @@ answers both with the provider's own error body and has priority 1. The chat bui
 
 ## Streams
 
-For any `POST` path, `stream(path)` serves SSE (default), NDJSON or raw chunks, scripted or driven live from the test.
-A `StreamScript` is immutable; after `close` or `abort` it has no further steps.
+`sse(path)` serves server-sent events to any HTTP method, and `stream(path)` raw (default) or NDJSON chunks to `POST`;
+both are scripted or driven live from the test. A script is immutable; after `close` or `abort` it has no further steps.
 
 ```python
-mokksy.stream("/events").reply_script(StreamScript().send("hello").send({"n": 1}, delay=0.1).error("boom"))
+mokksy.sse("/events").reply_script(
+    SseScript().comment("keep-alive").send({"n": 1}, delay=0.1, event="delta", id="1", retry=3).error("boom")
+)
+mokksy.stream("/download").reply_script(StreamScript().send("part-1").send("part-2", delay=0.1))
 
-mokksy.stream("/live").framing(Framing.NDJSON).reply_live()
-live = mokksy.await_live_stream("/live", timeout=5)  # after the client under test has connected
-live.send({"n": 1}).close()  # also: error(message), abort()
+live = mokksy.stream("/live").framing(Framing.NDJSON).reply_live()
+connection = live.await_connection(timeout=5)  # after the client under test has connected
+connection.send({"n": 1}).close()  # also: error(message), send_raw(data), abort()
 ```
+
+`send_raw` writes bytes outside the framing, to break the protocol.
 
 ## WebSockets (experimental)
 
 `web_socket(path).on_open()` scripts what the server sends and `.on_message()` answers messages;
-`await_web_socket(path, timeout)` drives an open socket from the test:
+`await_connection(timeout)` of the stub `reply` returns drives an open socket from the test:
 
 ```python
-mokksy.web_socket("/realtime").on_open().reply(StreamScript().send({"type": "session.created"}))
+realtime = mokksy.web_socket("/realtime").on_open().reply(StreamScript().send({"type": "session.created"}))
 reply = (
     mokksy.web_socket("/realtime")
     .on_message()
@@ -148,7 +153,7 @@ reply = (
     .reply(StreamScript().send({"type": "response.done"}))
 )
 # ...the code under test connects and sends a message...
-connection = mokksy.await_web_socket("/realtime", timeout=5)
+connection = realtime.await_connection(timeout=5)
 connection.await_message().body("/type")  # "response.create"; .binary is False for a text frame
 reply.verify(1)
 connection.close(1000, "done")  # also: send, send_bytes, abort

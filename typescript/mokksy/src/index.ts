@@ -1,7 +1,9 @@
 export { MokksyServer } from "./server.ts";
 export { Mokksy, type ClientClass, type MokksyScope } from "./client.ts";
 export { Match } from "./match.ts";
-export { RegisteredStub, Stub, type Route, type StubAdmin, type StubRegistry } from "./stub.ts";
+export {
+  LiveStub, RegisteredStub, Stub, type LiveAdmin, type Route, type StubAdmin, type StubRegistry,
+} from "./stub.ts";
 export { HttpStub, PlainStub, type HttpOptions, type HttpReply } from "./http.ts";
 export {
   ChatStub, GenerationStub, ProviderStub, type ChatApi, type ChatContent, type ChatOptions, type ChatPaths,
@@ -25,7 +27,10 @@ export {
 } from "./gemini.ts";
 export { McpStub } from "./mcp.ts";
 export { A2AStub, type A2AOptions, type A2AStreamOptions } from "./a2a.ts";
-export { EndedScript, LiveStream, StreamScript, StreamStub } from "./streams.ts";
+export {
+  EndedScript, EndedSseScript, LiveSse, LiveStream, SseScript, SseStub, StreamingStub, StreamScript, StreamStub,
+  type SseFields,
+} from "./streams.ts";
 export { WebSocketConnection, WebSocketMessageStub, WebSocketStub, type WebSocketOpen } from "./websockets.ts";
 export {
   ConnectionEvent, Event, EventQuery, MessageEvent, RequestEvent, ResponseEvent, WebhookReplyEvent,

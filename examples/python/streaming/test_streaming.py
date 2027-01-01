@@ -1,11 +1,11 @@
 import httpx
-from mokksy import MokksyScope, StreamScript
+from mokksy import MokksyScope, SseScript, StreamScript
 
 
 # [CLIENT-60, SRV-75]
 # snips-start: streaming_sse
 def test_sse(mokksy: MokksyScope) -> None:
-    mokksy.stream("/sse").reply_script(StreamScript().send("One", delay=0.2).send("Two", delay=0.05))
+    mokksy.sse("/sse").reply_script(SseScript().send("One", delay=0.2).send("Two", delay=0.05))
 
     response = httpx.post(f"{mokksy.base_url}/sse")
 
@@ -18,11 +18,11 @@ def test_sse(mokksy: MokksyScope) -> None:
 # [CLIENT-61, CLIENT-63]
 # snips-start: streaming_live
 def test_long_lived(mokksy: MokksyScope) -> None:
-    mokksy.stream("/sse-ll").reply_live()
+    events = mokksy.sse("/sse-ll").reply_live()
 
     with httpx.stream("POST", f"{mokksy.base_url}/sse-ll") as response:
         # the stream stays open until the test closes it
-        live = mokksy.await_live_stream("/sse-ll", 5)
+        live = events.await_connection(5)
         live.send("heartbeat")
         live.close()
 

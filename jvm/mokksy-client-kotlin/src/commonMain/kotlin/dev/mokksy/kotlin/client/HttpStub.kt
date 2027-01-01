@@ -18,7 +18,7 @@ private fun jsonBody(value: Any?): JsonElement {
 public abstract class PlainStub<S : PlainStub<S, M>, M : RequestSpec> internal constructor(
     client: MokksyClient,
     path: String,
-    method: String,
+    method: String?,
 ) : Stub<S, M>(client, path, method) {
     /**
      * An error response; [HttpErrorReply.message] is sent as text, [HttpErrorReply.json] as the body.
@@ -64,10 +64,10 @@ public abstract class PlainStub<S : PlainStub<S, M>, M : RequestSpec> internal c
 /** An HTTP endpoint, e.g. `mokksy.get("/health") replyText "ok"`. */
 public class HttpStub internal constructor(
     client: MokksyClient,
-    method: String,
+    private val verb: String,
     path: String,
-) : PlainStub<HttpStub, RequestSpec>(client, path, method) {
-    override fun newInstance(): HttpStub = HttpStub(client, method, path)
+) : PlainStub<HttpStub, RequestSpec>(client, path, verb) {
+    override fun newInstance(): HttpStub = HttpStub(client, verb, path)
 
     override fun spec(definition: Definition): RequestSpec = RequestSpec(definition)
 

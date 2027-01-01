@@ -4,11 +4,12 @@ import java.time.Duration;
 import java.util.Base64;
 
 /**
- * One open WebSocket of the server, returned by {@link MokksyClient#awaitWebSocket}. Every method acts on this
+ * One open WebSocket of the server, returned by {@link LiveStub#awaitConnection}. Every method acts on this
  * connection only and throws {@link IllegalStateException} when the server rejects it, such as after it closed.
  *
  * <pre>{@code
- * var connection = mokksy.awaitWebSocket("/realtime", Duration.ofSeconds(5));
+ * var realtime = mokksy.webSocket("/realtime").onOpen().reply(new StreamScript());
+ * var connection = realtime.awaitConnection(Duration.ofSeconds(5));
  * connection.awaitMessage().body("/type");
  * connection.send("{\\"type\\":\\"done\\"}").close(1000, "bye");
  * }</pre>

@@ -158,8 +158,8 @@ class FixtureTest {
   void streamAndModerationDefaults() throws Exception {
     // [CLIENT-66, SRV-144]
     assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"reply\":{\"kind\":\"stream\",\"steps\":[]}}", m -> m.stream("/s").replyScript(new StreamScript()));
-    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"reply\":{\"kind\":\"live\"}}", m -> m.stream("/s").replyLive());
-    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"reply\":{\"kind\":\"live\",\"framing\":\"raw\"}}", m -> m.stream("/s").framing(StreamStub.Framing.RAW).replyLive());
+    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"reply\":{\"kind\":\"live\",\"framing\":\"ndjson\"}}", m -> m.stream("/s").framing(StreamStub.Framing.NDJSON).replyLive());
+    assertPayload("{\"method\":\"POST\",\"path\":\"/s\",\"reply\":{\"kind\":\"live\"}}", m -> m.stream("/s").framing(StreamStub.Framing.RAW).replyLive());
     assertPayload("{\"method\":\"POST\",\"path\":\"/v1/moderations\",\"reply\":{\"kind\":\"openai.moderation\",\"categories\":[]}}", m -> m.openai().moderations().reply(r -> r.flagged(false)));
     assertPayload("{\"method\":\"POST\",\"path\":\"/v1/moderations\",\"reply\":{\"kind\":\"openai.moderation\",\"flagged\":true,\"categories\":[]}}", m -> m.openai().moderations().reply(r -> r.flagged(true)));
   }
@@ -242,7 +242,8 @@ class FixtureTest {
     var covered = Set.of("openai-chat-text", "openai-chat-stream", "anthropic-text", "mcp-tool-text", "a2a-result",
         "ollama-chat-stream", "gemini-generate-text", "http-get-raw", "stream-script", "http-post-json",
         "http-body-matchers", "openai-chat-once-error", "openai-chat-tool-call", "gemini-count-tokens",
-        "websocket-message", "live-stream", "openai-embeddings", "openai-moderation");
+        "websocket-message", "live-stream", "openai-embeddings", "openai-moderation",
+        "sse-script", "sse-live");
     try (var files = Files.list(FIXTURES)) {
       var names = files.map(f -> f.getFileName().toString().replace(".json", "")).collect(Collectors.toSet());
       assertThat(names).containsExactlyInAnyOrderElementsOf(covered);
@@ -254,10 +255,30 @@ class FixtureTest {
     // [CLIENT-60, CLIENT-66, CLIENT-112]
     var script = new StreamScript(Duration.ofMillis(5))
         .send("Hel")
-        .send(Map.of("delta", "lo"), Duration.ofMillis(10), "delta")
+        .send(Map.of("delta", "lo"), Duration.ofMillis(10))
         .error("upstream failed")
         .abort();
     assertSends("stream-script", m -> m.stream("/events").replyScript(script));
+  }
+
+  @Test
+  void sseScriptFixture() throws Exception {
+    // [CLIENT-66, CLIENT-125]
+    var script = new SseScript(Duration.ofMillis(5))
+        .comment("keep-alive")
+        .send("Hel")
+        .send(Map.of("delta", "lo"), Duration.ofMillis(10),
+            e -> e.event("delta").id("1").retry(Duration.ofSeconds(3)))
+        .sendRaw("data: cut")
+        .error("upstream failed")
+        .abort();
+    assertSends("sse-script", m -> m.sse("/events").replyScript(script));
+  }
+
+  @Test
+  void sseLiveFixture() throws Exception {
+    // [CLIENT-66, CLIENT-125]
+    assertSends("sse-live", m -> m.sse("/live").replyLive());
   }
 
   @Test
@@ -561,16 +582,15 @@ class FixtureTest {
   @Test
   void negativeAwaitTimeoutsAreRejected() {
     // [CLIENT-109]
-    assertThatThrownBy(() -> sent(m -> m.awaitLiveStream("/p", Duration.ofSeconds(-1))))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> sent(m -> m.awaitWebSocket("/p", Duration.ofSeconds(-1))))
+    assertThatThrownBy(() -> sent(m -> m.stream("/p").replyLive().awaitConnection(Duration.ofSeconds(-1))))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void aRefusedStreamListingSaysSo() {
     // [CLIENT-109]
-    assertThatThrownBy(() -> withAdmin(500, "boom", m -> m.awaitLiveStream("/p", Duration.ofSeconds(1))))
+    assertThatThrownBy(() -> withAdmin(500, "boom",
+        m -> new LiveStub<>(m, "s1", null, id -> id).awaitConnection(Duration.ofSeconds(1))))
         .isInstanceOf(IllegalStateException.class).hasMessage("Cannot list streams: 500 boom");
   }
 
@@ -617,14 +637,15 @@ class FixtureTest {
     http.createContext("/", exchange -> {
       var path = exchange.getRequestURI().getPath();
       if (path.endsWith("/commands")) bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-      var body = (path.equals("/__mokksy/streams") ? "[{\"id\":\"c1\",\"kind\":\"websocket\"}]" : "").getBytes(StandardCharsets.UTF_8);
+      var body = (path.equals("/__mokksy/streams") ? "[{\"id\":\"c1\",\"stubId\":\"s1\"}]" : "").getBytes(StandardCharsets.UTF_8);
       exchange.sendResponseHeaders(path.endsWith("/commands") ? 204 : 200, path.endsWith("/commands") ? -1 : body.length);
       if (!path.endsWith("/commands")) exchange.getResponseBody().write(body);
       exchange.close();
     });
     http.start();
     try (var mokksy = Mokksy.connect("http://127.0.0.1:" + http.getAddress().getPort())) {
-      mokksy.awaitWebSocket("/w", Duration.ofSeconds(1)).close(1000, null);
+      new LiveStub<>(mokksy, "s1", null, id -> new WebSocketConnection(mokksy, id))
+          .awaitConnection(Duration.ofSeconds(1)).close(1000, null);
     } finally {
       http.stop(0);
     }

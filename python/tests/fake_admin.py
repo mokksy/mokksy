@@ -2,8 +2,10 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+from mokksy._events import DEFAULT_AWAIT, Event, EventQuery
 from mokksy._journal import RecordedRequest
 from mokksy._json import JsonValue
+from mokksy._reply import NO_DATA, Absent
 from mokksy._stub import RegisteredStub
 
 
@@ -33,6 +35,17 @@ class FakeAdmin:
 
     def remove_stub(self, id: str) -> bool:
         return True
+
+    def _await_connection_id(self, stub_id: str, timeout: float) -> str:
+        raise NotImplementedError
+
+    def stream_command(
+        self, id: str, action: str, data: JsonValue | Absent = NO_DATA, *, fields: Mapping[str, JsonValue] | None = None
+    ) -> None:
+        raise NotImplementedError
+
+    def await_event[E: Event](self, query: EventQuery[E], timeout: float = DEFAULT_AWAIT) -> E:
+        raise NotImplementedError
 
 
 def payloads(admin: FakeAdmin) -> list[Any]:

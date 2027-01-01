@@ -1,4 +1,4 @@
-import { Match, StreamScript, type ChatApi, type Mokksy, type MokksyScope, type RegisteredStub } from "../src/index.ts";
+import { Match, SseScript, StreamScript, type ChatApi, type LiveSse, type LiveStream, type LiveStub, type Mokksy, type MokksyScope, type RegisteredStub } from "../src/index.ts";
 
 /** Compile-only: every `@ts-expect-error` line is a call that must not type-check. */
 export async function invalidCalls(mokksy: Mokksy, scope: MokksyScope, stub: RegisteredStub) {
@@ -78,6 +78,23 @@ export async function invalidCalls(mokksy: Mokksy, scope: MokksyScope, stub: Reg
   // a live stream has no chunks to delay
   // @ts-expect-error
   mokksy.stream("/s").replyLive({ chunkDelayMs: 1 });
+
+  // the reply decides the stub's type; an SSE connection is a live stream, not the other way round
+  const sse: LiveStub<LiveStream> = await mokksy.sse("/e").replyLive();
+  // @ts-expect-error
+  const narrowed: LiveStub<LiveSse> = await mokksy.stream("/s").replyLive();
+  // @ts-expect-error a scripted reply holds no connection
+  (await mokksy.sse("/e").replyScript(new SseScript())).awaitConnection(1);
+  // @ts-expect-error
+  mokksy.sse("/e").replyScript(new StreamScript());
+  // @ts-expect-error
+  mokksy.stream("/s").replyScript(new SseScript());
+  // @ts-expect-error
+  mokksy.webSocket("/ws").onOpen().reply(new SseScript());
+  // @ts-expect-error only server-sent events have event names
+  new StreamScript().send("a", { event: "e" });
+  const chained = await (await (await mokksy.sse("/e").replyLive()).awaitConnection(1)).send("a");
+  await chained.comment("still an SSE connection");
 
   // any finish reason, the known ones suggested
   await openai.replyText("x", { finishReason: "something_new" });

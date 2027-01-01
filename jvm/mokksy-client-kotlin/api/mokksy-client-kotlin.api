@@ -95,6 +95,9 @@ public abstract class dev/mokksy/kotlin/client/EmbedStub : dev/mokksy/kotlin/cli
 public class dev/mokksy/kotlin/client/EndedScript {
 }
 
+public class dev/mokksy/kotlin/client/EndedSseScript {
+}
+
 public class dev/mokksy/kotlin/client/ErrorReply : dev/mokksy/kotlin/client/ReplyOptions {
 	public final fun getMessage ()Ljava/lang/String;
 	public final fun getRetryAfter-FghU774 ()Lkotlin/time/Duration;
@@ -244,13 +247,28 @@ public final class dev/mokksy/kotlin/client/InputSpec : dev/mokksy/kotlin/client
 	public final fun inputContains (Ljava/lang/String;)V
 }
 
-public final class dev/mokksy/kotlin/client/LiveStream {
+public final class dev/mokksy/kotlin/client/LiveSse : dev/mokksy/kotlin/client/LiveStream {
+	public final fun comment (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun error (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun error (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun send (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun sendRaw (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun sendRaw ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public class dev/mokksy/kotlin/client/LiveStream {
 	public final fun abort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun error (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun error (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getId ()Ljava/lang/String;
-	public final fun send (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun send (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun sendRaw (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun sendRaw ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/mokksy/kotlin/client/LiveStub : dev/mokksy/kotlin/client/RegisteredStub {
+	public final fun awaitConnection-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/mokksy/kotlin/client/Match {
@@ -304,10 +322,8 @@ public abstract class dev/mokksy/kotlin/client/MokksyClient : java/lang/AutoClos
 	public final fun awaitEvent-8Mi8wO0 (Ldev/mokksy/kotlin/client/EventQuery;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitEvents (Ldev/mokksy/kotlin/client/EventQuery;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitEvents-exY8QGI (Ldev/mokksy/kotlin/client/EventQuery;IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun awaitLiveStream-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitOrder ([Ldev/mokksy/kotlin/client/EventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitOrder-KLykuaI (J[Ldev/mokksy/kotlin/client/EventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun awaitWebSocket-8Mi8wO0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun baseUrl ()Ljava/lang/String;
 	public final fun delete (Ljava/lang/String;)Ldev/mokksy/kotlin/client/HttpStub;
 	public final fun delete (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/HttpStub;
@@ -336,6 +352,8 @@ public abstract class dev/mokksy/kotlin/client/MokksyClient : java/lang/AutoClos
 	public final fun removeStub (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun requests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reset (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun sse (Ljava/lang/String;)Ldev/mokksy/kotlin/client/SseStub;
+	public final fun sse (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/SseStub;
 	public final fun stream (Ljava/lang/String;)Ldev/mokksy/kotlin/client/StreamStub;
 	public final fun stream (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/StreamStub;
 	public final fun unmatchedRequests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -408,7 +426,7 @@ public final class dev/mokksy/kotlin/client/RecordedRequest {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/mokksy/kotlin/client/RegisteredStub {
+public class dev/mokksy/kotlin/client/RegisteredStub {
 	public final fun awaitRequests (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitRequests-8Mi8wO0 (IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getId ()Ljava/lang/String;
@@ -440,9 +458,43 @@ public final class dev/mokksy/kotlin/client/ResponseEvent : dev/mokksy/kotlin/cl
 	public fun getStatus ()Ljava/lang/Integer;
 }
 
-public final class dev/mokksy/kotlin/client/SendOptions : dev/mokksy/kotlin/client/StepOptions {
+public class dev/mokksy/kotlin/client/SseEvent {
 	public final fun getEvent ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getRetry-FghU774 ()Lkotlin/time/Duration;
 	public final fun setEvent (Ljava/lang/String;)V
+	public final fun setId (Ljava/lang/String;)V
+	public final fun setRetry-BwNAW2A (Lkotlin/time/Duration;)V
+}
+
+public final class dev/mokksy/kotlin/client/SseScript : dev/mokksy/kotlin/client/EndedSseScript {
+	public fun <init> ()V
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun abort ()Ldev/mokksy/kotlin/client/EndedSseScript;
+	public final fun abort (Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/EndedSseScript;
+	public final fun comment (Ljava/lang/String;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun comment (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun error (Ljava/lang/String;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun error (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun send (Ljava/lang/Object;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun send (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun sendBytes ([B)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun sendBytes ([BLkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun sendRaw (Ljava/lang/String;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun sendRaw (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun sendRaw ([B)Ldev/mokksy/kotlin/client/SseScript;
+	public final fun sendRaw ([BLkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/SseScript;
+}
+
+public final class dev/mokksy/kotlin/client/SseStepOptions : dev/mokksy/kotlin/client/SseEvent {
+	public final fun getDelay-UwyO8pc ()J
+	public final fun setDelay-LRDsOJo (J)V
+}
+
+public final class dev/mokksy/kotlin/client/SseStub : dev/mokksy/kotlin/client/StreamingStub {
+	public synthetic fun connection$dev_mokksy_mokksy_client_kotlin (Ldev/mokksy/kotlin/client/MokksyClient;Ljava/lang/String;)Ljava/lang/Object;
+	public synthetic fun newInstance$dev_mokksy_mokksy_client_kotlin ()Ldev/mokksy/kotlin/client/Stub;
+	public synthetic fun putScript$dev_mokksy_mokksy_client_kotlin (Lkotlinx/serialization/json/JsonObjectBuilder;Ljava/lang/Object;)V
 }
 
 public final class dev/mokksy/kotlin/client/StartServerKt {
@@ -491,24 +543,32 @@ public final class dev/mokksy/kotlin/client/StreamScript : dev/mokksy/kotlin/cli
 	public final fun send (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/StreamScript;
 	public final fun sendBytes ([B)Ldev/mokksy/kotlin/client/StreamScript;
 	public final fun sendBytes ([BLkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/StreamScript;
+	public final fun sendRaw (Ljava/lang/String;)Ldev/mokksy/kotlin/client/StreamScript;
+	public final fun sendRaw (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/StreamScript;
+	public final fun sendRaw ([B)Ldev/mokksy/kotlin/client/StreamScript;
+	public final fun sendRaw ([BLkotlin/jvm/functions/Function1;)Ldev/mokksy/kotlin/client/StreamScript;
 }
 
-public final class dev/mokksy/kotlin/client/StreamStub : dev/mokksy/kotlin/client/PlainStub {
+public final class dev/mokksy/kotlin/client/StreamStub : dev/mokksy/kotlin/client/StreamingStub {
+	public synthetic fun connection$dev_mokksy_mokksy_client_kotlin (Ldev/mokksy/kotlin/client/MokksyClient;Ljava/lang/String;)Ljava/lang/Object;
 	public final fun framing (Ldev/mokksy/kotlin/client/StreamStub$Framing;)Ldev/mokksy/kotlin/client/StreamStub;
 	public synthetic fun newInstance$dev_mokksy_mokksy_client_kotlin ()Ldev/mokksy/kotlin/client/Stub;
-	public final fun replyLive (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyLive (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyScript (Ldev/mokksy/kotlin/client/EndedScript;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replyScript (Ldev/mokksy/kotlin/client/EndedScript;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public synthetic fun putScript$dev_mokksy_mokksy_client_kotlin (Lkotlinx/serialization/json/JsonObjectBuilder;Ljava/lang/Object;)V
 }
 
 public final class dev/mokksy/kotlin/client/StreamStub$Framing : java/lang/Enum {
 	public static final field NDJSON Ldev/mokksy/kotlin/client/StreamStub$Framing;
 	public static final field RAW Ldev/mokksy/kotlin/client/StreamStub$Framing;
-	public static final field SSE Ldev/mokksy/kotlin/client/StreamStub$Framing;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/mokksy/kotlin/client/StreamStub$Framing;
 	public static fun values ()[Ldev/mokksy/kotlin/client/StreamStub$Framing;
+}
+
+public abstract class dev/mokksy/kotlin/client/StreamingStub : dev/mokksy/kotlin/client/PlainStub {
+	public final fun replyLive (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyLive (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyScript (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replyScript (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class dev/mokksy/kotlin/client/Stub {

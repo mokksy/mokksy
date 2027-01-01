@@ -52,8 +52,8 @@ Mokksy is a simulator: a test must be able to send any data, wrong data included
 handles it (SRV-145).
 
 - Provider replies (`reply`, `replyText`, `replyStream`) keep the provider's wire format. Do not add an option
-  whose only purpose is to break it. Wrong data goes through a plain HTTP stub, which takes any final status, and through `register(json)` with the `raw`, `sse` or `stream` kinds,
-  which can also drop the connection.
+  whose only purpose is to break it. Wrong data goes through a plain HTTP stub, which takes any final status, and the `sendRaw` step of a `stream` or `sse` script, and `register(json)` with the `raw`,
+  `stream` or `sse` kinds, which can also drop the connection.
 - Values of the right type still reach the wire as given. Don't restrict them to the values the provider documents: any
   finish reason, model, tool name or argument object must be accepted by the client and the server.
 - The server may reject only a stub it cannot encode or that is likely a mistake: an unknown field, a wrong JSON type,
